@@ -4,7 +4,16 @@ This snapshot contains two playable editions. The Windows game runs natively in
 Rust and includes skirmishes against computer opponents. For six human players
 on a local network, use the desktop ZIP edition and its Node.js host.
 
-## Army colors in 0.2.0
+## What's new in 0.3.0
+
+Both editions use the new unit poses, team-colored buildings and resources.
+Spearmen lunge, riders lower their lances, archers loose visible volleys and
+bombards recoil into a cloud of smoke. Attack and recovery poses, trails and
+impacts follow the simulation. They do not change combat stats. The native
+and LAN renderers share the 2D artwork in `public/muster.webp` and the
+sprite frame definitions in `public/game/frames.js`.
+
+## Army colors
 
 Select a clan to use its default, then pick a different swatch before
 the match if you want to override it. Windows calls the reset button
@@ -67,6 +76,24 @@ command. It writes PPM preview images into the current directory.
 cargo run --locked --offline --manifest-path native/Cargo.toml -- --check
 ~~~
 
+## Record gameplay
+
+The native executable can run nine deterministic six-second scenarios.
+The starting positions, commands and camera paths are staged. Construction,
+combat and clan powers use the regular game simulation. The build and battle
+shots retain the HUD. Other takes use a clean spectator view. The recorder
+writes silent RGB24 video to standard output at 1280 × 720 and 30 fps.
+On Linux, after the release build above, use FFmpeg to encode a take.
+
+~~~sh
+./native/target/release/age-of-mook --capture charge | ffmpeg -v warning -f rawvideo -pix_fmt rgb24 -s 1280x720 -framerate 30 -i pipe:0 -c:v libx264 -pix_fmt yuv420p charge.mp4
+~~~
+
+The shot names are `village`, `build`, `relic`, `march`, `charge`, `clash`,
+`battle`, `siege` and `finale`. Use `--still siege 85` to output a single
+raw frame. Frame numbers run from 0 to 179. The gameplay trailer adds
+a separate score, sound effects and an end title in editing.
+
 ## Desktop and LAN edition
 
 Install Node.js 24 with npm. The first install downloads the build tools.
@@ -99,7 +126,9 @@ npm run assets
 ~~~
 
 The first command renders Lucide icons with React. The second uses
-@napi-rs/canvas 0.1.100 to recreate native/assets/atlas.bin and fonts.bin.
+@napi-rs/canvas 0.1.100 to regenerate the sprite files in
+`native/assets/atlas/` and `native/assets/fonts.bin`. Cargo combines the
+sprite files at build time.
 Recompile the game after changing embedded assets. Font and icon licenses
 are in public/fonts.
 

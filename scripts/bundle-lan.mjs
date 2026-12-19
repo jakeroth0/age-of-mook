@@ -68,6 +68,7 @@ const client = buildSync({
   entryPoints:[resolve(root,'offline/desktop.js')], write:false, bundle:true,
   format:'iife', platform:'browser', target:'es2022', minify:true
 }).outputFiles[0].text
+  .replaceAll('/muster.webp',embed('/muster.webp'))
   .replaceAll('/tony.webp',embed('/tony.webp'))
   .replaceAll('/audio/peace.pcm',embed('/audio/peace.pcm'))
   .replaceAll('/audio/battle.pcm',embed('/audio/battle.pcm'))

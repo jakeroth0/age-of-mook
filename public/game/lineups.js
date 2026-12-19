@@ -1,8 +1,7 @@
 import {ARMIES} from './colors.js'
 import {TYPES} from './sim.js'
 
-// The unit class stays the same across all six armies, so a Camel, a Knight
-// and a Donkey all share the same cavalry counter. Keep the role visible.
+// Clan titles and heraldry vary. All six armies share the same unit classes.
 export const clans={
   mooks:{
     name:'Mook Heron',role:'The Engineer',icon:'Waves',trait:'Bagel Ovens',sigil:'Cpu',accent:ARMIES.mooks,
@@ -12,10 +11,10 @@ export const clans={
     featured:'scout',highlight:'Penny Scouts move 20% faster. Send one ahead to spot a group for Sonic Burp.',
     units:{
       bombard:['Bagel Bombard','Hurls a heavy bagel up to 10.5 tiles every 4.5 seconds.'],
-      scout:['Penny Scout','Scouts on a Penny board move 20% faster.'],
+      scout:['Penny Scout','Named for Heron’s Penny board, these outriders move 20% faster.'],
       spear:['Eagle Pike','The front line of the boardwalk patrol.'],
-      archer:['Pulse Bow','A tiny microcontroller times each pulse.'],
-      rider:['Star Rider','The mounted wing of the starship crew.']
+      archer:['Pulse Bow','Heron times each volley as precisely as his ovens.'],
+      rider:['Star Rider','The mounted wing of Heron’s starship crew.']
     }
   },
   burd:{
@@ -35,35 +34,35 @@ export const clans={
     economy:'Finish 3 buildings within 12 tiles of your Town Center for 10% faster production and research. At 6 buildings the bonus doubles.',
     featured:'rider',highlight:'Agents see 3 tiles farther. A camelCase rider can steal up to 6 food per hit.',
     units:{
-      scout:['Field Agent','Suit, shades and a nose for snacks. Scouts 3 tiles farther.'],
-      spear:['Pride Guard','Rainbow pennants mark the first rank of the Pride parade.'],
-      archer:['Prism Bow','Plumed archers keep the parade route clear.'],
+      scout:['Field Agent','A nose for snacks lets these scouts see 3 tiles farther.'],
+      spear:['Pride Guard','Leads the Pride parade and guards the caravan against cavalry.'],
+      archer:['Prism Bow','A volley of arrows keeps the parade route clear.'],
       rider:['camelCase','Steals up to 6 food per hit and deals 50% more damage to riders.'],
-      siege:['Cookie Maw','A hungry siege engine that flings giant chocolate chip cookies.']
+      siege:['Cookie Maw','The gunners call each round a chocolate chip cookie.']
     }
   },
   salmon:{
     name:'Mook Salmon',role:'The Bard',icon:'Sparkles',trait:'Plain Chips',sigil:'Triangle',accent:ARMIES.salmon,
     bio:'This bard packs a piano, plain tortilla chips and a collection of tiny beasts on his trusty donkey. If he brought his glasses, the contacts are coming out and game night is going until sunrise.',
     economy:'Mills cost just 35 wood. Use the savings to train long-range Piano Bards.',
-    featured:'archer',highlight:'In Age II the glasses go on. Piano Bards reach 7 tiles and the donkey’s little companion evolves.',
+    featured:'archer',highlight:'When the glasses go on in Age II, Piano Bards reach 7 tiles and Chipkin gain 20 HP.',
     age:'Glasses On gives Piano Bards 7 tiles of range. Chipkin evolve and gain 20 HP.',
     units:{
-      archer:['Piano Bard','Fights with piano notes. Glasses On raises range from 5.6 to 7 tiles at Age II.'],
-      rider:['Chipkin','A chip-loving creature and its trusty donkey. Evolves into Chipking for 20 extra HP at Age II.'],
-      evolved:['Chipking','The evolved form of Chipkin has 20 extra HP and rides the same faithful donkey.']
+      archer:['Piano Bard','Looses arrows to the beat. Glasses On raises range from 5.6 to 7 tiles at Age II.'],
+      rider:['Chipkin','The riders guard Salmon’s tortilla chips. They become Chipkings and gain 20 HP in Age II.'],
+      evolved:['Chipking','Veteran Chipkin with 20 extra HP and first pick of the chips.']
     }
   },
   husky:{
-    name:'Mook Husky',role:'The Mage',icon:'Camera',trait:'Peanut Ammo',sigil:'Bean',accent:ARMIES.husky,
+    name:'Mook Husky',role:'The Warden',icon:'Camera',trait:'Peanut Ammo',sigil:'Bean',accent:ARMIES.husky,
     bio:'A climbing rope, a camera and a deck of spells share one backpack. Around the campfire, the mages enchant spare CDs and trade peanuts with the creatures that guard the trail.',
     economy:'Each mill also houses 8 people. Your Town Center gains a tile of attack range each time you advance.',
-    featured:'spear',highlight:'Crag Pikes use climbing gear to deal double damage to buildings. Camp Mages cast spells from their cards.',
+    featured:'spear',highlight:'Crag Pikes deal double damage to buildings. Camp Mages enchant their arrows for 25% extra damage.',
     units:{
-      spear:['Crag Pike','Hooks carabiners into walls for double damage against buildings.'],
-      archer:['Camp Mage','Draws a spell card and hurls an enchanted CD with peanut magic for 25% extra damage.'],
-      rider:['Trail Beast','A magical mount summoned at the campsite.'],
-      siege:['Rockfall','Launches boulders and peanuts from the climbing crag for 25% extra damage.']
+      spear:['Crag Pike','Mountain infantry trained to breach walls. Deals double damage to buildings.'],
+      archer:['Camp Mage','A spell from Husky’s deck gives each arrow 25% extra damage.'],
+      rider:['Trail Beast','A mountain rider raised on the high passes.'],
+      siege:['Rockfall','The gunners swear by Peanut Ammo. Deals 25% extra damage.']
     }
   },
   josh:{
@@ -71,14 +70,14 @@ export const clans={
     bio:'A Hokie civil engineer with a Cavalier at home, Josh designs hill forts on a gaming laptop. His black-and-gold fellowship eats organic, rides to the clop of coconut shells and takes orders from Tony, a tiny terrier.',
     economy:'Watchtowers reach 1.5 tiles farther. Build houses behind them for a steady supply of Man Cakes.',
     featured:'scout',highlight:'Tony hits for 10 instead of 6. The pack runs 15% faster than normal riders with 18 fewer HP. Each finished house grows 0.5 food per second.',
-    age:'Train a Crag Titan in the workshop. This living siege engine has 20 extra HP.',
+    age:'Train a Crag Titan in the workshop. Its reinforced carriage adds 20 HP.',
     units:{
-      worker:['Engineer','Builds from a field laptop. Finishes new structures 25% faster.'],
-      scout:['Tony','Tiny paws, big bite. Hits for 10 instead of the usual 6.'],
-      spear:['Vale Guard','A halberd knight from the black-and-gold fellowship.'],
+      worker:['Engineer','Josh’s field plans help crews finish new structures 25% faster.'],
+      scout:['Tony','Named for the terrier in command. Hits for 10 instead of the usual 6.'],
+      spear:['Vale Guard','The veteran infantry of Josh’s fellowship.'],
       archer:['Glen Ranger','A hooded marksman who can shoot from 6.6 tiles away.'],
-      rider:['Tony Pack','Three tiny terriers move as one. Runs 15% faster than a rider but has 18 less HP.'],
-      siege:['Crag Titan','An ancient stone beast flings molten rock over defenses. Has 20 extra HP.']
+      rider:['Tony Pack','The terrier’s cavalry moves 15% faster than other riders but has 18 fewer HP.'],
+      siege:['Crag Titan','A reinforced carriage gives this siege engine 20 extra HP.']
     }
   }
 }

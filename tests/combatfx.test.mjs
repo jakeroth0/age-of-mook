@@ -1,0 +1,134 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {createCanvas, loadImage} from '@napi-rs/canvas'
+import {readFileSync} from 'node:fs'
+import {createGame, command, tick} from '../public/game/sim.js'
+import {drawCombat, drawBoon} from '../public/game/combatfx.js'
+import {installMuster,paintMuster,frameFor} from '../public/game/muster.js'
+import {drawEffect} from '../public/game/sprites.js'
+
+// The desktop client and offline archive both run on Canvas 2D.
+globalThis.document={createElement:()=>createCanvas(1,1)}
+const base={eType:'siege', type:'stone', sourceId:7, targetId:21,
+  tick:172, flight:4, duration:16, radius:2.1}
+function render(age,fx={},from=true,to=true,sparse=false){
+  const c=createCanvas(352,200).getContext('2d')
+  c.translate(72,140)
+  drawCombat(c,Object.freeze({...base,...fx}),age,148,4,12,from,to,sparse)
+  assert.equal(c.globalAlpha,1)
+  const sample=(x,y,w,h)=>{
+    const a=c.getImageData(x,y,w,h).data
+    let n=0
+    for(let i=3;i<a.length;i+=4)if(a[i]>12)n++
+    return n
+  }
+  return {
+    all:sample(0,0,352,200),
+    launch:sample(0,22,110,146),
+    sky:sample(124,40,52,56),
+    hit:sample(182,91,90,85),
+    pixels:()=>c.canvas.toBuffer('image/png')
+  }
+}
+
+test('real combat records launch and impact without deferring damage or consuming RNG',()=>{
+  const g=createGame({seed:114,map:'valley',players:[{faction:'burd'},{faction:'husky'}]})
+  const [blue,pink]=g.entities.filter(e=>e.type==='scout')
+  Object.assign(blue,{x:39.5,y:40.5,stun:3})
+  Object.assign(pink,{x:40.5,y:40.5,stun:80})
+  tick(g); tick(g); tick(g)
+  const before=pink.hp
+  assert.equal(command(g,0,{kind:'target',ids:[blue.id],target:pink.id}),undefined)
+  tick(g)
+  const fx=g.fx.find(f=>f.sourceId===blue.id)
+  assert.equal(fx.eType,'scout')
+  assert.equal(fx.targetId,pink.id)
+  assert.equal(fx.targetType,'scout')
+  assert.equal(blue.hit,fx.tick)
+  assert.ok(pink.hp<before)
+  const previous=structuredClone(g.fx),rng=g.rng
+  render(.7,fx);render(1.6,fx)
+  assert.deepEqual(g.fx,previous)
+  assert.equal(g.rng,rng)
+  for(let n=0;n<fx.duration;n++)tick(g)
+  assert.equal(g.fx.includes(fx),false)
+})
+
+test('artillery leaves its muzzle, follows an arc, hits, smolders and then disappears',()=>{
+  assert.ok(render(.2).launch>100)
+  assert.ok(render(2).sky>15)
+  assert.equal(render(2).hit,0)
+  assert.ok(render(4.6).hit>300)
+  assert.ok(render(11).hit>100)
+  assert.equal(render(16).all,0)
+  assert.equal(render(-.01).all,0)
+  assert.deepEqual(render(6.45).pixels(),render(6.45).pixels())
+})
+
+test('an endpoint in fog never reveals a shot path or the concealed position',()=>{
+  for(const [from,to] of [[false,false],[false,true],[true,false]]){
+    assert.equal(render(.1,{},from,to).all,0)
+    assert.equal(render(2,{},from,to).all,0)
+  }
+  assert.equal(render(5,{},true,false).all,0)
+  const incoming=render(7,{},false,true)
+  assert.equal(incoming.launch,0)
+  assert.ok(incoming.hit>0)
+})
+
+test('the six clans retain readable ammunition, and each melee class has a distinct stroke',()=>{
+  const shots=new Set()
+  for(const type of ['bagel','cookie','stone','boulder','peanut','crag','note','disc','pulse','arrow','round']){
+    const eType=['note','disc','pulse','arrow','round'].includes(type)?'archer':'siege'
+    const frame=render(2,{type,eType},true,true,true)
+    assert.ok(frame.all>0,type)
+    shots.add(frame.pixels().toString('base64'))
+  }
+  assert.equal(shots.size,11)
+  const melee=new Set()
+  for(const eType of ['scout','rider','worker','spear']){
+    const frame=render(.7,{type:'hit',eType,flight:.9,duration:5})
+    assert.ok(frame.all>0,eType)
+    melee.add(frame.pixels().toString('base64'))
+  }
+  assert.equal(melee.size,4)
+  assert.ok(render(.75,{type:'rope',eType:'spear',flight:.9,duration:5}).all>0)
+})
+
+test('relic and healing cues are temporary, independent of attacks and distinct',()=>{
+  const paint=e=>{
+    const c=createCanvas(82,82).getContext('2d')
+    c.translate(41,70)
+    drawBoon(c,{id:7,...e},16,28)
+    return c.canvas.toBuffer('image/png')
+  }
+  const empty=paint({}),recent=paint({healedTick:11}),relic=paint({ceremonyTick:11})
+  assert.notDeepEqual(recent,empty)
+  assert.notDeepEqual(relic,empty)
+  assert.notDeepEqual(recent,relic)
+  assert.deepEqual(paint({healedTick:6}),empty)
+})
+
+test('real atlas units change pose at release and recovery and the roster paints their attacks',async()=>{
+  const sheet=await loadImage(readFileSync(new URL('../public/muster.webp',import.meta.url)))
+  installMuster(sheet)
+  for(const [type,shot] of [['spear','hit'],['archer','arrow'],['scout','hit'],['rider','hit'],['worker','hit'],['siege','bagel']]){
+    const e={id:12,faction:'mooks',age:3,type,hit:10,hp:100,maxHp:100,progress:1}
+    const c=createCanvas(340,200).getContext('2d')
+    c.translate(85,143);c.scale(2,2)
+    const paint=tick=>{
+      c.clearRect(-42,-71,170,100)
+      assert.equal(paintMuster(c,e,'#a3e635',0,false,tick),true)
+      return c.canvas.toBuffer('image/png')
+    }
+    const rest=paint(9.5),release=paint(10.7),recover=paint(12.7)
+    if(type!=='siege'){
+      assert.notEqual(frameFor(e,3),frameFor(e,4),type)
+      assert.notDeepEqual(rest,release,type)
+      assert.notDeepEqual(release,recover,type)
+    }
+    assert.deepEqual(paint(15.1),rest)
+    drawEffect(c,{eType:type,type:shot},'#a3e635',.14,62,0)
+    assert.notDeepEqual(c.canvas.toBuffer('image/png'),rest,type)
+  }
+})

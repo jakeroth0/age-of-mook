@@ -399,3 +399,56 @@ fn unit_clamps_leave_buildings_untouched_and_survive_salmon_evolution() {
     let new_rider = g.spawn(3, Rider, 19., 12.);
     assert_eq!(g.entities[new_rider].hp, 380);
 }
+
+#[test]
+fn volleys_record_one_fixed_landing_per_shot_and_never_delay_damage() {
+    let mut game = Game::new(0, 3);
+    let bow = game.spawn(0, Archer, 37., 40.);
+    let victim = game.spawn(3, Worker, 41., 40.);
+    game.order(&[bow as u32], 41., 40., Some(victim as u32), false)
+        .unwrap();
+    game.step();
+    assert_eq!(game.entities[victim].hp, 36);
+    assert_eq!(game.strikes.len(), 1);
+    game.entities[victim].x = 50.;
+    advance(&mut game, 5);
+    let fx = game.strikes.front().unwrap();
+    assert_eq!((fx.from, fx.to), ((37., 40.), (41., 40.)));
+    assert_eq!((fx.tick, fx.weapon, fx.victim), (1, Archer, Worker));
+    game.hurt(bow, 999);
+    advance(&mut game, 10);
+    assert!(game.strikes.is_empty());
+    assert_eq!(game.entities[victim].hp, 36);
+}
+
+#[test]
+fn splash_and_power_effects_are_single_events_and_expire() {
+    let mut game = Game::new(0, 3);
+    game.players[0].age = 3;
+    let cannon = game.spawn(0, Siege, 35., 40.);
+    let victim = game.spawn(3, Worker, 43., 40.);
+    let side = game.spawn(3, Worker, 44., 40.);
+    game.order(&[cannon as u32], 43., 40., Some(victim as u32), false)
+        .unwrap();
+    game.step();
+    assert_eq!(game.strikes.len(), 1);
+    let fx = game.strikes.front().unwrap();
+    assert!(fx.lethal && !fx.catapult);
+    assert_eq!(game.entities[victim].hp, 0);
+    assert!(game.entities[side].hp < 45);
+    game.power(41., 40.).unwrap();
+    assert!(game.power(20., 20.).is_err());
+    assert_eq!(game.casts[0].unwrap().at, (41., 40.));
+    assert_eq!(game.casts[0].unwrap().radius, 4.5);
+    advance(&mut game, FX_TICKS as usize);
+    assert!(game.casts.iter().all(Option::is_none));
+    assert!(game.strikes.is_empty());
+}
+
+#[test]
+fn gather_ticks_do_not_fire_attack_events() {
+    let mut g = Game::new(0, 3);
+    advance(&mut g, 70);
+    assert!(g.entities.iter().any(|e| e.working() && e.hit == g.tick));
+    assert!(g.strikes.is_empty());
+}

@@ -625,6 +625,7 @@ function cast(g,p,c,castTick=g.tick) {
   if(p.faction==='josh'){
     for(const e of g.entities){
       if(e.p!==p.id || !isUnit(e) || !living(e) || d2(c,e)>sq(spec.radius))continue
+      if(spec.heal>0&&e.hp<e.maxHp)e.healedTick=g.tick
       e.hp=Math.min(e.maxHp,e.hp+spec.heal)
       if(spec.duration&&spec.haste)e.hasteUntil=castTick+spec.duration
     }
@@ -812,6 +813,7 @@ function carryRelic(g,p,u,o){
     // pick up a second copy before the entity cleanup pass runs.
     target.hp=target.amount=0
     u.carrying=true
+    u.ceremonyTick=g.tick
     u.relicId=target.id
     order(u,{kind:'deposit',target:home.id})
   }else{
@@ -820,6 +822,7 @@ function carryRelic(g,p,u,o){
     target.relics++
     target.stored.push({id:u.relicId,tick:g.tick})
     u.carrying=false
+    u.ceremonyTick=target.ceremonyTick=g.tick
     u.relicId=null
     order(u,null)
   }
@@ -964,10 +967,17 @@ function fire(g,p,e,b,space){
   if(e.type==='archer')shot=archerShots[p.faction]||'arrow'
   if(artillery)shot=(p.faction==='mooks' && p.age>=3)?'bagel':siegeShots[p.faction]||'stone'
   if(climb)shot='rope'
-  const fx=effect(g,shot,e.p,e,b,artillery?8:ranged?4:3,artillery?2.1:0)
+  // Visual timing only, in tenths of a second. Combat below remains instant.
+  // Keep both endpoints even if this is a lethal hit or the shooter dies.
+  const reach=dist(e,b)
+  const flight=artillery?clamp(1.75+reach*.29,2.2,4.8):ranged?clamp(1.2+reach*.32,1.7,3.5):.9
+  const fx=effect(g,shot,e.p,e,b,artillery?16:ranged?7:5,artillery?2.1:0)
+  Object.assign(fx,{flight,sourceId:e.id,targetId:b.id,targetType:b.type})
   if(charge)fx.charge=true
   // One faster peanut flies ahead of Husky's boulder. Both share one hit.
-  if(shot==='boulder')effect(g,'peanut',e.p,e,b,6)
+  if(shot==='boulder')Object.assign(effect(g,'peanut',e.p,e,b,6),{
+    flight:flight*.74,sourceId:e.id,targetId:b.id,targetType:b.type
+  })
   const power=stat.damage
   let mult=counters[e.type]===b.type ? matchup(p,e.type) : 1
   // A mounted unit that gets past the escort can dismantle a siege engine

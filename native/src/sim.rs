@@ -115,7 +115,33 @@ pub struct Player {
     bonus: u32,
 }
 
+// Cosmetic snapshots never participate in targeting or damage calculation.
+// A round can finish its trajectory after its shooter dies or changes orders.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Strike {
+    pub tick: u32,
+    pub shooter: u32,
+    pub player: usize,
+    pub weapon: Kind,
+    pub victim: Kind,
+    pub from: (f32, f32),
+    pub to: (f32, f32),
+    pub charged: bool,
+    pub lethal: bool,
+    pub catapult: bool,
+}
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PowerCast {
+    pub tick: u32,
+    pub at: (f32, f32),
+    pub radius: f32,
+}
+const MAX_STRIKES: usize = 2048;
+const FX_TICKS: u32 = 15;
+
 pub struct Game {
+    pub(crate) strikes: std::collections::VecDeque<Strike>,
+    pub(crate) casts: [Option<PowerCast>; 6],
     pub tick: u32,
     pub players: Vec<Player>,
     pub entities: Vec<Entity>,
@@ -281,6 +307,8 @@ impl Game {
             })
             .collect();
         let mut game = Self {
+            strikes: std::collections::VecDeque::with_capacity(64),
+            casts: [None; 6],
             tick: 0,
             players,
             entities: Vec::with_capacity(1024),
@@ -377,7 +405,7 @@ impl Game {
         }
         self.spawn(p, Scout, x - 2. * d, y + 4. * d);
     }
-    fn spawn(&mut self, p: usize, kind: Kind, x: f32, y: f32) -> usize {
+    pub(crate) fn spawn(&mut self, p: usize, kind: Kind, x: f32, y: f32) -> usize {
         let n = self.entities.len();
         let age = self.players.get(p).map_or(1, |p| p.age);
         let mut hp = kind.base_health(p, age);
@@ -490,7 +518,7 @@ impl Game {
         }
         Ok(())
     }
-    fn order_for(
+    pub(crate) fn order_for(
         &mut self,
         p: usize,
         ids: &[u32],
@@ -581,6 +609,18 @@ impl Game {
             return;
         }
         self.tick += 1;
+        while self
+            .strikes
+            .front()
+            .is_some_and(|fx| self.tick - fx.tick >= FX_TICKS)
+        {
+            self.strikes.pop_front();
+        }
+        for cast in &mut self.casts {
+            if cast.is_some_and(|fx| self.tick - fx.tick >= FX_TICKS) {
+                *cast = None;
+            }
+        }
         for p in 0..6 {
             if self.players[p].dead {
                 continue;
@@ -662,6 +702,10 @@ fn grid_coord(x: f32) -> usize {
     ((x / 4.) as usize).min(GROUPS - 1)
 }
 impl Entity {
+    pub(crate) fn working(&self) -> bool {
+        matches!(self.action, Action::Gather(_) | Action::Build(_))
+    }
+
     fn dist2(&self, x: f32, y: f32) -> f32 {
         sqdist(self.x, self.y, x, y)
     }

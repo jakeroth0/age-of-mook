@@ -1,7 +1,11 @@
 use super::*;
+#[path = "combat_fx.rs"]
+mod combat_fx;
 
 pub(super) struct Ground {
     tile: Vec<u32>,
+    soil: Vec<u32>,
+    bend: Vec<f32>,
 }
 impl Ground {
     pub(super) fn new() -> Self {
@@ -10,49 +14,105 @@ impl Ground {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
             seed >> 24
         };
-        // Soft pasture, dry straw and fine, irregular grass in a tileable field.
+        // Seamless broad areas of pasture, fine straw and low scrub. Bake the
+        // textures once so map panning doesn't have to evaluate layered noise.
         let mut field = vec![0f32; 512 * 512];
-        for (size, weight) in [(128, 0.29), (32, 0.22), (8, 0.16), (2, 0.14), (1, 0.19)] {
+        let smooth = |t: f32| t * t * (3. - 2. * t);
+        for (size, weight) in [
+            (128, 0.25),
+            (64, 0.17),
+            (16, 0.155),
+            (8, 0.125),
+            (4, 0.13),
+            (2, 0.10),
+            (1, 0.07),
+        ] {
             let n = 512 / size;
             let data = (0..n * n).map(|_| rand() as f32).collect::<Vec<_>>();
             for j in 0..512 {
+                let b = smooth((j % size) as f32 / size as f32);
                 for i in 0..512 {
                     let (x, y) = (i / size, j / size);
-                    let (a, b) = (
-                        (i % size) as f32 / size as f32,
-                        (j % size) as f32 / size as f32,
-                    );
+                    let a = smooth((i % size) as f32 / size as f32);
                     let l = |y: usize| data[y * n + x] * (1. - a) + data[y * n + (x + 1) % n] * a;
                     field[j * 512 + i] += weight * ((1. - b) * l(y) + b * l((y + 1) % n));
                 }
             }
         }
-        let mut tile: Vec<_> = field
-            .iter()
-            .map(|&t| blend(0x394925, 0xc3b168, t as u32))
-            .collect();
-        // Bake small clumps into the field once. Screen projection
-        // compresses the ground vertically, so the blades are elongated.
-        for _ in 0..900 {
+        let mut tile = Vec::with_capacity(field.len());
+        let mut soil = Vec::with_capacity(field.len());
+        for t in field {
+            let value = (1.52 * (t - 128.) + 127.).clamp(0., 255.) as u32;
+            let grass = if value < 128 {
+                blend(0x3a511b, 0x888937, 2 * value)
+            } else {
+                blend(0x888937, 0xd5b564, 2 * (value - 128))
+            };
+            tile.push(grass);
+            soil.push(blend(0x875938, 0xf0cca1, (value * 4 + rand()) / 5));
+        }
+        // Small groups of blades lean in the wind, punctuated with daisies.
+        let index = |x: usize, y: usize| (y & 511) * 512 + (x & 511);
+        for _ in 0..2250 {
             let cx = (rand() * 2) as usize;
             let cy = (rand() * 2) as usize;
-            let blossom = rand() < 7;
-            for _ in 0..4 {
-                let x = cx + (rand() % 14) as usize;
+            let blossom = rand() < 5;
+            for _ in 0..5 {
+                let x = cx + (rand() % 13) as usize;
                 let y = cy + (rand() % 9) as usize;
-                let h = (rand() % 5 + 2) as usize;
+                let h = (rand() % 4 + 2) as usize;
                 for j in 0..h {
-                    let k = ((y + j) & 511) * 512 + ((x + j / 3) & 511);
-                    let hue = match j {
-                        0 if blossom => 0xffe7ab,
-                        0 | 1 => 0xd2c473,
-                        _ => 0x353f1d,
+                    let k = index(x + j / 3, y + j);
+                    let color = match j {
+                        0 if blossom => 0xffefbd,
+                        0 | 1 => 0xe5cc76,
+                        _ => 0x35431b,
                     };
-                    tile[k] = blend(tile[k], hue, if blossom && j == 0 { 192 } else { 82 });
+                    tile[k] = blend(tile[k], color, if blossom && j == 0 { 211 } else { 77 });
                 }
             }
         }
-        Self { tile }
+        for _ in 0..450 {
+            let x = (2 * rand()) as usize;
+            let y = (2 * rand()) as usize;
+            for j in 0..(1 + rand() % 3) as usize {
+                let k = index(x + j, y);
+                let l = index(x + j, y + 1);
+                soil[k] = blend(soil[k], 0xffe7b1, 158);
+                soil[l] = blend(soil[l], 0x503822, 117);
+            }
+        }
+        // Roads have gentle changes of course plus irregular verges.
+        let bend = (0..4096)
+            .map(|i| {
+                let t = i as f32 * std::f32::consts::TAU / 4096.;
+                (t * 5.).sin() * 0.36 + (t * 13.).sin() * 0.11 + (t * 31.).cos() * 0.038
+            })
+            .collect();
+        Self { tile, soil, bend }
+    }
+    #[inline]
+    fn pasture(&self, x: f32, y: f32, u: i32, v: i32) -> u32 {
+        let k = (((v & 511) * 512) + (u & 511)) as usize;
+        let col = self.tile[k];
+        let a = x - 40.;
+        let b = y - 40.;
+        let base = a.abs().min(b.abs()).min((a.abs() - b.abs()).abs() * 0.72);
+        if base > 1.53 {
+            return col;
+        }
+        let wave = |i: i32| self.bend[(i & 4095) as usize];
+        let grain = (col >> 16) as f32 - 134.;
+        let road = (a + wave((y * 47.) as i32))
+            .abs()
+            .min((b + wave((x * 47.) as i32)).abs())
+            .min((u as f32 / 46.67 + wave(v)).abs())
+            .min((v as f32 / 48.08 - 56.57 + wave(u)).abs());
+        let d = road + grain * 0.0028;
+        let verge = ((0.65 - d) * 629.).clamp(0., 216.) - (1. - road * 7.).max(0.) * 52.;
+        let rut = (1. - (road + grain * 0.0006 - 0.26).abs() * 9.).clamp(0., 1.);
+        let dirt = blend(self.soil[k], 0xf1d2a5, (rut * 127.) as u32);
+        blend(col, dirt, verge as u32)
     }
 }
 fn tile(x: f32, y: f32) -> usize {
@@ -130,8 +190,11 @@ impl App {
                 Relic => (19., 49.),
                 Tower => (28., 83.),
                 House | Mine | Lumber | Mill | Post => (31., 56.),
-                Rider | Scout | Siege => (25., 45.),
-                k if troop(k) => (17., 38.),
+                Rider | Scout => (23., 40.),
+                Siege | Trader => (23., 32.),
+                Keep => (75., 141.),
+                Monastery | School => (63., 120.),
+                k if troop(k) => (14., 28.),
                 _ => (67., 100.),
             };
             let dx = (self.pos.0 - x) as f32 / self.zoom;
@@ -143,10 +206,10 @@ impl App {
         }
         best.1
     }
-    fn grass(&self, c: &mut Canvas) {
+    fn grass(&self, c: &mut Canvas, clean: bool) {
         let (ox, oy) = self.project(0., 0.);
         let inv = 1. / self.zoom;
-        for j in 58..552 {
+        for j in if clean { 0..H } else { 58..552 } {
             let yy = (j - oy) as f32 * inv;
             let by = yy / 34.;
             for i in 0..W {
@@ -160,20 +223,7 @@ impl App {
                 };
                 let mut col = 0x0e202b;
                 if n > 0 {
-                    let idx = ((yy as i32 * 2) & 511) * 512 + ((xx as i32) & 511);
-                    col = self.terrain.tile[idx as usize];
-                    let road = (x - 40.)
-                        .abs()
-                        .min((y - 40.).abs())
-                        .min(((x - 40.).abs() - (y - 40.).abs()).abs() * 0.72);
-                    if road < 0.86 {
-                        // Slightly ragged edges with two lighter wagon ruts.
-                        let grain = ((col >> 8) & 31) as f32;
-                        let distance = road + (grain - 15.) * 0.005;
-                        let edge = ((0.78 - distance) * 480.).clamp(0., 152.);
-                        let rut = ((distance - 0.32).abs() < 0.063) as u32;
-                        col = blend(col, 0xc09d6c, edge as u32 + rut * 32);
-                    }
+                    col = self.terrain.pasture(x, y, xx as i32, (yy * 2.) as i32);
                     if n == 1 {
                         col = blend(col, 0x091729, 144)
                     }
@@ -187,20 +237,29 @@ impl App {
         for &(x, y) in &self.landmarks {
             let (a, b) = self.project(x, y);
             if self.seen[tile(x, y)] != 0 {
-                c.oval(
-                    a,
-                    b,
-                    (126. * self.zoom) as i32,
-                    (61. * self.zoom) as i32,
-                    0xb29968,
-                    75,
-                    false,
-                )
+                // Feet, hooves and cart wheels wear away grass around the gate.
+                for r in [112., 94., 76., 58.] {
+                    c.oval(
+                        a,
+                        b,
+                        (r * self.zoom) as i32,
+                        (r * 0.49 * self.zoom) as i32,
+                        0xbe955e,
+                        33,
+                        false,
+                    );
+                }
             }
         }
     }
     pub(super) fn field(&mut self, c: &mut Canvas) {
-        self.grass(c);
+        self.paint_field(c, false)
+    }
+    pub(super) fn clean_field(&mut self, c: &mut Canvas) {
+        self.paint_field(c, true)
+    }
+    fn paint_field(&mut self, c: &mut Canvas, clean: bool) {
+        self.grass(c, clean);
         let mut sprites = vec![];
         let z = self.zoom;
         for e in &self.game.entities {
@@ -212,7 +271,7 @@ impl App {
             }
         }
         sprites.sort_unstable();
-        let hover = if self.page == Page::Play && (60..550).contains(&self.pos.1) {
+        let hover = if !clean && self.page == Page::Play && (60..550).contains(&self.pos.1) {
             self.hit()
         } else {
             None
@@ -220,7 +279,7 @@ impl App {
         for (y, x, id) in sprites {
             let e = &self.game.entities[id as usize];
             let owned = e.p < 6;
-            let selected = self.selected.contains(&id);
+            let selected = !clean && self.selected.contains(&id);
             let team = if owned { c.player_color(e.p) } else { GOLD };
             let unit = troop(e.kind);
             let radius = if unit {
@@ -246,32 +305,47 @@ impl App {
                     true,
                 )
             }
-            let strike = e.hit > 0 && self.game.tick.saturating_sub(e.hit) < 3;
-            let f = if !unit {
-                0
-            } else if strike {
-                3
-            } else if e.moving {
-                1 + ((self.game.tick + id) / 2 % 2) as usize
-            } else {
-                0
-            };
+            let (f, dx, dy) = self.battle_pose(e);
             let s = if e.kind == Wood {
                 910 + (id as usize % 12)
             } else if e.kind == Siege && e.p == 0 && self.game.players[0].age < 3 {
                 900
+            } else if f == 4 {
+                let recovery = 1200 + e.p * 8 + e.kind as usize;
+                if c.images.get(recovery).is_some_and(|image| image.w > 0) {
+                    recovery
+                } else {
+                    sprite(e.p, e.kind)
+                }
             } else {
                 sprite(e.p, e.kind) + f
             };
-            let alpha = if e.progress < 1. {
-                145
-            } else if !owned && self.seen[tile(e.x, e.y)] < 2 {
-                132
+            if e.progress < 1. {
+                let level = c.sprite_construct(s, x, y, z, e.progress);
+                self.scaffold(c, x, y, level, rx);
             } else {
-                256
+                let alpha = if !owned && self.seen[tile(e.x, e.y)] < 2 {
+                    132
+                } else {
+                    256
+                };
+                // Guards can shoot from either side without mirroring the building.
+                c.sprite(s, x + dx, y + dy, z, unit && e.flip, alpha);
+                if unit {
+                    self.support_fx(c, e, x, y);
+                } else if owned && e.hp * 2 < e.max_hp {
+                    self.fire(c, e, x, y, c.images[s].ay);
+                }
+            }
+            if clean {
+                continue;
+            }
+            let health_sprite = if unit && s != 900 {
+                sprite(e.p, e.kind)
+            } else {
+                s
             };
-            c.sprite(s, x, y, z, e.flip, alpha);
-            let top = y - (c.images[s].ay as f32 * z) as i32 - 9;
+            let top = y - (c.images[health_sprite].ay as f32 * z) as i32 - 9;
             if owned && (selected || hover == Some(id) || e.hp < e.max_hp || !unit) {
                 let w = if unit { 34 } else { 68 };
                 let ratio = if e.progress < 1. {
@@ -302,17 +376,10 @@ impl App {
                     false,
                 )
             }
-            if strike && military(e.kind) {
-                let dir = if e.flip { -1 } else { 1 };
-                for n in 0..3 {
-                    let off = (self.game.tick - e.hit) as i32 * 4 + n * 2;
-                    c.line(
-                        (x + dir * 12, y - 16),
-                        (x + dir * (14 + off), y - 22 + 5 * n),
-                        0xffdd8e,
-                    )
-                }
-            }
+        }
+        self.battle_fx(c);
+        if clean {
+            return;
         }
         if let Some((x, y, t, col)) = self.mark {
             let r = ((self.elapsed - t) * 52.) as i32;

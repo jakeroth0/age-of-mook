@@ -11,6 +11,22 @@ use ui::App;
 fn main() {
     let mut app = App::new();
     let mut canvas = Canvas::new();
+    let mut args = std::env::args().skip(1);
+    if let Some(flag) = args.next().filter(|a| a == "--capture" || a == "--still") {
+        let shot = args.next().unwrap_or_default();
+        let still = (flag == "--still").then(|| {
+            args.next()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(usize::MAX)
+        });
+        if let Err(error) = app.capture(&mut canvas, &shot, still) {
+            if error.kind() != std::io::ErrorKind::BrokenPipe {
+                eprintln!("Recording failed: {error}");
+                std::process::exit(2);
+            }
+        }
+        return;
+    }
     if std::env::args().any(|a| a == "--check") {
         app.review_armies(&mut canvas);
         canvas.save("armies.ppm");

@@ -300,6 +300,23 @@ impl Game {
             j,
             ((attack * mult).round() as i32).max(1) + if charge { 10 } else { 0 },
         );
+        // Only store the original location of the hit. Projectiles will never
+        // track targets through fog, or depend on later movement or conversion.
+        if self.strikes.len() == MAX_STRIKES {
+            self.strikes.pop_front();
+        }
+        self.strikes.push_back(Strike {
+            tick: self.tick,
+            shooter: i as u32,
+            player: p,
+            weapon: kind,
+            victim: other,
+            from: (x, y),
+            to: (a, b),
+            charged: charge,
+            lethal: self.entities[j].hp == 0,
+            catapult: kind == Siege && p == 0 && self.players[p].age < 3,
+        });
         if p == 2 && kind.unit() {
             let snack = self.players[q].food.min(if kind == Rider { 6 } else { 3 });
             self.players[q].food -= snack;
@@ -333,6 +350,11 @@ impl Game {
             return Err("Power recharging");
         }
         let radius = [4.5, 5.5, 3.5, 5.5, 5., 6.][p];
+        self.casts[p] = Some(PowerCast {
+            tick: self.tick,
+            at: (x, y),
+            radius,
+        });
         self.players[p].cooldown = [520, 450, 550, 480, 500, 500][p];
         let strength = self.tuning[6] as f32 / 100.;
         let duration = ([15, 30, 0, 0, 60, 80][p] * self.tuning[7] as u32 + 50) / 100;

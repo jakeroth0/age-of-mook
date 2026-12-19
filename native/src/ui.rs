@@ -4,6 +4,8 @@ use crate::{
     sound::Sound,
 };
 use Kind::*;
+#[path = "ui/capture.rs"]
+mod capture;
 mod field;
 const NAMES: [&str; 6] = ["Mook Heron", "Burd", "Mooch", "Salmon", "Husky", "Josh"];
 const COLOR_NAMES: [&str; 6] = [
@@ -70,6 +72,60 @@ const TUNE: [&str; 8] = [
     "Power strength",
     "Stun / haste time",
 ];
+
+// A single ramp per panel keeps the interface independent of texture scaling.
+const BRASS: u32 = 0xb49359;
+const PATINA: u32 = 0x75634a;
+const SLATE: u32 = 0x203345;
+const MIDNIGHT: u32 = 0x0b1621;
+fn panel(c: &mut Canvas, (x, y, w, h): Rect, light: u32, dark: u32) {
+    for row in 0..h {
+        let mix = (255 * row / (h - 1).max(1)) as u32;
+        c.rect((x, y + row, w, 1), blend(light, dark, mix));
+    }
+}
+fn tab(c: &mut Canvas, r: Rect, hover: bool, active: bool, primary: bool) {
+    let (x, y, w, h) = r;
+    let (top, base, edge) = if primary {
+        if hover {
+            (0xffe6ad, 0xd5ac63, 0xffeeca)
+        } else {
+            (0xefd49b, 0xc49550, 0xf1d6a0)
+        }
+    } else if active {
+        (0x473e32, 0x282623, BRASS)
+    } else if hover {
+        (0x354c60, 0x1c2f41, BRASS)
+    } else {
+        (SLATE, 0x101f2d, 0x425361)
+    };
+    panel(c, r, top, base);
+    c.border(r, edge);
+    if primary {
+        c.border((x + 3, y + 3, w - 6, h - 6), 0x9e763f);
+    } else {
+        c.shade((x + 1, y + 1, w - 2, 1), PAPER, 16);
+        if active {
+            c.rect((x + 1, y + h - 3, w - 2, 2), GOLD);
+        }
+    }
+}
+fn fit(text: &str, mut size: i32, width: i32, face: usize) -> i32 {
+    while size > 11 && Canvas::width(text, size, face) > width {
+        size -= 1
+    }
+    size
+}
+fn specimen(c: &mut Canvas, id: usize, (x, y, w, h): Rect) {
+    let source = &c.images[id];
+    if source.w <= 0 || source.h <= 0 {
+        return;
+    }
+    let scale = (w as f32 / source.w as f32).min(h as f32 / source.h as f32);
+    let sw = (source.w as f32 * scale).round() as i32;
+    let sh = (source.h as f32 * scale).round() as i32;
+    c.blit(id, (x + (w - sw) / 2, y + (h - sh) / 2, sw, sh), false, 256);
+}
 fn label(k: Kind) -> &'static str {
     LABELS[k as usize]
 }
@@ -218,7 +274,7 @@ impl App {
             .collect();
         self.page = Page::Play;
         self.rate = 1.;
-        self.zoom = 1.18;
+        self.zoom = 1.;
         self.phase = 0.;
         self.seen.fill(0);
         self.previous.clear();
@@ -762,25 +818,8 @@ impl App {
         let over = inside(r, self.pos);
         let accent = style > 0 || self.cursor == Some(a);
         let (x, y, w, h) = r;
-        let fill = if style == 2 {
-            if over {
-                0xffdf9d
-            } else {
-                GOLD
-            }
-        } else if over {
-            0x354854
-        } else if accent {
-            0x343438
-        } else {
-            PANEL
-        };
-        c.rect(r, fill);
-        c.border(r, if over || accent { GOLD } else { BORDER });
-        let mut font = if h > 42 { 19 } else { 16 };
-        while font > 11 && Canvas::width(text, font, 1) > w - 14 {
-            font -= 1
-        }
+        tab(c, r, over, accent, style == 2);
+        let font = fit(text, if h > 42 { 19 } else { 16 }, w - 14, 1);
         c.center(
             x + w / 2,
             y + h / 2 + font * 35 / 100,
@@ -836,11 +875,15 @@ impl App {
     }
     fn deck(&mut self, c: &mut Canvas) {
         c.blit(1010, (0, 0, W, H), false, 256);
-        c.shade((0, 0, W, H), 0x05111f, 156);
-        c.shade((0, 0, W, 66), 0x030e18, 218);
-        c.rect((0, 65, W, 1), 0x79694d);
+        c.shade((0, 0, W, H), 0x081320, 146);
+        for y in 392..H {
+            c.shade((0, y, W, 1), MIDNIGHT, ((y - 392) * 221 / (H - 392)) as u32);
+        }
+        panel(c, (0, 0, W, 66), 0x172839, MIDNIGHT);
+        c.rect((0, 65, W, 1), PATINA);
         c.text(43, 42, "Age of Mook", 28, GOLD, 2);
-        c.text(293, 39, "WINDOWS    /    SKIRMISH", 14, SOFT, 1);
+        c.rect((271, 21, 1, 24), PATINA);
+        c.text(293, 39, "SKIRMISH", 14, SOFT, 1);
         self.button(c, (907, 14, 156, 37), Help, "F2   Field guide", 0);
         self.button(
             c,
@@ -857,7 +900,17 @@ impl App {
                 1
             },
         );
-        c.center(640, 126, "Choose your clan", 40, PAPER, 2);
+        let heading = "Choose your clan";
+        let padding = Canvas::width(heading, 40, 2) / 2 + 28;
+        for side in [-1, 1] {
+            let x = 640 + side * padding;
+            c.line((x + 8 * side, 111), (x + 96 * side, 111), BRASS);
+            for i in -4i32..=4 {
+                let r = 4 - i.abs();
+                c.rect((x - r, 111 + i, 2 * r + 1, 1), GOLD);
+            }
+        }
+        c.center(640, 126, heading, 40, PAPER, 2);
         for i in 0..6 {
             let x = 43 + i as i32 * 201;
             let r = (x, 158, 189, 282);
@@ -870,7 +923,7 @@ impl App {
                 } else if hover {
                     PAPER
                 } else {
-                    0x52626c
+                    0x655b4b
                 },
             );
             c.blit(1000 + i, (x, 158, 189, 255), false, 256);
@@ -894,12 +947,15 @@ impl App {
                 422,
                 ["ENGINEER", "ANGLER", "RAIDER", "BARD", "WARDEN", "BUILDER"][i],
                 13,
-                0x97dbc8,
+                if selected { PAPER } else { SOFT },
                 1,
             );
             if selected {
                 c.border((x + 3, 161, 183, 276), GOLD);
-                c.rect((x + 74, 438, 41, 4), GOLD)
+                c.rect((x + 72, 438, 45, 4), GOLD);
+                for i in 0..7 {
+                    c.rect((x + 88 + i, 442 + i, 13 - i * 2, 1), GOLD);
+                }
             }
             // A small hanging pennant identifies each army on the clan cards.
             let center = x + 28;
@@ -923,8 +979,11 @@ impl App {
             );
             self.controls.push((r, Choose(i)));
         }
-        c.shade((41, 459, 1198, 89), INK, 225);
-        c.border((41, 459, 1198, 89), 0x566064);
+        panel(c, (41, 459, 1198, 89), 0x1b2c3c, MIDNIGHT);
+        c.border((41, 459, 1198, 89), PATINA);
+        for x in [443, 734, 1022] {
+            c.rect((x, 476, 1, 54), 0x425361);
+        }
         c.text(65, 491, POWER[self.me], 22, GOLD, 2);
         c.text(
             65,
@@ -1013,7 +1072,12 @@ impl App {
             155
         };
         let left = if self.page == Page::Dev { 205 } else { 300 };
-        c.rect((left, top, W - 2 * left, H - top * 2), INK);
+        panel(
+            c,
+            (left, top, W - 2 * left, H - top * 2),
+            0x192a39,
+            MIDNIGHT,
+        );
         c.border((left, top, W - 2 * left, H - top * 2), GOLD);
         c.border(
             (left + 6, top + 6, W - 2 * left - 12, H - top * 2 - 12),
@@ -1258,23 +1322,77 @@ impl App {
     }
 }
 impl App {
+    fn group_summary(&self, c: &mut Canvas) {
+        // A selection box contains only friendly troops. Show collective health
+        // and the actual unit mix instead of the first member's condition.
+        let mut counts = [0; 8];
+        let (mut hp, mut full) = (0, 0);
+        for &id in &self.selected {
+            let e = &self.game.entities[id as usize];
+            if troop(e.kind) {
+                counts[e.kind as usize] += 1;
+                hp += e.hp;
+                full += e.max_hp;
+            }
+        }
+        let kinds = [Worker, Scout, Spear, Archer, Rider, Siege, Monk, Trader];
+        let width = (183 / counts.iter().filter(|&&n| n > 0).count().max(1) as i32).min(45);
+        let mut x = 219;
+        for (kind, count) in kinds.into_iter().zip(counts) {
+            if count == 0 {
+                continue;
+            }
+            let id = if kind == Siege && self.me == 0 && self.game.players[self.me].age < 3 {
+                900
+            } else {
+                sprite(self.me, kind)
+            };
+            specimen(c, id, (x, 643, width - 2, 38));
+            c.center(x + width / 2, 698, &count.to_string(), 14, PAPER, 1);
+            x += width;
+        }
+        c.text(
+            219,
+            589,
+            &format!("{} units", self.selected.len()),
+            20,
+            GOLD,
+            2,
+        );
+        c.text(219, 617, &format!("{hp} / {full} HP"), 16, SOFT, 0);
+        c.rect((219, 630, 183, 5), BORDER);
+        c.rect(
+            (219, 630, 183 * hp / full.max(1), 5),
+            c.player_color(self.me),
+        );
+    }
+
     fn hud(&mut self, c: &mut Canvas) {
-        c.rect((0, 0, W, 60), INK);
-        c.rect((0, 59, W, 1), GOLD);
+        panel(c, (0, 0, W, 60), 0x1c2d3d, MIDNIGHT);
+        c.rect((0, 59, W, 1), BRASS);
         let me = self.me;
         let p = &self.game.players[me];
         let age = p.age;
         let cooldown = p.cooldown;
-        c.rect((14, 12, 5, 35), c.player_color(me));
-        c.text(30, 27, NAMES[me], 20, GOLD, 2);
+        c.blit(1000 + me, (14, 7, 33, 45), false, 256);
+        c.border((13, 6, 35, 47), BRASS);
+        c.rect((14, 48, 33, 4), c.player_color(me));
+        c.text(58, 27, NAMES[me], fit(NAMES[me], 19, 111, 2), PAPER, 2);
         c.text(
-            30,
+            58,
             46,
-            &format!("AGE {}   /   T{}", p.age, p.team + 1),
-            13,
-            SOFT,
+            &format!(
+                "AGE {}   /   T{}",
+                ["I", "II", "III"][age as usize - 1],
+                p.team + 1
+            ),
+            12,
+            GOLD,
             1,
         );
+        for x in [169, 377, 446, 592, 731, 829] {
+            c.rect((x, 14, 1, 31), 0x3c4b57);
+        }
         for (i, (name, n)) in [
             (FOODS[me], p.food.to_string()),
             ("Wood", p.wood.to_string()),
@@ -1325,18 +1443,22 @@ impl App {
             },
         );
         self.button(c, (1156, 11, 108, 37), Pause, "Pause", 0);
-        c.rect((0, 550, W, 170), INK);
-        c.rect((0, 550, W, 1), GOLD);
+        panel(c, (0, 550, W, 170), 0x182937, MIDNIGHT);
+        c.rect((0, 550, W, 1), BRASS);
+        c.rect((0, 553, W, 1), 0x393b39);
+        for x in [413, 1022] {
+            c.rect((x, 569, 1, 134), 0x3c4b57);
+        }
         self.mini(c);
-        if let Some(e) = self.selected() {
-            let title = if self.selected.len() > 1 {
-                format!("{} units", self.selected.len())
-            } else if e.kind == Siege && e.p == 0 && age == 3 {
+        if self.selected.len() > 1 {
+            self.group_summary(c);
+        } else if let Some(e) = self.selected() {
+            let title = if e.kind == Siege && e.p == 0 && self.game.players[0].age == 3 {
                 "Bagel Bombard".to_string()
             } else {
                 label(e.kind).to_string()
             };
-            c.text(219, 589, &title, 20, PAPER, 2);
+            c.text(219, 589, &title, fit(&title, 20, 183, 2), GOLD, 2);
             let status = if e.kind == Relic {
                 "Right-click with a monk".to_string()
             } else if e.kind == Post {
@@ -1346,7 +1468,7 @@ impl App {
             } else {
                 format!("{}   /   {} HP", NAMES[e.p], e.hp)
             };
-            c.text(219, 617, &status, 16, SOFT, 0);
+            c.text(219, 617, &status, fit(&status, 16, 183, 0), SOFT, 0);
             c.rect((219, 630, 183, 5), BORDER);
             c.rect(
                 (219, 630, 183 * e.hp / e.max_hp.max(1), 5),
@@ -1388,7 +1510,7 @@ impl App {
             } else {
                 String::new()
             };
-            c.text(219, 665, &detail, 15, GOLD, 1);
+            c.text(219, 665, &detail, fit(&detail, 15, 183, 1), PAPER, 1);
             if let Some(job) = e.queue.first() {
                 c.rect(
                     (
@@ -1444,14 +1566,33 @@ impl App {
             };
             let selected = self.cursor == Some(a);
             let over = inside(r, self.pos);
-            c.rect(r, if over || selected { 0x314554 } else { PANEL });
-            c.border(r, if over || selected { GOLD } else { BORDER });
-            c.text(r.0 + 9, r.1 + 23, &(i + 1).to_string(), 13, GOLD, 1);
+            tab(c, r, over, selected, false);
+            let preview = match a {
+                Build(k) | Train(k) => Some(k),
+                Army => Some(Rider),
+                Workers => Some(Worker),
+                Focus => Some(Keep),
+                _ => None,
+            };
+            let inset = if let Some(k) = preview {
+                let id = if k == Siege && me == 0 && age < 3 {
+                    900
+                } else {
+                    sprite(me, k)
+                };
+                specimen(c, id, (r.0 + 4, r.1 + 8, 42, 45));
+                50
+            } else {
+                25
+            };
+            c.rect((r.0 + 1, r.1 + 1, 16, 17), MIDNIGHT);
+            c.center(r.0 + 9, r.1 + 14, &(i + 1).to_string(), 12, GOLD, 1);
+            let available = r.2 - inset - 4;
             c.text(
-                r.0 + 25,
-                r.1 + 23,
+                r.0 + inset,
+                r.1 + 24,
                 &text,
-                if text.len() > 12 { 14 } else { 15 },
+                fit(&text, 15, available, 1),
                 PAPER,
                 1,
             );
@@ -1477,7 +1618,14 @@ impl App {
                 }
                 .into()
             };
-            c.text(r.0 + 25, r.1 + 45, &desc, 14, SOFT, 0);
+            c.text(
+                r.0 + inset,
+                r.1 + 45,
+                &desc,
+                fit(&desc, 14, available, 0),
+                SOFT,
+                0,
+            );
             if over {
                 self.hint = match a {
                     Build(k) => format!(
@@ -1586,9 +1734,25 @@ mod integration {
         app.render(&mut c);
         assert_eq!(c.player_color(0), 0x183b78);
         assert_eq!(c.player_color(1), 0xa3e635);
-        assert_eq!(c.pixels[(20 * W + 15) as usize], 0x183b78);
+        // The player's swatch runs along the bottom of the commander portrait.
+        assert_eq!(c.pixels[(50 * W + 15) as usize], 0x183b78);
         assert_eq!(app.me, 0);
         assert_eq!(app.game.players[0].team, 0);
+    }
+    #[test]
+    fn group_health_bar_accounts_for_damage_beyond_the_first_soldier() {
+        let mut app = App::new();
+        let mut canvas = Canvas::new();
+        app.key(13);
+        app.key(86);
+        app.selected.truncate(2);
+        assert_eq!(app.selected.len(), 2);
+        let wounded = &mut app.game.entities[app.selected[1] as usize];
+        wounded.hp = 1;
+        app.group_summary(&mut canvas);
+        let row = 632 * W as usize;
+        assert_eq!(canvas.pixels[row + 290], canvas.player_color(app.me));
+        assert_eq!(canvas.pixels[row + 380], BORDER);
     }
     #[test]
     fn mouse_keyboard_and_simulation() {
@@ -1616,9 +1780,14 @@ mod integration {
         app.mouse(1270, 545);
         app.up();
         assert!(workers.iter().all(|id| app.selected.contains(id)));
-        app.mouse(670, 380);
+        // Issue a ground order beyond the starting villagers at normal zoom.
+        assert_eq!(app.zoom, 1.);
+        let target = (app.cam.0 + 5.5, app.cam.1 + 4.5);
+        let (x, y) = app.project(target.0, target.1);
+        app.mouse(x, y);
+        assert_eq!(app.hit(), None);
         app.down(true);
-        assert!(app.mark.is_some());
+        assert_eq!(app.mark.map(|(x, y, ..)| (x, y)), Some(target));
         app.update(0.2);
         assert_eq!(app.game.tick, 2);
         app.inactive();

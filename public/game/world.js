@@ -9,6 +9,7 @@ import { GATHER_RADIUS } from './economy.js'
 import { ARMIES } from './colors.js'
 import { drawStandard } from './standards.js'
 import { drawHaste } from './clanfx.js'
+import { drawBoon, drawCombat, drawRubble } from './combatfx.js'
 import { drawDucks } from './ducks.js'
 import { isCampus } from './campus.js'
 import { drawCampusPaths, paintCampus } from './grounds.js'
@@ -86,9 +87,10 @@ function paths(ctx,g,random) {
       ctx.quadraticCurveTo(a.x,a.y,(a.x+b.x)*.5,(a.y+b.y)*.5)
     }
     ctx.lineTo(route.at(-1).x,route.at(-1).y)
-    for(const [width,alpha] of [[1.5,.23],[1.16,.42],[.83,.92]]) {
-      ctx.strokeStyle='rgba(255,255,255,'+alpha+')'
-      ctx.lineWidth=width;ctx.stroke()
+    // Encode the cart tracks separately in the red channel. The meandering
+    // center strip is partly reclaimed by grass and both verges wear unevenly.
+    for(const [width,shade] of [[1.65,'#ff000027'],[1.23,'#ff000066'],[.92,'#ff0000c9'],[.63,'#360000'],[.51,'#ff0000']]) {
+      ctx.strokeStyle=shade;ctx.lineWidth=width;ctx.stroke()
     }
   }
 }
@@ -137,6 +139,7 @@ function paintGround(g,random) {
     const lake=field(wet,stride,a+.5,b+.5)+displacement
     if(campus&&lake>.31)coast[i>>2]=1
     const path=pixels[i+3]/255
+    const rut=path*(1-pixels[i]/255)
     const beach=hasSand?field(sand,stride,a+.5,b+.5):0
     const light=hills*47+patch*36+tuft*24+brush*16+grain*31
     let r,gc,bl
@@ -146,17 +149,22 @@ function paintGround(g,random) {
       if(lake<.565) { r+=88; gc+=43; bl+=40 }
     } else {
       const trees=field(groves,stride,a+.5,b+.5)
-      const dry=clamp((hills+patch*.62+tuft*.2)*2-.27,0,1)
-      // Warm, tawny meadows keep the lime and teal heraldry distinctive.
-      // The tree mask cools the ground immediately below woodland.
-      r=128 + light + 30*dry - 50*trees
-      gc=136 + light*.87 + 10*dry - 32*trees
-      bl=73 + light*.52 - 2*dry - 11*trees
-      if(campus){r-=7;bl+=3;if(g.map==='woods'){r-=6;gc-=4;bl+=2}}
-      const dust=clamp(path*.83+beach*.94+displacement*.85-.04,0,1)
-      r+=(195+light*.79-r)*dust
-      gc+=(161+light*.73-gc)*dust
-      bl+=(106+light*.62-bl)*dust
+      // Warp the high-frequency layer across the noise lattice to break up
+      // the straight isometric axes. Dry patches turn gold before the grass
+      // under a canopy, which retains a dark, slightly cooler value.
+      const fine=field(noise,256,3+((x+.33*y+brush*9)*.275%246),3+((y+patch*10)*.26%246))
+      const dry=clamp((hills*.5+patch+tuft*.72+fine*.37)*2+.08,0,1)
+      const straw=light+fine*44+brush*11+tuft*11+grain*13
+      r=133 + straw + 32*dry - 65*trees
+      gc=135 + straw*.78 + 14*dry - 46*trees
+      bl=53 + straw*.52 + 8*dry - 14*trees
+      if(campus){r-=9;bl+=6;if(g.map==='woods'){r-=8;gc-=5;bl+=4}}
+      const wear=clamp(.78+patch*.3+fine*.44+tuft*.53+grain*.41,.38,1)
+      const dust=clamp(path*(wear+.20*rut)+beach*.94+displacement*.57-.025,0,1)
+      const grit=light*.69+grain*24+fine*30-62*rut*wear
+      r+=(206+grit-r)*dust
+      gc+=(169+grit*.92-gc)*dust
+      bl+=(118+grit*.79-bl)*dust
       if(lake>.32) {
         const shade=lake>.444 ? -40 : 9
         r=184+shade+light; gc=157+shade+light; bl=96+shade*.75+light*.7
@@ -225,16 +233,20 @@ function bridges(c,g) {
 }
 
 function meadow(c,x,y,n,random) {
-  const bloom=n<.085
-  const count=bloom?10:5
-  const flower=n<.03?'#fff5d3':n<.059?'#ffcd42':'#f0a3ae'
+  const bloom=n<.056
+  const count=bloom?16:7
+  const flower=n<.032?'#ffeecb':n<.05?'#ffcf49':'#b24d30'
   for(let k=0;k<count;k++) {
-    const a=x+(random()-.5)*21,b=y+(random()-.5)*9
-    const h=random()*4+1.5
-    polygon(c,[a,b, a-3,b-h, a+.5,b-1, a+2,b-h*1.5, a+2,b-1, a+5,b-h, a+2,b],
-      k%2?'rgba(57,70,27,.48)':'rgba(96,104,46,.56)')
-    if(bloom) oval(c,a+2,b-h-1,1.8,1.5,flower)
-    else polygon(c,[a+2,b-.5,a+2,b-h-1,a+3.5,b-h*.65],'rgba(233,230,126,.66)')
+    const a=x+(random()-.5)*38,b=y+(random()-.5)*13
+    const h=random()*3.3+.9
+    const lean=(random()-.35)*h
+    polygon(c,[a,b, a-h*.69,b-h*.86, a+.5,b-1, a+lean,b-h*1.4, a+1,b-1, a+h,b-h*.65, a+1.2,b],
+      k%2?'#283b146e':'#59561b6b')
+    polygon(c,[a+.7,b-.5,a+lean,b-h*1.5,a+lean+.87,b-h*.72],'#ffdf928c')
+    if(bloom) {
+      const r=random()*.9+.52
+      oval(c,a+lean,b-h-1,r,r*.79,flower)
+    }
   }
 }
 function pebbles(c,x,y,random) {
@@ -267,10 +279,10 @@ function buildTerrain(g) {
       continue
     }
     if(t==='bridge'||(campus && random()<.56))continue
-    for(let k=0;k<7;k++) {
+    for(let k=0;k<14;k++) {
       const a=u+random(),b=v+random(),xx=sx(a,b),yy=sy(a,b)
-      c.fillStyle=k%3?'rgba(238,216,135,.33)':'rgba(52,65,28,.35)'
-      c.fillRect(xx,yy,random()*5+1,1.4)
+      c.fillStyle=k%3?'#eed88752':'#343e1855'
+      c.fillRect(xx,yy,random()*2.8+.6,random()*.68+.48)
     }
     const n=random()
     if(n<.085) pebbles(c,x,y,random)
@@ -817,6 +829,9 @@ export function createWorld(canvas,mini) {
   const map=smallMap(mini,camera), fog=fogTexture()
   let current=null,terrain=null,interpolate=motion()
   const scene=[]
+  // Follow a visible, moving target up to contact. Once struck, ground dust
+  // should stay where the projectile landed, even if the rider keeps moving.
+  const impacts=new WeakMap()
   function point(x,y) {
     const u=(x-canvas.clientWidth/2)/(camera.zoom*X)
     const v=(y-canvas.clientHeight/2)/(camera.zoom*Y)
@@ -921,20 +936,58 @@ export function createWorld(canvas,mini) {
       c.save();c.translate(x,y)
       if(coversTroop(scene,i))c.globalAlpha=.53
       else if(level===1)c.globalAlpha=.54
+      const recoil=g.tick+alpha-e.hit
+      if(e.type==='siege'&&recoil>=0&&recoil<3) {
+        const kick=1-recoil/3
+        c.translate((e.flip?1:-1)*4*kick*kick,0)
+      }
       drawSprite(c,e,color,time,e.moving,g.tick+alpha)
+      if(e.ceremonyTick!=null||e.healedTick!=null)drawBoon(c,e,g.tick+alpha,spriteSize(e).height)
       if(e.type==='gold'||e.type==='food')emblem(c,g.players[pid].faction,e.type,zoom)
       if(e.progress===1)drawStandard(c,e,color,time)
       if(e.hasteUntil>=g.tick)drawHaste(c,e,time)
       c.restore()
     }
     for(const point of flags)rallyFlag(c,point,colorOf(g,pid),now,zoom)
-    for(const item of scene)status(c,item,g,ui,selected,zoom,active?pid:-1)
     for(const fx of g.fx) {
       const x=sx(fx.x,fx.y),y=sy(fx.x,fx.y)
       const tx=fx.tx??fx.x,ty=fx.ty??fx.y
-      if(mask[cell(tx,ty)]!==2&&mask[cell(fx.x,fx.y)]!==2)continue
-      const progress=(g.tick+alpha-fx.tick)/fx.duration
+      const visible=mask[cell(fx.x,fx.y)]===2
+      const age=g.tick+alpha-fx.tick
+      const progress=age/fx.duration
       if(progress<0||progress>1)continue
+      if(fx.flight!=null){
+        const target=g.ids[fx.targetId]
+        let point=impacts.get(fx)
+        if(!point){
+          const track=target&&mask[cell(tx,ty)]===2&&mask[cell(target.x,target.y)]===2
+          point=track?position(target):{x:tx,y:ty}
+          if(age>=fx.flight)impacts.set(fx,point)
+        }
+        const seen=mask[cell(point.x,point.y)]===2
+        if(!seen)continue
+        const u=sx(point.x,point.y),v=sy(point.x,point.y)
+        if(Math.min(x,u)>maxX+110||Math.max(x,u)<minX-110||
+          Math.min(y,v)>maxY+188||Math.max(y,v)<minY-80)continue
+        const size=spriteSize({type:fx.targetType})
+        const wall=TYPES[fx.targetType].kind==='building'
+        const close=wall&&fx.type==='hit'
+        // Short weapons meet the nearer facade, never stretch through a keep.
+        const edge=close?1-Math.min(.75,size.width*.42/Math.max(1,Math.hypot(u-x,2*(v-y)))):1
+        const z=size.height*(close?.14:wall?.32:.48)
+        c.save();c.translate(x,y)
+        drawCombat(c,fx,age,(u-x)*edge,(v-y)*edge,z,visible,seen,g.fx.length>85||zoom<.63)
+        c.restore()
+        continue
+      }
+      if(!visible)continue
+      if(fx.type==='death'){
+        if(x<minX-125||x>maxX+125||y<minY-83||y>maxY+160)continue
+        c.save();c.translate(x,y)
+        drawRubble(c,fx,progress,TYPES[fx.eType]?.kind==='building',g.fx.length>85||zoom<.63)
+        c.restore()
+        continue
+      }
       if(fx.type==='trade'){
         if(fx.p===pid){
           c.save()
@@ -948,6 +1001,7 @@ export function createWorld(canvas,mini) {
       drawEffect(c,fx,colorOf(g,fx.p),progress,sx(tx,ty)-x,sy(tx,ty)-y)
       c.restore()
     }
+    for(const item of scene)status(c,item,g,ui,selected,zoom,active?pid:-1)
     if(ui.marker)pulse(c,ui.marker,now,zoom)
     if(aiming) {
       if(preview)buildGhost(c,g,pid,ui,time,zoom,preview)

@@ -20,6 +20,7 @@ pub struct Image {
     pub h: i32,
     pub ax: i32,
     pub ay: i32,
+    density: f32,
     data: Cow<'static, [u8]>,
     owner: usize,
     patches: &'static [u8],
@@ -102,12 +103,12 @@ pub fn inside((x, y, w, h): Rect, (a, b): (i32, i32)) -> bool {
 }
 impl Canvas {
     pub fn new() -> Self {
-        let mut images = vec![Image::default(); 1050];
-        // See tools/assets.mjs for the AOM2 format. Neutral art has no patches.
-        let mut raw = &include_bytes!("../assets/atlas.bin")[..];
+        let mut images = vec![Image::default(); 1250];
+        // See tools/assets.mjs for the AOM3 format. Neutral art has no patches.
+        let mut raw = &include_bytes!(concat!(env!("OUT_DIR"), "/atlas.bin"))[..];
         assert_eq!(
             &raw[..4],
-            b"AOM2",
+            b"AOM3",
             "Regenerate atlas with node native/tools/assets.mjs"
         );
         raw = &raw[4..];
@@ -122,11 +123,20 @@ impl Canvas {
             let end = 13 + (w * h * 4) as usize;
             let count = u16::from_le_bytes([raw[11], raw[12]]) as usize;
             let next = end + count * PATCH_SIZE;
-            images[n(0) as usize] = Image {
+            let id = n(0) as usize;
+            let density = if (1000..1200).contains(&id) {
+                1.0 // UI images
+            } else if id < 624 && (8..21).contains(&((id / 4) % 26)) {
+                1.25
+            } else {
+                2.0
+            };
+            images[id] = Image {
+                density,
                 w,
                 h,
-                ax: n(3) as i16 as i32,
-                ay: n(4) as i16 as i32,
+                ax: (n(3) as i16 as f32 / density).round() as i32,
+                ay: (n(4) as i16 as f32 / density).round() as i32,
                 data: Cow::Borrowed(&raw[13..end]),
                 owner: raw[10] as usize,
                 patches: &raw[end..next],
@@ -218,7 +228,10 @@ impl Canvas {
     }
     pub fn sprite(&mut self, id: usize, x: i32, y: i32, scale: f32, flip: bool, opacity: u32) {
         let i = &self.images[id];
-        let w = (i.w as f32 * scale).round() as i32;
+        if i.w == 0 {
+            return;
+        }
+        let w = (i.w as f32 * scale / i.density).round() as i32;
         let a = (i.ax as f32 * scale).round() as i32;
         self.blit(
             id,
@@ -226,13 +239,45 @@ impl Canvas {
                 x - if flip { w - a } else { a },
                 y - (i.ay as f32 * scale).round() as i32,
                 w,
-                (i.h as f32 * scale).round() as i32,
+                (i.h as f32 * scale / i.density).round() as i32,
             ),
             flip,
             opacity,
         )
     }
-    pub fn blit(&mut self, id: usize, (x, y, w, h): Rect, flip: bool, opacity: u32) {
+    // The completed portion rises from the foundation. Render a faint
+    // silhouette above the scaffold without drawing the entire sprite twice.
+    pub fn sprite_construct(
+        &mut self,
+        id: usize,
+        x: i32,
+        y: i32,
+        scale: f32,
+        progress: f32,
+    ) -> i32 {
+        let i = &self.images[id];
+        let h = (i.ay as f32 * scale).round() as i32;
+        let line = y - (h as f32 * progress).round() as i32;
+        let rect = (
+            x - (i.ax as f32 * scale).round() as i32,
+            y - h,
+            (i.w as f32 * scale / i.density).round() as i32,
+            (i.h as f32 * scale / i.density).round() as i32,
+        );
+        self.blit_rows(id, rect, false, 256, line);
+        line
+    }
+    pub fn blit(&mut self, id: usize, rect: Rect, flip: bool, opacity: u32) {
+        self.blit_rows(id, rect, flip, opacity, i32::MIN)
+    }
+    fn blit_rows(
+        &mut self,
+        id: usize,
+        (x, y, w, h): Rect,
+        flip: bool,
+        opacity: u32,
+        foundation: i32,
+    ) {
         let i = &self.images[id];
         if i.w == 0 || w <= 0 || h <= 0 || x >= W || y >= H || x + w <= 0 || y + h <= 0 {
             return;
@@ -244,6 +289,7 @@ impl Canvas {
         };
         for j in y.max(0)..(y + h).min(H) {
             let sy = j - y;
+            let opacity = if j < foundation { 70 } else { opacity };
             for k in x.max(0)..(x + w).min(W) {
                 let mut sx = k - x;
                 if flip {
@@ -376,7 +422,7 @@ mod tests {
                     }
                 }
                 // Small figures need proportionally more color at game zoom.
-                let troop = id == 900 || (id / 4) % 26 < 8;
+                let troop = id == 900 || id >= 1200 || (id / 4) % 26 < 8;
                 let required = if troop {
                     24.max(solid * 3 / 100)
                 } else {
@@ -399,7 +445,12 @@ mod tests {
         );
         let before = c.images.clone();
         for p in 0..6 {
-            // Eight troops x four poses and thirteen building types.
+            // A separate recovery slot extends the original four-pose layout.
+            for k in 0..8 {
+                let recovery = &before[1200 + p * 8 + k];
+                assert_eq!(recovery.owner, p);
+                assert!(!recovery.patches.is_empty());
+            }
             for k in 0..21 {
                 for pose in 0..if k < 8 { 4 } else { 1 } {
                     let image = &before[4 * (26 * p + k) + pose];

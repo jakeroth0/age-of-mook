@@ -1,3 +1,5 @@
+import { paintMuster, frameFor } from './muster.js'
+import { frames } from './frames.js'
 // Age of Mook · painted miniatures. All coordinates are relative to the object's
 // feet in a 66×34 isometric tile. Only the small animated parts are redrawn.
 import { defaultColor } from './colors.js'
@@ -32,7 +34,14 @@ function skinFor(e) {
   if(e.type==='siege' && e.faction==='mooks' && !(e.age>=3))return
   return skins[e.faction]?.[e.type]
 }
-export function spriteSize(e) { return skinFor(e) || sizes[e.type] || sizes.worker }
+const metrics = new Map()
+export function spriteSize(e) {
+  const key=frameFor(e)
+  const frame=frames[key]
+  if(!frame)return sizes[e.type]||sizes.worker
+  if(!metrics.has(key))metrics.set(key,{width:frame[2]/3,height:frame[5]/3,radius:sizes[e.type].radius})
+  return metrics.get(key)
+}
 
 const black = '#292329', wood = '#71462c', pale = '#fff1cb', dark = '#442e27', gold = '#e7b95d'
 const shade = 'rgba(23,28,30,.27)', shade2 = 'rgba(21,26,29,.19)'
@@ -1128,6 +1137,7 @@ function structureDetails(c,e,a,t) {
   }
 }
 export function drawSprite(c,e,color=defaultColor(e.faction),time=0,moving=false,tick=0) {
+  if(paintMuster(c,e,color,time,moving,tick)) return
   const {type}=e, id=e.id||0
   const resource=resources[type], building=structures[type]
   if(!sizes[type]) return

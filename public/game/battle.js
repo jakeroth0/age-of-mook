@@ -225,7 +225,7 @@ export function battle(g,pid,session,exit,retry){
   }
   function startView(){
     center(home.x,home.y)
-    cam.zoom=clamp(Math.min(map.clientWidth/710,map.clientHeight/448),.62,1.77)
+    cam.zoom=clamp(Math.min(map.clientWidth/1240,map.clientHeight/508),.62,1.77)
   }
   startView()
   let prevSize=map.clientWidth

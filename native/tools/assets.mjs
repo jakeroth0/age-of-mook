@@ -1,11 +1,12 @@
 // Run with Node 24 and @napi-rs/canvas 0.1.100 available to Node:
 //   node native/tools/assets.mjs
 // All painting and WebP decoding happens at build time. The Windows game
-// embeds this file and needs neither a browser nor a JS runtime.
+// embeds the assembled atlas and needs neither a browser nor a JS runtime.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { installMuster } from '../../public/game/muster.js'
 import { drawSprite } from '../../public/game/sprites.js'
 import { drawStandard } from '../../public/game/standards.js'
 import { drawResource } from '../../public/game/currency.js'
@@ -14,6 +15,7 @@ import { ARMIES, PALETTE } from '../../public/game/colors.js'
 const { createCanvas, loadImage, Path2D } = createRequire(import.meta.url)('@napi-rs/canvas')
 globalThis.document = { createElement: () => createCanvas(1, 1) }
 globalThis.Path2D = Path2D
+installMuster(await loadImage(fileURLToPath(new URL('../../public/muster.webp', import.meta.url))))
 
 // Keep these indexes in sync with the native game. All troop poses face right.
 const factions = ['mooks', 'burd', 'mooch', 'salmon', 'husky', 'josh']
@@ -27,7 +29,19 @@ const kinds = [
 const ids = new Set()
 const palette = Buffer.alloc(4 * PALETTE.length)
 PALETTE.forEach((hex, i) => palette.writeUInt32LE(parseInt(hex.slice(1), 16), 4 * i))
-const chunks = [Buffer.from('AOM2'), palette]
+// Store complete records by clan so regenerating one army leaves the others
+// untouched in Git. build.rs assembles the same AOM3 stream before compilation.
+const atlasDir = new URL('../assets/atlas/', import.meta.url)
+mkdirSync(atlasDir, { recursive: true })
+const chunks = [Buffer.from('AOM3'), palette]
+let atlasBytes = 0
+function savePart(name) {
+  const part = Buffer.concat(chunks)
+  chunks.length = 0
+  writeFileSync(new URL(name + '.bin', atlasDir), part)
+  atlasBytes += part.length
+}
+savePart('header')
 
 // Only the pixels that actually change get alternatives. Repainting all six
 // swatches preserves shadows and antialiasing without tinting stone, skin or
@@ -35,7 +49,7 @@ const chunks = [Buffer.from('AOM2'), palette]
 function accents(id, variants) {
   if (!variants) return Buffer.alloc(0)
   const base = variants[0]
-  assert(base.length / 4 <= 65535, 'Too many pixels for patch offsets')
+  assert(base.length / 4 <= 65535, 'Too many pixels for patch offsets on sprite ' + id + ' (' + base.length / 4 + ')')
   const size = 2 + 3 * PALETTE.length
   const patches = Buffer.allocUnsafe(size * base.length / 4)
   let count = 0
@@ -55,7 +69,7 @@ function accents(id, variants) {
   return Buffer.from(patches.subarray(0, count * size))
 }
 
-// AOM2: six u32 swatches then records until EOF. Little-endian headers:
+// AOM3: six u32 swatches then records until EOF. Little-endian headers:
 // u16 id, width, height; i16 anchorX, anchorY; u8 clan (255 = neutral);
 // u16 patch count. Tightly packed top-down RGBA, then the sparse patches.
 // getImageData gives straight alpha. Canvas.data() would be premultiplied.
@@ -100,15 +114,19 @@ function emit(id, ctx, ax = 0, ay = 0, trim = false, clan = 255, paint = null) {
 
 function sprite(id, clan, type, pose, age = 3, scenery = {}) {
   const entity = {
-    id: 0, p: clan, faction: factions[clan], type, age, ...scenery,
+    artPose: pose, id: 0, p: clan, faction: factions[clan], type, age, ...scenery,
     progress: 1, hp: 100, maxHp: 100, hit: pose === 3 ? 0 : -100
   }
   // Walking in the original painter alternates at seven steps per second.
   // Select the middle of each stride for a reliable pose on either leg.
   const walking = pose === 1 || pose === 2
   const time = walking ? (pose - .5) / 7 : .42
+  // Troops and scenery use two texels per pixel. The larger structures
+  // fit the u16 patch range at 1.25x sampling. See draw.rs.
+  const density = kinds.indexOf(type)>=8 && kinds.indexOf(type)<21 ? 1.25 : 2
   const paint = color => {
-    const ctx = createCanvas(256, 240).getContext('2d')
+    const ctx = createCanvas(256*density, 240*density).getContext('2d')
+    ctx.scale(density,density)
     ctx.translate(128, 176)
     ctx.imageSmoothingQuality = 'high'
     drawSprite(ctx, entity, color, time, walking, 0)
@@ -116,18 +134,20 @@ function sprite(id, clan, type, pose, age = 3, scenery = {}) {
     return ctx
   }
   const ctx = paint(PALETTE[clan])
-  if (kinds.indexOf(type) < 21) emit(id, ctx, 128, 176, true, clan, paint)
-  else emit(id, ctx, 128, 176, true)
+  if (kinds.indexOf(type) < 21) emit(id, ctx, 128*density, 176*density, true, clan, paint)
+  else emit(id, ctx, 128*density, 176*density, true)
 }
 
 for (let clan = 0; clan < factions.length; clan++) {
   for (const [kind, type] of kinds.entries()) {
     if (kind >= 21 && clan !== 0) continue // Neutral resources have one shared drawing.
     const base = (clan * kinds.length + kind) * 4
+    if(kind<8)sprite(1200+clan*8+kind,clan,type,4)
     for (let pose = 0; pose < (kind < 8 ? 4 : 1); pose++) {
       sprite(base + pose, clan, type, pose)
     }
   }
+  savePart(factions[clan])
 }
 sprite(900, 0, 'siege', 0, 2) // Heron's earlier catapult, before the Bagel Bombard.
 
@@ -136,6 +156,7 @@ sprite(900, 0, 'siege', 0, 2) // Heron's earlier catapult, before the Bagel Bomb
 const grove=['oak','','elm','oak','','autumn','elm','','oak','elm','','oak']
 grove.forEach((tree,i) => sprite(910+i, 0, 'wood', 0, 3, {id:i+1,tree}))
 
+savePart('scenery')
 const asset = name => loadImage(fileURLToPath(new URL('../../public/' + name + '.webp', import.meta.url)))
 const [portraits, tony, valley] = await Promise.all(['clans', 'tony', 'valley'].map(asset))
 
@@ -156,7 +177,9 @@ for (let clan = 0; clan < factions.length; clan++) {
   if (factions[clan] === 'josh') card(1000 + clan, tony, 320, 432)
   else card(1000 + clan, portraits, 320, 432, clan, 5)
 }
+savePart('portraits')
 card(1010, valley, 1280, 720)
+savePart('valley')
 for (const [type, base] of [['food', 1020], ['gold', 1030]]) {
   for (const [clan, faction] of factions.entries()) {
     const ctx = createCanvas(40, 40).getContext('2d')
@@ -164,8 +187,6 @@ for (const [type, base] of [['food', 1020], ['gold', 1030]]) {
     emit(base + clan, ctx)
   }
 }
-assert.equal(ids.size, 295 + grove.length)
-const atlas = Buffer.concat(chunks)
-mkdirSync(new URL('../assets/', import.meta.url), { recursive: true })
-writeFileSync(new URL('../assets/atlas.bin', import.meta.url), atlas)
-console.log('Wrote native/assets/atlas.bin with', ids.size, 'images in', atlas.length, 'bytes.')
+assert.equal(ids.size, 295 + grove.length + factions.length*8)
+savePart('currency')
+console.log('Wrote native/assets/atlas with', ids.size, 'images in', atlasBytes, 'bytes.')

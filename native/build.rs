@@ -6,11 +6,32 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/app.ico");
     println!("cargo:rerun-if-env-changed=WINDRES");
     println!("cargo:rerun-if-env-changed=RC");
+    // One immutable atlas in the executable, separate source files per army.
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let mut atlas = Vec::new();
+    for name in [
+        "header",
+        "mooks",
+        "burd",
+        "mooch",
+        "salmon",
+        "husky",
+        "josh",
+        "scenery",
+        "portraits",
+        "valley",
+        "currency",
+    ] {
+        let path = format!("assets/atlas/{name}.bin");
+        println!("cargo:rerun-if-changed={path}");
+        atlas.extend_from_slice(&fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}")));
+    }
+    fs::write(out.join("atlas.bin"), atlas).expect("Unable to assemble the sprite atlas");
+
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
 
-    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let major = env!("CARGO_PKG_VERSION_MAJOR");
     let minor = env!("CARGO_PKG_VERSION_MINOR");
     let patch = env!("CARGO_PKG_VERSION_PATCH");

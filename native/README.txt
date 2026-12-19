@@ -1,12 +1,12 @@
 AGE OF MOOK
-Windows skirmish preview 0.2.0  |  64-bit Windows 10 and 11
+Windows skirmish preview 0.3.0  |  64-bit Windows 10 and 11
 
 Extract the folder and open Age-of-Mook.exe. This is an unsigned preview.
 The game runs locally and has no installer or extra runtime to download.
 Choose a clan, choose the match type, then press Enter to begin.
 You control one seat. Bots take the other seats, including your allies.
-For a match with friends use https://age-of-mook.dampgrass5.chatgpt.site
-or the separate Age-of-Mook.zip desktop edition.
+For a match with friends on your home network, use the separate
+Age-of-Mook-0.3.0-LAN.zip edition. The host needs Node.js 24.
 
 ARMY COLORS
 
