@@ -1,0 +1,916 @@
+import {battleKeys,militaryGrid,plans,schoolChanges} from './controls.js'
+import {editKeys,binding} from './keymap.js'
+import {editMacros} from './macros.js'
+import {editBalance} from './lab.js'
+import {TYPES,powerFor,applyTuning,statsFor,command,tick,canBuild,cost,vision,schoolTime} from './sim.js'
+import {unitName,skin,unitTip,duties} from './lineups.js'
+import {roster} from './roster.js'
+import {fieldGuide} from './atlas.js'
+import {createWorld} from './world.js'
+import {currency,currencyIcon,food,foodIcon} from './currency.js'
+import {tradeGold} from './trade.js'
+import {gatherPercent} from './economy.js'
+import {drawSprite,spriteSize} from './sprites.js'
+import {replyTo} from './soundscape.js'
+import {$,app,I,esc,clans,soundtrack,audioSettings,bindAudioSettings,clamp,badge,sfx,clanSound,guide,dialog,hideModal,showModal,notice,fullControl,soundControl,iconButton,maps,levels} from './common.js'
+
+const unit=e=>e&&TYPES[e.type].kind==='unit', building=e=>e&&TYPES[e.type].kind==='building'
+const formatTime=t=>[Math.floor(t/600),Math.floor(t/10)%60].map(n=>String(n).padStart(2,'0')).join(':')
+const resIcon={food:'Grape',wood:'Logs',pop:'UsersRound'}
+const ageName=n=>'Age '+['','I','II','III'][n]
+const needsAgeII=t=>t==='workshop'||t==='market'||t==='monastery'
+const gatheringSites={mill:'food',lumber:'wood',mine:'gold'}
+const deposit=e=>e.type==='keep'||e.type==='monastery'&&e.progress===1
+const tips={
+  keep:'Q villager · W scout · E advance or train a monk',
+  monastery:'Trains monks and stores Bud Light cans. Rally to a can to send a monk.',
+  monk:'Recovers Bud Light cans. Cannot attack.',
+  relic:'Send a monk to collect this can.',
+  market:'Trains traders. Set a rally point on a trading post or allied market.',
+  trader:'Earns currency for each completed round trip. Cannot attack.',
+  post:'Send a trader from your market to start a route.',
+  mill:'Boosts food gathering by 15% within 7 tiles.',
+  lumber:'Boosts wood gathering by 15% within 7 tiles.',
+  mine:'Boosts mining by 15% within 7 tiles.',
+  tools:'Raise this building’s gathering bonus from 15% to 30%. Nearby bonuses do not stack.',
+  worker:'Gathers resources, builds and repairs.',
+  scout:'Fast explorer with long sight.',
+  house:'Adds 8 population, up to 200.',
+  barracks:'Trains spearmen to counter riders.',
+  range:'Trains archers to counter spearmen.',
+  stable:'Trains riders to run down archers and exposed siege.',
+  school:'Automatically trains one free unit at a time. Change the unit to restart or select it again to pause or resume.',
+  workshop:'Trains long-range catapults. Requires Age II.',
+  tower:'Automatically shoots at nearby enemies.',
+  age:'Unlocks workshops, monasteries, monks, markets and traders.',
+  age3:'Military attacks deal 25% more damage. Traders earn 50% more per trip.',
+  spear:'Counters riders in close combat.',
+  archer:'Counters spearmen from range.',
+  rider:'Fast cavalry. Counters archers and exposed siege.',
+  siege:'Splash damage. Outranges Town Centers and towers.',
+  food:'Send villagers to collect food.',
+  gold:'Send villagers to mine gold.',
+  wood:'Send villagers to chop wood.'
+}
+const actions={
+  attackMove:['Swords','Attack-move','Fight every enemy on the way to a point.','Q'],
+  stop:['Hand','Stop','Clear orders and stand ready.','S'],
+  hold:['Shield','Hold','Stand ground and fight enemies in range.','V'],
+  patrol:['RotateCcw','Patrol','March back and forth along a route.','P'],
+  rally:['Flag','Rally','Choose where newly trained units should go.',''],
+  trade:['Coins','Trade','Choose a trading post or allied market. Traders repeat this route automatically.',''],
+  economy:['Pickaxe','Economy','Build a mill, lumber camp or mining camp to boost gathering.','Q'],
+  military:['Swords','Military','Build a barracks, archery range or stable.','W'],
+  advanced:['Anvil','Age II','Build a workshop, market or monastery in Age II.','E'],
+  back:['RotateCcw','Back','Return to building choices.','Esc'],
+  undo:['X','Cancel last','Remove the last production order and refund its cost.','Delete'],
+  clear:['X','Deselect','Clear selection.','Esc'],
+  move:['Navigation','Move','Move to a point without fighting.',''],
+  cancel:['X','Cancel','Cancel the current command.','Esc']
+}
+const shortcuts=[
+  ['idle','Pickaxe','Idle','.','Cycle idle villagers'],
+  ['scout','Compass','Scout','/','Find a scout'],
+  ['army','Swords','Army','Ctrl+M','Select all military units including scouts'],
+  ['home','Castle','TC','H','Go to your Town Center'],
+  ['atlas','Map','Map','M','Open the field map'],
+  ['box','Scan','Box','','Drag a selection box']
+]
+function sprite(el,type,owner,model){
+  if(!el)return
+  const color=owner.color
+  const e={type,p:0,id:1,progress:1,hit:-100,queue:[],faction:owner.faction,age:owner.age,tree:model?.tree,carrying:model?.carrying,order:model?.order,relics:model?.relics,upgraded:model?.upgraded}
+  const {width,height,radius}=spriteSize(e),s=Math.min(102/width,100/(height+radius*.4))
+  const c=el.getContext('2d')
+  c.save();c.clearRect(0,0,120,120)
+  c.translate(60,60+s*(height-radius*.4)/2);c.scale(s,s);drawSprite(c,e,color,0,false,1);c.restore()
+}
+function miniature(type){
+  if(type==='tools')return I('Hammer')
+  if(type==='age'||type==='age3')return '<b class="age-icon">'+(type==='age'?'II':'III')+'</b>'
+  return '<canvas data-sprite="'+type+'" width="120" height="120"></canvas>'
+}
+const write=(el,v)=>{if(el&&el.textContent!==String(v))el.textContent=v}
+const infoButton=(id,icon,label,key,desc)=>'<button id="'+id+'" data-tip="'+esc(desc+(key?' ('+key+')':''))+'" aria-label="'+label+'">'+I(icon)+'<span>'+label+'</span>'+(key?'<kbd>'+key+'</kbd>':'')+'</button>'
+const button=(id,label,icon,css='outline')=>'<button id="'+id+'" class="action '+css+'">'+I(icon)+label+'</button>'
+
+export function battle(g,pid,session,exit,retry){
+  const p=g.players[pid],c=clans[p.faction],home=g.starts[pid]
+  let power=powerFor(p)
+  const teams=!!g.format&&g.format!=='ffa'
+  const allied=e=>teams&&e?.p>=0&&e.p!==pid&&g.players[e.p].team===p.team
+  const won=u=>g.winner>=0&&g.winner!==null&&(teams?g.players[g.winner].team===u.team:g.winner===u.id)
+  const lineup=teams?[...g.players].sort((a,b)=>a.team-b.team):g.players
+  const ownerName=e=>e.p===pid?'Yours':(allied(e)?'Ally · ':teams?'Team '+g.players[e.p].team+' · ':'')+g.players[e.p].name
+  const partner=e=>e?.type==='post'||(e?.type==='market'&&e.progress===1&&allied(e))
+  const destination=teams?'a trading post or allied market':'a trading post'
+  const money=currency(p.faction),meal=food(p.faction)
+  const resource=k=>k==='gold'?money.ticker:k==='food'?meal.name:k
+  const symbols={gold:currencyIcon(p.faction),food:foodIcon(p.faction)}
+  const res=k=>{
+    const color=k==='gold'?money.color:k==='food'?meal.color:''
+    return '<i class="res '+k+'"'+(color?' style="color:'+color+'"':'')+'>'+(symbols[k]||I(resIcon[k]))+'</i>'
+  }
+  const myName=type=>unitName(p.faction,type,p.age)
+  const label=e=>e.solid?'Blocking oak':e.type==='gold'?money.ticker+' mine':e.type==='food'?meal.name:unitName(e.faction,e.type,e.age)
+  const ageDetail=c.age||'Workshops, monks and trade routes unlocked.'
+  const cueTimes=Object.create(null),heard=new WeakSet()
+  function sounds(fog){
+    if(document.hidden)return
+    let combat=false
+    for(const fx of g.fx){
+      if(heard.has(fx))continue
+      heard.add(fx)
+      // Include our own skirmishes off screen, but never reveal a fight in fog.
+      if(fx.type==='build'||fx.type==='trade')continue
+      if(fx.p!==pid&&fog[Math.floor(fx.x)+80*Math.floor(fx.y)]!==2)continue
+      const visible=inView(fx)
+      if(fx.p!==pid&&!visible)continue
+      combat=true
+      const dog=fx.type==='hit'&&g.players[fx.p]?.faction==='josh'&&['rider','scout'].includes(fx.eType)
+      const key=dog?'tony':fx.charge?'charge':fx.type
+      const powerCast=Object.hasOwn(clans,key)
+      if(!powerCast&&!visible)continue
+      if(!powerCast&&!['cookie','note','charge','crag','tony'].includes(key)){
+        soundtrack.impact(key)
+        continue
+      }
+      if(g.tick-(cueTimes[key]??-100)<(key==='note'?2:key==='tony'?24:9))continue
+      cueTimes[key]=g.tick
+      clanSound(key)
+    }
+    soundtrack.update(g.tick,combat||g.entities.some(e=>e.p===pid&&e.hurt>=g.tick-2))
+  }
+  const controls=new AbortController()
+  const listen=(node,event,f,extra={})=>node.addEventListener(event,f,{signal:controls.signal,...extra})
+  const mine=()=>g.entities.filter(e=>e.p===pid)
+  const touch=()=>matchMedia('(pointer:coarse)').matches
+  const gameOver=()=>p.dead||g.winner!==null
+  const teamAlive=()=>teams&&g.players.some(u=>!u.dead&&u.team===p.team)
+  const keep=()=>g.entities.find(e=>e.p===pid&&e.type==='keep')
+  const ui={selected:[],hover:null,mouse:null,build:null,power:false,marker:null,alpha:0}
+  let mode='',box=false,over=false,stopped=false,paused=false,stamp='',anim=0,scale=1
+  let last=performance.now(),elapsed=0,pointer,drag,pinch,minidrag,lastClick,updated=-1,queueLast=0,lastAlert=-200,alive=g.players.length,lastAge=1,tipSource
+  const pointers=new Map(),keys=new Set()
+  let grid='',following=false,lastEvent=null,lastRelics=p.relics,edge=null
+  const producers=()=>at().filter(e=>e.p===pid&&building(e)&&e.progress===1&&TYPES[e.type].trains.length)
+  const schoolCount=()=>mine().filter(b=>b.type==='school'&&b.hp>0).length
+  const schoolAge=type=>type==='siege'?3:type==='rider'?2:1
+  const schoolLimit=()=>schoolCount()>=p.age+1
+  const setGrid=v=>{grid=v;refresh()}
+  function showBindings(close){
+    interrupt()
+    editKeys(()=>{updateHints();stamp='';refresh();close()})
+  }
+  function updateHints(){
+    for(const [id,icon,title,key,desc] of shortcuts){
+      if(id==='box')continue
+      const keyName=id==='home'?'town':id
+      const value=binding(keyName)
+      const b=$('#'+id)
+      const kbd=b.querySelector('kbd')
+      if(kbd)kbd.textContent=value==='Unbound'?'':value==='Ctrl+Shift+C'?'Ctrl+M':value
+      b.dataset.tip=desc+(value==='Unbound'?'':' ('+value+')')
+    }
+    bar.querySelector('kbd').textContent=binding('power')
+    bar.dataset.tip=power.desc+' '+power.cd/10+'s cooldown. ('+binding('power')+')'
+    $('#flag').dataset.tip='Go to your Town Center ('+binding('town')+')'
+  }
+  const at=()=>ui.selected.map(id=>g.ids[id]).filter(Boolean)
+  const army=()=>mine().filter(e=>unit(e)&&!['worker','monk','trader'].includes(e.type))
+  const idle=()=>mine().filter(e=>e.type==='worker'&&!e.order)
+  const ownUnits=()=>at().filter(e=>e.p===pid&&unit(e))
+  const inView=e=>{
+    let q=world.screen(e.x,e.y)
+    return q.x>=0&&q.y>=0&&q.x<map.clientWidth&&q.y<map.clientHeight
+  }
+  const stat=k=>{
+    const description=k==='pop'?'Population used and capacity. Start with 14 slots. Each house adds 8, up to 200.':k==='gold'?money.name+' ('+money.ticker+') · Earn from mines, Bud Light cans and returning traders. The small count shows miners.':k==='food'?meal.name+' · Food for villagers and your army. The small count shows gatherers.':k[0].toUpperCase()+k.slice(1)+' stockpile and villagers gathering it.'
+    const ticker=k==='gold'?'<span class="currency-ticker" style="color:'+money.color+'">'+esc(money.ticker)+'</span>':''
+    return '<button type="button" class="stat" data-tip="'+esc(description)+'">'+res(k)+ticker+'<b id="res-'+k+'"></b>'+(k==='pop'?'':'<small id="gather-'+k+'"></small>')+'</button>'
+  }
+  app.innerHTML='<div class="battle" style="--team:'+p.color+'">'+
+    '<div class="topstrip"><button id="flag" data-tip="Go to your Town Center (H)">'+badge(p.faction)+'<span>'+c.name+'<small id="age">Age I</small></span></button>'+
+    '<div class="resources">'+['food','wood','gold','pop'].map(stat).join('')+'<button id="relic-total" type="button" aria-label="Bud Light relics" data-tip="Bud Light relics · Each can returned by a monk earns 1 '+money.ticker+' per second."><i class="lite"></i><b>0</b></button></div>'+
+    '<div class="clock">'+(!session?'<button id="tuned" title="Dev Mode active · Edit balance" aria-label="Edit active Dev Mode settings" hidden>'+I('SlidersHorizontal')+'<small>Dev</small></button>':'')+I('Timer')+'<span id="time">00:00</span></div>'+
+    '<div class="settings">'+soundControl()+fullControl()+iconButton('learn','BookOpen','How to play')+iconButton('menu',session?'Menu':'Pause',session?'Game menu':'Pause game')+'</div></div>'+
+    '<div class="fieldview"><canvas id="mapview" aria-label="Battlefield"></canvas><div id="rect" hidden></div>'+
+    '<div class="shortcuts">'+shortcuts.map(a=>infoButton(...a)).join('')+'</div>'+
+    '<div id="roster"><button id="players" aria-label="Players">'+I('Crown')+'<span></span>'+I('ChevronDown')+'</button><div id="names"></div></div>'+
+    '<div class="zoom">'+iconButton('zin','Plus','Zoom in')+iconButton('zout','Minus','Zoom out')+'</div>'+
+    '<div id="instruction"></div><div id="hover" hidden></div></div>'+
+    '<div class="bottombar"><div class="miniplate"><canvas id="mini" aria-label="Minimap"></canvas></div>'+
+    '<div id="selected"></div><div id="orders"></div>'+
+    '<button id="power" data-tip="'+esc(power.desc+' '+power.cd/10+'s cooldown. (R)')+'">'+I(c.icon)+'<strong>'+power.name+'</strong><small>Ready</small><kbd>R</kbd></button></div><div id="tip" hidden></div></div>'
+  const board=$('.battle'),map=$('#mapview'),mini=$('#mini'),world=createWorld(map,mini),cam=world.camera
+  const dragbox=$('#rect'),orders=$('#orders'),selection=$('#selected'),tip=$('#tip'),hint=$('#instruction'),hover=$('#hover'),bar=$('#power')
+  const mapPos=(ev,node=map)=>{const r=node.getBoundingClientRect();return {x:ev.clientX-r.left,y:ev.clientY-r.top}}
+  function center(a,b){
+    following=false
+    cam.x=clamp(a,.4,79.6);cam.y=clamp(b,.4,79.6)
+  }
+  function focus(list){
+    if(!list.length)return
+    center(list.reduce((s,e)=>s+e.x,0)/list.length,list.reduce((s,e)=>s+e.y,0)/list.length)
+  }
+  function zoom(factor,a=map.clientWidth/2,b=map.clientHeight/2){
+    const before=world.point(a,b)
+    cam.zoom=clamp(cam.zoom*factor,.35,2.6)
+    const after=world.point(a,b)
+    center(cam.x+before.x-after.x,cam.y+before.y-after.y)
+  }
+  function pan(x,y){
+    const q=world.point(map.clientWidth/2+x,map.clientHeight/2+y)
+    center(q.x,q.y)
+  }
+  function startView(){
+    center(home.x,home.y)
+    cam.zoom=clamp(Math.min(map.clientWidth/710,map.clientHeight/448),.62,1.77)
+  }
+  startView()
+  let prevSize=map.clientWidth
+  listen(window,'resize',()=>{
+    if(map.clientWidth!==prevSize)cam.zoom=clamp(cam.zoom*Math.sqrt(map.clientWidth/prevSize),.42,2.5)
+    prevSize=map.clientWidth
+  })
+  function setMode(next='',type=null){
+    grid='';mode=next;ui.build=type;ui.power=mode==='power';box=mode==='box'
+    bar.classList.toggle('armed',ui.power)
+    $('#box').classList.toggle('armed',box)
+    map.style.cursor=mode?'crosshair':'default'
+    refresh()
+  }
+  function select(list,multi=false,go=false){
+    following=false
+    if(multi&&list.every(e=>e.p===pid)){
+      const previous=at().filter(e=>e.p===pid)
+      list=previous.filter(e=>!list.includes(e)).concat(list.filter(e=>!previous.includes(e)))
+    }
+    ui.selected=list.map(e=>e.id)
+    setMode()
+    if(go)focus(list)
+    const speaker=list.find(e=>e.p===pid&&unit(e))
+    if(speaker&&!gameOver())soundtrack.say(speaker.type)
+    if(list.length===1&&list[0].p===pid&&p.faction==='josh'&&['scout','rider'].includes(list[0].type))clanSound('tony')
+    else sfx(list.length?'tap':'cancel')
+  }
+  function issue(cmd,point,sound='march'){
+    if(gameOver())return false
+    let err
+    if(session)session.send(cmd)
+    else err=command(g,pid,cmd)
+    if(err){notice(err);sfx('cancel');return false}
+    if(point)ui.marker={x:point.x,y:point.y,time:performance.now(),color:['attack','power'].includes(sound)?'#ffac7e':'#fff199'}
+    if(cmd.ids?.length){
+      const response=replyTo(cmd,g.ids[cmd.target],cmd.ids.map(id=>g.ids[id]).filter(e=>e?.p===pid&&unit(e)))
+      if(response)soundtrack.say(...response)
+    }
+    if(sound!=='power')sfx(sound)
+    setMode();return true
+  }
+  // A tree canopy can be several tiles above its footprint on the canvas.
+  // Snap both the ghost and the issued order when the player hits the art.
+  function buildPoint(pos,target){
+    return target&&target.type===gatheringSites[ui.build]?{x:target.x,y:target.y}:pos
+  }
+  function goTo(pos,target,forced=false,append=false){
+    if(mode==='build')pos=buildPoint(pos,target)
+    const x=clamp(pos.x,.1,79.9),y=clamp(pos.y,.1,79.9)
+    const list=ownUnits(),ids=list.map(e=>e.id)
+    if(gameOver())return
+    if(mode==='power'){issue({kind:'power',x:pos.x,y:pos.y},pos,'power');return}
+    const rallySites=mode==='rally'||!ids.length?producers().filter(b=>!gatheringSites[b.type]):[]
+    if(rallySites.length){
+      for(const b of rallySites){
+        const cmd={kind:'rally',id:b.id,x,y}
+        if(b.type==='market'&&partner(target)&&!tradeGold(b,target,p.age)){
+          notice('Choose a trading partner at least 6 tiles from your market.')
+          continue
+        }
+        if(target&&target!==b)cmd.target=target.id
+        issue(cmd,{x,y},'tap')
+      }
+      return
+    }
+    if(!ids.length){notice('Select a unit first.');return}
+    if(mode==='trade'&&!partner(target)){notice('Choose '+destination+'.');return}
+    if(mode==='build'){
+      const type=ui.build
+      if(type==='school'&&schoolLimit()){setMode();notice('Military School limit reached for this age.');return}
+      if(!canBuild(g,pid,type,pos.x,pos.y)){
+        notice(gatheringSites[type]?'Choose a visible resource with room nearby, or clear ground.':'Choose clear, visible ground away from units and resources.')
+        return
+      }
+      if(issue({kind:'build',type,ids,x,y,append},pos,'build')&&append)setMode('build',type)
+      return
+    }
+    if(!forced&&target&&!['attackMove','move','patrol'].includes(mode)){
+      const repair=target.p===pid&&building(target)&&target.hp<target.maxHp
+      const back=target.p===pid&&deposit(target)&&list.some(e=>e.carrying)
+      const collect=target.type==='relic'&&list.some(e=>e.type==='monk')
+      if(partner(target)&&list.some(e=>e.type==='trader')){
+        issue({kind:'target',ids:list.filter(e=>e.type==='trader').map(e=>e.id),target:target.id,append},target)
+        return
+      }
+      if(!allied(target)&&target.type!=='post'&&(collect||back||target.p!==pid||repair)){
+        if(collect||back||target.p>=0&&!repair||list.some(e=>e.type==='worker')){
+          issue({kind:'target',ids,target:target.id,append},target,target.p<0||back?'march':repair?'build':'attack');return
+        }
+        if(repair){notice('Select a villager to repair.');return}
+      }
+    }
+    issue({kind:['attackMove','patrol'].includes(mode)?mode:'move',ids,x,y,append},{x,y},mode==='attackMove'?'attack':'march')
+  }
+  function click(pos,ev){
+    const e=world.hit(pos.x,pos.y),q=world.point(pos.x,pos.y)
+    if(ev.button===2&&(mode||grid)){setMode();return}
+    if(ev.button===1)return
+    const units=ownUnits()
+    const context=units.length&&e&&((partner(e)&&units.some(f=>f.type==='trader'))||
+      (e.p<0&&e.type!=='post'&&e.type!=='relic'&&units.some(f=>f.type==='worker'))||(e.p>=0&&e.p!==pid&&!allied(e))||
+      (e.type==='relic'&&units.some(f=>f.type==='monk'))||(e.p===pid&&deposit(e)&&units.some(f=>f.carrying)))
+    if(ev.button===2||mode&&mode!=='box'||context||(ev.pointerType==='touch'&&units.length&&(!e||building(e)&&e.p===pid&&e.hp<e.maxHp&&units.some(f=>f.type==='worker')))){
+      goTo(q,e,false,ev.shiftKey);return
+    }
+    if(!e){select([]);return}
+    const dbl=lastClick?.id===e.id&&performance.now()-lastClick.time<350
+    lastClick={id:e.id,time:performance.now()}
+    if((dbl||ev.ctrlKey||ev.metaKey)&&e.p===pid)select(mine().filter(u=>u.type===e.type&&inView(u)),ev.shiftKey)
+    else select([e],ev.shiftKey&&e.p===pid)
+  }
+  const touches=()=>{
+    const [a,b]=[...pointers.values()]
+    return a&&b?{x:(a.x+b.x)*.5,y:(a.y+b.y)*.5,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}:null
+  }
+  function clearDrag(){drag=null;pinch=null;pointers.clear();dragbox.hidden=true;minidrag=null}
+  listen(map,'contextmenu',e=>e.preventDefault())
+  listen(map,'pointerdown',ev=>{
+    ev.preventDefault();map.setPointerCapture(ev.pointerId)
+    const q=mapPos(ev)
+    pointers.set(ev.pointerId,q)
+    if(pointers.size>1){drag=null;dragbox.hidden=true;pinch=touches();return}
+    drag={q,prev:q,pan:ev.button===1||ev.button===2||ev.pointerType==='touch'&&!box,moved:false,button:ev.button,id:ev.pointerId}
+    pointer=q
+  })
+  listen(map,'pointermove',ev=>{
+    const q=mapPos(ev)
+    pointer=q
+    edge=ev.pointerType==='mouse'?q:null
+    if(pointers.has(ev.pointerId))pointers.set(ev.pointerId,q)
+    if(pinch){
+      const t=touches()
+      if(t){zoom(t.d/pinch.d,t.x,t.y);pan(pinch.x-t.x,pinch.y-t.y);pinch=t}
+      return
+    }
+    if(!drag||drag.id!==ev.pointerId)return
+    if(Math.hypot(q.x-drag.q.x,q.y-drag.q.y)>(ev.pointerType==='touch'?10:5))drag.moved=true
+    if(drag.moved){
+      if(drag.pan)pan(drag.prev.x-q.x,drag.prev.y-q.y)
+      else if(!mode||box){
+        dragbox.hidden=false
+        Object.assign(dragbox.style,{left:Math.min(q.x,drag.q.x)+'px',top:Math.min(q.y,drag.q.y)+'px',width:Math.abs(q.x-drag.q.x)+'px',height:Math.abs(q.y-drag.q.y)+'px'})
+      }
+    }
+    drag.prev=q
+  })
+  listen(map,'pointerup',ev=>{
+    pointers.delete(ev.pointerId)
+    if(pinch){if(!pointers.size)clearDrag();return}
+    if(!drag||ev.pointerId!==drag.id)return
+    const q=mapPos(ev)
+    if(drag.moved&&!drag.pan&&(!mode||box)){
+      const list=mine().filter(e=>{
+        if(!unit(e))return false
+        const loc=world.screen(e.x,e.y)
+        return loc.x>=Math.min(q.x,drag.q.x)-5&&loc.x<=Math.max(q.x,drag.q.x)+5&&loc.y>=Math.min(q.y,drag.q.y)-5&&loc.y<=Math.max(q.y,drag.q.y)+cam.zoom*spriteSize(e).height
+      })
+      select(list,ev.shiftKey)
+    }else if(!drag.moved||!drag.pan)click(q,ev)
+    clearDrag()
+    if(ev.pointerType==='touch')pointer=null
+  })
+  listen(map,'pointercancel',clearDrag)
+  listen(map,'pointerleave',()=>{pointer=edge=null})
+  listen(map,'wheel',ev=>{ev.preventDefault();const q=mapPos(ev);zoom(Math.exp(-clamp(ev.deltaY,-200,200)*.0018),q.x,q.y)},{passive:false})
+  listen(mini,'contextmenu',ev=>ev.preventDefault())
+  const miniPos=ev=>{let q=mapPos(ev,mini);return world.miniPoint(q.x,q.y)}
+  listen(mini,'pointerdown',ev=>{
+    ev.preventDefault()
+    const q=miniPos(ev)
+    if(ev.button===2||['attackMove','move','power','rally','patrol'].includes(mode)){goTo(q,null,true,ev.shiftKey);return}
+    mini.setPointerCapture(ev.pointerId);minidrag=ev.pointerId;center(q.x,q.y)
+  })
+  listen(mini,'pointermove',ev=>{if(minidrag===ev.pointerId){const q=miniPos(ev);center(q.x,q.y)}})
+  listen(mini,'lostpointercapture',()=>{minidrag=null})
+  function cycle(list,empty){
+    if(!list.length){notice(empty);return}
+    const e=list[(list.findIndex(u=>u.id===ui.selected[0])+1)%list.length]
+    select([e],false,true)
+  }
+  const findIdle=()=>cycle(idle(),'All villagers are busy.')
+  const findScout=()=>cycle(mine().filter(e=>e.type==='scout'),'Train a scout at your Town Center.')
+  const findArmy=()=>{const list=army();if(!list.length)notice('Build a barracks, archery range or stable to train troops.');else select(list,false,true)}
+  const findKeep=()=>{if(keep())select([keep()],false,true);else center(home.x,home.y)}
+  function powerMode(){
+    if(gameOver())return
+    if(p.cooldown>0){notice('Power ready in '+Math.ceil(p.cooldown/10)+'s.');return}
+    setMode(mode==='power'?'':'power')
+  }
+  function useOrder(action){
+    if(action==='cancel'){setMode();return}
+    if(['economy','military','advanced','back'].includes(action)){
+      setGrid(({economy:'q',military:'w',advanced:'e',back:''})[action]);sfx();return
+    }
+    if(action==='clear'){select([]);return}
+    if(action==='undo'){cancelTrain();return}
+    if(action==='rally'){setMode('rally');return}
+    if(!ownUnits().length){notice('Select units first.');return}
+    if(action==='hold'){issue({kind:'hold',ids:ownUnits().map(e=>e.id)},null,'tap');return}
+    if(action==='stop'){issue({kind:'stop',ids:ownUnits().map(e=>e.id)},null,'cancel');return}
+    setMode(mode===action?'':action)
+  }
+  updateHints()
+  for(const b of board.querySelectorAll('.stat'))b.onclick=()=>notice(b.dataset.tip)
+  $('#relic-total').onclick=()=>{interrupt();guide(resume,0,!!session&&!gameOver());dialog.querySelector('#can-guide')?.scrollIntoView({block:'center'})}
+  $('#home').onclick=$('#flag').onclick=findKeep
+  $('#atlas').onclick=fieldMap
+  $('#army').onclick=findArmy;$('#idle').onclick=findIdle;$('#scout').onclick=findScout
+  $('#box').onclick=()=>setMode(box?'':'box')
+  $('#players').onclick=()=>$('#roster').classList.toggle('fold')
+  $('#zin').onclick=()=>zoom(1.25);$('#zout').onclick=()=>zoom(.8)
+  if(!session){
+    $('#tuned').hidden=!g.tuning
+    $('#tuned').onclick=dev
+  }
+  $('#menu').onclick=menu;$('#learn').onclick=help;bar.onclick=powerMode
+  orders.onclick=ev=>{
+    const b=ev.target.closest('button')
+    if(!b)return
+    if(b.dataset.shortcut){$('#'+b.dataset.shortcut).click();return}
+    if(b.dataset.act){useOrder(b.dataset.act);return}
+    if(b.dataset.type)product(b.dataset.type,ev.shiftKey)
+  }
+  function cancelTrain(){
+    const b=producers().find(b=>b.queue.length)
+    if(!b){notice('Nothing in the training queue.');return}
+    issue({kind:'cancel',id:b.id},null,'cancel')
+  }
+  function product(type,batch=false){
+    if(needsAgeII(type)&&p.age<2){notice('Research Age II at your Town Center.');return}
+    if(type==='school'&&schoolLimit()){notice('Military School limit reached for this age.');return}
+    let eligible=producers().filter(e=>TYPES[e.type].trains.includes(type))
+    if(militaryGrid(at())?.automatic){
+      const required=schoolAge(type)
+      if(p.age<required){notice('Advance to '+ageName(required)+' first.');return}
+      const schools=eligible.filter(b=>b.type==='school')
+      for(const b of schoolChanges(schools,type))issue({kind:'train',id:b.id,type},null,'tap')
+      return
+    }
+    eligible=eligible.filter(b=>b.type!=='school')
+    if(type==='tools'){
+      if(eligible.length&&eligible.every(e=>e.upgraded)){notice('Tools already improved here.');return}
+      eligible=eligible.filter(e=>!e.upgraded)
+      if(eligible.length&&eligible.every(e=>e.queue.length)){notice('Already improving tools.');return}
+      eligible=eligible.filter(e=>!e.queue.length)
+    }else if(TYPES[type].kind==='upgrade'&&eligible.some(b=>b.queue.some(q=>q.type===type))){notice('Already advancing.');return}
+    const price=Object.entries(cost(p,type)).filter(([,v])=>v>0)
+    const missing=price.filter(([k,v])=>p[k]<v).map(([k,v])=>Math.ceil(v-p[k])+' '+resource(k))
+    if(missing.length){notice('Need '+missing.join(' and ')+' more.');return}
+    if(TYPES[type].kind==='building'){setMode('build',type);sfx();return}
+    const sites=eligible.map(e=>({id:e.id,n:e.queue.length}))
+    if(!sites.length){notice('Select a finished production building.');return}
+    let count=batch&&TYPES[type].kind==='unit'?5:1
+    if(count>1){
+      count=Math.min(count,Math.max(0,p.cap-p.pop-p.reserved),...price.map(([k,v])=>Math.floor(p[k]/v)))
+      if(!count){notice(p.cap<200?'Build another house first.':'Population limit reached.');return}
+    }
+    for(let i=0;i<count;i++){
+      sites.sort((a,b)=>a.n-b.n)
+      const next=sites[0]
+      if(next.n>=6){if(!i)notice('Training queue full.');break}
+      if(!issue({kind:'train',id:next.id,type},null,i?'power':'train'))break
+      next.n++
+    }
+  }
+  const bindKey=battleKeys({g,pid,keys,cam,at,select,mine,cycle,inView,unit,building,focus,center,findIdle,findScout,findArmy,
+    idle,army,findKeep,useOrder,fieldMap,powerMode,menu,help,zoom,startView,resume,product,clearMode:()=>setMode(),
+    mode:()=>mode,editBindings:()=>showBindings(resume),cancelTrain,setGrid,grid:()=>grid,
+    follow:()=>{if(!ownUnits().length){notice('Select a unit to follow.');return}following=!following;notice(following?'Following selection':'Camera unlocked',1400)},
+    latest:()=>lastEvent})
+  listen(window,'keydown',bindKey);listen(window,'keyup',e=>keys.delete(e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase()))
+  listen(window,'blur',()=>{keys.clear();clearDrag()})
+  listen(document,'visibilitychange',()=>{last=performance.now();if(document.hidden&&!session&&!dialog.open&&!gameOver())menu()})
+  function describe(el,text,r){
+    el.textContent=text;el.hidden=false
+    el.style.left=clamp((r.left+r.right-el.offsetWidth)/2,6,innerWidth-el.offsetWidth-6)+'px'
+    el.style.top=(r.top>el.offsetHeight+16?r.top-el.offsetHeight-8:r.bottom+8)+'px'
+  }
+  listen(board,'pointerover',ev=>{
+    let b=ev.target.closest('[data-tip]')
+    if(b===tipSource)return
+    tipSource=b;tip.hidden=true
+    if(!b||ev.pointerType==='touch'||drag)return
+    describe(tip,b.dataset.tip,b.getBoundingClientRect())
+  })
+  listen(board,'pointerout',ev=>{if(!ev.relatedTarget||!board.contains(ev.relatedTarget)){tipSource=null;tip.hidden=true}})
+  function routeHint(e){
+    if(!partner(e))return ''
+    const selected=at().find(b=>b.p===pid&&(b.type==='market'||b.type==='trader'))
+    if(!selected)return ''
+    const start=selected.type==='trader'?g.ids[selected.home]:selected
+    if(!start||start.progress!==1)return ''
+    const amount=tradeGold(start,e,p.age)
+    return amount?' · +'+amount+' '+money.ticker+' per trip':' · Too close (6 tiles minimum)'
+  }
+  function hoverInfo(){
+    if(!pointer||drag||dialog.open||(mode&&mode!=='trade'&&mode!=='rally')||ui.hover==null){hover.hidden=true;return}
+    const e=g.ids[ui.hover]
+    if(!e){hover.hidden=true;return}
+    let title=label(e)
+    if(e.type==='relic')title+=' · Recover with a monk · +1 '+money.ticker+'/s'
+    else if(e.type==='post')title+=' · Neutral'+routeHint(e)
+    else if(e.p<0){
+      if(e.solid)title+=' · Harvest to clear'
+      if(e.type==='gold')title+=' · '+money.name
+      if(e.type==='food')title+=' · Food'
+      title+=' · '+Math.ceil(e.amount)+' remaining'
+      const bonus=gatherPercent(g,p,e)-100
+      if(bonus)title+=' · +'+bonus+'% gathering'
+    }else{
+      if(skin(e.faction,e.type,e.age))title+=' · '+TYPES[e.type].name
+      title+=' · '+ownerName(e)+' · '+Math.ceil(e.hp)+' HP'+routeHint(e)
+    }
+    const r=map.getBoundingClientRect(),x=r.left+pointer.x,y=r.top+pointer.y
+    describe(hover,title,{left:x,right:x,top:y-20,bottom:y+16})
+  }
+  const cmdButton=id=>{
+    const [icon,label,desc,fallback]=actions[id]
+    const key=({attackMove:'attack',stop:'stop',hold:'hold',patrol:'patrol',undo:'cancelTrain'})[id]
+    const hotkey=key?binding(key):fallback
+    const marker=['economy','military','advanced'].includes(id)?'<kbd>'+hotkey+'</kbd>':''
+    return '<button class="cmd basic" data-act="'+id+'" data-tip="'+esc(desc+(hotkey?' ('+hotkey+')':''))+'">'+I(icon)+marker+'<span>'+label+'</span></button>'
+  }
+  // Display canonical shortcuts even when a legacy sequence still works.
+  const buildKeys={house:'Q Q',tower:'Q Z',mill:'Q W',lumber:'Q E',mine:'Q R'}
+  for(const menu of ['w','e'])for(const [key,type] of Object.entries(plans[menu]))buildKeys[type]=menu.toUpperCase()+' '+key
+  function option(type){
+    const t=statsFor(p,type),troops=militaryGrid(at()),free=troops?.automatic
+    const key=troops?.keys[type]||buildKeys[type]||({worker:'Q',scout:'W',age:'E',age3:binding('age3'),monk:at()[0]?.type==='monastery'?'Q':'E',trader:'Q',tools:'Q'})[type]
+    const hotkey=!key||key==='Unbound'?'':'<kbd>'+esc(key)+'</kbd>'
+    const productName=free&&type==='siege'?unitName(p.faction,type,3):myName(type)
+    const n=type==='tools'?'Tools':t.kind==='upgrade'?'Advance':productName
+    const kind=skin(p.faction,type,p.age)?' · '+t.name:''
+    let text=type==='age'?tips.age+(c.age?' '+c.age:''):duties[type]||skin(p.faction,type,p.age)?unitTip(p.faction,type,p.age):tips[type]
+    if(gatheringSites[type])text+=' Target the matching resource to build nearby and gather.'
+    if(type==='mill'&&p.faction==='husky')text+=' Also adds 8 population.'
+    if(type==='school')text+=' Build up to '+(p.age+1)+' this age.'
+    const price=free?[]:Object.entries(cost(p,type)).filter(([,n])=>n>0)
+    const productionBonus=t.kind==='building'?0:p.productionBonus||0
+    const timer=free?schoolTime(type):Math.ceil(t.time*100/(100+productionBonus))
+    const locked=(free&&p.age<schoolAge(type))?ageName(schoolAge(type)):needsAgeII(type)&&p.age<2?'Age II':''
+    const priceText=free?'Free every '+timer/10+'s':price.map(([k,v])=>v+' '+resource(k)).join(', ')+' · '+timer/10+'s'
+    let caption=locked||price.map(([k,v])=>res(k)+v).join(''),extra=''
+    if(free){
+      const schools=producers().filter(b=>b.type==='school')
+      const chosen=schools.every(b=>b.autoType===type)
+      const active=chosen&&schools.every(b=>!b.paused)
+      const action=active?'Pause':chosen?'Resume':'Train'
+      caption=locked||(chosen?action:'Free · '+timer/10+'s')
+      text=action+' '+productName+' at '+(schools.length>1?'all selected schools.':'this school.')+' '+text
+      extra=' data-auto="true" aria-pressed="'+active+'"'
+      if(chosen)extra+=' data-current="'+(active?'active':'paused')+'"'
+    }
+    const title=[hotkey&&key,productName+kind,locked&&('Requires '+locked),priceText,text].filter(Boolean).join(' · ')
+    return '<button class="cmd" data-type="'+type+'"'+extra+' aria-label="'+esc(productName+kind)+'" aria-description="'+esc(title)+'" data-tip="'+esc(title)+'">'+miniature(type)+hotkey+'<span>'+n+'</span><small>'+caption+'</small></button>'
+  }
+  function primaryAction(e){
+    if(mode)return cmdButton('cancel')
+    if(gameOver())return '<p class="empty-state">Spectating the battlefield</p>'
+    if(partner(e))return '<p class="empty-state">Send a trader here from your market.</p>'
+    if(allied(e))return '<p class="empty-state">Ally · Team '+p.team+'</p>'
+    if(!e||e.p!==pid)return '<p class="empty-state">Select a villager to build or your Town Center to train units.</p>'
+    if(building(e)){
+      if(e.progress<1)return '<p class="empty-state">Send villagers to finish construction.</p>'
+      const troops=militaryGrid(at())
+      const opts=(troops?.units||TYPES[e.type].trains).filter(t=>{
+        if(t==='monk')return p.age>=2
+        if(t==='tools')return producers().some(b=>gatheringSites[b.type]&&!b.upgraded&&!b.queue.length)
+        if(t==='age'||t==='age3')return p.age===(t==='age'?1:2)&&!e.queue.some(q=>q.type===t)
+        return true
+      })
+      const buttons=opts.map(option).join('')+(opts.some(t=>TYPES[t].kind==='unit')?cmdButton('rally'):'')+(producers().some(b=>b.queue.length)?cmdButton('undo'):'')
+      if(!buttons&&e.upgraded)return '<p class="empty-state">Improved tools · +30% within 7 tiles</p>'
+      return buttons||'<p class="empty-state">'+tips[e.type]+'</p>'
+    }
+    if(ownUnits().every(e=>e.type==='worker')){
+      if(grid){
+        const plansHere=grid==='q'?['mill','lumber','mine']:Object.values(plans[grid])
+        return plansHere.filter(type=>type!=='school'||p.faction==='mooks').map(option).join('')+cmdButton('back')
+      }
+      return ['house','tower'].map(option).join('')+['economy','military','advanced','stop'].map(cmdButton).join('')
+    }
+    if(ownUnits().every(u=>u.type==='trader'))return ['trade','move','stop','clear'].map(cmdButton).join('')
+    if(ownUnits().every(u=>u.type==='monk'))return ['move','stop','clear'].map(cmdButton).join('')
+    return ['move','attackMove','stop','hold','patrol','clear'].map(cmdButton).join('')
+  }
+  function info(list,e){
+    if(!e)return '<div class="overview">'+badge(p.faction)+'<div><h3>'+c.name+'</h3><p>Destroy every rival Town Center.</p></div></div>'
+    const title=list.length>1?list.length+(list.every(building)?' buildings':list.every(unit)?' units':' selected'):label(e)
+    return miniature(e.type)+'<div class="details"><h3>'+title+'</h3><div class="health"><i></i></div><p id="state"></p><p id="queue"></p></div>'
+  }
+  function instruction(e){
+    if(gameOver())return 'Battle report'
+    if(grid==='q')return 'W Mill · E Lumber · R Mining · Esc Back'
+    if(grid==='w')return 'Q Barracks · W Archery Range · E Stable'+(p.faction==='mooks'?' · D Military School':'')
+    if(grid==='e')return 'A Workshop · S Market · D Monastery · Esc Cancel'
+    if(mode==='trade'||mode==='rally'&&e?.type==='market')return 'Choose '+destination+' at least 6 tiles away'
+    if(mode==='rally'&&e?.type==='monastery')return 'Choose a Bud Light can for new monks to recover'
+    if(mode==='rally')return 'Choose a rally point or resource for new units'
+    if(mode==='patrol')return 'Select the far end of your patrol route'
+    if(mode==='box')return 'Drag over your units to select them'
+    if(mode==='build'&&gatheringSites[ui.build]){
+      const target={mill:'food',mine:'a gold vein',lumber:'a tree'}[ui.build]
+      return 'Choose '+target+' to build beside it and gather, or select clear ground'
+    }
+    if(mode==='build')return 'Place '+TYPES[ui.build].name.toLowerCase()+' on clear ground'
+    if(mode==='power')return power.name+(p.faction==='josh'?' · Target your own units to heal and speed them up':' · Target a visible area')
+    if(mode==='attackMove')return 'Choose a destination to attack along the way'
+    if(mode==='move')return 'Choose a destination'
+    if(!e)return touch()?'Tap to select · Drag to pan · Pinch to zoom':'Drag to select · Right-click to order · Arrows to pan'
+    if(e.type==='monk'&&e.p===pid)return e.carrying?'Carrying Bud Light · Return to a monastery or Town Center':'Recover a Bud Light can for 1 '+money.ticker+' per second'
+    if(partner(e))return 'Send a trader here from your market · Longer routes pay more'
+    if(allied(e))return 'Ally · '+g.players[e.p].name+' · Team '+p.team
+    if(e.type==='gold')return 'Mine '+money.name+' ('+money.ticker+') with a villager'
+    if(e.type==='food')return 'Send villagers here to gather '+meal.name+' for food'
+    if(e.type==='trader'&&e.p===pid){
+      if(e.order?.kind==='trade')return (e.order.returning?'Returning home':'Outbound')+' · +'+e.order.gold+' '+money.ticker+' per trip · Stop to cancel'
+      return (touch()?'Tap':'Right-click')+' '+destination+' to start trading'
+    }
+    if(e.solid)return 'Harvest this oak with a villager to open a route'
+    if(e.p!==pid)return e.p<0?tips[e.type]:'Select your troops to attack.'
+    if(building(e)) {
+      if(e.progress<1)return touch()?'Tap with villagers selected to build faster':'Right-click with villagers to build faster'
+      if(gatheringSites[e.type])return '+'+(e.upgraded?30:15)+'% '+resource(gatheringSites[e.type])+' within 7 tiles · Bonuses do not stack'
+      if(e.type==='keep'&&!mine().some(b=>['barracks','range','stable','school'].includes(b.type)))return 'Select a villager and choose Military to build a training site'
+      if(e.type==='monastery')return 'Rally to a Bud Light can · Train a monk to bring it home'
+      if(e.type==='market')return 'Rally to '+destination+' · New traders follow this route'
+      if(e.type==='keep'&&p.age===2&&!e.queue.some(q=>q.type==='age3'))return 'Advance to Age III for +25% military damage and +50% trade income'
+      if(e.type==='keep'&&p.faction==='mooch')return p.productionBonus?'Production and research speed +'+p.productionBonus+'%':'Build 3 structures within 12 tiles for +10% production and research speed'
+      const troops=militaryGrid(at())
+      if(troops?.automatic)return 'Free training · Pick a new troop to restart or the current one to pause or resume'
+      if(troops?.units.length>1)return troops.units.map(t=>troops.keys[t]+' '+TYPES[t].name).join(' · ')+' · Tab cycles buildings'
+      return tips[e.type]
+    }
+    const verb=touch()?'Tap':'Right-click'
+    if(e.type==='worker'&&ownUnits().every(u=>u.type==='worker'))return verb+' a resource to gather, or choose a building'
+    if(ui.selected.length===1&&skin(e.faction,e.type,e.age)&&e.type!=='scout')return TYPES[e.type].name+' · '+duties[e.type]
+    if(e.type==='scout')return verb+' the fog to explore new ground'
+    return verb+' to move or attack · Use attack-move to fight en route'
+  }
+  hint.onclick=()=>{if(gameOver())results();else if(mode)setMode();else help()}
+  function refresh(){
+    const fog=vision(g,pid)
+    ui.selected=ui.selected.filter(id=>{
+      const e=g.ids[id]
+      return e&&(e.p===pid||g.winner!==null||p.dead&&!teamAlive()||fog[Math.floor(e.x)+80*Math.floor(e.y)]>=(e.p<0?1:2))
+    })
+    const list=at(), e=list[0]
+    if(!list.length)grid=''
+    if(!list.length&&['trade','rally','move','attackMove','build'].includes(mode)){mode='';ui.build=null}
+    const productionStamp=building(e)&&list.map(b=>[b.progress===1,b.autoType,b.paused,b.upgraded].join(':')).join('|')
+    const newStamp=[ui.selected.join('-'),mode,grid,ui.build,productionStamp,p.productionBonus,p.age,e?.age,e?.carrying,e?.order?.returning,e?.relics,e?.upgraded,building(e)&&producers().some(b=>b.queue.length),e?.progress<1,e?.queue?.some(q=>TYPES[q.type].kind==='upgrade'),gameOver()].join('/')
+    if(stamp!==newStamp){
+      stamp=newStamp
+      tip.hidden=true;tipSource=null
+      selection.innerHTML=info(list,e)
+      orders.innerHTML=primaryAction(e)
+      for(const cv of board.querySelectorAll('canvas[data-sprite]')){
+        const model=selection.contains(cv)?e:null
+        const owner=model?.p>=0?g.players[model.p]:p
+        const preview=cv.dataset.sprite==='siege'&&cv.closest('[data-auto]')?{...owner,age:3}:owner
+        sprite(cv,cv.dataset.sprite,preview,model)
+      }
+    }
+    write(hint,instruction(e))
+    hint.classList.toggle('important',!!mode||gameOver())
+    if(e){
+      const total=list.reduce((v,x)=>v+x.maxHp,0),hp=list.reduce((v,x)=>v+x.hp,0)
+      const value=e.p<0?e.amount:e.progress<1?e.progress*total:hp
+      $('.health i').style.width=clamp(value/total*100,0,100)+'%'
+      $('.health i').style.background=e.p<0?'var(--gold)':g.players[e.p].color
+      const organic=e.p<0
+      let status=organic?Math.ceil(e.amount)+' '+resource(e.type):Math.ceil(hp)+' / '+total+' HP'
+      let queue=''
+      const bonus=organic?gatherPercent(g,p,e)-100:0
+      if(bonus)queue='+'+bonus+'% gathering'
+      if(e.p>=0&&e.p!==pid)queue=ownerName(e)
+      else if(list.length>1){
+        const counts={}
+        for(const u of list)counts[u.type]=1+(counts[u.type]||0)
+        queue=Object.entries(counts).map(([k,v])=>v+' '+myName(k)).join(' · ')
+      }else if(e.progress<1)queue='Building · '+Math.floor(e.progress*100)+'%'
+      else if(e.stun)queue='Stunned · '+Math.ceil(e.stun/10)+'s'
+      else if(e.type==='school'){
+        const state=e.paused?'Paused':p.pop+p.reserved>=p.cap?'Pop full':e.autoLeft===0?'Blocked':Math.ceil(e.autoLeft/10)+'s'
+        queue=state+' · '+myName(e.autoType)
+      }
+      else if(e.queue?.length){
+        const job=e.queue[0]
+        const seconds=Math.ceil(job.left/(10*(1+(p.productionBonus||0)/100)))
+        queue=myName(job.type)+' · '+(job.left?seconds+'s':'Needs housing')+(e.queue.length>1?' (+'+(e.queue.length-1)+')':'')
+      }else if(unit(e)){
+        const action=e.order?.kind
+        queue=e.foe?'Fighting':action==='gather'?'Gathering '+resource(e.order.resource):({move:'Marching',attackMove:'Attack-moving',attack:'Attacking',build:'Building'})[action]||'Idle'
+      }
+      if(e.hasteUntil>=g.tick&&e.p===pid)queue='Haste · '+Math.ceil((e.hasteUntil-g.tick+1)/10)+'s'
+      if((e.type==='monastery'||e.type==='keep'&&e.relics)&&e.p===pid&&e.progress===1&&list.length===1){
+        if(!queue)queue=(e.relics||0)+' stored · +'+(e.relics||0)+' '+money.ticker+'/s'
+        else status+=' · '+(e.relics||0)+' cans'
+      }
+      if(e.type==='relic')status='Relic · +1 '+money.ticker+'/s'
+      if(e.type==='post')status='Neutral post'
+      if(e.type==='market'&&e.p===pid&&e.progress===1&&!queue){
+        const target=g.ids[e.rally?.target]
+        queue=partner(target)?'Route · +'+tradeGold(e,target,p.age)+' '+money.ticker:'No trade route'
+      }
+      if(e.type==='trader'&&e.p===pid&&e.order?.kind==='trade'&&list.length===1)queue=(e.order.returning?'Returning':'Outbound')+' · +'+e.order.gold+' '+money.ticker
+      if(e.carrying)queue='Carrying Bud Light'
+      else if(e.order?.kind==='collect')queue='Recovering relic'
+      else if(e.order?.kind==='patrol')queue='Patrolling'
+      else if(e.order?.kind==='hold')queue='Holding ground'
+      if(e.pending?.length)queue+=' · +'+e.pending.length
+      write($('#state'),status);write($('#queue'),queue)
+    }
+    for(const b of orders.querySelectorAll('[data-type]')){
+      const t=b.dataset.type
+      if(b.dataset.auto){
+        const locked=p.age<schoolAge(t)
+        b.classList.toggle('short',locked)
+        if(b.dataset.current){
+          const schools=list.filter(x=>x.type==='school'&&x.progress===1)
+          const first=Math.min(...schools.map(x=>x.autoLeft))
+          b.style.setProperty('--trained',(1-first/schoolTime(t))*100+'%')
+          write(b.querySelector('small'),b.dataset.current==='paused'?'Resume':p.pop+p.reserved>=p.cap?'Pop full':'Pause · '+Math.ceil(first/10)+'s')
+        }
+        continue
+      }
+      const more=Object.entries(cost(p,t)).some(([k,v])=>p[k]<v)
+      const limited=t==='school'&&schoolLimit()
+      if(t==='school'&&limited!==b.classList.contains('limited')){
+        b.classList.toggle('limited',limited)
+        b.querySelector('small').innerHTML=limited?'Limit '+(p.age+1):Object.entries(cost(p,t)).filter(([,v])=>v>0).map(([k,v])=>res(k)+v).join('')
+      }
+      b.classList.toggle('short',more||limited||needsAgeII(t)&&p.age===1)
+    }
+    const workers=mine().filter(u=>u.type==='worker')
+    for(const r of ['food','wood','gold']){
+      write($('#res-'+r),Math.floor(p[r]))
+      write($('#gather-'+r),workers.filter(w=>w.order?.kind==='gather'&&w.order.resource===r).length)
+    }
+    write($('#relic-total b'),p.relics)
+    if(p.relics>lastRelics){
+      notice('Bud Light secured · +'+p.relics+' '+money.ticker+' per second',3500)
+      lastEvent=home;lastRelics=p.relics;sfx('ready')
+    }
+    if(p.relics<lastRelics)lastRelics=p.relics
+    write($('#res-pop'),p.pop+'/'+p.cap)
+    write($('#age'),ageName(p.age)+(teams?' · Team '+p.team:''));write($('#time'),formatTime(g.tick))
+    write($('#idle span'),'Idle ('+idle().length+')')
+    $('#idle').classList.toggle('waiting',idle().length>0)
+    const living=g.players.filter(u=>!u.dead)
+    write($('#players span'),teams?'Team '+p.team+' · '+living.filter(u=>u.team===p.team).length+'/'+lineup.filter(u=>u.team===p.team).length+' TCs':living.length+(living.length===1?' TC':' TCs'))
+    if($('#names').childElementCount!==g.players.length||alive!==living.length){
+      $('#names').innerHTML=lineup.map((u,i)=>{
+        const mine=teams&&u.team===p.team
+        const separate=teams&&i>0&&lineup[i-1].team!==u.team
+        const tag=teams?'<b class="side-tag">T'+u.team+'</b>':''
+        const desc=(teams?'Team '+u.team+' · ':'')+clans[u.faction].name
+        return '<div class="'+[u.dead?'fallen':'',mine?'allied-seat':'',separate?'team-break':''].join(' ')+'" title="'+esc(desc)+'" style="--player:'+u.color+'">'+tag+I('Castle')+'<span>'+esc(u.name)+(u.id===pid&&session&&u.name.toLowerCase()!=='you'?' (you)':'')+'</span>'+(u.bot?'<small>AI</small>':'')+'</div>'
+      }).join('')
+      if(alive>living.length&&!gameOver())notice('A Town Center has fallen. '+living.length+' clans remain.')
+      alive=living.length
+    }
+    const cooling=p.cooldown>0
+    bar.classList.toggle('cooling',cooling)
+    bar.style.setProperty('--rest',100*p.cooldown/power.cd+'%')
+    write(bar.querySelector('small'),cooling?Math.ceil(p.cooldown/10)+'s':'Ready')
+    const castle=keep()
+    if(castle&&castle.hurt>g.tick-10&&g.tick-lastAlert>110){
+      lastAlert=g.tick;lastEvent=home;notice('Your Town Center is under attack!',3500);sfx('alert')
+    }
+    sounds(fog)
+    if(lastAge!==p.age){
+      lastAge=p.age;notice(ageName(p.age)+' · '+(p.age===3?tips.age3:ageDetail),4400)
+      if(p.faction==='salmon'&&p.age===2)clanSound('glasses')
+      else sfx('ready')
+    }
+    if(queueLast&&p.reserved<queueLast&&!gameOver()){lastEvent=mine().filter(unit).at(-1)||home;sfx('ready')}
+    queueLast=p.reserved
+  }
+  function resume(){
+    hideModal();updateHints();paused=false;keys.clear();last=performance.now()
+  }
+  function interrupt(){
+    paused=!session;edge=null;keys.clear();clearDrag();tip.hidden=hover.hidden=true
+  }
+  function fieldMap(){interrupt();fieldGuide(g,pid,cam,center,resume,!!session&&!gameOver())}
+  function help(){interrupt();guide(resume,0,!!session&&!gameOver())}
+  function dev(){
+    if(session||gameOver())return
+    interrupt()
+    editBalance({values:g.tuning||{},initialType:at().find(unit)?.type,
+      faction:p.faction,onBack:menu,onApply:values=>{
+        applyTuning(g,values)
+        power=powerFor(p)
+        $('#tuned').hidden=!g.tuning
+        stamp=''
+        resume()
+        refresh()
+        notice(g.tuning?'Dev Mode applied to all players in this skirmish.':'Standard rules restored.')
+      }})
+  }
+  function menu(){
+    if(gameOver()){results();return}
+    interrupt()
+    showModal('<h2>'+(session?'Battle menu':'Game paused')+'</h2><div class="summary">'+maps[g.map]+' · '+(session?'Online · Battle continues':levels[g.difficulty]+' bots')+' · '+formatTime(g.tick)+'</div>'+
+    '<div class="pause-options">'+button('continue','Resume','Play','gold')+button('how','How to play','BookOpen')+button('roster-guide','Clan roster','Shield')+button('binds','Hotkeys','Settings')+button('macros','Macros','List')+
+    (!session?button('speed','Speed ×'+scale,'Timer')+button('balance',g.tuning?'Dev Mode · On':'Dev Mode','SlidersHorizontal'):'')+button('concede',session?'Surrender':'End skirmish','Flag')+'</div>'+audioSettings()+'<div class="row">'+soundControl('menu-sound')+fullControl('menu-full')+'</div>',resume)
+    bindAudioSettings()
+    $('#continue').onclick=resume
+    if(!session)$('#balance').onclick=dev
+    $('#binds').onclick=()=>showBindings(menu)
+    $('#macros').onclick=()=>editMacros(menu)
+    $('#how').onclick=()=>guide(menu,0,!!session)
+    $('#roster-guide').onclick=()=>roster(p.faction,menu,!!session)
+    if($('#speed'))$('#speed').onclick=ev=>{scale=scale===1?1.5:scale===1.5?2:1;ev.currentTarget.innerHTML=I('Timer')+'Speed ×'+scale}
+    $('#concede').onclick=()=>{
+      showModal('<h2>'+(session?'Surrender your Town Center?':'End this skirmish?')+'</h2><p class="summary">'+(session?'Your army will fall and the remaining clans will keep playing.':'Your current battle will end.')+'</p><div class="row">'+button('back','Cancel','X')+button('confirm','Leave battle','LogOut','gold')+'</div>',menu)
+      $('#back').onclick=menu;$('#confirm').onclick=leave
+    }
+  }
+  async function leave(){
+    try{if(session)await session.leave();exit()}catch(e){notice(e.message)}
+  }
+  function results(){
+    interrupt()
+    const winner=won(p),end=g.winner!==null,stillIn=!end&&teamAlive()
+    const title=winner?'Victory':g.winner===-1?'Draw':stillIn?'Town Center lost':'Defeat'
+    let subtitle='Your Town Center fell. The battle continues.'
+    if(stillIn)subtitle='Your allies are still fighting. Spectate to follow Team '+p.team+'.'
+    else if(g.winner===-1)subtitle='All Town Centers fell.'
+    else if(end&&teams)subtitle='Team '+g.players[g.winner].team+' defeated every rival Town Center.'
+    else if(end)subtitle=winner?'Your Town Center is the last one standing.':'Last Town Center standing · '+esc(g.players[g.winner].name)
+    const watch=!end||session
+    showModal('<div class="finish">'+I(winner?'Trophy':'Flag')+'<h2>'+title+'</h2><p>'+subtitle+'</p><div class="summary">'+maps[g.map]+' · '+formatTime(g.tick)+'</div></div>'+
+      '<div class="scores"><strong>Clan</strong><strong>Units slain</strong><strong>Buildings razed</strong>'+lineup.map(u=>'<div style="color:'+u.color+'">'+(teams?'T'+u.team+' · ':'')+esc(u.name)+(won(u)?' ★':'')+'</div><div>'+u.kills+'</div><div>'+u.buildings+'</div>').join('')+'</div>'+
+      '<div class="row">'+button('exit','Main menu','LogOut')+(!session?button('again','Play again','RotateCcw',watch?'outline':'gold'):'')+(watch?button('spectate',end?'View map':'Spectate','Eye','gold'):'')+'</div>',resume,true)
+    $('#exit').onclick=leave
+    if($('#again'))$('#again').onclick=retry
+    if($('#spectate'))$('#spectate').onclick=()=>{resume()}
+  }
+  function frame(now){
+    if(stopped)return
+    const dt=clamp(now-last,0,250)
+    last=now
+    if(session)ui.alpha=session.advance()
+    else if(!paused&&g.winner===null){
+      elapsed+=dt*scale
+      while(elapsed>=100&&g.winner===null){tick(g);elapsed-=100}
+      ui.alpha=elapsed/100
+    }
+    if(gameOver()&&(!over||g.winner!==null&&over==='watch')){
+      over=g.winner!==null?'end':'watch'
+      soundtrack.stop()
+      sfx(won(p)?'won':g.winner===null&&teamAlive()?'alert':'lost');select([]);results()
+    }
+    if(updated!==g.tick){updated=g.tick;refresh()}
+    if(!dialog.open&&following){
+      const units=ownUnits()
+      if(units.length){focus(units);following=true}else following=false
+    }
+    if(edge&&!dialog.open&&!drag&&!mode&&!keys.size){
+      const d=Math.min(dt,40)*.44
+      const x=edge.x<5?-1:edge.x>map.clientWidth-5?1:0,y=edge.y<4?-1:edge.y>map.clientHeight-4?1:0
+      if(x||y)pan(x*d,y*d)
+    }
+    if(!dialog.open&&keys.size){
+      const d=Math.min(dt,48)*.68
+      pan(((keys.has('d')||keys.has('arrowright'))-(keys.has('a')||keys.has('arrowleft')))*d,((keys.has('s')||keys.has('arrowdown'))-(keys.has('w')||keys.has('arrowup')))*d)
+    }
+    ui.mouse=pointer?world.point(pointer.x,pointer.y):null
+    const target=pointer&&!drag?world.hit(pointer.x,pointer.y):null
+    if(mode==='build'&&pointer)ui.mouse=buildPoint(ui.mouse,target)
+    if(!mode)map.style.cursor=target?'pointer':'default'
+    ui.hover=target?.id??null
+    if(!paused||!updated||gameOver()&&!dialog.open)world.draw(g,pid,ui)
+    if(!paused)hoverInfo()
+    anim=requestAnimationFrame(frame)
+  }
+  if(innerWidth<760)$('#roster').classList.add('fold')
+  ui.selected=keep()?[keep().id]:[]
+  refresh()
+  soundtrack.hide(document.hidden)
+  soundtrack.start()
+  anim=requestAnimationFrame(frame)
+  return ()=>{stopped=true;soundtrack.stop();cancelAnimationFrame(anim);controls.abort();notice('');hideModal()}
+}

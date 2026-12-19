@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="58" height="62" viewBox="0 0 58 62" role="img" aria-label="Age of Mook">
+  <defs>
+    <linearGradient id="gilt" x2="0" y2="1">
+      <stop stop-color="#fff4b9"/><stop offset=".46" stop-color="#f7c970"/><stop offset=".78" stop-color="#b67526"/><stop offset="1" stop-color="#f3cf82"/>
+    </linearGradient>
+    <linearGradient id="enamel" x2=".3" y2="1">
+      <stop stop-color="#295166"/><stop offset=".6" stop-color="#112c41"/><stop offset="1" stop-color="#091827"/>
+    </linearGradient>
+    <linearGradient id="letters" x2="0" y2="1">
+      <stop stop-color="#fff6ce"/><stop offset=".58" stop-color="#f7d684"/><stop offset="1" stop-color="#d5953c"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#gilt)" d="M29 0Q42 6 57 6L55 30Q53 49 29 62Q5 49 3 30L1 6Q16 6 29 0Z"/>
+  <path fill="url(#enamel)" stroke="#0b1720" stroke-width="1.5" d="M29 4Q41 9 53.5 9L52 30Q50 47 29 58Q8 47 6 30L4.5 9Q17 9 29 4Z"/>
+  <path fill="#020e20" opacity=".28" d="M29 4Q41 9 53.5 9L52 30Q50 47 29 58Z"/>
+  <path fill="url(#gilt)" d="M12 12Q20 11 29 7Q38 11 46 12L33 12L29 16L25 12ZM16 42L25 45L29 41L33 45L42 42L29 52Z"/>
+  <path fill="url(#letters)" fill-rule="evenodd" d="M8 37L17 16H21L29 38H22L23 36L22 33H15L14 36L15 38H8ZM16 29H21L18.5 22ZM30 16H36L39.5 25L43 16H50L48.5 19V37L44 39V24L39.5 34L35 24V36L36 38H30L31 36V19Z"/>
+</svg>

@@ -1,0 +1,14 @@
+node_modules/
+/outputs/
+target/
+*.ppm
+*.log
+*.sqlite*
+*.db
+.env*
+.npmrc
+__pycache__/
+*.wav
+/scripts/audio/words.txt
+.DS_Store
+Thumbs.db

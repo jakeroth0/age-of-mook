@@ -1,0 +1,193 @@
+// Dependency-free host for a trusted local network. Launch from the bundle
+// with Node.js 24 or newer. Only files in public/ can be served as assets.
+import { DatabaseSync } from 'node:sqlite'
+import { createServer } from 'node:http'
+import { networkInterfaces, homedir } from 'node:os'
+import { join, resolve, dirname, extname, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { mkdir, readFile, realpath } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { privateAddress } from './address.mjs'
+
+const root = dirname(fileURLToPath(import.meta.url))
+const port = 8080
+const migration = `CREATE TABLE \`actions\` (
+	\`seq\` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	\`code\` text NOT NULL,
+	\`seat\` integer NOT NULL,
+	\`nonce\` text NOT NULL,
+	\`tick\` integer NOT NULL,
+	\`body\` text NOT NULL,
+	FOREIGN KEY (\`code\`) REFERENCES \`rooms\`(\`code\`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX \`actions_once\` ON \`actions\` (\`code\`,\`seat\`,\`nonce\`);--> statement-breakpoint
+CREATE INDEX \`actions_replay\` ON \`actions\` (\`code\`,\`seq\`);--> statement-breakpoint
+CREATE TABLE \`rooms\` (
+	\`code\` text PRIMARY KEY NOT NULL,
+	\`revision\` integer DEFAULT 0 NOT NULL,
+	\`expires\` integer NOT NULL,
+	\`started\` integer,
+	\`lobby\` text NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX \`rooms_expiry\` ON \`rooms\` (\`expires\`);`
+
+// Adapt synchronous built-in SQLite to the same prepared query API used by
+// the hosted relay. A batch is atomic even if the second statement fails.
+export function localStore(db) {
+  db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 2000')
+  if (db.prepare('PRAGMA user_version').get().user_version === 0) {
+    db.exec('BEGIN IMMEDIATE;\n' + migration + '\nPRAGMA user_version = 1; COMMIT;')
+  }
+  const cache = new Map()
+  return {
+    prepare(sql) {
+      if (!cache.has(sql)) cache.set(sql, db.prepare(sql))
+      const statement = cache.get(sql)
+      return {
+        bind(...values) {
+          return {
+            first: () => statement.get(...values) || null,
+            run: () => ({ meta:statement.run(...values) }),
+            all: () => ({ results:statement.all(...values) })
+          }
+        }
+      }
+    },
+    batch(statements) {
+      db.exec('BEGIN')
+      try {
+        const results = statements.map(q => q.all())
+        db.exec('COMMIT')
+        return results
+      } catch (err) {
+        db.exec('ROLLBACK')
+        throw err
+      }
+    }
+  }
+}
+
+const types = new Map(Object.entries({
+  '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
+  '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.webp':'image/webp',
+  '.png':'image/png', '.jpg':'image/jpeg', '.woff2':'font/woff2', '.ttf':'font/ttf',
+  '.txt':'text/plain; charset=utf-8', '.json':'application/json', '.pcm':'application/octet-stream'
+}))
+
+export function handler(publicRoot, db, relay) {
+  return async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Cache-Control', 'no-cache')
+    const fail = (status, text) => {
+      res.writeHead(status, {'Content-Type':'application/json'})
+      res.end(JSON.stringify({error:text}))
+    }
+    try {
+      const url = new URL(req.url, 'http://localhost')
+      if (url.pathname === '/api/rooms') {
+        if (req.method !== 'POST') return fail(405, 'Use POST.')
+        if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) {
+          return fail(403,'Open the game directly on the host.')
+        }
+        const chunks = []
+        let size = 0
+        for await (const chunk of req) {
+          size += chunk.length
+          if (size > 16384) return fail(413,'Request too large.')
+          chunks.push(chunk)
+        }
+        const response = await relay(db, new Request('http://localhost/api/rooms', {
+          method:'POST', headers:{'Content-Type':req.headers['content-type'] || ''},
+          body:Buffer.concat(chunks)
+        }), "lan")
+        res.writeHead(response.status, Object.fromEntries(response.headers))
+        return res.end(await response.text())
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405, 'Use GET.')
+      const path = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)
+      const type = types.get(extname(path))
+      if (!type || /[\\:\x00]/.test(path) || path.split('/').some(s => s.startsWith('.'))) {
+        return fail(404, 'Not found.')
+      }
+      const file = await realpath(join(publicRoot, path))
+      if (!file.startsWith(publicRoot + sep)) return fail(404,'Not found.')
+      const bytes = await readFile(file)
+      res.writeHead(200, { 'Content-Type':type, 'Content-Length':bytes.length })
+      res.end(req.method === 'HEAD' ? undefined : bytes)
+    } catch (err) {
+      if (!res.headersSent) fail(err.code === 'ENOENT' ? 404 : 400, 'Cannot open this request.')
+      else res.end()
+    }
+  }
+}
+
+function addresses() {
+  return [...new Set(Object.values(networkInterfaces()).flat()
+    .filter(ip => ip && ip.family === 'IPv4' && !ip.internal && privateAddress(ip.address))
+    .map(ip => 'http://' + ip.address + ':' + port))]
+}
+
+// Called only from the host launchers after listening successfully. The
+// destination is built from a local network interface, never terminal input.
+function openGame(url) {
+  const launch=(file,args,failed)=>{
+    const child = spawn(file, args, {detached:true,stdio:'ignore'})
+    child.once('error', failed)
+    child.once('exit', code=>{ if (code) failed() })
+    child.unref()
+  }
+  const manual=()=>console.log('Open the game manually at '+url)
+  if (process.platform==='darwin') {
+    const apps=['Google Chrome','Microsoft Edge','Brave Browser']
+    const next=()=>apps.length ? launch('/usr/bin/open',['-na',apps.shift(),'--args','--app='+url],next)
+                               : launch('/usr/bin/open',[url],manual)
+    next()
+  } else if (process.platform==='win32') {
+    const browser = [process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA]
+      .filter(Boolean).flatMap(dir=>[join(dir,'Microsoft/Edge/Application/msedge.exe'),join(dir,'Google/Chrome/Application/chrome.exe')])
+      .find(file=>existsSync(file))
+    const fallback=()=>launch('rundll32.exe',['url.dll,FileProtocolHandler',url],manual)
+    if(browser) launch(browser,['--app='+url],fallback)
+    else fallback()
+  } else manual()
+}
+async function main() {
+  const { relay } = await import('./relay.mjs')
+  const publicRoot = await realpath(join(root, 'public'))
+  const current = join(homedir(), '.age-of-mook')
+  const legacy = join(homedir(), '.mook-wars')
+  // Reuse an existing host's rooms without moving a live SQLite database.
+  const folder = !existsSync(join(current, 'rooms.sqlite')) && existsSync(join(legacy, 'rooms.sqlite')) ? legacy : current
+  await mkdir(folder, {recursive:true, mode:0o700})
+  const db = new DatabaseSync(join(folder, 'rooms.sqlite'))
+  const server = createServer({ requestTimeout:15000 }, handler(publicRoot, localStore(db), relay))
+  server.on('error', err => {
+    console.error(err.code === 'EADDRINUSE' ? 'Port 8080 is busy. Close any other Age of Mook host and retry.' : err.message)
+    process.exitCode = 1
+  })
+  server.listen(port, '0.0.0.0', () => {
+    console.log('\nAGE OF MOOK   |   Local game host\n')
+    const links = addresses()
+    if (links.length) {
+      console.log('For a group match, open the same address on every device, including this one.')
+      console.log('Choose an address on your shared, trusted Wi-Fi or private network.\n')
+      links.forEach(url => console.log('  ' + url))
+      console.log('\nChoose Multiplayer, then Create room. Give your friends the room code.')
+    } else {
+      console.log('No private network detected. Join the same Wi-Fi as your friends and restart the host.')
+    }
+    console.log('\nFor this computer only, open http://localhost:' + port)
+    console.log('Keep this window open during the match. Press Ctrl+C to stop.\n')
+    if(process.argv.includes('--open')) openGame((links[0] || 'http://localhost:'+port) + '/?host')
+  })
+  const stop = () => server.close(() => db.close())
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
+}
+
+if (import.meta.main ?? (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url)) {
+  main().catch(err => { console.error('Could not start Age of Mook.', err.message); process.exitCode = 1 })
+}

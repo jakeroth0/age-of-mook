@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#09131e">
+  <title>Age of Mook</title>
+  <meta name="description" content="Lead one of six clans through three ages in Age of Mook. Build a town and command your army in real-time battles for up to six players.">
+  <link rel="icon" href="/favicon.svg">
+  <link rel="preload" href="/clans.webp" as="image">
+  <link rel="preload" href="/valley.webp" as="image">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/game/keymap.css">
+  <link rel="stylesheet" href="/game/dev.css">
+  <link rel="stylesheet" href="/game/sparring.css">
+</head>
+<body>
+  <main id="app"><div class="loading"><img alt="" src="/favicon.svg" width="64" height="68">Age of Mook</div></main>
+  <div id="notices" role="status" aria-live="polite"></div>
+  <div id="connection"></div>
+  <dialog id="dialog"></dialog>
+  <script type="module">
+    import { clans, save } from '/game/common.js'
+    const clan = new URLSearchParams(location.hash.slice(1)).get('clan')
+    if (clan && Object.hasOwn(clans,clan)) save('clan',clan)
+    await import('/game/main.js')
+    if (new URL(location.href).searchParams.has('host')) document.getElementById('multi')?.click()
+  </script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+import {I} from './icons.js'
+import {clans} from './lineups.js'
+import {createSoundscape} from './soundscape.js'
+import {playClanSound} from './clansound.js'
+export {clans}
+import {POWERS} from './sim.js'
+export {I}
+export const $=s=>document.querySelector(s), app=$('#app'), dialog=$('#dialog')
+export const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))
+export const clamp=(x,l,h)=>Math.max(l,Math.min(h,x))
+export function read(k,d){try{return localStorage.getItem('aom.'+k)??localStorage.getItem('mw.'+k)??d}catch{return d}}
+export function save(k,v){try{localStorage.setItem('aom.'+k,v)}catch{}}
+export const factions=Object.keys(clans)
+export const maps={campus:'Drillfield',pond:'Duck Pond',woods:'Stadium Woods',valley:'Green Valley',river:'Split River',isles:'The Isles'}
+export const levels={easy:'Easy',standard:'Standard',hard:'Hard'}
+export const portrait=f=>(f==='josh'?'--art:url(/tony.webp);--crop:cover;--offset:50%':'--offset:'+(factions.indexOf(f)*25)+'%')+';--tone:'+clans[f].accent
+export const badge=f=>'<span class="badge" style="'+portrait(f)+'"></span>'
+export const iconButton=(id,icon,label,extra='')=>'<button class="icon-button" id="'+id+'" title="'+label+'" aria-label="'+label+'" '+extra+'>'+I(icon)+'</button>'
+export const soundtrack=createSoundscape({read,save})
+let ctx, sound=read('sound','1')==='1'
+export function soundControl(id='sound'){return iconButton(id,sound?'Volume2':'VolumeX',sound?'Mute sound':'Enable sound')}
+export function audioOn(){
+  if(!sound)return
+  try{
+    ctx??=new AudioContext()
+    if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{})
+    soundtrack.attach(ctx)
+  }catch{}
+}
+document.addEventListener('pointerdown',audioOn)
+document.addEventListener('keydown',audioOn)
+document.addEventListener('visibilitychange',()=>soundtrack.hide(document.hidden))
+export function audioSettings(){
+  return '<div class="mixers">'+['music','voices'].map(key=>{
+    const n=soundtrack.volume(key)
+    return '<label for="mix-'+key+'">'+(key==='music'?'Music':'Unit voices')+'</label>'+
+      '<input type="range" id="mix-'+key+'" min="0" max="100" value="'+n+'" aria-valuetext="'+n+'%">'+
+      '<output for="mix-'+key+'">'+n+'%</output>'
+  }).join('')+'</div>'
+}
+export function bindAudioSettings(){
+  for(const key of ['music','voices']){
+    const slider=$('#mix-'+key)
+    slider.oninput=()=>{
+      soundtrack.adjust(key,slider.valueAsNumber)
+      slider.setAttribute('aria-valuetext',slider.value+'%')
+      slider.nextElementSibling.value=slider.value+'%'
+    }
+    if(key==='voices')slider.onchange=()=>soundtrack.say('worker')
+  }
+}
+const notes={tap:[385,573],select:[330,493,660],march:[160,200],start:[196,294,392,494,587],won:[261,329,392,523,660,784],lost:[294,233,196,147],attack:[145,76],power:[415,830,1244,1660],ready:[660,880],alert:[329,247,329],build:[120,156],train:[262,392],cancel:[270,225]}
+export function clanSound(key){
+  if(sound&&ctx&&ctx.state==='running')playClanSound(ctx,key)
+}
+export function sfx(name='tap'){
+  if(!sound||!ctx||ctx.state!=='running')return
+  const long=['start','won','lost','power'].includes(name)
+  const pitches=notes[name]||notes.tap
+  pitches.forEach((hz,i)=>{
+    let a=ctx.createOscillator(),v=ctx.createGain(),t=ctx.currentTime+i*(long?.105:.047),d=long?.76:.17
+    a.type=hz<170?'triangle':'sine';a.frequency.value=hz
+    v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(long?.056:.042,t+.009);v.gain.exponentialRampToValueAtTime(.0001,t+d)
+    a.connect(v);v.connect(ctx.destination);a.start(t);a.stop(t+d+.01)
+  })
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button')
+  if(!b)return
+  if(b.id==='sound'||b.id==='menu-sound'){
+    sound=!sound;save('sound',sound?'1':'0')
+    if(sound){audioOn();sfx('select')}
+    else{
+      soundtrack.attach(null)
+      // End short effects too. Resuming a suspended graph would replay stale cues.
+      if(ctx)ctx.close().catch(()=>{})
+      ctx=null
+    }
+    for(const toggle of document.querySelectorAll('#sound,#menu-sound')){
+      toggle.innerHTML=I(sound?'Volume2':'VolumeX')
+      toggle.title=sound?'Mute sound':'Enable sound'
+      toggle.setAttribute('aria-label',toggle.title)
+    }
+  }
+  if(b.id==='full'||b.id==='menu-full')toggleFull()
+})
+export const fullControl=(id='full')=>document.fullscreenEnabled?iconButton(id,document.fullscreenElement?'Minimize':'Maximize',document.fullscreenElement?'Exit full screen':'Full screen'):''
+export async function toggleFull(){
+  try{await(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())}
+  catch{notice('Full screen is unavailable here.')}
+}
+document.addEventListener('fullscreenchange',()=>{for(const b of document.querySelectorAll('#full,#menu-full'))b.outerHTML=fullControl(b.id)})
+let timer=0
+export function notice(msg,ms=2700){
+  clearTimeout(timer)
+  const box=$('#notices')
+  if(dialog.open&&msg){
+    let p=dialog.querySelector('.dialog-message')
+    if(!p){p=document.createElement('p');p.className='dialog-message';dialog.append(p)}
+    p.textContent=msg;timer=setTimeout(()=>p.remove(),ms);return
+  }
+  box.textContent=msg;timer=setTimeout(()=>box.textContent='',ms)
+}
+export function showModal(html,close,locked=false){
+  dialog.innerHTML=(locked?'':iconButton('close','X','Close'))+html
+  if(!dialog.open)dialog.showModal()
+  dialog.scrollTop=0
+  if(!locked)$('#close').onclick=close
+  dialog.oncancel=e=>{e.preventDefault();if(!locked)close()}
+  dialog.onclick=e=>{if(e.target===dialog&&!locked){
+    const r=dialog.getBoundingClientRect()
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()
+  }}
+}
+export function hideModal(){dialog.close();dialog.innerHTML='';dialog.onclick=dialog.oncancel=null}
+export function guide(close=hideModal,tab=0,online=false){
+  const sections=[
+  '<article><h3>'+I('Castle')+' Protect your Town Center</h3><p>Destroy every rival Town Center (TC). Lose your TC and your clan falls. In a free-for-all, the last clan wins. In team games, share vision with allies and keep at least one TC on your side standing.</p></article>'+
+  '<article><h3>'+I('Pickaxe')+' Feed your village</h3><p>Four villagers start gathering. Select the idle villager, then right-click food, trees or a mine. Each clan has its own food and currency icons. Spend them like regular food and gold. On touch, tap a unit and then its destination. Train more villagers at your TC with Q.</p></article>'+
+  '<article><h3>'+I('Logs')+' Improve gathering</h3><p>Select a villager and choose Economy. Choose a mill for food, a lumber camp for trees or a mining camp for gold. Click the matching resource to build beside it and start gathering once construction finishes. You can also place the building on clear ground. Prices vary by clan. Each building boosts matching resources within 7 tiles by 15%. Research Improved Tools at the building for 50 food and 25 gold to raise the bonus to 30%. Only the strongest bonus applies.</p></article>'+
+  '<article><h3>'+I('Hammer')+' Build an army</h3><p>Select a villager and choose Military. Build a barracks for spearmen, an archery range for archers or a stable for riders. Select the finished building to train troops. Build several of the same type, then double-click one to select all in view. Shift-click a recruit to split up to five orders across them.</p><p>Start with 14 population slots. Each house adds 8, up to 200 per player. Husky mills also add 8 slots. Send villagers to damaged buildings to repair them.</p></article>'+
+  '<article><h3>'+I('Shield')+' Heron Military Schools</h3><p>With Mook Heron, select a villager and choose Military, then Military School. Build up to two in Age I, three in Age II and four in Age III. Each school trains a free spearman every 45 seconds by default. Riders unlock in Age II and the Bagel Bombard in Age III. Pick a different unit to restart training or pick the current unit to pause or resume. Set a rally point and leave room for recruits.</p></article>'+
+  '<article><h3>'+I('Swords')+' Scout and counter</h3><p>Scout toward the diamond markers. <b>Spearmen beat riders, riders beat archers and exposed siege, and archers beat spearmen.</b> View roster shows each unit’s class. Cast powers on visible ground. Villagers take 45% less damage from clan powers.</p></article>'+
+  '<article id="can-guide"><h3><i class="lite"></i> Bud Light relics</h3><p>Five blue cans are scattered across the map. Scout for cyan diamonds. In Age II, train a monk at your monastery or TC, then select the monk and right-click a can. Rally the monastery to a can to send new monks automatically. On touch, tap the can. Your monk carries it home automatically.</p><p><b>Each secured can earns 1 gold per second.</b> A fallen monk or destroyed monastery drops its cans for anyone to recover. If you interrupt the trip, target your monastery or TC to finish the delivery. Relics help pay for your army. Destroying rival TCs wins the game.</p></article>'+
+  '<article><h3>'+I('Coins')+' Open a trade route</h3><p>In Age II, build a market, then train a trader. Select the trader and right-click a scouted trading post or a teammate’s finished market at least six tiles away. On touch, tap your destination. Look for gold awnings on the minimap.</p><p>Traders repeat the route and earn gold on returning home. Longer routes pay more. Protect your traders and set a market rally point on a partner to send new traders automatically.</p></article>'+
+  '<article><h3>'+I('Anvil')+' Break their defenses</h3><p>Advance to Age II at your Town Center. Build a workshop to train siege units. They outrange towers and deal splash damage. Guard them with troops. At the TC, spend 400 food and 250 gold to reach Age III in 30 seconds. Military attacks deal 25% more damage and traders earn 50% more per trip.</p></article>',
+  '<div class="row key-links"><button id="guide-keys" class="action outline">'+I('Settings')+'Hotkeys</button><button id="guide-macros" class="action outline">'+I('List')+'Macros</button></div><div class="keygrid">'+[
+  ['Click / drag','Select a unit or draw a box. Shift adds or removes units. Ctrl-click or double-click selects the same type in view.'],
+  ['Right-click','Move, gather, repair or attack. With a production building selected, set a rally point on ground or a resource.'],
+  ['Shift','Queue waypoints and work orders. Hold Shift while training to queue up to five. Delete refunds the last queued item.'],
+  ['Pan and zoom','Arrow keys, Alt + WASD or drag with the middle or right button. Use the wheel or + and − to zoom.'],
+  ['Touch','Tap to select, then tap a destination. Drag to pan, pinch to zoom, or tap Box for group selection. Use Rally to send new units to a location.'],
+  ['M / Map','Choose a landmark to move the camera. Harvest blocking oaks to cut shortcuts in Stadium Woods.'],
+  ['H then Q','Go to your TC and queue a villager. W trains a scout. E advances to Age II, then trains monks. T advances to Age III.'],
+  ['Build','With villagers selected use Q Q for a house, Q Z for a tower, E A for a workshop, E S for a market and E D for a monastery. Click to place.'],
+  ['Military','Press W Q for a barracks, W W for an archery range or W E for a stable. Select a finished building and press Q to train its unit. Q S still places a barracks.'],
+  ['Group training','Press F1 to select military sites. In a mixed group, Q trains spearmen, W archers, E riders and T siege when the building is available. Tab to Military Schools to set their automatic training.'],
+  ['Economy','With a villager selected, press Q W for a mill, Q E for a lumber camp or Q R for a mining camp. Select the finished building and press Q to research Improved Tools.'],
+  ['Heron schools','Press W D to build a Military School. Select the school and press Q for spears, W for archers, E for riders from Age II or T for siege from Age III. Repeat to pause or resume.'],
+  ['Trade and relics','Press Q at a market to train a trader or at a monastery to train a monk. Y cycles traders. Right-click a destination to set a route or rally point.'],
+  ['. / ,','Cycle idle villagers or military units. Hold Ctrl to select all idle units of that group. Slash cycles scouts, apostrophe cycles monks.'],
+  ['A S V P R','Attack-move, stop, hold, patrol and clan power. Ctrl + Shift + C selects the army.'],
+  ['Ctrl + 0–9','Save a group. Press its number to recall or double-tap to center. Ctrl + Shift adds to a saved group. Shift adds a group to selection.'],
+  ['F1–F4 / Tab','Select military, economy, workshop or TC buildings. Tab cycles through types within a selection.'],
+  ['F5 / Home','Focus or follow selected units. Use Ctrl + F1–F8 to save a camera location and Shift + F1–F8 to return.'],
+  ['Alt + 1–9','Run a saved macro. The first default selects your TC and queues two villagers. Change the presets in Macros.'],
+  ['Esc / F10','Cancel, deselect or open the menu. The menu pauses only solo matches. F9 opens Hotkeys. Browser shortcuts can take priority.']
+  ].map(([a,b])=>'<b>'+a+'</b><span>'+b+'</span>').join('')+'</div>',
+  factions.map(f=>{
+    const c=clans[f],p=POWERS[f]
+    return '<article class="entry">'+badge(f)+'<div><h3>'+c.name+'</h3><p>'+c.bio+'</p><p>'+c.highlight+' '+(c.age||'')+'</p><p>'+p.passive+' <b>'+p.name+' · '+p.cd/10+'s</b> '+p.desc+'</p></div></article>'
+  }).join(''),
+  '<article><h3>'+I('UsersRound')+' Play with friends</h3><p>Choose Multiplayer, pick a clan and enter your name. Pick a map and match type before creating a room. Choose free-for-all, 2v2, 3v3 or three teams of two. Send the invite link or six-character room code to your friends. Anyone with access to the game and the code can take an open seat.</p></article>'+
+  '<article><h3>'+I('Flag')+' Start together</h3><p>In team games, choose your side from the team menu. The host can swap players. Bots fill open team seats when the match starts. In free-for-all, the host chooses how many bots to include. The host starts the match when everyone is present. New players cannot join mid-game. The game keeps running during menus and disconnects.</p></article>'+
+  '<article><h3>'+I('RotateCcw')+' Reconnect</h3><p>Refresh the original tab and use Rejoin to reclaim your seat. Leaving through the game menu surrenders your Town Center. Rooms expire after an hour in the lobby or three hours in battle.</p></article>']
+  showModal('<h2>How to play</h2>'+(online?'<p class="alert">This online battle is still running.</p>':'')+'<div class="tabs">'+['Basics','Controls','Clans','Online'].map((n,i)=>'<button data-guide="'+i+'" aria-selected="'+(i===tab)+'">'+n+'</button>').join('')+'</div>'+sections[tab],close)
+  if(tab===1){
+    const back=()=>guide(close,1,online)
+    $('#guide-keys').onclick=async()=>{const {editKeys}=await import('./keymap.js');editKeys(back)}
+    $('#guide-macros').onclick=async()=>{const {editMacros}=await import('./macros.js');editMacros(back)}
+  }
+  dialog.querySelectorAll('[data-guide]').forEach(b=>b.onclick=()=>guide(close,+b.dataset.guide,online))
+}

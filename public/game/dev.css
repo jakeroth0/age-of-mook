@@ -1,0 +1,129 @@
+/* Dev Mode shares the handbook's gold and ink. Keep actions visible while
+   long sets of options scroll, including when the phone keyboard is up. */
+dialog:has(.dev){width:min(96vw,784px);max-width:none;max-height:95dvh;padding:5px;overflow:hidden}
+dialog:has(.dev) #close{top:14px;right:14px;z-index:2}
+.dev{--pad:clamp(13px,3vw,26px);display:flex;flex-direction:column;max-height:calc(95dvh - 12px);font-variant-numeric:tabular-nums}
+.dev button,.dev input,.dev select{min-width:0}
+.dev button{font-size:.92rem;line-height:1.25;font-weight:700}
+.dev button:not(.action){padding:5px 8px;min-height:36px;border-radius:3px;color:#cfdae4}
+.dev button:not(.action,[role=tab]):hover:enabled{color:var(--gold);background:#f5d89710}
+.dev header,.dev-title,.dev footer,.dev-summary,.dev-picker{display:flex;align-items:center;gap:12px}
+.dev header{justify-content:space-between;padding:16px 60px 15px var(--pad);background:linear-gradient(110deg,#253947,#142230);border-bottom:1px solid var(--line)}
+.dev-title>span,.dev-picker [data-art]{display:grid;place-items:center;color:var(--gold);flex:none}
+.dev-title>span{width:44px;height:44px;border:1px solid #eab96287;border-radius:50%;background:#0e1d2d;box-shadow:inset 0 0 0 3px #152536,inset 0 0 0 4px #d3a24d2e}
+.dev-title svg{width:23px;height:23px}
+.dev-title small{display:block;font-size:.68rem;letter-spacing:.13em;color:#d6be8d}
+.dev h2{font-size:1.6rem;text-align:left;margin:3px 0 0}
+.dev header [data-presets]{border:1px solid #acbdca66;padding:6px 12px}
+.dev header [aria-expanded=true]{background:#ffe19e15;color:var(--gold);border-color:var(--gold)}
+.dev-body{min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding-top:52px;padding:0 var(--pad);scrollbar-width:thin;scrollbar-color:#a58c5d #0c1723}
+.dev .tabs{margin-bottom:12px;gap:0;position:sticky;top:0;background:#172633;z-index:1}
+.dev .tabs button{min-width:0;flex:1;padding:11px 4px;gap:5px;border-radius:0}
+.dev .tabs button[aria-selected=true]{color:var(--gold)}
+.dev .tabs button:focus-visible{outline-offset:-3px}
+.dev .tabs span{color:var(--gold);font-size:.8rem}
+.dev .tabs span:empty{display:none}
+.dev-picker [data-art]{width:48px;height:46px;background:radial-gradient(#30495e,transparent 75%)}
+.dev-picker canvas{width:100%;height:auto}
+.dev-picker [data-art] svg{width:30px;height:30px;stroke-width:1.4}
+.dev-picker .badge{width:36px;height:43px}
+.dev-picker>div:nth-child(2){flex:1;min-width:0}
+.dev-picker h3{color:var(--ivory)}
+.dev select,.dev input[type=text],.dev-number{max-width:100%;min-height:38px;background:#071521;border-radius:3px;border:1px solid #94aabd61;padding:6px 10px}
+.dev select{font-size:1rem;font-weight:700;width:min(100%,324px)}
+.dev button[data-reset-section]{font-size:.84rem}
+.dev [data-reset-section] svg{width:15px;height:15px}
+.dev .dev-hint{margin:5px 0 12px;color:#beccda;font-size:.89rem}
+.dev [data-fields]{border-top:1px solid #9db5cd45}
+.dev-row{display:grid;grid-template-columns:minmax(145px,1fr) minmax(100px,1.5fr) 88px 36px;grid-template-areas:"stat control pct reset" "hint hint hint hint";gap:0 16px;align-items:center;border-bottom:1px solid #adcae621;padding:10px 0}
+.dev-row:last-child{border:0}
+.dev-stat{grid-area:stat}
+.dev-stat label{display:block;line-height:1.2;font-weight:700;font-size:.97rem}
+.dev-stat div,.dev-row p{font-size:.84rem;color:#aec2d2;line-height:1.32}
+.dev-stat div{margin-top:3px}
+.dev-stat div span{margin-inline:3px}
+.dev-stat b{color:#eff4f8}
+.dev-row.changed b,.dev-row.changed input[type=number]{color:#ffdb87}
+.dev-row p{grid-area:hint;margin:4px 0 0}
+.dev-row p:empty{display:none}
+.dev-row button{grid-area:reset;justify-self:center}
+.dev-row button svg{width:17px;height:17px}
+.dev-row button:disabled{opacity:.28}
+.dev-number{grid-area:pct;display:flex;align-items:center;gap:1px;padding:0 6px 0 2px;min-height:36px}
+.dev-number input{min-width:0;width:100%;height:100%;text-align:right;padding:5px 0;font-weight:700;font-size:1rem}
+.dev-number span{color:#b5c4d1;font-size:.87rem}
+.dev-number:focus-within{outline:2px solid #ffe0a3;outline-offset:1px}
+.dev-number input:focus-visible{outline:none}
+.dev-number:has(input:invalid){border-color:#ffa180}
+.dev-row input[type=range]{
+  grid-area:control;cursor:pointer;appearance:none;accent-color:var(--gold);width:100%;height:38px;margin:0;
+  background:linear-gradient(to right,transparent calc(var(--standard) - 1px),#ffedbf var(--standard),transparent calc(var(--standard) + 1px)) center/100% 14px no-repeat,
+  linear-gradient(to right,#b89961 var(--level),#496075 var(--level)) center/100% 4px no-repeat
+}
+.dev-row input[type=range]::-webkit-slider-thumb{appearance:none;width:16px;height:16px;box-shadow:0 1px 2px #000b;border-radius:50%;border:1px solid #ffe2a7;background:linear-gradient(145deg,#ffe2a1,#bc883f)}
+.dev-row input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;border:1px solid #ffe2a7;background:linear-gradient(145deg,#ffe2a1,#bc883f)}
+.dev footer{padding:13px var(--pad);background:#101e2b;border-top:1px solid var(--line);flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.dev-summary{margin-right:auto;gap:8px;font-size:.88rem;line-height:1.25;color:var(--gold)}
+.dev .dev-summary button{font-size:.84rem}
+.dev footer .action{min-height:44px;padding:10px 14px;letter-spacing:0}
+.dev footer .outline{font-family:inherit}
+.dev #dev-presets{padding:14px 0;border-bottom:1px solid var(--line)}
+#dev-presets h3{font-size:.95rem;margin-bottom:8px}
+#dev-presets form,#dev-presets [data-saved]>div,#dev-presets [data-message]{display:flex;align-items:center;gap:8px}
+#dev-presets form input,#dev-presets strong,#dev-presets [data-message] span{flex:1;min-width:0;font-size:1rem;overflow-wrap:anywhere}
+#dev-presets [data-saved]{margin-top:8px;color:var(--muted);font-size:.88rem}
+#dev-presets strong{color:var(--ivory)}
+#dev-presets [data-saved]>div{border-top:1px solid #d3e6f321}
+#dev-presets [data-message]{color:var(--gold);font-size:.9rem}
+#dev-presets [data-message]:empty{display:none}
+#dev-presets button[type=submit],#dev-presets [data-message] button:last-child{color:var(--gold);border:1px solid #e6c07f70}
+@media(max-width:665px){
+  .dev footer{gap:3px 8px}
+  .dev-summary{width:100%;justify-content:space-between}
+  .dev footer .action{font-size:.86rem;padding:8px 10px;min-height:40px}
+  .dev footer [data-compare]{margin-right:auto}
+  .dev button:not(.action){font-size:.84rem}
+  .dev-row{gap:0 9px;grid-template-columns:minmax(122px,1fr) minmax(74px,1.3fr) 78px 32px}
+  .dev .dev-hint{font-size:.84rem}
+}
+@media(max-width:510px){
+  dialog:has(.dev) #close{right:7px;top:9px}
+  .dev header{padding:11px 45px 11px var(--pad);gap:5px}
+  .dev-title>span,.dev footer .action svg,.dev [data-presets] svg,.dev [data-reset-section] svg,#dev-presets [data-saved] span{display:none}
+  .dev-title small{font-size:.59rem;letter-spacing:.055em}
+  .dev h2{font-size:1.27rem}
+  .dev .tabs button{font-size:.78rem;padding:12px 1px;gap:2px}
+  .dev .tabs span{font-size:.71rem}
+  .dev-picker{gap:6px}
+  .dev-picker [data-art]{width:34px}
+  .dev-picker [data-reset-section]{max-width:69px;padding:3px}
+  .dev-picker select{padding-inline:5px}
+  .dev-row{grid-template-columns:1fr 74px 34px;grid-template-areas:"stat pct reset" "control control control" "hint hint hint";padding:9px 2px}
+  .dev-row p{margin:0}
+  .dev-row input[type=range]{height:32px}
+  .dev-row input[type=range]::-webkit-slider-thumb{width:20px;height:20px}
+  .dev footer{padding:4px var(--pad) 10px;gap:3px;justify-content:space-between}
+  .dev footer .action{font-size:.8rem;padding:8px}
+  .dev footer button:not(.action){padding-inline:3px}
+}
+@media(max-width:365px){
+  .dev footer [data-compare]{width:100%;min-height:34px;padding-block:4px}
+  .dev .tabs button{font-size:.71rem}
+}
+@media(max-height:550px){
+  .dev header{padding-block:7px}
+  .dev h2{font-size:1.15rem}
+  .dev-title>span,.dev-title small{display:none}
+  dialog:has(.dev) #close{top:6px}
+  .dev footer{padding-block:5px}
+  .dev .tabs button{padding-block:6px}
+  .dev .tabs{margin-bottom:5px}
+  .dev-row{padding-block:5px}
+  .dev .dev-summary{width:auto}
+}
+@media(max-height:380px),(max-width:510px) and (max-height:550px){
+  dialog:has(.dev){overflow:auto}
+  .dev{max-height:none}
+  .dev-body{overflow:visible}
+  .dev .tabs{position:static}
+}

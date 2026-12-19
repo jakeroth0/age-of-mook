@@ -1,0 +1,130 @@
+AGE OF MOOK   /   SIX CLANS, THREE AGES
+
+START HERE
+
+Extract Age-of-Mook.zip. Open the Age-of-Mook folder and double-click the
+launcher for your computer.
+
+  Windows    Play-Age-of-Mook.cmd
+  Mac        Play-Age-of-Mook.command
+
+The launcher uses Edge or Chrome in a dedicated window when installed.
+On Mac, Brave also works. Other setups use the default browser. This
+edition uses web technology. If the launcher cannot open, double-click
+Age-of-Mook.html directly in a modern browser. No sign-in is required.
+
+SKIRMISH   /   PLAY OFFLINE
+
+Pick a clan, map and match type, then click Start battle. All skirmish
+assets are included, so you can play against bots without a connection
+or any extra software. Try a clan power under View roster.
+
+MUSIC AND UNIT VOICES
+
+The score changes as you enter and leave combat. Select a unit and
+give an order to hear it respond. Press F10 or open the battle menu
+to set Music and Unit voices separately. Set either to zero to silence
+it. The speaker button mutes everything, including game effects.
+These settings are saved on this device for each version you play.
+
+HOW TO USE DEV MODE
+
+Choose Dev Mode in Skirmish setup or pause a skirmish and select
+Dev Mode. Sliders show percentages of the default value. For example,
+120% speed makes a unit move 20% faster. A shorter attack interval
+means faster attacks.
+
+Use Units to adjust health, damage, speed, range, attack interval,
+training time and costs. Tune buffs and debuffs in Powers, resource
+rates in Economy and matchup bonuses in Counters.
+
+Choose Test matchup, set the age and pick a unit and clan for each
+side. Compare Original with Your settings. Swap sides to run the duel
+from the opposite direction. Siege requires Age II or III. The duel
+uses no active powers, so try those in a skirmish.
+
+Use Presets to save up to eight named setups on this device. Select
+Apply changes to use the draft for every player and bot in the skirmish.
+Online and LAN multiplayer always use the standard rules.
+
+ONLINE   /   PLAY FROM DIFFERENT HOMES
+
+Choose Multiplayer, then Online. One player picks Host online, chooses
+a clan, map and match type, then clicks Create room. Give friends the
+six-character code. Each friend enters the code under Online, clicks
+Join online, picks a clan and clicks Join room. The host starts the match
+after everyone joins. You can also share the room's invite link directly.
+
+Everyone uses the shared game at https://age-of-mook.dampgrass5.chatgpt.site
+for Online. It needs internet access. If you refresh mid-match, use
+Multiplayer and Rejoin in the same window to recover your seat.
+
+LAN   /   PLAY ON ONE TRUSTED NETWORK
+
+Only the LAN host needs Node.js 24 or newer from https://nodejs.org.
+One person runs the host launcher for their computer.
+
+  Windows    Host-Age-of-Mook.cmd
+  Mac        Host-Age-of-Mook.command
+
+If needed, run "node server.mjs" from the extracted folder. Join the
+same private Wi-Fi or wired network. The host serves the game on port
+8080. Keep the terminal open and the computer awake during play.
+
+The host's game window should open automatically. If it doesn't, open
+the private address shown in the terminal and choose Multiplayer.
+Choose a match type and Create room. Share the invite link, or give
+everyone the host's IP address and the six-character room code.
+
+Friends open their Play launcher, choose Multiplayer and Join LAN, then
+paste the LAN link or enter the address and code. Choose Open room,
+pick a clan and click Join room. All guests load the host's copy for
+the match. Everyone can also open the invite link in a modern browser.
+
+If several addresses appear, use the one on your shared network. A
+localhost address only works on the hosting computer. Some guest Wi-Fi
+networks isolate devices. Keep the LAN service on a trusted private
+network. Do not expose port 8080 to the internet. Stop hosting with
+Ctrl+C in the terminal. LAN rooms and orders are stored in the host's
+home folder under .age-of-mook/rooms.sqlite. Upgrades reuse the previous
+room database if one exists. Inactive lobbies expire after one hour
+and matches after three hours.
+
+YOUR FIRST BATTLE
+
+Protect your Town Center. In a free-for-all, the last clan standing
+wins. Team options include 2v2, 3v3 and three teams of two. Allies
+share vision and can trade. Empty team seats fill with bots. If your
+Town Center falls, you are out, but your team can still win.
+
+Age I    Select a villager and right-click food, trees or gold. Each
+         clan sees its own food and currency. A mill near food, lumber
+         camp near wood or mining camp near gold speeds up gathering.
+         Research Improved Tools at each site. Houses raise your
+         population allowance to a maximum of 200 per player.
+
+         Barracks train spearmen, Archery Ranges train archers, and
+         Stables train riders. Build multiple copies to train in
+         parallel. Spearmen beat riders, riders beat archers and
+         archers beat spearmen. Advance at your Town Center.
+
+Age II   Build a Workshop for siege. Escort siege to protect it from
+         riders. Train monks at a Monastery or your Town Center and
+         right-click a discovered Bud Light can. Each returned can
+         pays one gold per second while stored.
+
+         Build a Market and train traders. Right-click a scouted trade
+         post or allied market at least six tiles from your market.
+         Traders repeat the round trip automatically. Longer routes
+         pay more on return.
+
+Age III  Military attacks deal 25% more damage and trade pays 50% more.
+         Mook Heron's Military Schools train free units over time.
+         Build up to two in Age I, three in Age II and four in Age III.
+         Choose the Bagel Bombard in Age III, then protect it.
+
+Press H and Q in sequence for a villager. Press M for the field map.
+See How to play for hotkeys and macros. Some system shortcuts take
+priority. Remap them in Controls as needed.
+
+Font and icon licenses are in public/fonts.

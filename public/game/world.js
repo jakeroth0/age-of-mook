@@ -1,0 +1,957 @@
+// Terrain, visibility, scene composition and picking. The renderer is only an
+// observer of the fixed-tick simulation. Distances in this module are in world
+// tiles, CSS pixels or, for sprites, pixels at 1x zoom.
+import { TYPES, powerFor, buildSite, vision, schoolTime } from './sim.js'
+import { drawSprite, drawEffect, spriteSize } from './sprites.js'
+import { currency, drawResource, food } from './currency.js'
+import { GATHER_RADIUS } from './economy.js'
+
+import { drawStandard } from './standards.js'
+import { drawHaste } from './clanfx.js'
+import { drawDucks } from './ducks.js'
+import { isCampus } from './campus.js'
+import { drawCampusPaths, paintCampus } from './grounds.js'
+
+const N = 80
+const X = 33, Y = 17
+const TAU = 2 * Math.PI
+const clamp = (x,a,b) => Math.max(a,Math.min(b,x))
+const cell = (x,y) => Math.floor(y)*N + Math.floor(x)
+const inside = (x,y) => x>=0 && y>=0 && x<N && y<N
+const sx = (x,y) => (x-y)*X
+const sy = (x,y) => (x+y)*Y
+const colorOf = (g,p) => g.players[p]?.color || '#f0d88e'
+const allied=(g,pid,id)=>id>=0&&id!==pid&&g.players[pid]?.team!=null&&g.players[id]?.team===g.players[pid].team
+const mint='#80ffce'
+const fullVision = new Uint8Array(N*N).fill(2)
+
+function buffer(w,h=w) {
+  const c=document.createElement('canvas')
+  c.width=w; c.height=h
+  return c
+}
+function rng(seed) {
+  let n = (seed ^ 0x7102f613) >>> 0
+  return () => (n = (Math.imul(1664525,n)+1013904223)>>>0)/4294967296
+}
+function oval(ctx,x,y,a,b,c) {
+  ctx.beginPath(); ctx.ellipse(x,y,a,b,0,0,TAU)
+  if(c) {ctx.fillStyle=c; ctx.fill()}
+}
+function polygon(ctx,pts,c) {
+  ctx.beginPath(); ctx.moveTo(pts[0],pts[1])
+  for (let k=2;k<pts.length;k+=2) ctx.lineTo(pts[k],pts[k+1])
+  ctx.closePath(); ctx.fillStyle=c; ctx.fill()
+}
+
+// Build a shared road tree from each keep toward the center. Paths find their
+// way across actual bridges, then a curve softens the staircase of the grid.
+function paths(ctx,g,random) {
+  let root=0, best=Infinity
+  for (let i=0;i<N*N;i++) {
+    const d = (i%N-40)**2 + (Math.floor(i/N)-40)**2
+    if(g.tiles[i]!=='water' && d<best) { root=i; best=d }
+  }
+  const dist=new Int16Array(N*N).fill(-1), q=[root]
+  dist[root]=0
+  for(let k=0;k<q.length;k++) {
+    const i=q[k]
+    for (const j of [i+1,i-1,i+N,i-N]) {
+      if(dist[j]!==-1 || Math.abs(i%N-j%N)>1 || g.tiles[j]==='water') continue
+      dist[j]=dist[i]+1; q.push(j)
+    }
+  }
+  ctx.lineCap='round'; ctx.lineJoin='round'
+  for(const s of g.starts || g.entities.filter(e=>e.type==='keep')) {
+    ctx.fillStyle='#fff'; oval(ctx,s.x,s.y,2.45,2.45,'#fff')
+    const route=[]
+    for (let i=cell(s.x,s.y);dist[i]>0;) {
+      if(dist[i]%4===1 || g.tiles[i]==='bridge') {
+        route.push({x:i%N+.5+(random()-.5)*.7,y:Math.floor(i/N)+.5+(random()-.5)*.7})
+      }
+      let cost=Infinity, next=-1
+      for(const j of [i+1,i-1,i+N,i-N]){
+        if(dist[j]!==dist[i]-1 || Math.abs(i%N-j%N)>1) continue
+        const c=(j%N-root%N)**2+(Math.floor(j/N)-Math.floor(root/N))**2 + random()*16
+        if(c<cost) {next=j;cost=c}
+      }
+      if(next===-1) break
+      i=next
+    }
+    route.push({x:root%N+.5,y:Math.floor(root/N)+.5})
+    ctx.beginPath(); ctx.moveTo(s.x,s.y)
+    for(let j=0;j<route.length-1;j++) {
+      const a=route[j],b=route[j+1]
+      ctx.quadraticCurveTo(a.x,a.y,(a.x+b.x)*.5,(a.y+b.y)*.5)
+    }
+    ctx.lineTo(route.at(-1).x,route.at(-1).y)
+    for(const [width,alpha] of [[1.5,.23],[1.16,.42],[.83,.92]]) {
+      ctx.strokeStyle='rgba(255,255,255,'+alpha+')'
+      ctx.lineWidth=width;ctx.stroke()
+    }
+  }
+}
+
+// A tile mask and a few octaves of smooth value noise are rasterized once
+// per match. No terrain tessellation or per-pixel work runs in the frame loop.
+function field(values,stride,x,y) {
+  const a=x|0, b=y|0, i=b*stride+a
+  const tx=x-a, ty=y-b
+  return (values[i]*(1-tx)+values[i+1]*tx)*(1-ty)
+       + (values[i+stride]*(1-tx)+values[i+stride+1]*tx)*ty
+}
+function paintGround(g,random) {
+  const scale=18, w=N*scale
+  const texture=buffer(w)
+  const c=texture.getContext('2d',{willReadFrequently:true})
+  c.scale(scale,scale)
+  const campus=isCampus(g.map)
+  if(!campus)paths(c,g,random)
+  const image=c.getImageData(0,0,w,w), pixels=image.data
+  const coast=campus?new Uint8Array(w*w):null
+  const noise=Float32Array.from({length:256*256},()=>random()-.5)
+  const stride=N+2
+  const wet=new Float32Array(stride**2),sand=wet.slice(),groves=wet.slice()
+  for(let y=-1;y<=N;y++) for(let x=-1;x<=N;x++) {
+    const t=g.tiles[cell(clamp(x,0,N-1),clamp(y,0,N-1))]
+    const i=(y+1)*stride+1+x
+    wet[i]=+(t==='water'||t==='bridge')
+    sand[i]=+(t==='sand')
+  }
+  for(const e of g.entities) if(e.type==='wood') {
+    for(let y=-1;y<=1;y++) for(let x=-1;x<=1;x++) {
+      const i=(Math.floor(e.y)+1+y)*stride + Math.floor(e.x)+1+x
+      groves[i]=Math.min(1,groves[i]+((x || y) ? .19 : .5))
+    }
+  }
+  const hasSand=g.tiles.includes('sand')
+  for(let y=0,i=0;y<w;y++) for(let x=0;x<w;x++,i+=4) {
+    const a=x/scale, b=y/scale
+    const grain=random()-.5
+    const hills=field(noise,256,a*.134,b*.134)
+    const patch=field(noise,256,21+a*.46,21+b*.46)
+    const tuft=field(noise,256,67+a*1.89,67+b*1.89)
+    const brush=field(noise,256,a*3.1,b*3.1)
+    const displacement=tuft*.31+brush*.11+grain*.12
+    const lake=field(wet,stride,a+.5,b+.5)+displacement
+    if(campus&&lake>.31)coast[i>>2]=1
+    const path=pixels[i+3]/255
+    const beach=hasSand?field(sand,stride,a+.5,b+.5):0
+    const light=hills*54+patch*41+tuft*22+brush*15+grain*16
+    let r,gc,bl
+    if(lake>.5) {
+      const deep=clamp((lake-.58)*2.8,0,1)
+      r=91-57*deep+light*.29; gc=180-62*deep+light*.5; bl=174-36*deep+light*.47
+      if(lake<.565) { r+=88; gc+=43; bl+=40 }
+    } else {
+      const trees=field(groves,stride,a+.5,b+.5)
+      const dry=clamp((hills+patch*.62+tuft*.2)*2-.27,0,1)
+      r=124 + light + 31*dry - 49*trees
+      gc=163 + light*.8 + 7*dry - 38*trees
+      bl=77 + light*.42 - 2*dry - 9*trees
+      if(campus){r-=10;bl+=9;gc-=2;if(g.map==='woods'){r-=6;gc-=6;bl+=2}}
+      const dust=clamp(path*.83+beach*.94+displacement*.85-.04,0,1)
+      r+=(210+light*.65-r)*dust
+      gc+=(175+light*.7-gc)*dust
+      bl+=(113+light*.54-bl)*dust
+      if(lake>.32) {
+        const shade=lake>.444 ? -40 : 9
+        r=184+shade+light; gc=157+shade+light; bl=96+shade*.75+light*.7
+      }
+    }
+    pixels[i]=r;pixels[i+1]=gc;pixels[i+2]=bl;pixels[i+3]=255
+  }
+  c.resetTransform()
+  c.putImageData(image,0,0)
+  if(campus){
+    paintCampus(c,g,scale,random)
+    const edited=c.getImageData(0,0,w,w)
+    const a=new Uint32Array(edited.data.buffer),b=new Uint32Array(image.data.buffer)
+    for(let j=0;j<coast.length;j++)if(coast[j])a[j]=b[j]
+    c.putImageData(edited,0,0)
+  }
+  return texture
+}
+
+// Draw timber decks in horizontal/vertical world coordinates.
+function bridges(c,g) {
+  const isBridge=(x,y)=>inside(x,y) && g.tiles[cell(x,y)]==='bridge'
+  const visited=new Set()
+  for (let i=0;i<N*N;i++) {
+    if(g.tiles[i]!=='bridge'||visited.has(i))continue
+    const cells=[i];visited.add(i)
+    let x0=N,y0=N,x1=0,y1=0
+    for(let j=0;j<cells.length;j++) {
+      const p=cells[j], x=p%N, y=Math.floor(p/N)
+      x0=Math.min(x0,x); x1=Math.max(x1,x+1)
+      y0=Math.min(y0,y); y1=Math.max(y1,y+1)
+      for(const k of [p-1,p+1,p-N,p+N]) {
+        if(!visited.has(k) && Math.abs(k%N-x)<=1 && isBridge(k%N,Math.floor(k/N))) {
+          visited.add(k);cells.push(k)
+        }
+      }
+    }
+    const horizontal=g.tiles[cell(x0-1,Math.floor((y1+y0)/2))]!=='water'
+    c.save(); c.translate(sx(x0,y0),sy(x0,y0))
+    const length=horizontal?x1-x0:y1-y0, width=horizontal?y1-y0:x1-x0
+    const flip=horizontal?1:-1
+    c.save(); c.transform(flip*X,Y,-flip*X,Y,0,0)
+    c.fillStyle='rgba(23,51,50,.52)'; c.fillRect(-.15,.05,length+.5,width+.19)
+    c.fillStyle='#523b2d';c.fillRect(-.18,0,length+.36,width)
+    for(let p=-.16,k=0;p<length+.16;p+=.25,k++) {
+      c.fillStyle=['#b68855','#bd905a','#c89b63','#aa7d50','#d3ab72'][k%5]
+      c.fillRect(p,0,.221,width)
+      c.fillStyle='#e5bc80';c.fillRect(p,0,.035,width)
+      for(let j=0;j<4;j++) {
+        c.fillStyle='rgba(70,41,28,.32)'; c.fillRect(p+.042+j*.049,((k+j*7)%5)*.13*width,.013,.3*width)
+      }
+    }
+    for(const side of [.05,width-.13]) {
+      c.fillStyle='#72502f';c.fillRect(-.2,side,length+.4,.11)
+      c.fillStyle='#c6975d';c.fillRect(-.2,side,length+.4,.038)
+    }
+    c.restore()
+    for(let p=0;p<=length;p++) for(const q of [0,width]) {
+      const x=flip*(p-q)*X,y=(p+q)*Y
+      c.fillStyle='#583a29'; c.fillRect(x-3,y-12,6,14)
+      c.fillStyle='#96603b';c.fillRect(x-3,y-12,2,14)
+      oval(c,x,y-12,3.8,2,'#efbf79')
+    }
+    c.restore()
+  }
+}
+
+function meadow(c,x,y,n,random) {
+  const bloom=n<.085
+  const count=bloom?9:4
+  const flower=n<.03?'#fff5d3':n<.059?'#ffcd42':'#f0a3ae'
+  for(let k=0;k<count;k++) {
+    const a=x+(random()-.5)*21,b=y+(random()-.5)*9
+    const h=random()*4+1.5
+    polygon(c,[a,b, a-3,b-h, a+.5,b-1, a+2,b-h*1.5, a+2,b-1, a+5,b-h, a+2,b],
+      k%2?'rgba(49,91,28,.53)':'rgba(71,109,29,.56)')
+    if(bloom) oval(c,a+2,b-h-1,1.8,1.5,flower)
+    else polygon(c,[a+2,b-.5,a+2,b-h-1,a+3.5,b-h*.65],'rgba(233,230,126,.66)')
+  }
+}
+function pebbles(c,x,y,random) {
+  for(let k=0;k<3;k++) {
+    const a=x+(random()-.5)*17,b=y+(random()-.5)*8
+    const w=1+random()*2.8
+    oval(c,a+1,b+1,w*1.2,w*.55,'rgba(66,71,44,.54)')
+    polygon(c,[a-w,b, a-.4*w,b-w, a+.6*w,b-.93*w, a+w,b, a,b+.36*w],'#948b6c')
+    polygon(c,[a-w,b, a-.4*w,b-w, a+.6*w,b-.93*w, a,b-.39*w],'#e3cea4')
+  }
+}
+function buildTerrain(g) {
+  const random=rng(g.seed)
+  const floor=buffer(N*46,N*24)
+  const c=floor.getContext('2d')
+  const texture=paintGround(g,random)
+  c.translate(floor.width/2,0)
+  c.scale(23/X,12/Y)
+  c.save();c.transform(X,Y,-X,Y,0,0)
+  c.drawImage(texture,0,0,N,N)
+  c.restore()
+  texture.width=texture.height=1
+  const water=[]
+  const campus=isCampus(g.map)
+  for(let i=0;i<N*N;i++) {
+    const u=i%N,v=Math.floor(i/N), t=g.tiles[i]
+    const x=sx(u+random(),v+random()), y=sy(u+random(),v+random())
+    if (t==='water') {
+      if(random()<.38) water.push({x:sx(u+.5,v+.5),y:sy(u+.5,v+.5),phase:random()*TAU})
+      continue
+    }
+    if(t==='bridge'||(campus && random()<.56))continue
+    for(let k=0;k<7;k++) {
+      const a=u+random(),b=v+random(),xx=sx(a,b),yy=sy(a,b)
+      c.fillStyle=k%3?'rgba(238,230,135,.35)':'rgba(45,80,36,.31)'
+      c.fillRect(xx,yy,random()*5+1,1.4)
+    }
+    const n=random()
+    if(n<.085) pebbles(c,x,y,random)
+    else if(t!=='sand' && n<.68) meadow(c,x,y,random(),random)
+  }
+  bridges(c,g)
+  return {floor,water}
+}
+
+function shimmer(ctx,water,time,minX,minY,maxX,maxY) {
+  for (const p of water) {
+    if(p.x<minX-20 || p.y<minY-20 || p.x>maxX+20 || p.y>maxY+20) continue
+    const f=Math.sin(time*1.45+p.phase)
+    const x=p.x+8*Math.cos(time*.58+p.phase), y=p.y+f*3
+    ctx.globalAlpha=.34+f*.29
+    ctx.fillStyle='#d4ffec'
+    ctx.fillRect(x-3,y,7+6*f,1.5)
+    ctx.fillRect(x-6,y+3,4,1.2)
+    if(f>.9) oval(ctx,x+1,y,1.2,2.6,'#fffbe7')
+  }
+  ctx.globalAlpha=1
+}
+
+function fogTexture() {
+  const canvas=buffer(N),ctx=canvas.getContext('2d')
+  const image=ctx.createImageData(N,N)
+  const noise=rng(1976)
+  // Some sampling backends use nearest-neighbor filtering on tiny rotated
+  // images. This intermediate surface also softens the edge of explored land.
+  const smooth=buffer(N*4),s=smooth.getContext('2d')
+  const patch=Float32Array.from({length:256},noise)
+  for(let i=0;i<N*N;i++) {
+    const v=12*field(patch,16,i%N*.18,Math.floor(i/N)*.18)
+    image.data[i*4]=10+v*.45
+    image.data[i*4+1]=24+v
+    image.data[i*4+2]=36+v
+  }
+  let last=null,tick=-1
+  return (mask,now,light)=>{
+    if(last===mask&&now===tick) return smooth
+    last=mask; tick=now
+    const a=image.data
+    for(let i=0;i<N*N;i++) a[i*4+3]=mask[i]===2?0:mask[i]===1?130:light?202:231
+    ctx.putImageData(image,0,0)
+    s.clearRect(0,0,N*4,N*4);s.drawImage(canvas,0,0,N*4,N*4)
+    return smooth
+  }
+}
+
+// Canvas backing sizes are independent of CSS pixels. Restrict the backing
+// store on high-density screens so a match can fit on a mobile GPU.
+function resize(canvas,ctx,dpr) {
+  const w=canvas.clientWidth,h=canvas.clientHeight
+  const width=Math.round(w*dpr),height=Math.round(h*dpr)
+  if(canvas.width!==width || canvas.height!==height) {
+    canvas.width=width;canvas.height=height
+  }
+  ctx.setTransform(dpr,0,0,dpr,0,0)
+  return {w,h}
+}
+const inset=5
+function relicMarker(c,x,y,owner) {
+  c.save()
+  c.lineJoin='round'
+  polygon(c,[x,y-5.6,x+4.3,y,x,y+5.6,x-4.3,y],'#51f2fa')
+  c.strokeStyle='#162337';c.lineWidth=3.6;c.stroke()
+  c.strokeStyle='#ffdb73';c.lineWidth=1.55;c.stroke()
+  oval(c,x-.65,y-1.25,.92,1.22,'#efffff')
+  if(owner){
+    oval(c,x+3.7,y+3.2,2.75,2.75,owner)
+    c.lineWidth=1.2;c.strokeStyle='#162337';c.stroke()
+  }
+  c.restore()
+}
+// A striped awning is distinct from the diamond used for TCs and relics.
+export function tradeMarker(c,x,y,edge='#ffdc83',scale=1) {
+  c.save();c.translate(x,y);c.scale(scale,scale)
+  c.lineJoin='round'
+  polygon(c,[-4,4,-4,0,-5,0,-3,-4,3,-4,5,0,4,0,4,4],'#35231c')
+  c.lineWidth=3;c.strokeStyle='#101923';c.stroke()
+  c.lineWidth=1.3;c.strokeStyle=edge;c.stroke()
+  polygon(c,[-5,0,-3,-4,3,-4,5,0],'#e78b17')
+  polygon(c,[-1.5,0,-1,-4,1,-4,1.5,0],'#fff4c3')
+  c.restore()
+}
+function smallMap(canvas,camera) {
+  const ctx=canvas.getContext('2d')
+  const tile=buffer(N), c=tile.getContext('2d'), image=c.createImageData(N,N)
+  const color={
+    water:[44,122,151],grass:[116,145,79],sand:[194,174,116],bridge:[166,121,73]
+  }
+  const resourceColor={wood:'#234731',food:'#ce7670',gold:'#f5ca4d'}
+  // The background includes fog and roads. Markers move on discrete sim
+  // ticks, while the camera frame responds immediately to pan and zoom.
+  const base=buffer(1), markers=buffer(1), known=new Uint8Array(N*N)
+  const wet=[]
+  let match,lastMask,lastTick,lastEntities,lastCount,lastSelected=new Set()
+  let w,h,dpr,aw,ah,lastX,lastY,lastCW,lastCH
+  const px=(x,y)=>w*.5+(x-y)*aw,py=(x,y)=>inset+(x+y)*ah
+  function miniPoint(x,y) {
+    const a=(x-canvas.clientWidth/2)*N*2/(canvas.clientWidth-2*inset)
+    const b=(y-inset)*N*2/(canvas.clientHeight-2*inset)
+    return {x:(a+b)*.5,y:(b-a)*.5}
+  }
+  function diamond(c) {
+    c.beginPath();c.moveTo(w/2,inset);c.lineTo(w-inset,h/2)
+    c.lineTo(w/2,h-inset);c.lineTo(inset,h/2);c.closePath()
+  }
+  function updateFog(g,mask) {
+    let changed=false
+    const data=image.data
+    for(let i=0;i<N*N;i++) {
+      if(known[i]===mask[i])continue
+      known[i]=mask[i];changed=true
+      const col=color[g.tiles[i]]||color.grass
+      const t=mask[i]===2?1:mask[i]===1 ? .55 : g.tiles[i]==='water' ? .34 : .12
+      data[i*4]=32+(col[0]-32)*t
+      data[i*4+1]=48+(col[1]-48)*t
+      data[i*4+2]=58+(col[2]-58)*t
+      data[i*4+3]=255
+    }
+    if(changed)c.putImageData(image,0,0)
+    return changed
+  }
+  function background(g,mask) {
+    const b=base.getContext('2d')
+    b.save()
+    b.clearRect(0,0,base.width,base.height)
+    b.scale(dpr,dpr)
+    diamond(b)
+    b.strokeStyle='#8c794e';b.lineWidth=2.4;b.stroke()
+    b.clip()
+    b.transform(aw,ah,-aw,ah,w/2,inset)
+    b.drawImage(tile,0,0)
+    if(isCampus(g.map)){
+      b.globalAlpha=.63
+      drawCampusPaths(b,g.map,true)
+      b.globalAlpha=1
+      for(const i of wet) {
+        b.fillStyle=g.tiles[i]==='bridge'?'#e3c696':mask[i]===2?'#498cad':'#225d77'
+        b.fillRect(i%N,Math.floor(i/N),1.1,1.1)
+      }
+    }
+    b.restore()
+  }
+  function plot(g,pid,mask,selected) {
+    const m=markers.getContext('2d')
+    m.save()
+    m.clearRect(0,0,markers.width,markers.height)
+    m.drawImage(base,0,0)
+    m.scale(dpr,dpr)
+    diamond(m);m.clip()
+    const relics=[],posts=[]
+    // Draw the market-to-partner connection only for a selected local unit.
+    const links=new Set()
+    for(const id of selected){
+      const e=g.ids[id]
+      if(!e||e.p!==pid)continue
+      const market=e.type==='market'
+      const route=market?e.rally:e.order?.kind==='trade'?e.order:null
+      if(!route)continue
+      const a=market?e:g.ids[route.home],b=g.ids[route.target]
+      if(!a||!b||!mask[cell(b.x,b.y)]||!(b.type==='post'||(b.type==='market'&&allied(g,pid,b.p))))continue
+      const pair=a.id+'-'+b.id
+      if(links.has(pair))continue
+      links.add(pair)
+      m.setLineDash([3,2])
+      m.beginPath();m.moveTo(px(a.x,a.y),py(a.x,a.y));m.lineTo(px(b.x,b.y),py(b.x,b.y))
+      m.lineWidth=2.8;m.strokeStyle='#11202080';m.stroke()
+      m.lineWidth=1.25;m.strokeStyle='#ffde89';m.stroke()
+      m.setLineDash([])
+    }
+    for(const e of g.entities) {
+      const level=mask[cell(e.x,e.y)]
+      if(!level|| (e.p>=0&&level!==2))continue
+      const x=px(e.x,e.y),y=py(e.x,e.y)
+      if(e.type==='post'||(e.type==='market'&&e.progress===1&&(e.p===pid||allied(g,pid,e.p)))){
+        posts.push({x,y,owner:e.type==='post'?null:e.p})
+        continue
+      }
+      if(e.type==='relic'||(e.type==='monk'&&e.carrying)) {
+        relics.push({x,y,owner:e.p<0?null:colorOf(g,e.p)})
+        continue
+      }
+      const r=e.p<0?1.2:TYPES[e.type].kind==='unit'?1.7:2.65
+      if(e.p<0)m.fillStyle=resourceColor[e.type]
+      else {
+        m.fillStyle=selected.has(e.id)?'#fff':allied(g,pid,e.p)?mint:'#131e20'
+        m.fillRect(x-r-.6,y-r-.6,2*r+1.2,2*r+1.2)
+        m.fillStyle=colorOf(g,e.p)
+      }
+      m.fillRect(x-r,y-r,2*r,2*r)
+    }
+    for(const player of g.players) {
+      if(player.dead)continue
+      const s=g.starts[player.id],x=px(s.x,s.y),y=py(s.x,s.y)
+      const seen=mask[cell(s.x,s.y)]>0
+      polygon(m,[x,y-5.5,x+5.5,y,x,y+5.5,x-5.5,y],seen?player.color:'#152633')
+      const ally=allied(g,pid,player.id)
+      m.lineWidth=ally?2.2:1.4;m.strokeStyle=ally?mint:seen?'#ffefbe':'#ae9261';m.stroke()
+    }
+    for(const {x,y,owner} of posts)tradeMarker(m,x,y,owner===null?'#ffdc83':owner===pid?'#fff':mint,owner===null?1:.82)
+    // Keep relics legible even in a crowded army. An explored can stays
+    // marked, but its carrier is revealed only by current vision.
+    for(const relic of relics)relicMarker(m,relic.x,relic.y,relic.owner)
+    m.restore()
+  }
+  function selectionChanged(selected) {
+    if(selected.size!==lastSelected.size)return true
+    for(const id of selected)if(!lastSelected.has(id))return true
+    return false
+  }
+  function draw(g,pid,mask,sw,sh,selected) {
+    const ratio=Math.min(2,window.devicePixelRatio||1)
+    const size=resize(canvas,ctx,ratio)
+    if(size.w<=inset*2||size.h<=inset*2){w=0;return}
+    const resized=size.w!==w || size.h!==h || dpr!==ratio
+    if(resized) {
+      w=size.w; h=size.h; dpr=ratio
+      aw=(w-2*inset)/(2*N);ah=(h-2*inset)/(2*N)
+      base.width=markers.width=canvas.width
+      base.height=markers.height=canvas.height
+    }
+    if(g!==match) {
+      match=g;lastMask=null;known.fill(255);wet.length=0
+      if(isCampus(g.map))for(let i=0;i<N*N;i++) {
+        if(g.tiles[i]==='water'||g.tiles[i]==='bridge')wet.push(i)
+      }
+    }
+    const advanced=lastTick!==g.tick || lastMask!==mask
+    const terrainChanged=advanced && updateFog(g,mask)
+    if(terrainChanged||resized)background(g,mask)
+    // Building placement appends to the current list. Powers, deaths and
+    // surrender can replace it between ticks, even while the camera is still.
+    const replot=resized || advanced || g.entities!==lastEntities ||
+      g.entities.length!==lastCount || selectionChanged(selected)
+    if(replot) {
+      plot(g,pid,mask,selected)
+      lastTick=g.tick;lastMask=mask;lastSelected=selected
+      lastEntities=g.entities;lastCount=g.entities.length
+    }
+    const cw=sw*aw/(camera.zoom*X),ch=sh*ah/(camera.zoom*Y)
+    const x=px(camera.x,camera.y)-cw/2,y=py(camera.x,camera.y)-ch/2
+    if(!replot&&x===lastX&&y===lastY&&cw===lastCW&&ch===lastCH)return
+    lastX=x;lastY=y;lastCW=cw;lastCH=ch
+    ctx.save();ctx.resetTransform()
+    ctx.clearRect(0,0,canvas.width,canvas.height)
+    ctx.drawImage(markers,0,0)
+    ctx.scale(dpr,dpr)
+    diamond(ctx);ctx.clip()
+    ctx.lineWidth=2.6;ctx.strokeStyle='#0a1822a0';ctx.strokeRect(x,y,cw,ch)
+    ctx.lineWidth=1.25;ctx.strokeStyle='#fff8de';ctx.strokeRect(x,y,cw,ch)
+    ctx.restore()
+  }
+  return {draw,miniPoint}
+}
+
+function ring(ctx,x,y,r,color,width) {
+  oval(ctx,x,y,r,r*Y/X)
+  ctx.lineWidth=width+2;ctx.strokeStyle='rgba(12,26,32,.52)';ctx.stroke()
+  ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke()
+}
+function bar(ctx,x,y,w,h,val,col) {
+  ctx.fillStyle='rgba(10,23,28,.85)'
+  ctx.fillRect(x-w/2-1,y-1,w+2,h+2)
+  ctx.fillStyle=col
+  ctx.fillRect(x-w/2,y,w*clamp(val,0,1),h)
+  ctx.fillStyle='#ffffff5c'
+  ctx.fillRect(x-w/2,y,w*clamp(val,0,1),h*.34)
+}
+function caption(c,label,x,y,zoom,fill='#ffdc83'){
+  c.save();c.translate(x,y);c.scale(1/zoom,1/zoom)
+  c.font='700 13px "DM Sans",sans-serif';c.textAlign='center';c.textBaseline='middle'
+  const w=c.measureText(label).width+14
+  c.fillStyle='#101c28ef';c.beginPath();c.roundRect(-w/2,-10,w,20,5);c.fill()
+  c.strokeStyle=fill;c.lineWidth=1;c.stroke()
+  c.fillStyle=fill;c.fillText(label,0,.8)
+  c.restore()
+}
+function status(ctx,item,g,ui,selected,scale,pid) {
+  const {e,x,y}=item
+  if(e.p<0){
+    if(selected.has(e.id)&&pid>=0&&(e.type==='food'||e.type==='gold')){
+      const f=g.players[pid].faction
+      caption(ctx,e.type==='food'?food(f).name:currency(f).ticker,x,y-27-15/scale,scale)
+    }
+    return
+  }
+  if(e.type==='monk'&&e.carrying) {
+    ctx.save()
+    ctx.translate(x,y-spriteSize(e).height-18/scale-(e.stun>0?7:0))
+    ctx.scale(1/scale,1/scale)
+    relicMarker(ctx,0,0)
+    ctx.restore()
+  }
+  if((e.type==='worker'||e.type==='trader')&&e.p===pid&&!e.order&&!e.foe&&!e.stun&&!selected.has(e.id)) {
+    // Keep the badge legible at tactical zoom and clear of the health bar.
+    item.idleY=y-spriteSize(e).height-19/scale
+    ctx.save()
+    ctx.translate(x,item.idleY)
+    ctx.scale(1/scale,1/scale)
+    oval(ctx,0,0,8,8,'#18242c')
+    ctx.strokeStyle='#ffcf59';ctx.lineWidth=1.4;ctx.stroke()
+    polygon(ctx,[-1.55,-5,1.55,-5,1,1,-1,1],'#ffda60')
+    oval(ctx,0,3.65,1.35,1.35,'#ffda60')
+    ctx.restore()
+  }
+  const unit=TYPES[e.type].kind==='unit'
+  if(e.hp>=e.maxHp&&!(e.progress<1)&&ui.hover!==e.id&&!selected.has(e.id)&&!e.queue?.length&&!e.stun)return
+  const h=spriteSize(e).height
+  const w=(unit?25:e.type==='keep'?82:49)/Math.min(scale,1)
+  const top=y-h-8/scale-(e.stun>0 ? 7 : 0)
+  if(e.progress<1)bar(ctx,x,top,w,4/scale,e.progress,'#ffc957')
+  else {
+    bar(ctx,x,top,w,3.35/scale,e.hp/e.maxHp,e.hp/e.maxHp<.25?'#e3563c':colorOf(g,e.p))
+    const q=e.queue?.[0]
+    if(q && selected.has(e.id))bar(ctx,x,top+5/scale,w,2/scale,1-q.left/q.total,'#ffda78')
+    if(e.type==='school' && selected.has(e.id))
+      bar(ctx,x,top+5/scale,w,2/scale,1-e.autoLeft/schoolTime(e.autoType),e.paused?'#b6b6c2':'#ffda78')
+  }
+}
+// Cached resource emblems keep the cost of dense groves and distant mines
+// to one image per node, even when the player is zoomed all the way out.
+const resourceArt=new Map()
+function emblem(c,faction,type,zoom) {
+  const key=faction+type
+  let art=resourceArt.get(key)
+  if(!art){
+    art=buffer(96)
+    const ctx=art.getContext('2d')
+    oval(ctx,48,48,47,47,'#182229c9')
+    drawResource(ctx,faction,type,48,48,95)
+    resourceArt.set(key,art)
+  }
+  const size=clamp(23/zoom,19,28)
+  c.drawImage(art,-size/2,-12-size/2,size,size)
+}
+const served={mill:'food',lumber:'wood',mine:'gold'}
+function gatherZone(c,g,mask,e,zoom,ok=true){
+  const type=served[e.type]
+  const x=sx(e.x,e.y),y=sy(e.x,e.y)
+  const r=GATHER_RADIUS*Math.hypot(X,X)
+  const tone=ok?(e.upgraded?'#ffda69':'#bbf8bb'):'#ff9378'
+  c.save()
+  oval(c,x,y,r,r*Y/X,ok?'#e8ffba12':'#ff937819')
+  c.setLineDash([7/zoom,5/zoom])
+  c.lineWidth=3.8/zoom;c.strokeStyle='#1b2b3680';c.stroke()
+  c.lineWidth=1.7/zoom;c.strokeStyle=tone;c.stroke()
+  c.setLineDash([])
+  if(ok)for(const node of g.entities){
+    if(node.type!==type||!mask[cell(node.x,node.y)])continue
+    if((node.x-e.x)**2+(node.y-e.y)**2>GATHER_RADIUS**2)continue
+    ring(c,sx(node.x,node.y),sy(node.x,node.y),spriteSize(node).radius+1,tone,1.35/zoom)
+  }
+  c.restore()
+}
+function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok}) {
+  const r=Math.floor(TYPES[ui.build].radius)
+  const fill=ok?'#6afa8c5e':'#f131356b',line=ok?'#c6ffb8':'#ffbeab'
+  c.save()
+  c.translate(sx(x,y),sy(x,y))
+  for(let u=-r;u<=r;u++) for(let v=-r;v<=r;v++) {
+    const a=sx(u,v),b=sy(u,v)
+    polygon(c,[a-X,b,a,b-Y,a+X,b,a,b+Y],fill)
+    c.strokeStyle=line;c.lineWidth=1/zoom;c.stroke()
+  }
+  c.globalAlpha=ok ? .72 : .45
+  drawSprite(c,{x,y,id:0,p:pid,type:ui.build,progress:1,queue:[],hit:-100},colorOf(g,pid),time,false,g.tick)
+  c.restore()
+}
+function powerGhost(c,g,pid,mouse,mask,zoom) {
+  const x=sx(mouse.x,mouse.y), y=sy(mouse.x,mouse.y)
+  const radius=powerFor(g.players[pid]).radius*Math.hypot(X,X)
+  const valid=inside(mouse.x,mouse.y)&&mask[cell(mouse.x,mouse.y)]===2
+  c.save()
+  oval(c,x,y,radius,radius*Y/X,valid?'#fff38230':'#ec674833')
+  c.setLineDash([8,5]);c.lineWidth=2.4/zoom;c.strokeStyle=valid?'#ffee84':'#ff8064';c.stroke()
+  c.restore()
+}
+function pulse(c,mark,time,zoom) {
+  const age=(time-mark.time)/820
+  if(age<0||age>1)return
+  const x=sx(mark.x,mark.y),y=sy(mark.x,mark.y)
+  c.save()
+  c.globalAlpha=1-age**2
+  const color=mark.color||'#fdf7a8'
+  ring(c,x,y,10+age*26,color,2.35/zoom)
+  c.translate(x,y)
+  for(let i=0;i<4;i++){
+    c.rotate(Math.PI*.5)
+    const offset=11+7*(1-age)
+    polygon(c,[-5,offset+6,0,offset,5,offset+6],color)
+  }
+  c.restore()
+}
+
+// Keep previous positions locally for interpolation. Replays may advance by
+// more than one tick in a frame, and large jumps should not smear across the map.
+function motion() {
+  let tick=-1
+  const positions=new Map()
+  return (g,alpha)=>{
+    if(tick!==g.tick) {
+      const contiguous=tick+1===g.tick
+      tick=g.tick
+      for(const e of g.entities) {
+        if(TYPES[e.type].kind!=='unit')continue
+        const prev=positions.get(e.id)
+        const smooth=contiguous&&prev&&(prev.x-e.x)**2+(prev.y-e.y)**2<1.3
+        positions.set(e.id,{ax:smooth?prev.x:e.x,ay:smooth?prev.y:e.y,x:e.x,y:e.y})
+      }
+      for(const id of positions.keys())if(!g.ids[id])positions.delete(id)
+    }
+    return e=>{
+      const m=positions.get(e.id)
+      if(!m)return e
+      return {x:m.ax+(m.x-m.ax)*alpha,y:m.ay+(m.y-m.ay)*alpha}
+    }
+  }
+}
+
+// Follow a target only while it is known. Otherwise use the player's ordered
+// coordinates or last sighting, never an enemy's hidden live position.
+function destination(g,order,mask) {
+  if(!order)return null
+  const target=g.ids[order.target]
+  if(target&&mask[cell(target.x,target.y)]>=(target.p<0?1:2))return target
+  if(Number.isFinite(order.x)&&Number.isFinite(order.y)&&inside(order.x,order.y))return order
+  return null
+}
+// Show both endpoints but animate only the active leg. Do not infer a
+// navigable road from the connector; units still follow the terrain.
+function tradeLeg(c,x,y,terminal,active,zoom) {
+  const a=sx(terminal.x,terminal.y),b=sy(terminal.x,terminal.y)
+  c.save()
+  c.beginPath();c.moveTo(x,y);c.lineTo(a,b)
+  if(!active)c.lineDashOffset=0
+  c.setLineDash([2/zoom,7/zoom])
+  c.lineWidth=4.3/zoom;c.strokeStyle=active?'#211b26c9':'#211b266e';c.stroke()
+  c.lineWidth=2.5/zoom;c.strokeStyle=active?'#ffe586':'#fbefc87a';c.stroke()
+  c.setLineDash([])
+  ring(c,a,b,spriteSize(terminal).radius+3,active?'#ffdc75':'#f9e4bb90',1.7/zoom)
+  c.restore()
+}
+function orders(c,g,selected,pid,mask,now,zoom,position) {
+  const flags=[]
+  if(!selected.size)return flags
+  c.save();c.lineCap='round'
+  c.lineDashOffset=-now*.019/zoom
+  let shown=0
+  for(const id of selected) {
+    const e=g.ids[id]
+    if(!e||e.p!==pid)continue
+    const from=position(e)
+    let x=sx(from.x,from.y),y=sy(from.x,from.y)
+    if(e.rally&&TYPES[e.type]?.kind==='building') {
+      const to=destination(g,e.rally,mask)
+      if(!to)continue
+      const a=sx(to.x,to.y),b=sy(to.x,to.y)
+      c.setLineDash([1/zoom,7/zoom])
+      c.beginPath();c.moveTo(x,y);c.lineTo(a,b)
+      c.lineWidth=4.3/zoom;c.strokeStyle='#163047a1';c.stroke()
+      c.lineWidth=2.45/zoom;c.strokeStyle='#fff5bb';c.stroke()
+      flags.push({x:a,y:b})
+      continue
+    }
+    const n=e.pending?.length||0
+    if(!e.order&&!n)continue
+    // A few representative queues keep large formations readable.
+    if(selected.size>20&&(!n||shown>=4))continue
+    shown++
+    if(e.order?.kind==='trade'){
+      const home=g.ids[e.order.home],target=destination(g,e.order,mask)
+      if(!home||!target)continue
+      const back=e.order.returning
+      tradeLeg(c,x,y,back?target:home,false,zoom)
+      tradeLeg(c,x,y,back?home:target,true,zoom)
+      x=sx(home.x,home.y);y=sy(home.x,home.y)
+    }
+    for(let j=e.order?.kind==='trade'?0:-1;j<n;j++) {
+      const order=j<0?e.order:e.pending[j]
+      const spot=destination(g,order,mask)
+      if(!spot)continue
+      const a=sx(spot.x,spot.y),b=sy(spot.x,spot.y)
+      const hostile=order.kind==='attack'||order.kind==='attackMove'
+      c.strokeStyle=hostile?'#ff927cce':j<0?'#fffaccaa':'#bcf7ffe5'
+      c.lineWidth=1.4/zoom
+      c.setLineDash(j<0?[4/zoom,7/zoom]:[2/zoom,6/zoom])
+      c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.stroke()
+      if(n) {
+        c.setLineDash([])
+        oval(c,a,b,3.45/zoom,3.45/zoom,hostile?'#ff9475':j<0?'#ffe697':'#9ee9f8')
+        c.strokeStyle='#152639';c.lineWidth=1.3/zoom;c.stroke()
+      }
+      x=a;y=b
+    }
+  }
+  c.restore()
+  return flags
+}
+function rallyFlag(c,spot,color,now,zoom) {
+  c.save();c.translate(spot.x,spot.y);c.scale(1/zoom,1/zoom)
+  c.lineJoin='round';c.lineCap='round'
+  ring(c,0,0,9,'#ffec9e',1.6)
+  c.beginPath();c.moveTo(0,0);c.lineTo(0,-30)
+  c.lineWidth=4;c.strokeStyle='#202839';c.stroke()
+  c.lineWidth=1.6;c.strokeStyle='#ffe4a1';c.stroke()
+  const sway=Math.sin(now*.006)*1.8
+  polygon(c,[0,-28,7,-29,19,-26+sway,14,-21+sway,19,-16+sway,7,-18,0,-17],color)
+  c.strokeStyle='#1d2b39';c.lineWidth=2;c.stroke()
+  c.strokeStyle='#fff1c1';c.lineWidth=.85;c.stroke()
+  oval(c,0,-30,2.2,2.2,'#ffd667')
+  c.restore()
+}
+
+// A roof, tower or canopy can completely hide a unit just behind it. Fade
+// only the foreground prop while the two silhouettes overlap. Picking still
+// uses the unit's actual interpolated position, even when it's under a tree.
+function coversTroop(scene,i) {
+  const {e,x,y}=scene[i]
+  if(e.type!=='wood' && e.type!=='post' && TYPES[e.type].kind!=='building')return false
+  const {height,width}=spriteSize(e)
+  for(let j=i-1;j>=0;j--) {
+    const other=scene[j]
+    if(y-other.y>height)break
+    if(TYPES[other.e.type].kind!=='unit')continue
+    const over=(y-other.y+spriteSize(other.e).height*.4)/height
+    if(over<.94&&Math.abs(other.x-x)<width*(.46-.34*over**2))return true
+  }
+  return false
+}
+function shade(c,w,h) {
+  const outer=Math.hypot(w,h)/2
+  const fade=c.createRadialGradient(w/2,h/2,Math.min(w,h)*.29,w/2,h/2,outer)
+  fade.addColorStop(0,'rgba(9,22,38,0)')
+  fade.addColorStop(1,'rgba(9,22,38,.24)')
+  c.fillStyle=fade;c.fillRect(0,0,w,h)
+}
+
+export function createWorld(canvas,mini) {
+  const c=canvas.getContext('2d',{alpha:false})
+  const camera={x:40,y:40,zoom:1}
+  const map=smallMap(mini,camera), fog=fogTexture()
+  let current=null,terrain=null,interpolate=motion()
+  const scene=[]
+  function point(x,y) {
+    const u=(x-canvas.clientWidth/2)/(camera.zoom*X)
+    const v=(y-canvas.clientHeight/2)/(camera.zoom*Y)
+    return {x:camera.x+(u+v)/2,y:camera.y+(v-u)/2}
+  }
+  function screen(x,y) {
+    return {
+      x:canvas.clientWidth/2+sx(x-camera.x,y-camera.y)*camera.zoom,
+      y:canvas.clientHeight/2+sy(x-camera.x,y-camera.y)*camera.zoom
+    }
+  }
+  function hit(clientX,clientY) {
+    const u=point(clientX,clientY)
+    const xx=sx(u.x,u.y),yy=sy(u.x,u.y)
+    const pad=clamp(5/camera.zoom,3,10)
+    let best=null,cost=Infinity
+    // Give small troops priority over a tree canopy or the keep behind them.
+    // In overlapping groups, prefer the sprite closest to the click.
+    for(let i=scene.length-1;i>=0;i--) {
+      const {e,x,y,idleY}=scene[i]
+      if(idleY!=null && Math.hypot(xx-x,yy-idleY)*camera.zoom<10)return e
+      const {width,height,radius}=spriteSize(e)
+      const unit=TYPES[e.type].kind==='unit'
+      const dx=Math.abs(xx-x)
+      const under=unit?5:radius*.39
+      const dy=yy-y
+      if(dx>width/2+pad||dy < -height-pad||dy>under+pad)continue
+      const score=(dx/(width/2+pad))**2+((dy+height*.36)/(.64*height+pad))**2
+      if(score>1.31 && dx>width*.31)continue
+      const d=score+(unit?0:2)+i*-.0003
+      if(d<cost){cost=d;best=e}
+    }
+    return best
+  }
+  function draw(g,pid,ui) {
+    if(current!==g) {
+      current=g;terrain=buildTerrain(g);interpolate=motion()
+    }
+    const now=performance.now(),time=now/1000
+    const dpr=Math.min(2,window.devicePixelRatio||1)
+    const {w,h}=resize(canvas,c,dpr)
+    if(w<=0||h<=0)return
+    const zoom=camera.zoom
+    const cx=sx(camera.x,camera.y),cy=sy(camera.x,camera.y)
+    const minX=cx-w/zoom*.5,minY=cy-h/zoom*.5
+    const maxX=cx+w/zoom*.5,maxY=cy+h/zoom*.5
+    const active=g.winner==null&&!g.players[pid]?.dead
+    const teammateAlive=g.players.some(other=>!other.dead&&allied(g,pid,other.id))
+    const restricted=active||(g.winner==null&&teammateAlive)
+    const mask=restricted?vision(g,pid):fullVision
+    const alpha=clamp(ui.alpha??1,0,1)
+    const selected=new Set(ui.selected)
+    const position=interpolate(g,alpha)
+    scene.length=0
+    for(const e of g.entities) {
+      const level=mask[cell(e.x,e.y)]
+      if(!level||level<2&&e.p>=0)continue
+      const p=position(e),x=sx(p.x,p.y),y=sy(p.x,p.y)
+      if(x<minX-120||x>maxX+120||y<minY-102||y>maxY+180)continue
+      scene.push({e,x,y,level})
+    }
+    scene.sort((a,b)=>a.y-b.y || a.x-b.x)
+
+    c.fillStyle='#0c1a26';c.fillRect(0,0,w,h)
+    c.save()
+    c.scale(zoom,zoom);c.translate(-minX,-minY)
+    const half=N*X,end=N*Y
+    c.drawImage(terrain.floor,-half,0,half*2,end*2)
+    shimmer(c,terrain.water,time,minX,minY,maxX,maxY)
+    if(restricted) {
+      c.save();c.transform(X,Y,-X,Y,0,0)
+      c.drawImage(fog(mask,g.tick,isCampus(g.map)),0,0,N,N)
+      c.restore()
+    }
+    c.strokeStyle='#a98b54';c.lineWidth=1.5/zoom
+    c.beginPath();c.moveTo(0,0);c.lineTo(half,end);c.lineTo(0,end*2)
+    c.lineTo(-half,end);c.closePath();c.stroke()
+    drawDucks(c,g,mask,time,zoom)
+    // A matching resource can move a station's foundation to an open tile.
+    // Use the same snapped point for its production radius and its ghost.
+    const aiming=active&&ui.mouse&&inside(ui.mouse.x,ui.mouse.y)
+    let preview=null
+    if(aiming&&ui.build){
+      const site=buildSite(g,pid,ui.build,ui.mouse.x,ui.mouse.y)
+      preview=site?{...site,ok:true}:{x:Math.floor(ui.mouse.x)+.5,y:Math.floor(ui.mouse.y)+.5,ok:false}
+    }
+    if(preview&&Object.hasOwn(served,ui.build)){
+      gatherZone(c,g,mask,{...preview,type:ui.build},zoom,preview.ok)
+    }else if(active&&selected.size===1){
+      const e=g.ids[ui.selected[0]]
+      if(e&&e.p===pid&&Object.hasOwn(served,e.type))gatherZone(c,g,mask,e,zoom)
+    }
+    const flags=orders(c,g,selected,pid,mask,now,zoom,position)
+    for(let i=0;i<scene.length;i++) {
+      const {e,x,y,level}=scene[i]
+      const color=colorOf(g,e.p),focus=selected.has(e.id),hover=e.id===ui.hover
+      const r=spriteSize(e).radius
+      if(focus||hover) {
+        const fill=allied(g,pid,e.p)?mint:e.p>=0&&e.p!==pid?'#ff9478':focus?'#fff6ac':'#faffee'
+        ring(c,x,y,r+2,fill,(focus?2.25:1.5)/zoom)
+      }
+      c.save();c.translate(x,y)
+      if(coversTroop(scene,i))c.globalAlpha=.53
+      else if(level===1)c.globalAlpha=.54
+      drawSprite(c,e,color,time,e.moving,g.tick+alpha)
+      if(e.type==='gold'||e.type==='food')emblem(c,g.players[pid].faction,e.type,zoom)
+      if(e.progress===1)drawStandard(c,e,color,time)
+      if(e.hasteUntil>=g.tick)drawHaste(c,e,time)
+      c.restore()
+    }
+    for(const point of flags)rallyFlag(c,point,colorOf(g,pid),now,zoom)
+    for(const item of scene)status(c,item,g,ui,selected,zoom,active?pid:-1)
+    for(const fx of g.fx) {
+      const x=sx(fx.x,fx.y),y=sy(fx.x,fx.y)
+      const tx=fx.tx??fx.x,ty=fx.ty??fx.y
+      if(mask[cell(tx,ty)]!==2&&mask[cell(fx.x,fx.y)]!==2)continue
+      const progress=(g.tick+alpha-fx.tick)/fx.duration
+      if(progress<0||progress>1)continue
+      if(fx.type==='trade'){
+        if(fx.p===pid){
+          c.save()
+          c.globalAlpha=Math.min(1,(1-progress)*4)
+          caption(c,'+'+fx.gold+' '+currency(g.players[pid].faction).ticker,x,y-97-(20+progress*30)/zoom,zoom)
+          c.restore()
+        }
+        continue
+      }
+      c.save();c.translate(x,y)
+      drawEffect(c,fx,colorOf(g,fx.p),progress,sx(tx,ty)-x,sy(tx,ty)-y)
+      c.restore()
+    }
+    if(ui.marker)pulse(c,ui.marker,now,zoom)
+    if(aiming) {
+      if(preview)buildGhost(c,g,pid,ui,time,zoom,preview)
+      else if(ui.power)powerGhost(c,g,pid,ui.mouse,mask,zoom)
+    }
+    c.restore()
+    shade(c,w,h)
+    map.draw(g,pid,mask,w,h,selected)
+  }
+  return {camera,draw,point,screen,hit,miniPoint:map.miniPoint}
+}

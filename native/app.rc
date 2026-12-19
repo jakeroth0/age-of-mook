@@ -1,0 +1,32 @@
+// build.rs generates the version fields from Cargo.toml.
+#include "app-version.h"
+
+LANGUAGE 9, 1
+1 ICON "assets/app.ico"
+
+1 VERSIONINFO
+ FILEVERSION AOM_VERSION
+ PRODUCTVERSION AOM_VERSION
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS AOM_FLAGS
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Age of Mook"
+            VALUE "FileVersion", AOM_FILE_VERSION
+            VALUE "InternalName", "age-of-mook"
+            VALUE "OriginalFilename", "age-of-mook.exe"
+            VALUE "ProductName", "Age of Mook"
+            VALUE "ProductVersion", AOM_PRODUCT_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

@@ -1,0 +1,59 @@
+AGE OF MOOK
+Windows skirmish preview 0.1.0  |  64-bit Windows 10 and 11
+
+Extract the folder and open Age-of-Mook.exe. This is an unsigned preview.
+The game runs locally and has no installer or extra runtime to download.
+Choose a clan, choose the match type, then press Enter to begin.
+You control one seat. Bots take the other seats, including your allies.
+For a match with friends use https://age-of-mook.dampgrass5.chatgpt.site
+or the separate Age-of-Mook.zip desktop edition.
+
+FIRST BATTLE
+
+Your Town Center is selected at the start. Press 1 to train a villager.
+Your first workers are already gathering. Select one, then build a mill,
+lumber camp or mining camp on the matching resource. Click the finished
+building to improve its tools. Build houses to increase capacity up to 200.
+
+Use multiple production buildings to train troops in parallel. Spearmen
+counter riders, riders counter archers and archers counter spearmen.
+Advance at the Town Center. In Age II, order traders to a trade post
+or an allied Market. Send a monk to collect a Bud Light and deliver
+it to a Monastery for passive income. Keep your Town Center standing
+and destroy every opposing team's Town Centers.
+
+FIELD CONTROLS
+
+F2                 Open the field guide
+Left click / drag  Select a unit or building, or draw a box around troops
+Shift              Add troops to your selection
+Right click        Move, attack, gather, trade or collect a relic
+WASD / arrows      Pan the view
+Mouse wheel        Zoom toward the cursor
+Minimap            Left click to jump, right click to send units
+H / V / F          Select your Town Center, all villagers or all military
+1 through 9        Use an action from the bottom panel
+Delete             Cancel production at the selected building
+R then click       Use your clan power on a visible target
+X then click       Attack while moving to the target
+Space              Stop the selected units
+M / N              Toggle music or voices
+Escape             Cancel an order, close a panel or pause
+P                  Pause or resume
+
+DEV MODE
+
+F1 opens the editor and pauses the action. Select a unit first to jump
+to its settings. All units adjusts the economy, clan power effects and
+baseline unit stats. Pick one of the eight roles to fine-tune its speed,
+damage, health, attack interval or training time. A shorter interval
+means faster attacks. These modifiers apply to all clans.
+
+Click a bar to jump or use + and - for five-point steps. Percentages
+multiply. Global speed at 120% with riders at 75% gives riders 90% of
+their original speed. Click Apply changes or press Enter. Escape discards
+the current draft. Reset all and Apply changes restore defaults. Changes
+carry over between rematches until you close the app.
+
+The soundtrack follows battles. Each role has different invented words
+for selection, movement and tasks. Music and voices can be muted separately.

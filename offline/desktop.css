@@ -1,0 +1,16 @@
+:is(#lan-connect,#web-connect) label{display:block;margin:17px 0 0;font-weight:700;color:var(--gold)}
+:is(#lan-connect,#web-connect) label span{font-size:.85rem;margin-left:.35em;color:var(--muted);font-weight:400}
+:is(#lan-connect,#web-connect) input{display:block;width:100%;padding:12px 14px;margin-top:6px;background:#07131e;border:1px solid var(--line);border-radius:4px;color:var(--ivory)}
+:is(#lan-connect,#web-connect) input::placeholder{color:#9babb8}
+#lan-code,#web-code{text-transform:uppercase;letter-spacing:.15em}
+#lan-connect button{width:100%;margin-top:22px}
+#lan-setup p{margin:14px 0}
+
+#internet p{margin:.7rem 0 1.3rem}
+#open-online{width:100%}
+#web-connect{display:grid;grid-template-columns:1fr auto;gap:1rem;align-items:end}
+#web-connect button{height:48px}
+@media(max-width:500px){
+  #play-options button{font-size:.88rem;padding:8px 4px}
+  #web-connect{grid-template-columns:1fr}
+}

@@ -1,0 +1,358 @@
+// Exercise the real shortcut dispatcher, key map and macro parser without a
+// canvas, browser or network. Each test gets a separate set of battle callbacks.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {setTimeout as delay} from 'node:timers'
+
+const storage = new Map()
+const dialog = {open:false}
+const notices = {textContent:''}
+const players = {clicks:0, click(){ this.clicks++ }}
+const dom = {'#app':{},'#dialog':dialog,'#notices':notices,'#players':players}
+globalThis.document = {addEventListener(){},querySelector:s=>dom[s]||null}
+Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+  getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v))
+}})
+// Notice dismissal timers shouldn't hold the test process open.
+test.mock.method(globalThis,'setTimeout',(...args)=>delay(...args).unref())
+const {battleKeys,militaryGrid,schoolChanges}=await import('../public/game/controls.js')
+const {binding,actionFor}=await import('../public/game/keymap.js')
+const {runMacro}=await import('../public/game/macros.js')
+
+const punctuation={'.':'Period',',':'Comma','/':'Slash',"'":'Quote','?':'Slash'}
+function key(label,extra={}){
+  const mods=label.split('+'),base=mods.pop()
+  const code=punctuation[base]||(/^[A-Z]$/.test(base)?'Key'+base:/^\d$/.test(base)?'Digit'+base:base)
+  return {
+    code,key:base.length===1?base.toLowerCase():base,ctrlKey:mods.includes('Ctrl'),shiftKey:mods.includes('Shift'),
+    altKey:mods.includes('Alt'),metaKey:mods.includes('Meta'),repeat:false,
+    defaultPrevented:false,preventDefault(){this.defaultPrevented=true},...extra
+  }
+}
+function fixture(){
+  storage.clear();dialog.open=false;players.clicks=0;notices.textContent=''
+  delete dom['.in-battle']
+  const types=['keep','worker','worker','worker','worker','worker','scout','monk','spear','archer','rider','spear','workshop','barracks','house','barracks','worker','keep']
+  const ids=Object.fromEntries(types.map((type,i)=>[i+1,{id:i+1,type,p:i>=16?1:0,progress:1}]))
+  for(const [i,resource] of ['food','wood','gold'].entries())ids[i+4].order={kind:'gather',resource}
+  ids[10].foe=42;ids[11].order={kind:'patrol'};ids[16].progress=.6
+  const g={ids,players:[{age:1},{age:1}]}
+  const mine=()=>Object.values(ids).filter(u=>u.p===0)
+  const unit=e=>['worker','scout','monk','trader','spear','archer','rider'].includes(e.type)
+  const army=()=>mine().filter(e=>unit(e)&&!['worker','monk','trader'].includes(e.type))
+  const idle=()=>mine().filter(e=>e.type==='worker'&&!e.order)
+  const keys=new Set(),cam={x:19,y:37,zoom:1.5}
+  const calls=[],products=[],focused=[]
+  let selected=[],grid='',mode='',last=null
+  const at=()=>selected.filter(e=>ids[e.id])
+  const focus=es=>focused.push(es.map(e=>e.id))
+  const clearMode=()=>{mode='';grid=''}
+  function select(list,multi=false,go=false){
+    selected=list;clearMode()
+    if(go)focus(list)
+  }
+  function cycle(list){
+    if(list.length)select([list[(list.indexOf(at()[0])+1)%list.length]],false,true)
+  }
+  const handle=battleKeys({
+    g,pid:0,keys,cam,at,select,mine,cycle,inView:u=>u.id<9,unit,building:u=>!unit(u),
+    focus,center:(x,y)=>Object.assign(cam,{x,y}),idle,army,
+    findIdle:()=>cycle(idle()),findScout:()=>cycle(mine().filter(u=>u.type==='scout')),
+    findArmy:()=>select(army()),findKeep:()=>select([ids[1]]),
+    useOrder:order=>calls.push(order),zoom:factor=>cam.zoom*=factor,
+    product:(type,batch)=>products.push([type,batch]),clearMode,mode:()=>mode,
+    setGrid:v=>{grid=v},grid:()=>grid,latest:()=>last,
+    ...Object.fromEntries(['fieldMap','powerMode','menu','help','startView','resume','editBindings','cancelTrain','follow']
+      .map(name=>[name,()=>calls.push(name)]))
+  })
+  const press=(label,extra)=>{const e=key(label,extra);handle(e);return e.defaultPrevented}
+  return {g,keys,cam,calls,products,focused,press,grid:()=>grid,choose:(...items)=>select(items.map(i=>ids[i])),
+    ids:()=>at().map(u=>u.id),event:position=>{last=position},aim:v=>{mode=v}}
+}
+
+test('all default bindings use exact modifiers, physical keys and the Meta equivalent of Ctrl',()=>{
+  const defaults={town:'H',idle:'.',allIdle:'Ctrl+.',scout:'/',monk:"'",idleArmy:',',idleTroops:'Ctrl+,',
+    army:'Ctrl+Shift+C',villagers:'Ctrl+Shift+V',screen:'Ctrl+A',all:'Ctrl+Shift+A',military:'F1',
+    economy:'F2',tech:'F3',landmarks:'F4',focus:'F5',players:'F6',follow:'Home',reset:'Backspace',
+    food:'Ctrl+F',wood:'Ctrl+B',gold:'Ctrl+G',atlas:'M',power:'R',pause:'Pause',attack:'A',stop:'S',
+    hold:'V',patrol:'P',cancelTrain:'Delete',hotkeys:'F9',trader:'Y',age3:'T'}
+  for(const [id,label] of Object.entries(defaults)){
+    assert.equal(binding(id),label)
+    assert.equal(actionFor(key(label,{key:'other'})),id)
+    assert.equal(actionFor(key(label.replace('Ctrl','Meta'))),id)
+    assert.equal(actionFor(key(label,{repeat:true})),null)
+    assert.equal(actionFor(key(label,{altKey:true})),null)
+  }
+  for(const label of ['Escape','Tab','Enter','ArrowLeft','Q','Shift+W','E','Alt+1'])assert.equal(actionFor(key(label)),null)
+})
+
+test('selection shortcuts filter by ownership, activity, visibility, resource and construction progress',()=>{
+  const b=fixture()
+  const cases=[['H',[1]],['.',[2]],['.',[3]],['Ctrl+.',[2,3]],['/',[7]],["'",[8]],
+    [',',[7]],['Ctrl+,',[7,9,12]],['Ctrl+Shift+C',[7,9,10,11,12]],['Ctrl+Shift+V',[2,3,4,5,6]],
+    ['Meta+A',[2,3,4,5,6,7,8]],['Ctrl+Shift+A',[2,3,4,5,6,7,8,9,10,11,12]],
+    ['Ctrl+F',[4]],['Ctrl+B',[5]],['Ctrl+G',[6]],['F1',[14,13]],['F2',[1,15]],['F3',[13]],['F4',[1]]]
+  for(const [label,expected] of cases){
+    assert.ok(b.press(label),label)
+    assert.deepEqual(b.ids(),expected,label)
+  }
+})
+
+test('group save, append, union, double-tap, number pad, deceased members and clearing',()=>{
+  const b=fixture()
+  b.choose(9,10,17);b.press('Ctrl+1')
+  b.choose(10,11);b.press('Ctrl+Shift+1')
+  b.choose(1);b.press('1');assert.deepEqual(b.ids(),[9,10,11])
+  b.press('Numpad1');assert.deepEqual(b.focused,[[9,10,11]])
+  b.choose(11,12);b.press('Shift+1');assert.deepEqual(b.ids(),[11,12,9,10])
+  delete b.g.ids[9]
+  b.press('1');assert.deepEqual(b.ids(),[10,11])
+  b.choose();b.press('Meta+1');b.choose(7);b.press('1');assert.deepEqual(b.ids(),[7])
+  b.choose(1,14);b.press('Ctrl+0');b.choose();b.press('0');assert.deepEqual(b.ids(),[1,14])
+})
+
+test('Tab and Shift+Tab cycle types then restore the original mixed selection',()=>{
+  const b=fixture()
+  b.choose(9,10,11,12)
+  for(const group of [[9,12],[10],[11],[9,10,11,12]]){b.press('Tab');assert.deepEqual(b.ids(),group)}
+  b.press('Shift+Tab');assert.deepEqual(b.ids(),[11])
+  b.choose(3,9);b.press('Tab');assert.deepEqual(b.ids(),[3])
+})
+
+test('context grid dispatches Town Center, mixed military buildings, workshop, five-unit training and cancellation',()=>{
+  const b=fixture()
+  b.g.ids[19]={id:19,type:'range',p:0,progress:1}
+  b.g.ids[20]={id:20,type:'stable',p:0,progress:1}
+  for(const code of ['H','Q','W','E'])b.press(code)
+  b.g.players[0].age=2
+  for(const code of ['E','F1','Shift+Q','W','E','F3','Q','Delete'])b.press(code)
+  assert.deepEqual(b.products,[['worker',false],['scout',false],['age',false],['monk',false],
+    ['spear',true],['archer',false],['rider',false],['siege',false]])
+  assert.deepEqual(b.calls,['cancelTrain'])
+  b.choose(18);b.press('Q')
+  b.choose(1);b.press('Q',{repeat:true});b.aim('power');b.press('Q')
+  assert.equal(b.products.length,8)
+})
+
+test('villager submenus take precedence over attack and stop and can be cancelled',()=>{
+  const b=fixture()
+  b.g.players[0].age=2
+  b.press('Ctrl+.')
+  for(const [first,second] of [['Q','Q'],['Q','S'],['Q','Z'],['E','A']]){
+    b.press(first);assert.equal(b.grid(),first.toLowerCase())
+    b.press(second);assert.equal(b.grid(),'')
+  }
+  assert.deepEqual(b.products.map(([type])=>type),['house','barracks','tower','workshop'])
+  assert.deepEqual(b.calls,[])
+  b.press('Q');b.press('Escape');assert.equal(b.grid(),'')
+  b.press('S');b.press('A');assert.deepEqual(b.calls,['stop','attackMove'])
+  b.press('Escape');assert.deepEqual(b.ids(),[])
+  b.press('Escape');assert.equal(b.calls.at(-1),'menu')
+})
+
+test('camera bookmarks retain zoom and position; Space prioritizes the latest event',()=>{
+  const b=fixture()
+  b.choose(10);b.press('Space');assert.deepEqual(b.focused,[[10]])
+  b.press('Ctrl+F4');b.event({x:45,y:58});b.press('Space');b.press('Minus')
+  assert.deepEqual(b.cam,{x:45,y:58,zoom:1.5*.86})
+  b.press('Shift+F4');assert.deepEqual(b.cam,{x:19,y:37,zoom:1.5})
+  b.press('F5');assert.deepEqual(b.focused,[[10],[10]])
+  b.press('ArrowRight');b.press('Alt+W')
+  assert.ok(b.keys.has('arrowright')&&b.keys.has('w'))
+})
+
+test('orders and menus dispatch once; open dialogs suppress battle keys except map close',()=>{
+  const b=fixture()
+  b.choose(9)
+  for(const code of ['A','S','V','P','R','Home','Backspace','F6','F9','Pause','F10','M'])b.press(code)
+  b.press('R',{repeat:true})
+  assert.deepEqual(b.calls,['attackMove','stop','hold','patrol','powerMode','follow','startView','editBindings','menu','menu','fieldMap'])
+  assert.equal(players.clicks,1)
+  dialog.open=true
+  b.press('H');b.press('M');b.press('Alt+1')
+  assert.deepEqual(b.ids(),[9]);assert.equal(b.calls.at(-1),'fieldMap');assert.deepEqual(b.products,[])
+  dom['.in-battle']={}
+  b.press('M');assert.equal(b.calls.at(-1),'resume')
+  dialog.open=false
+})
+
+test('stock Alt macros dispatch their real inputs once, with custom macros restricted to known steps',()=>{
+  const b=fixture()
+  b.press('Alt+1');b.press('Alt+1',{repeat:true});b.press('Alt+2');b.press('Alt+3')
+  assert.deepEqual(b.products,[['worker',false],['worker',false],['barracks',false],['spear',true]])
+  const rows=['Ctrl+Shift+C A','H UNKNOWN Q','H Q Q Q Q Q Q Q Q','Alt+1','H W','H E','. Q Z','',null]
+  storage.set('aom.macros.v1',JSON.stringify(rows))
+  b.press('Alt+1')
+  assert.deepEqual(b.ids(),[7,9,10,11,12]);assert.deepEqual(b.calls,['attackMove'])
+  for(const digit of ['2','3','4','8','9'])assert.equal(runMacro(digit,()=>assert.fail('Invalid macro executed')),false)
+  b.press('Alt+5');b.press('Alt+6');b.press('Alt+7')
+  assert.deepEqual(b.products.slice(-3),[['scout',false],['age',false],['tower',false]])
+  assert.equal(runMacro('5',()=>assert.equal(runMacro('5',()=>assert.fail('Nested macro ran')),false)),true)
+})
+
+test('a macro that cannot select its target never trains at an unrelated building',()=>{
+  const b=fixture()
+  b.choose(1)
+  for(const id of [2,3])b.g.ids[id].order={kind:'gather',resource:'food'}
+  b.press('Alt+2')
+  delete b.g.ids[14];delete b.g.ids[13]
+  b.press('Alt+3')
+  storage.set('aom.macros.v1',JSON.stringify(['4 Q','','','','','','','','']))
+  b.press('Alt+1')
+  assert.deepEqual(b.products,[])
+  assert.deepEqual(b.calls,[])
+})
+
+test('preferences carry over on the same origin and new values take priority',async()=>{
+  storage.clear()
+  const {read,save}=await import('../public/game/common.js')
+  storage.set('mw.clan','burd')
+  assert.equal(read('clan','mooks'),'burd')
+  save('clan','josh')
+  assert.equal(storage.get('aom.clan'),'josh')
+  assert.equal(read('clan','mooks'),'josh')
+  storage.clear()
+})
+
+test('restored bindings honor overrides and clears, while corrupt or duplicate preferences fall back to defaults',async()=>{
+  storage.set('aom.bindings.v1',JSON.stringify({town:'Ctrl+Shift+Alt+J',scout:null,army:'K'}))
+  const next=await import('../public/game/keymap.js?input-custom')
+  assert.equal(next.actionFor(key('Ctrl+Shift+Alt+J')),'town')
+  assert.equal(next.actionFor(key('Ctrl+Shift+J')),null)
+  assert.equal(next.actionFor(key('H')),null)
+  assert.equal(next.actionFor(key('/')),null)
+  assert.equal(next.binding('scout'),'Unbound')
+  assert.equal(next.actionFor(key('K')),'army')
+  for(const [i,data] of ['invalid JSON','{"town":"Ctrl+H"}','{"town":"A"}'].entries()){
+    storage.set('aom.bindings.v1',data)
+    const module=await import('../public/game/keymap.js?input-invalid-'+i)
+    assert.equal(module.binding('town'),'H')
+    assert.equal(module.actionFor(key('A')),'attack')
+  }
+  storage.clear()
+})
+
+test('Option-panning uses key position on Mac and F10 toggles the battle menu',()=>{
+  const b=fixture()
+  b.press('Alt+W',{key:'∑'})
+  assert.deepEqual([...b.keys],['w'])
+  dialog.open=true
+  b.press('F10')
+  assert.deepEqual(b.calls,[])
+  dom['#continue']={}
+  b.press('F10');b.press('Pause')
+  assert.deepEqual(b.calls,['resume','resume'])
+  delete dom['#continue'];dialog.open=false
+})
+
+test('empty resource groups abort the macro before it trains from a prior selection',()=>{
+  const b=fixture()
+  b.choose(1)
+  for(const n of [4,5,6])delete b.g.ids[n]
+  storage.set('aom.macros.v1',JSON.stringify(['Ctrl+F Q','Ctrl+B W','Ctrl+G E','','','','','','']))
+  for(const digit of ['1','2','3'])b.press('Alt+'+digit)
+  assert.deepEqual(b.products,[])
+})
+
+test('market, trader, monastery and third age keys preserve the TC monk and clan power controls',()=>{
+  const b=fixture()
+  for(const [i,type] of ['market','monastery','trader','trader'].entries()){
+    b.g.ids[i+20]={id:i+20,type,p:0,progress:1}
+  }
+  b.g.ids[22].order={kind:'trade'}
+  b.press('H');b.press('T')
+  assert.deepEqual(b.products,[])
+  b.g.players[0].age=2
+  for(const key of ['T','R','E'])b.press(key)
+  b.g.players[0].age=3
+  for(const key of ['T','E','.','E','S','E','D'])b.press(key)
+  b.choose(20);b.press('Shift+Q')
+  b.choose(21);b.press('Q')
+  assert.deepEqual(b.products,[['age3',false],['monk',false],['monk',false],['market',false],['monastery',false],['trader',true],['monk',false]])
+  assert.deepEqual(b.calls,['powerMode'])
+  b.press('F2');assert.deepEqual(b.ids(),[1,20,21,15])
+  b.press('Y');assert.deepEqual(b.ids(),[23])
+  b.press('Y');assert.deepEqual(b.ids(),[22])
+  b.press('Ctrl+M');assert.deepEqual(b.ids(),[7,9,10,11,12])
+  b.g.players[0].age=2
+  storage.set('aom.macros.v1',JSON.stringify(['. E D','. E S','H T','','','','','','']))
+  for(const digit of [1,2,3])b.press('Alt+'+digit)
+  assert.deepEqual(b.products.slice(-3),[['monastery',false],['market',false],['age3',false]])
+})
+
+test('new age and trader keys do not reset custom shortcuts saved by earlier builds',async()=>{
+  storage.set('aom.bindings.v1',JSON.stringify({army:'T',town:'Y'}))
+  const custom=await import('../public/game/keymap.js?legacy-keys')
+  assert.equal(custom.binding('army'),'T')
+  assert.equal(custom.binding('town'),'Y')
+  assert.equal(custom.binding('age3'),'Unbound')
+  assert.equal(custom.binding('trader'),'Unbound')
+  storage.clear()
+})
+
+test('villager military grid places dedicated buildings and limits school shortcuts to Heron',()=>{
+  const b=fixture()
+  b.choose(2)
+  for(const second of ['Q','W','E','D']){
+    b.press('W')
+    assert.equal(b.grid(),'w')
+    b.press(second)
+    assert.equal(b.grid(),'')
+  }
+  assert.deepEqual(b.products.map(([type])=>type),['barracks','range','stable'])
+  b.g.players[0].faction='mooks'
+  for(const k of ['W','D','Q','D','W','Escape'])b.press(k)
+  assert.equal(b.grid(),'')
+  assert.deepEqual(b.products.slice(-2),[['school',false],['school',false]])
+  storage.set('aom.macros.v1',JSON.stringify(['. W Q','. W W','. W E','. W D','','','','','']))
+  for(const d of [1,2,3,4])b.press('Alt+'+d)
+  assert.deepEqual(b.products.slice(-4).map(([type])=>type),['barracks','range','stable','school'])
+})
+
+test('F1 mixed groups only order paid units from available buildings, Tab cycles to schools',()=>{
+  const b=fixture()
+  for(const [i,type] of ['range','stable','school','school','stable'].entries()){
+    b.g.ids[i+19]={id:i+19,type,p:0,progress:1}
+  }
+  b.g.ids[23].progress=.3
+  b.choose(14)
+  for(const k of ['Q','W','E'])b.press(k)
+  assert.deepEqual(b.products,[['spear',false]])
+  b.choose(19);b.press('Q')
+  b.choose(20);b.press('Shift+Q')
+  assert.deepEqual(b.products.slice(-2),[['archer',false],['rider',true]])
+  b.press('F1')
+  assert.deepEqual(b.ids(),[14,19,20,13,21,22])
+  const selected=()=>b.ids().map(id=>b.g.ids[id])
+  assert.equal(militaryGrid(selected()).automatic,false)
+  for(const k of ['Q','W','E','Shift+T'])b.press(k)
+  assert.deepEqual(b.products.slice(-4),[['spear',false],['archer',false],['rider',false],['siege',true]])
+  b.press('Shift+Tab')
+  assert.deepEqual(b.ids(),[21,22])
+  assert.equal(militaryGrid(selected()).automatic,true)
+  for(const k of ['Shift+Q','W','E','T'])b.press(k)
+  assert.deepEqual(b.products.slice(-4),[['spear',false],['archer',false],['rider',false],['siege',false]])
+  assert.deepEqual(b.calls,[])
+  storage.set('aom.macros.v1',JSON.stringify(['F1 Shift+T','','','','','','','','']))
+  b.press('Alt+1')
+  assert.deepEqual(b.products.at(-1),['siege',true])
+  for(const id of [14,19,20,13])delete b.g.ids[id]
+  const count=b.products.length
+  storage.clear()
+  b.press('Alt+3')
+  assert.equal(b.products.length,count)
+})
+
+test('school group changes preserve active training when synchronizing, then pause and resume together',()=>{
+  const a={autoType:'spear',paused:false},b={autoType:'spear',paused:true},c={autoType:'archer',paused:false}
+  const schools=[a,b,c]
+  assert.deepEqual(schoolChanges(schools,'spear'),[b,c])
+  assert.deepEqual(schoolChanges(schools,'archer'),[a,b])
+  assert.deepEqual(schoolChanges(schools,'rider'),schools)
+  assert.deepEqual(schoolChanges([a],'spear'),[a])
+  assert.deepEqual(schoolChanges([b],'spear'),[b])
+  c.autoType='spear';b.paused=false
+  assert.deepEqual(schoolChanges(schools,'spear'),schools)
+  for(const e of schools)e.paused=true
+  assert.deepEqual(schoolChanges(schools,'spear'),schools)
+})

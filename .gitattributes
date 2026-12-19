@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.bin binary
+*.webp binary
+*.ico binary
+*.pcm binary
+*.ttf binary
+*.woff2 binary
+*.cmd text eol=crlf

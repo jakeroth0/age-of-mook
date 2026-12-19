@@ -1,0 +1,190 @@
+// Input stays local. Only ordinary game commands pass through the relay.
+// Selection, camera memory, key assignments and macros are private to a seat.
+import {$,notice,dialog,sfx} from './common.js'
+import {actionFor,binding} from './keymap.js'
+import {runMacro} from './macros.js'
+
+// The command bar and the keyboard read the same layout. Paid production
+// takes precedence in a mixed group so F1 never toggles automatic schools.
+const militaryTypes=['barracks','range','stable','workshop','school']
+const training={barracks:'spear',range:'archer',stable:'rider',workshop:'siege'}
+export const troopKeys={spear:'Q',archer:'W',rider:'E',siege:'T'}
+export function militaryGrid(selection){
+  if(!militaryTypes.includes(selection[0]?.type))return null
+  const buildings=selection.filter(e=>e.progress===1&&e.p===selection[0].p)
+  const types=new Set(buildings.map(e=>training[e.type]).filter(Boolean))
+  const automatic=!types.size&&buildings.some(e=>e.type==='school')
+  const units=Object.keys(troopKeys).filter(t=>automatic||types.has(t))
+  const keys=Object.fromEntries(units.map(t=>[t,units.length===1?'Q':troopKeys[t]]))
+  return {automatic,units,keys}
+}
+export const plans={
+  q:{Q:'house',W:'mill',E:'lumber',R:'mine',S:'barracks',Z:'tower',D:'school'},
+  w:{Q:'barracks',W:'range',E:'stable',D:'school'},
+  e:{A:'workshop',S:'market',D:'monastery'}
+}
+// Schools run independently. When their choices differ, synchronize to the
+// requested unit without pausing schools already training it or losing time.
+export function schoolChanges(schools,type){
+  if(schools.every(b=>b.autoType===type&&!b.paused))return schools
+  return schools.filter(b=>b.autoType!==type||b.paused)
+}
+
+export function battleKeys(api){
+  const {g,pid,keys,cam,at,select,mine,cycle,inView,unit,building,focus,center,findIdle,findScout,findArmy,
+    idle,army,findKeep,useOrder,fieldMap,powerMode,menu,help,zoom,startView,resume,product,clearMode,mode,
+    editBindings,cancelTrain,setGrid,grid,follow,latest} = api
+  const groups={},bookmarks={}
+  let lastGroup='',lastPress=0,tabState
+  function all(list,msg='No matching units.'){
+    if(list.length)select(list)
+    else notice(msg)
+  }
+  function group(d,ctrl,shift){
+    const owned=at().filter(e=>e.p===pid),stored=(groups[d]||[]).map(id=>g.ids[id]).filter(Boolean)
+    if(ctrl){
+      const merged=shift?[...stored,...owned]:owned
+      groups[d]=[...new Set(merged.map(u=>u.id))]
+      notice(groups[d].length?'Group '+d+' · '+groups[d].length+' selected':'Group '+d+' cleared',1300)
+      return
+    }
+    if(!stored.length){notice('Select troops or buildings and press Ctrl + '+d+'.');return}
+    const now=performance.now(),double=lastGroup===d&&now-lastPress<435
+    select(shift?[...new Set([...owned,...stored])]:stored,false,double)
+    lastPress=now;lastGroup=d
+  }
+  function tab(reverse){
+    const selected=at().filter(e=>e.p===pid)
+    const tag=selected.map(u=>u.id).join('/')
+    if(!selected.length)return
+    if(!tabState||tag!==tabState.tag){
+      tabState={ids:selected.map(u=>u.id),types:[...new Set(selected.map(u=>u.type))],i:-1}
+    }
+    const {ids,types}=tabState
+    if(types.length<2)return
+    tabState.i=(tabState.i+(reverse?-1:1)+types.length+1)%(types.length+1)
+    const type=types[tabState.i],list=ids.map(id=>g.ids[id]).filter(e=>e&&(!type||e.type===type))
+    tabState.tag=list.map(e=>e.id).join('/')
+    if(list.length)select(list)
+  }
+  const noArmy='No idle military units.'
+  const idleArmy=()=>army().filter(e=>!e.order&&!e.foe)
+  const civilians=()=>mine().filter(u=>u.type==='worker')
+  const gather=type=>()=>cycle(civilians().filter(e=>e.order?.resource===type),'No villagers gathering '+type+'.')
+  const buildings=(...types)=>()=>all(mine().filter(e=>types.includes(e.type)&&e.progress===1).sort((a,b)=>types.indexOf(a.type)-types.indexOf(b.type)),'No matching buildings.')
+  const actions={
+    town:findKeep, idle:findIdle, allIdle:()=>all(idle(),'All villagers are busy.'), scout:findScout,
+    monk:()=>cycle(mine().filter(e=>e.type==='monk'),'Train a monk at a monastery or Town Center in Age II.'),
+    trader:()=>cycle(mine().filter(e=>e.type==='trader').sort((a,b)=>Number(!!a.order)-Number(!!b.order)),'Train a trader at a market in Age II.'),
+    age3:()=>{
+      if(mode()||!at().some(e=>e.type==='keep'&&e.p===pid))return
+      if(g.players[pid].age===2)product('age3',false)
+      else notice(g.players[pid].age===1?'Advance to Age II first.':'Already in Age III.')
+    },
+    idleArmy:()=>cycle(idleArmy(),noArmy), idleTroops:()=>all(idleArmy(),noArmy),army:findArmy,
+    villagers:()=>all(civilians()),screen:()=>all(mine().filter(e=>unit(e)&&inView(e))),
+    all:()=>all(mine().filter(unit)), military:buildings(...militaryTypes),economy:buildings('keep','market','monastery','mill','lumber','mine','house'),
+    tech:buildings('workshop'),landmarks:buildings('keep'),focus:()=>focus(at()),players:()=>$('#players').click(),
+    follow,reset:startView,food:gather('food'),wood:gather('wood'),gold:gather('gold'),
+    atlas:fieldMap,power:powerMode,pause:menu,attack:()=>useOrder('attackMove'),
+    stop:()=>useOrder('stop'),hold:()=>useOrder('hold'),patrol:()=>useOrder('patrol'),cancelTrain,hotkeys:editBindings
+  }
+  function context(code,shift,macro){
+    const selection=at(),head=selection[0]
+    if(!head||head.p!==pid||mode())return false
+    if(building(head)){
+      const troops=militaryGrid(selection)
+      if(troops){
+        const choice=troops.units.find(t=>code==='Key'+troops.keys[t]||code==='Key'+troopKeys[t])
+        if(!choice)return false
+        if(macro&&shift&&troops.automatic)notice('Select a paid production building to queue five.')
+        else product(choice,shift&&!troops.automatic)
+        return true
+      }
+      const key=['KeyQ','KeyW','KeyE'].indexOf(code)
+      if(key===-1)return false
+      const type=({keep:['worker','scout',g.players[pid].age>=2?'monk':'age'],market:['trader'],monastery:['monk'],mill:['tools'],lumber:['tools'],mine:['tools']})[head.type]?.[key]
+      if(type){product(type,shift);return true}
+    }
+    if(head.type==='worker'&&selection.every(e=>e.type==='worker')){
+      if(grid()){
+        const type=code.startsWith('Key')&&plans[grid()]?.[code.slice(3)]
+        setGrid('')
+        if(type){
+          if(type==='school'&&g.players[pid].faction!=='mooks')notice('Only Mook Heron can build Military Schools.')
+          else product(type,shift)
+          return true
+        }
+      }
+      if(['KeyQ','KeyW','KeyE'].includes(code)){
+        setGrid(code.slice(3).toLowerCase());sfx();return true
+      }
+    }
+    return false
+  }
+  function handle(e,macro=false){
+    const code=e.code||'',shift=e.shiftKey,ctrl=e.ctrlKey||e.metaKey,alt=e.altKey
+    if(dialog.open){
+      if(!macro&&!e.repeat&&(
+        ($('.in-battle')&&actionFor(e)==='atlas')||
+        ($('#continue')&&(code==='F10'||actionFor(e)==='pause'))
+      )){resume();e.preventDefault()}
+      return
+    }
+    const fire=fn=>{e.preventDefault();if(!e.repeat)fn()}
+    const d=/^(Digit|Numpad)([0-9])$/.exec(code)?.[2]
+    if(d!==undefined){
+      if(alt&&!macro&&!ctrl&&!shift&&d!=='0'){
+        fire(()=>{
+          let aborted=false
+          const ran=runMacro(d,x=>{
+            if(aborted)return
+            const id=actionFor(x)
+            const candidates=({
+              idle:idle,allIdle:idle,army,screen:()=>mine().filter(u=>unit(u)&&inView(u)),idleArmy,idleTroops:idleArmy,
+              military:()=>mine().filter(u=>militaryTypes.includes(u.type)&&u.progress===1),
+              tech:()=>mine().filter(u=>u.type==='workshop'&&u.progress===1),
+              monk:()=>mine().filter(u=>u.type==='monk'),scout:()=>mine().filter(u=>u.type==='scout'),
+              trader:()=>mine().filter(u=>u.type==='trader'),
+              villagers:civilians,
+              food:()=>civilians().filter(w=>w.order?.resource==='food'),
+              wood:()=>civilians().filter(w=>w.order?.resource==='wood'),
+              gold:()=>civilians().filter(w=>w.order?.resource==='gold')
+            })[id]
+            if(candidates&&!candidates().length)aborted=true
+            if(!x.ctrlKey&&!x.shiftKey&&/^Digit/.test(x.code)&&!groups[x.code.at(-1)]?.some(n=>g.ids[n]))aborted=true
+            handle(x,true)
+          })
+          if(!ran)notice('No active macro. Check the sequence in Macros.')
+        })
+      }else if(!alt)fire(()=>group(d,ctrl,shift))
+      return
+    }
+    if(/^F[1-8]$/.test(code)&&(!!shift!==!!ctrl)&&!alt){
+      fire(()=>{
+        if(ctrl){bookmarks[code]={x:cam.x,y:cam.y,z:cam.zoom};notice('Camera saved · Shift + '+code,1400)}
+        else if(bookmarks[code]){const s=bookmarks[code];center(s.x,s.y);cam.zoom=s.z}
+        else notice('Save this camera with Ctrl + '+code+'.')
+      })
+      return
+    }
+    if(code==='Tab'&&!alt){fire(()=>tab(ctrl||shift));return}
+    if(code==='Escape'&&!macro){fire(()=>{if(mode()||grid())clearMode();else if(at().length)select([]);else menu()});return}
+    if(code==='F10'&&!macro){fire(menu);return}
+    if(code==='Space'){fire(()=>{const last=latest();if(last)center(last.x,last.y);else focus(at())});return}
+    if(!ctrl&&!alt&&['Minus','Equal','NumpadAdd','NumpadSubtract'].includes(code)){
+      fire(()=>zoom(code==='Minus'||code==='NumpadSubtract'?.86:1.17));return
+    }
+    if(!ctrl&&!shift&&!alt&&code.startsWith('Arrow')||alt&&!ctrl&&!shift&&/^Key[WASD]$/.test(code)){
+      e.preventDefault();keys.add(code.startsWith('Key')?code.slice(3).toLowerCase():e.key.toLowerCase());return
+    }
+    if(!macro&&e.key==='?'&&!ctrl&&!alt){fire(help);return}
+    if(!ctrl&&!alt&&!e.repeat&&context(code,shift,macro)){e.preventDefault();return}
+    let action=actionFor(e)
+    if(!shift&&ctrl&&!alt)action=code==='KeyH'?'town':code==='KeyM'?'army':action
+    if(!action&&!ctrl&&!shift&&!alt&&code==='KeyI'&&binding('idle')==='.')action='idle'
+    if(macro&&['hotkeys','pause','atlas','players','follow'].includes(action))return
+    if(action&&Object.hasOwn(actions,action))fire(actions[action])
+  }
+  return e=>handle(e)
+}

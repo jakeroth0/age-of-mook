@@ -1,0 +1,91 @@
+.battle .stat{padding:0;min-height:34px}
+.battle .stat:hover{color:var(--gold)}
+.battle .stat .resource-icon,.battle .cmd .resource-icon{flex-shrink:0}
+#orders .cmd[data-type="tools"]>svg{height:34%;width:auto;color:var(--gold)}
+.battle .currency-ticker{font-size:.8rem;letter-spacing:.035em;font-weight:700}
+#roster:has(.side-tag){max-width:230px}
+#names .side-tag{color:var(--muted);font-size:.77rem;flex:none}
+#names .allied-seat .side-tag{color:#9ee5c0}
+#names .team-break{margin-top:4px;border-top:1px solid #ffffff27;padding-top:8px}
+#orders .cmd kbd{overflow:hidden;max-width:90%;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:760px){
+  .battle .currency-ticker{font-size:.68rem}
+  #roster:has(.side-tag){max-width:min(178px,46vw)}
+  #names:has(.side-tag)>div{gap:5px}
+  #orders .cmd[data-type="age3"] small{flex-wrap:wrap}
+}
+@media(max-width:510px){
+  .battle .currency-ticker{display:none}
+  #orders .cmd[data-type="age3"] small{display:grid;grid-template-columns:auto auto;gap:0 2px}
+  #orders .cmd[data-type="age3"] .age-icon{font-size:1.55rem}
+}
+@media(max-height:585px) and (orientation:landscape){
+  #roster:has(.side-tag) #names{max-height:calc(100dvh - 196px);overflow:auto}
+  #orders .cmd[data-type="age3"] .age-icon{font-size:1.5rem}
+}
+dialog:has(.key-editor){width:min(94vw,660px);max-height:94dvh;padding:26px 30px 24px}
+.key-editor h2{margin:4px 20px 10px}
+.key-editor .key-intro,.key-editor .key-confirm,.key-editor .key-message{text-align:center;color:var(--muted);font-size:.94rem}
+.key-editor .key-confirm{margin:16px auto 24px;font-size:1rem}
+.key-editor .key-message{margin:12px 0;min-height:1.4em;font-size:.87rem}
+.key-editor .tabs{margin:14px 0 0}
+.key-scroll{max-height:clamp(160px,51dvh,534px);overflow:auto;overscroll-behavior:contain;scrollbar-color:#9f875d #091621;scrollbar-width:thin;padding:3px 6px 3px 2px;border-bottom:1px solid var(--line)}
+.key-scroll h3{margin:16px 8px 5px;font-size:.97rem}
+.key-line,.key-help{display:flex;justify-content:space-between;gap:12px;align-items:center;width:100%;padding:7px 9px;text-align:left;min-height:44px;border-bottom:1px solid #cddcec18;font-size:.96rem}
+.key-line:last-child,.key-help:last-child{border-bottom:0}
+.key-line:focus-visible,.key-line:hover{background:#f3d48510;color:var(--gold);outline-offset:-2px}
+.key-line small{display:block;margin-top:2px;color:var(--muted);font:400 .81rem 'DM Sans',sans-serif;text-transform:none;letter-spacing:0}
+.key-editor kbd{font:700 .92rem 'DM Sans',sans-serif;min-width:60px;padding:4px 8px;white-space:nowrap;letter-spacing:.02em;color:#f7f1df;background:linear-gradient(#223445,#111d2a);box-shadow:0 2px 1px #0005}
+.key-line kbd.changed,.key-line:is(:hover,:focus-visible) kbd,.key-editor .key-capture kbd{color:var(--gold);border-color:#c9a56899}
+.key-help{display:grid;grid-template-columns:minmax(105px,37%) 1fr;line-height:1.45;color:var(--muted)}
+.key-help b{color:var(--ivory)}
+.key-footer,.key-links,.key-picker{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.key-footer button{font-size:.92rem;min-height:42px}
+.key-footer .gold{min-width:120px}
+.key-capture{border:1px solid var(--line);border-radius:4px;text-align:center;background:#030e1a69;padding:20px 12px;margin:20px 2px}
+.key-capture:focus{outline:1px solid var(--gold);outline-offset:3px}
+.key-editor .key-capture kbd{display:inline-block;font-size:1.4rem;margin:14px auto 8px;min-width:100px;padding:6px 18px}
+.key-capture p{font-size:.95rem}
+.key-links{justify-content:center;margin:5px 0 16px}
+.key-links button{font-size:.94rem;color:var(--gold);min-height:38px;padding:5px 12px}
+.key-links button:hover{background:#f3d48510}
+.key-picker{gap:8px}
+.key-picker button,.key-picker select{flex:1;background:#111c28;color:#e6ecf6;border:1px solid #7187a86b;min-height:40px;font-weight:700;padding:5px;border-radius:3px}
+.key-picker select{flex:1.7;min-width:0;text-align:center}
+.key-picker button[aria-pressed=true]{color:var(--gold);background:#55472e75;border-color:#c9a56899}
+@media(max-width:560px){
+  dialog:has(.key-editor){padding:20px 15px 16px}
+  .key-editor h2{font-size:1.38rem}
+  .key-editor .tabs button{padding:.65em .3em}
+  .key-line,.key-help{font-size:.91rem;padding-inline:5px;gap:7px}
+  .key-editor kbd{font-size:.83rem;min-width:45px;padding-inline:6px}
+  .key-footer button{padding-inline:11px;font-size:.85rem}
+  .key-footer .gold{min-width:86px}
+  .key-picker{gap:4px}
+  .key-picker button,.key-picker select{font-size:.88rem}
+  .key-links button{padding-inline:6px}
+  .key-editor .key-intro,.key-editor .key-message{font-size:.85rem}
+}
+@media(max-height:540px){
+  .key-scroll{max-height:43dvh}
+  .key-editor .key-intro{display:none}
+  .key-editor .tabs,.key-editor .key-message{margin:5px 0}
+  .key-capture{padding:9px;margin:9px 2px}
+}
+/* School production has its own cost-free, repeating timer. */
+#orders .cmd[data-current]{border-color:#d6b171;color:#ffe2a1;background:linear-gradient(#394337,#1c302f)}
+#orders .cmd[data-current="paused"]{background:#283542;color:#d1dbe4;border-color:#9eacb9}
+#orders .cmd[data-current]::after{content:'';position:absolute;inset:auto 0 0;height:3px;background:linear-gradient(to right,currentColor var(--trained,0%),#06142166 var(--trained,0%))}
+#orders .cmd[data-auto] small{color:#9be4c2}
+#orders .cmd[data-auto].short small,#orders .cmd[data-current="paused"] small{color:var(--muted)}
+#orders .cmd[data-type]{container-type:inline-size}
+#orders .cmd span{max-width:100%}
+@container (max-width:74px){
+  #orders .cmd span{font-size:.68rem;line-height:1.04}
+  #orders .cmd small{gap:1px;font-size:.65rem;line-height:1.08}
+  #orders .cmd small .res+.res{margin-left:1px}
+  #orders .cmd small svg{height:.9em;width:.9em}
+}
+@container (max-width:58px){
+  #orders .cmd small:has(.res+.res){display:grid;grid-template-columns:auto auto;gap:1px 2px}
+}
