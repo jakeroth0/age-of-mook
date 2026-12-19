@@ -81,7 +81,13 @@ test('six LAN seats replay a 3v3 team swap, production, host reconnect and allie
     assert.equal(clients[i].pid, i)
   }
   await until(() => lobbies[0]?.bots === 0)
+  await clients[0].changeClan('burd')
+  assert.equal(lobbies[0].players[0].color,'#183b78')
+  await clients[0].changeClan('mooks')
+  await clients[0].changeColor('#183b78')
+  const colors=['#183b78','#a3e635','#f58224','#14b8a6','#974be3','#f472b6']
   const {players} = lobbies[0]
+  assert.deepEqual(players.map(p=>p.color),colors)
   await clients[0].changeTeam(players[1].ref, 2, players[4].ref)
   const match = lobbies[0]
   const sides = [2,2,2,1,1,1]
@@ -92,6 +98,7 @@ test('six LAN seats replay a 3v3 team swap, production, host reconnect and allie
     assert.equal(g.format, '3v3')
     assert.deepEqual(g.players.map(p => p.team), sides)
     assert.deepEqual(g.players.map(p => p.faction), factions)
+    assert.deepEqual(g.players.map(p => p.color), colors)
     assert.ok(g.players.every(p => !p.bot))
     for (const [j,start] of g.starts.entries()) {
       assert.equal(vision(g,i)[tile(start)], sides[i] === sides[j] ? 2 : 0)
@@ -133,6 +140,7 @@ test('six LAN seats replay a 3v3 team swap, production, host reconnect and allie
   assert.equal(clients[0].pid, 0)
   await until(() => games[0]?.tick >= events()[11].tick + 525)
   assert.deepEqual(games[0].players.map(p => p.team), sides)
+  assert.deepEqual(games[0].players.map(p => p.color), colors)
   assert.equal(entity(games[0],0,'school').autoType, 'archer')
   assert.ok(entity(games[0],0,'archer'))
   clients[0].send({kind:'surrender'})

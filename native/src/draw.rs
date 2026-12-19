@@ -1,4 +1,6 @@
 // Simple software framebuffer. Assets are RGBA, Win32's top-down DIB is BGRX.
+use std::borrow::Cow;
+
 pub const W: i32 = 1280;
 pub const H: i32 = 720;
 pub const INK: u32 = 0x0b151f;
@@ -9,19 +11,80 @@ pub const PAPER: u32 = 0xfff6df;
 pub const SOFT: u32 = 0xb2c3cb;
 pub const SEA: u32 = 0x80dfcd;
 pub const RED: u32 = 0xff9384;
-pub const COLORS: [u32; 6] = [0x429bfa, 0xf05c50, 0xffbf3c, 0x62c771, 0xb084ff, 0xff80bf];
+pub const DEFAULT_SWATCHES: [usize; 6] = [0, 1, 2, 3, 4, 5];
+const PATCH_SIZE: usize = 2 + 3 * DEFAULT_SWATCHES.len();
 const FONT: &[u8] = include_bytes!("../assets/fonts.bin");
-#[derive(Clone, Copy)]
+#[derive(Clone, Default)]
 pub struct Image {
     pub w: i32,
     pub h: i32,
     pub ax: i32,
     pub ay: i32,
-    data: &'static [u8],
+    data: Cow<'static, [u8]>,
+    owner: usize,
+    patches: &'static [u8],
 }
+// One size per sprite. Filtering is paid only on first use or a zoom change.
+// Interpolate premultiplied colors to keep translucent edges clean against grass.
+#[derive(Clone, Default)]
+struct Scaled {
+    size: (i32, i32),
+    pixels: Vec<u8>,
+}
+
+impl Scaled {
+    fn raster(&mut self, src: &Image, w: i32, h: i32) -> &[u8] {
+        if self.size == (w, h) {
+            return &self.pixels;
+        }
+        self.size = (w, h);
+        self.pixels.resize((4 * w * h) as usize, 0);
+        let axis = |i: i32, count: i32, size: i32| {
+            let sample = (((i * 2 + 1) * count * 128 / size) - 128).clamp(0, (count - 1) * 256);
+            let lower = sample / 256;
+            (lower, (lower + 1).min(count - 1), (sample % 256) as u32)
+        };
+        for y in 0..h {
+            let (y0, y1, v) = axis(y, src.h, h);
+            for x in 0..w {
+                let (x0, x1, u) = axis(x, src.w, w);
+                let mut rgb = [0u32; 3];
+                let mut alpha = 0;
+                for (sx, sy, weight) in [
+                    (x0, y0, (256 - u) * (256 - v)),
+                    (x1, y0, u * (256 - v)),
+                    (x0, y1, (256 - u) * v),
+                    (x1, y1, u * v),
+                ] {
+                    let offset = ((sy * src.w + sx) * 4) as usize;
+                    let pixel = &src.data[offset..offset + 4];
+                    let a = weight * pixel[3] as u32;
+                    alpha += a;
+                    for k in 0..3 {
+                        rgb[k] += a * pixel[k] as u32;
+                    }
+                }
+                let i = (4 * (y * w + x)) as usize;
+                self.pixels[i + 3] = ((alpha + 32768) >> 16) as u8;
+                if alpha > 0 {
+                    for k in 0..3 {
+                        self.pixels[i + k] = ((rgb[k] + alpha / 2) / alpha) as u8;
+                    }
+                } else {
+                    self.pixels[i..i + 3].fill(0);
+                }
+            }
+        }
+        &self.pixels
+    }
+}
+
 pub struct Canvas {
+    scaled: Vec<Scaled>,
     pub pixels: Vec<u32>,
     pub images: Vec<Image>,
+    pub palette: [u32; 6],
+    swatches: [usize; 6],
 }
 #[inline]
 pub fn blend(dst: u32, src: u32, a: u32) -> u32 {
@@ -39,34 +102,68 @@ pub fn inside((x, y, w, h): Rect, (a, b): (i32, i32)) -> bool {
 }
 impl Canvas {
     pub fn new() -> Self {
-        let mut images = vec![
-            Image {
-                w: 0,
-                h: 0,
-                ax: 0,
-                ay: 0,
-                data: &[]
-            };
-            1050
-        ];
+        let mut images = vec![Image::default(); 1050];
+        // See tools/assets.mjs for the AOM2 format. Neutral art has no patches.
         let mut raw = &include_bytes!("../assets/atlas.bin")[..];
+        assert_eq!(
+            &raw[..4],
+            b"AOM2",
+            "Regenerate atlas with node native/tools/assets.mjs"
+        );
+        raw = &raw[4..];
+        let palette = std::array::from_fn(|_| {
+            let color = u32::from_le_bytes(raw[..4].try_into().unwrap());
+            raw = &raw[4..];
+            color
+        });
         while !raw.is_empty() {
             let n = |i: usize| u16::from_le_bytes([raw[i * 2], raw[i * 2 + 1]]) as i32;
             let (w, h) = (n(1), n(2));
-            let end = 10 + (w * h * 4) as usize;
+            let end = 13 + (w * h * 4) as usize;
+            let count = u16::from_le_bytes([raw[11], raw[12]]) as usize;
+            let next = end + count * PATCH_SIZE;
             images[n(0) as usize] = Image {
                 w,
                 h,
                 ax: n(3) as i16 as i32,
                 ay: n(4) as i16 as i32,
-                data: &raw[10..end],
+                data: Cow::Borrowed(&raw[13..end]),
+                owner: raw[10] as usize,
+                patches: &raw[end..next],
             };
-            raw = &raw[end..];
+            raw = &raw[next..];
         }
         Self {
             pixels: vec![INK; (W * H) as usize],
+            scaled: vec![Scaled::default(); images.len()],
             images,
+            palette,
+            swatches: DEFAULT_SWATCHES,
         }
+    }
+    pub fn player_color(&self, owner: usize) -> u32 {
+        self.palette[self.swatches[owner]]
+    }
+    // Repaint only the two armies affected by a swap. There is no per-pixel
+    // color math in the frame loop or allocation for default/neutral sprites.
+    pub fn set_swatches(&mut self, swatches: [usize; 6]) {
+        if self.swatches == swatches {
+            return;
+        }
+        for (id, image) in self.images.iter_mut().enumerate() {
+            let p = image.owner;
+            if image.patches.is_empty() || self.swatches[p] == swatches[p] {
+                continue;
+            }
+            self.scaled[id].size = (0, 0);
+            let from = 2 + swatches[p] * 3;
+            let data = image.data.to_mut();
+            for patch in image.patches.chunks_exact(PATCH_SIZE) {
+                let to = 4 * u16::from_le_bytes([patch[0], patch[1]]) as usize;
+                data[to..to + 3].copy_from_slice(&patch[from..from + 3]);
+            }
+        }
+        self.swatches = swatches;
     }
     pub fn rect(&mut self, (x, y, w, h): Rect, color: u32) {
         let l = x.clamp(0, W);
@@ -120,7 +217,7 @@ impl Canvas {
         }
     }
     pub fn sprite(&mut self, id: usize, x: i32, y: i32, scale: f32, flip: bool, opacity: u32) {
-        let i = self.images[id];
+        let i = &self.images[id];
         let w = (i.w as f32 * scale).round() as i32;
         let a = (i.ax as f32 * scale).round() as i32;
         self.blit(
@@ -136,19 +233,24 @@ impl Canvas {
         )
     }
     pub fn blit(&mut self, id: usize, (x, y, w, h): Rect, flip: bool, opacity: u32) {
-        let i = self.images[id];
-        if i.w == 0 || x >= W || y >= H || x + w <= 0 || y + h <= 0 {
+        let i = &self.images[id];
+        if i.w == 0 || w <= 0 || h <= 0 || x >= W || y >= H || x + w <= 0 || y + h <= 0 {
             return;
         }
+        let bytes = if (w, h) == (i.w, i.h) {
+            i.data.as_ref()
+        } else {
+            self.scaled[id].raster(i, w, h)
+        };
         for j in y.max(0)..(y + h).min(H) {
-            let sy = (j - y) * i.h / h;
+            let sy = j - y;
             for k in x.max(0)..(x + w).min(W) {
-                let mut sx = (k - x) * i.w / w;
+                let mut sx = k - x;
                 if flip {
-                    sx = i.w - 1 - sx
+                    sx = w - 1 - sx
                 }
-                let pos = ((sy * i.w + sx) * 4) as usize;
-                let d = &i.data[pos..pos + 4];
+                let pos = ((sy * w + sx) * 4) as usize;
+                let d = &bytes[pos..pos + 4];
                 let a = (d[3] as u32 * opacity) >> 8;
                 if a == 0 {
                     continue;
@@ -223,6 +325,109 @@ impl Canvas {
         for p in &self.pixels {
             f.write_all(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8])
                 .unwrap()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scaled_banner_follows_color_changes_and_reverts() {
+        let mut canvas = Canvas::new();
+        let render = |c: &mut Canvas| {
+            c.pixels.fill(INK);
+            c.sprite(32, 160, 220, 1.23, false, 256);
+            c.pixels.clone()
+        };
+        let original = render(&mut canvas);
+        canvas.set_swatches([1, 0, 2, 3, 4, 5]);
+        assert_ne!(original, render(&mut canvas));
+        canvas.set_swatches(DEFAULT_SWATCHES);
+        assert_eq!(original, render(&mut canvas));
+    }
+
+    #[test]
+    fn every_swatch_has_a_visible_area_on_every_pose_and_structure() {
+        let mut c = Canvas::new();
+        for shift in 0..6 {
+            c.set_swatches(DEFAULT_SWATCHES.map(|i| (i + shift) % 6));
+            for (id, image) in c.images.iter().enumerate() {
+                if image.patches.is_empty() {
+                    continue;
+                }
+                // Check the rendered color against the actual swatch. Do not
+                // count edges with low opacity, dark folds or fixed details.
+                let swatch = c.swatches[image.owner];
+                let target = c.palette[swatch].to_be_bytes();
+                let solid = image.data.chunks_exact(4).filter(|px| px[3] >= 128).count();
+                let mut accent = 0;
+                for patch in image.patches.chunks_exact(PATCH_SIZE) {
+                    let i = 4 * u16::from_le_bytes([patch[0], patch[1]]) as usize;
+                    let px = &image.data[i..i + 4];
+                    let from = 2 + swatch * 3;
+                    assert_eq!(&px[..3], &patch[from..from + 3]);
+                    let distance: i32 = (0..3)
+                        .map(|ch| (px[ch] as i32 - target[ch + 1] as i32).pow(2))
+                        .sum();
+                    if px[3] >= 128 && distance <= 75 * 75 {
+                        accent += 1;
+                    }
+                }
+                // Small figures need proportionally more color at game zoom.
+                let troop = id == 900 || (id / 4) % 26 < 8;
+                let required = if troop {
+                    24.max(solid * 3 / 100)
+                } else {
+                    60.max(solid * 15 / 1000)
+                };
+                assert!(
+                    accent >= required,
+                    "sprite {id} swatch {swatch}: only {accent} of {solid} pixels carry the accent"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn all_armies_have_reversible_accents_and_neutral_images_are_unchanged() {
+        let mut c = Canvas::new();
+        assert_eq!(
+            c.palette,
+            [0xa3e635, 0x183b78, 0xf58224, 0x14b8a6, 0xf472b6, 0x974be3]
+        );
+        let before = c.images.clone();
+        for p in 0..6 {
+            // Eight troops x four poses and thirteen building types.
+            for k in 0..21 {
+                for pose in 0..if k < 8 { 4 } else { 1 } {
+                    let image = &before[4 * (26 * p + k) + pose];
+                    assert_eq!(image.owner, p);
+                    assert!(!image.patches.is_empty(), "clan {p} kind {k} pose {pose}");
+                }
+            }
+        }
+        assert!(!before[900].patches.is_empty()); // Heron's early siege engine
+        for shift in 1..6 {
+            c.set_swatches(DEFAULT_SWATCHES.map(|i| (i + shift) % 6));
+            for (id, image) in c.images.iter().enumerate() {
+                let original = &before[id];
+                if original.patches.is_empty() {
+                    assert!(image.data == original.data, "changed neutral image {id}");
+                } else {
+                    assert!(image.data != original.data, "missing accent on image {id}");
+                    assert!(image.data.iter().skip(3).step_by(4).eq(original
+                        .data
+                        .iter()
+                        .skip(3)
+                        .step_by(4)));
+                }
+            }
+        }
+        c.set_swatches(DEFAULT_SWATCHES);
+        for (id, image) in c.images.iter().enumerate() {
+            assert!(image.data == before[id].data, "did not restore image {id}");
         }
     }
 }

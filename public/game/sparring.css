@@ -1,5 +1,5 @@
 dialog:has(.sparring){width:min(96vw,730px);max-height:95dvh;padding:24px 30px}
-.sparring{--blue:#83c8ff;--red:#ffa195;--gap:14px}
+.sparring{--gap:14px}
 .sparring header{text-align:center}
 .sparring header small{color:var(--gold);letter-spacing:.19em}
 .sparring h2{margin:3px 24px 14px}
@@ -8,8 +8,8 @@ dialog:has(.sparring){width:min(96vw,730px);max-height:95dvh;padding:24px 30px}
 .spar-ages button[aria-pressed=true]{color:#ffdc93;background:#6d512552;border-color:#e6b961b8}
 .spar-ages button:enabled:hover,.spar-pick select:hover{border-color:var(--gold)}
 .spar-match,#spar-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);position:relative}
-.spar-left{--team:var(--blue)}
-.spar-right{--team:var(--red)}
+.spar-left{--team:color-mix(in srgb,var(--left),white 44%)}
+.spar-right{--team:color-mix(in srgb,var(--right),white 44%)}
 .spar-draw{--team:var(--gold)}
 .spar-pick,.spar-card{min-width:0;border:1px solid #bbcee533;background:#0b1724;border-radius:4px}
 .spar-pick{overflow:hidden;display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr)}
@@ -39,7 +39,7 @@ dialog:has(.sparring){width:min(96vw,730px);max-height:95dvh;padding:24px 30px}
 .spar-vitals span{color:var(--team);font-weight:700}
 .spar-vitals strong{font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
 .spar-vitals div{grid-column:1/-1;height:6px;background:#030c15;border-radius:2px;box-shadow:0 0 0 1px #c7dbeb26;overflow:hidden}
-.spar-vitals i{display:block;background:var(--team);height:100%}
+.spar-vitals i{display:block;box-shadow:inset 0 1px #fff6;background:var(--team);height:100%}
 .sparring footer{margin-top:17px;display:flex;justify-content:space-between;gap:8px}
 .sparring footer button{min-height:44px;font-size:.93rem}
 @media(max-width:680px){

@@ -4,6 +4,33 @@ This snapshot contains two playable editions. The Windows game runs natively in
 Rust and includes skirmishes against computer opponents. For six human players
 on a local network, use the desktop ZIP edition and its Node.js host.
 
+## Army colors in 0.2.0
+
+Select a clan to use its default, then pick a different swatch before
+the match if you want to override it. Windows calls the reset button
+**Default**. The desktop and LAN edition calls it **Auto**.
+
+| Clan | Default | RGB |
+| --- | --- | --- |
+| Mook Heron | Lime green | #A3E635 |
+| Burd | Navy blue | #183B78 |
+| Husky | Pink | #F472B6 |
+| Mooch | Orange | #F58224 |
+| Salmon | Teal | #14B8A6 |
+| Josh | Purple | #974BE3 |
+
+The lobby keeps manual picks unique, reserves available clan defaults,
+and assigns remaining colors to duplicate or displaced seats. The roster
+shows each player's actual color before the match. Changing clans resets
+the override. Team membership and gameplay are independent of color.
+
+The 2D art uses neutral terracotta, timber and stone. Look for player
+colors on standards, roof pennants, awnings, shields, cloaks and equipment.
+The small clan emblems keep their own designs. Set colors in
+`public/game/colors.js` and regenerate the atlas after changes. The
+Windows renderer stores just the pixels affected by each color change.
+Run the headless check below to compare all six armies in armies.ppm.
+
 ## Open the source bundle
 
 With Git installed, run these commands in the directory containing the bundle.

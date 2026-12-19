@@ -19,6 +19,18 @@ Pick a clan, map and match type, then click Start battle. All skirmish
 assets are included, so you can play against bots without a connection
 or any extra software. Try a clan power under View roster.
 
+ARMY COLORS
+
+Select a shield under Army color to change the accents on your troops
+and buildings. Auto starts with your clan's color. Mook Heron has lime
+green, Burd navy blue, Husky pink, Mooch orange, Salmon teal and Josh
+purple. Choosing a different clan resets your color to Auto.
+
+In a LAN room, you can change your clan or color until the host starts.
+Manual picks take priority. Auto assigns an unused color if two players
+want the same one. Check the name and shield next to each player before
+starting. Switching teams keeps your color.
+
 MUSIC AND UNIT VOICES
 
 The score changes as you enter and leave combat. Select a unit and

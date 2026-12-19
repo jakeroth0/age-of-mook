@@ -841,7 +841,7 @@ export function battle(g,pid,session,exit,retry){
     $('#binds').onclick=()=>showBindings(menu)
     $('#macros').onclick=()=>editMacros(menu)
     $('#how').onclick=()=>guide(menu,0,!!session)
-    $('#roster-guide').onclick=()=>roster(p.faction,menu,!!session)
+    $('#roster-guide').onclick=()=>roster(p.faction,menu,!!session,p.color)
     if($('#speed'))$('#speed').onclick=ev=>{scale=scale===1?1.5:scale===1.5?2:1;ev.currentTarget.innerHTML=I('Timer')+'Speed ×'+scale}
     $('#concede').onclick=()=>{
       showModal('<h2>'+(session?'Surrender your Town Center?':'End this skirmish?')+'</h2><p class="summary">'+(session?'Your army will fall and the remaining clans will keep playing.':'Your current battle will end.')+'</p><div class="row">'+button('back','Cancel','X')+button('confirm','Leave battle','LogOut','gold')+'</div>',menu)
@@ -862,7 +862,7 @@ export function battle(g,pid,session,exit,retry){
     else if(end)subtitle=winner?'Your Town Center is the last one standing.':'Last Town Center standing · '+esc(g.players[g.winner].name)
     const watch=!end||session
     showModal('<div class="finish">'+I(winner?'Trophy':'Flag')+'<h2>'+title+'</h2><p>'+subtitle+'</p><div class="summary">'+maps[g.map]+' · '+formatTime(g.tick)+'</div></div>'+
-      '<div class="scores"><strong>Clan</strong><strong>Units slain</strong><strong>Buildings razed</strong>'+lineup.map(u=>'<div style="color:'+u.color+'">'+(teams?'T'+u.team+' · ':'')+esc(u.name)+(won(u)?' ★':'')+'</div><div>'+u.kills+'</div><div>'+u.buildings+'</div>').join('')+'</div>'+
+      '<div class="scores"><strong>Clan</strong><strong>Units slain</strong><strong>Buildings razed</strong>'+lineup.map(u=>'<div class="score-clan" style="--player:'+u.color+'">'+(teams?'T'+u.team+' · ':'')+esc(u.name)+(won(u)?' ★':'')+'</div><div>'+u.kills+'</div><div>'+u.buildings+'</div>').join('')+'</div>'+
       '<div class="row">'+button('exit','Main menu','LogOut')+(!session?button('again','Play again','RotateCcw',watch?'outline':'gold'):'')+(watch?button('spectate',end?'View map':'Spectate','Eye','gold'):'')+'</div>',resume,true)
     $('#exit').onclick=leave
     if($('#again'))$('#again').onclick=retry

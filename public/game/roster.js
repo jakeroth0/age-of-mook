@@ -1,4 +1,5 @@
 import {$,dialog,clans,showModal,hideModal,clanSound,sfx,I,badge} from './common.js'
+import {defaultColor} from './colors.js'
 import {currency,food,drawResource} from './currency.js'
 import {unitName,unitTip} from './lineups.js'
 import {cost,statsFor,TYPES,POWERS} from './sim.js'
@@ -11,8 +12,7 @@ const sampleShot={
   josh:{siege:'crag'},mooks:{archer:'pulse'},burd:{archer:'round'},mooch:{siege:'cookie'},
   salmon:{archer:'note'},husky:{spear:'rope',archer:'disc',siege:'boulder'}
 }
-const color='#4ca9f7'
-export function cameo(el,type,faction,age=1){
+export function cameo(el,type,faction,age=1,color=defaultColor(faction)){
   if(!el)return
   const ctx=el.getContext('2d'),e={p:0,type,id:1,faction,age,hit:-100,progress:1,queue:[]}
   const {width,height,radius}=spriteSize(e)
@@ -22,7 +22,7 @@ export function cameo(el,type,faction,age=1){
   drawSprite(ctx,e,color,0,false,5);ctx.restore()
 }
 const detail=(n,v)=>'<div><small>'+n+'</small><b>'+v+'</b></div>'
-export function roster(f,close=hideModal,running=false){
+export function roster(f,close=hideModal,running=false,color=defaultColor(f)){
   const c=clans[f],power=POWERS[f]
   let unit=c.featured,age=1
   const button=(t)=>'<button data-unit="'+t+'"><canvas width="180" height="138"></canvas><span></span><small>'+TYPES[t].name+'</small></button>'
@@ -108,7 +108,7 @@ export function roster(f,close=hideModal,running=false){
       b.setAttribute('aria-pressed',String(t===unit))
       b.querySelector('span').textContent=unitName(f,t,age)
       b.querySelector('small').textContent=unitName(f,t,age)===TYPES[t].name?(advanced(t)?'Age II':'Age I'):TYPES[t].name
-      cameo(b.querySelector('canvas'),t,f,age)
+      cameo(b.querySelector('canvas'),t,f,age,color)
     }
     const source=f==='mooks'&&unit==='siege'&&age>=3?'Workshop · Age III':school[unit]
     const schoolAge={spear:1,archer:1,rider:2,siege:3}[unit]

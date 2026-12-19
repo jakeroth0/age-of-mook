@@ -12,6 +12,8 @@ fn main() {
     let mut app = App::new();
     let mut canvas = Canvas::new();
     if std::env::args().any(|a| a == "--check") {
+        app.review_armies(&mut canvas);
+        canvas.save("armies.ppm");
         app.render(&mut canvas);
         canvas.save("clans.ppm");
         app.key(13);

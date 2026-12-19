@@ -1,5 +1,7 @@
 // Age of Mook · painted miniatures. All coordinates are relative to the object's
 // feet in a 66×34 isometric tile. Only the small animated parts are redrawn.
+import { defaultColor } from './colors.js'
+import { lightSprite } from './sunlight.js'
 import { drawClanEffect } from './clanfx.js'
 const sizes = {
   keep: [146, 134, 76], barracks: [142, 90, 72], workshop: [135, 86, 70],
@@ -32,7 +34,7 @@ function skinFor(e) {
 }
 export function spriteSize(e) { return skinFor(e) || sizes[e.type] || sizes.worker }
 
-const black = '#211d27', wood = '#724328', pale = '#fff2c3', dark = '#422c27', gold = '#ffc953'
+const black = '#292329', wood = '#71462c', pale = '#fff1cb', dark = '#442e27', gold = '#e7b95d'
 const shade = 'rgba(23,28,30,.27)', shade2 = 'rgba(21,26,29,.19)'
 const tau = Math.PI*2, { sin, cos, PI } = Math
 const palettes = new Map()
@@ -43,7 +45,7 @@ function colors(color) {
       const a = 1-amount
       return 'rgb('+[a*(n>>16)+amount*r,a*(n>>8&255)+amount*g,a*(n&255)+amount*b].map(Math.round)+')'
     }
-    palettes.set(color,[mix(.77),mix(.48),mix(.22),color,mix(.42,255,254,228),mix(.74,255,254,228)])
+    palettes.set(color,[mix(.81,12,16,26),mix(.51,11,17,30),mix(.19),color,mix(.34,255,250,218),mix(.69,255,252,226)])
   }
   return palettes.get(color)
 }
@@ -75,9 +77,9 @@ function star(c,x,y,r,f=pale) {
 
 // A sawtooth skirt on each tier gives even a dense grove a legible silhouette.
 const pines = [
-  ['#143b31','#17513c','#266c45','#41824b','#78a24a','#baca61'],
-  ['#123833','#135248','#1d6850','#368359','#69a85c','#a7cc6f'],
-  ['#17372f','#174e3b','#206442','#387747','#639752','#a1b85f']
+  ['#182619','#223620','#364b27','#50622f','#829044','#b9a65a'],
+  ['#162821','#1d392c','#2d4e35','#4c663e','#798e4b','#abb665'],
+  ['#14261d','#1f3a26','#334e2c','#4b6431','#758444','#a4a453']
 ]
 function tree(c,k,species) {
   if (species) return broadleaf(c,k,species)
@@ -113,8 +115,8 @@ function tree(c,k,species) {
 // The large shaded masses stay readable at tactical zoom. Little clusters of
 // sunlit leaves and the bark are baked once per silhouette, never per frame.
 const broadleafColors = {
-  oak:    ['#153c2a','#215531','#326934','#478239','#649d3e','#8bb749','#bdd063','#e4e890'],
-  elm:    ['#123a31','#195038','#246a40','#398543','#58a149','#83b95a','#b1d76a','#d9ed99'],
+  oak:    ['#252e1c','#35411d','#485522','#56682a','#748032','#8e9640','#b3ae53','#dac46e'],
+  elm:    ['#202f1d','#2a4025','#3d542b','#4b6a38','#6a8036','#829948','#a5a854','#c8c56d'],
   autumn: ['#622f22','#8d3b20','#b8511c','#d96c20','#e98b22','#f7ad32','#ffce57','#ffec91']
 }
 function broadleaf(c,k,species) {
@@ -229,18 +231,44 @@ function mine(c,k) {
   stone(c,-21,4,3,3,true)
 }
 
-// Architecture. A cut stone drum with a ring of raised merlons can support a
-// roof, a watch deck, or a gatehouse. The light is always from the upper left.
+// Architecture is painted into the sprite cache. Limestone and fired clay
+// keep their local colours. Only cloth and painted fittings use the army dye.
+function wash(c,x0,y0,x1,y1,...stops) {
+  const g=c.createLinearGradient(x0,y0,x1,y1)
+  stops.forEach((s,i)=>g.addColorStop(i/(stops.length-1),s))
+  return g
+}
 function flag(c,a,x,y,r,t) {
-  const wave = sin(t*4+x)*.12
+  const wave=sin(t*3+x)*2
   c.save(); c.translate(x,y); c.scale(r,r)
-  line(c,dark,1.8,0,0,0,-25)
-  line(c,gold,.8,-.5,-4,-.5,-25)
-  oval(c,gold,0,-25,1.8,1.8,dark,.6)
-  poly(c,a[3],[1,-23,9,-24,17,-21+wave*9,27,-22+wave*17,21,-16+wave*15,26,-10+wave*17,16,-10+wave*8,9,-13,1,-12],a[0],1)
-  poly(c,a[1],[9,-24,17,-21+wave*9,16,-10+wave*8,9,-13])
-  line(c,a[4],1,1,-22,8,-23,16,-20+wave*9,25,-21+wave*17)
-  poly(c,pale,[4,-18,7,-21,9,-18,7,-15])
+  line(c,'#342119',2.3,0,0,0,-25)
+  line(c,'#edc17a',.9,-.4,-3,-.4,-25)
+  oval(c,'#d59443',0,-25,1.8,1.8,dark,.65)
+  oval(c,'#fff7cb',-.55,-25.6,.84,.84)
+  c.beginPath(); c.moveTo(1,-23)
+  c.bezierCurveTo(11,-27,15,-18+wave,29,-22+wave)
+  c.lineTo(24,-15+wave); c.lineTo(28,-8+wave)
+  c.bezierCurveTo(15,-5+wave,10,-14,1,-10)
+  c.closePath()
+  paint(c,a[3],'#392720',1.9)
+  paint(c,wash(c,1,0,28,0,'#1d141544','#ffe5bf32','#21182456','#1918280d','#ffeccb21'),'#f4d692',.72)
+  line(c,'#ffefd469',.85,1.6,-21.8,6,-22.7,11,-21.8)
+  c.restore()
+}
+// Natural folds over a full patch of team colour. The thin gold edge keeps
+// navy readable against timber and the dark rim separates lime from grass.
+function banner(c,a,x,y,w,h){
+  c.save(); c.translate(x,y)
+  const r=w*.5, cut=Math.min(h*.3,r*.85)
+  const points=[-r,0,r,0,r-.2,h-cut,0,h,-r+.2,h-cut]
+  poly(c,'#21151170',points.map((v,i)=>v+(i%2?2.5:1.5)),'#28181944',1.5)
+  poly(c,a[3],points,'#38231e',1.9)
+  poly(c,wash(c,-r,0,r,0,'#160e2252','#fffacc20','#32131c0c','#1b0d2749','#fff5d220'),points,'#e9b868',1)
+  line(c,'#fff2c69c',.7,-r+1.5,1,-r+1.5,h-cut-1.3,0,h-2)
+  line(c,'#24152578',1.6,-r,1,r,1)
+  line(c,'#4a3123',2.2,-r-1.6,-.7,r+1.6,-.7)
+  line(c,'#ffd79b',.85,-r-1.6,-1.5,r+1.6,-1.5)
+  for(const i of [-r-1.5,r+1.5])oval(c,'#e9ae54',i,-.9,1.2,1.2,dark,.6)
   c.restore()
 }
 function badge(c,a,x,y,s) {
@@ -260,135 +288,210 @@ function windowSlit(c,x,y,w=1.8,h=8) {
   portal(c,x,y,w,h,black,'#ece0bb',1.1)
   rect(c,'#ffb240',x-.45,y-h+2,1,h-3)
 }
-function gate(c,a,y,r) {
-  c.save(); c.translate(0,y); c.scale(r,r)
-  poly(c,'#977850',[-11,-2,11,-2,17,7,13,8,-14,8,-17,7],dark,1)
-  for (let i=0;i<5;i++) line(c,'#d9ac71',1,-11-i,1.4*i,11+i,1.4*i)
-  portal(c,0,0,11.5,23,black,'#645140',4)
-  portal(c,0,0,11.5,23,black,'#e3cf9e',2.6)
-  portal(c,0,0,9,16,'#663720')
-  for(let i=-8;i<=8;i+=3) line(c,'#a86936',1.4,i,-1,i,-15+Math.abs(i)*.5)
-  line(c,'#2b2425',1.5,0,0,0,-17)
-  line(c,black,2.3,-9,-4,9,-4)
-  line(c,black,2.3,-9,-10,9,-10)
-  for(let i=-6;i<=6;i+=3) line(c,'#746653',1.5,i,-14,i,-20+Math.abs(i)*.45)
-  rect(c,gold,-3,-8,6,2)
-  badge(c,a,0,-26,.48)
+// Staggered joints and a small bevel on each course give masonry some
+// relief without noise in the dark side of the towers.
+function blocks(c,x,y,w,h,seed=0) {
+  const next=rng(w*173+h*733+seed)
+  for(let row=0;row<h;row+=4.5){
+    const v=y+row
+    for(let col=((row/4.5)%2)*-4.3;col<w;col+=8.6){
+      const u=x+Math.max(0,col), size=Math.min(col+8.6,w)-Math.max(col,0)
+      if(size<1) continue
+      rect(c,next()>.5?'#28182520':'#fffce629',u+.25,v+.35,size-.45,3.95)
+      rect(c,'#53382659',u,v+4,size,.55)
+      rect(c,'#35242752',u,v,.58,4.4)
+      if(next()>.3)rect(c,'#fff3c85c',u+.7,v+.35,(size-1)*(.4+next()*.6),.65)
+    }
+  }
+}
+function archway(c,x,y,r) {
+  c.save();c.translate(x,y);c.scale(r,r)
+  portal(c,0,0,12.6,26,'#221d1a','#594737',5)
+  portal(c,0,0,12.6,26,'#1d1816','#f0d6aa',3.4)
+  for(const s of [-1,1]){
+    for(let j=0;j<3;j++){
+      rect(c,'#705344',s*12.6-1.9,-4.5*j,3.8,.75)
+      rect(c,'#987652',s*12.6+.25,-4.5*j-4,1.5,3.8)
+    }
+  }
+  for(let k=1;k<11;k++){
+    const u=PI*k/11
+    line(c,'#644f40',.82,10.7*cos(u),-13.4-10.7*sin(u),14.5*cos(u),-13.4-14.5*sin(u))
+  }
+  poly(c,'#ffe5af',[-2.5,-29,2.5,-29,1.4,-24,-1.4,-24],'#6a4b34',.65)
+  portal(c,0,0,9.5,22,wash(c,-10,0,10,0,'#261912','#754527','#3a2116','#201512'))
+  for(let j=-8;j<=8;j+=2.7)line(c,'#1c130fcf',.65,j,0,j,-21+Math.abs(j)*.55)
+  line(c,'#130c0c',1.65,0,0,0,-21)
+  for(const v of [-4,-12]){
+    rect(c,'#19171a',-9,v,18,1.8)
+    for(const u of [-8,-3,3,8])oval(c,'#bf8747',u,v+.55,.55,.55)
+  }
+  for(const s of [-1,1])oval(c,'#532c19',s*2,-7.5,1,1.2,'#fdbe46',.7)
+  poly(c,'#8a7559',[-12,0,12,0,17,6,-17,6],'#38251d',.8)
+  for(let j=0;j<3;j++)line(c,'#dfc9a2',1.25,-12.5-j*1.6,j*2,12.5+j*1.6,j*2)
+  c.restore()
+}
+// Curved courses follow a conical roof. The tiles are all drawn in order
+// from the eave up, so their lip casts a shadow over the next row.
+function spire(c,x,y,r,h) {
+  c.save(); c.translate(x,y)
+  const next=rng(4673+r*751+h*9)
+  const path=(j,f)=>[r*j*sin(f),-h*(1-j)+r*j*.28*cos(f)]
+  const n=Math.round(h/4.6)
+  for(let j=n;j>0;j--){
+    const v=j/n,u=(j-1)/n,N=Math.max(5,Math.round(v*r*.73)),start=j%2?-.5:0
+    for(let k=start;k<N;k++){
+      const a=Math.max(k/N-.5,-.5)*PI,b=Math.min((k+1)/N-.5,.5)*PI
+      const p=path(v,a),q=path(v,b),m=path(v,(a+b)*.5)
+      const fill=['#a45232','#b15c35','#ab4f2e','#ba6645','#9d4728'][Math.floor(next()*5)]
+      poly(c,fill,[...path(u,a),...p,...m,...q,...path(u,b)],'#52291e',.73)
+      line(c,'#edac75',.66,p[0]+.32,p[1]-.77,m[0],m[1]-.77,q[0]-.32,q[1]-.77)
+    }
+  }
+  c.beginPath();c.moveTo(0,-h);c.lineTo(-r,0)
+  c.ellipse(0,0,r,.28*r,0,PI,0,true);c.closePath()
+  paint(c,wash(c,-r,0,r,0,'#6a2d2124','#ffd79836','#280e1733','#1a0f1b98','#150d1e9c'),'#3f271b',.7)
+  poly(c,'#a4662c',[-4,-h+h*4/r,0,-h-2,4,-h+h*4/r,0,-h+h*4/r+1],'#4e301c',.6)
+  line(c,'#ffe69b',.92,-3.4,-h+h*4/r,-.4,-h-1)
+  oval(c,'#ba7731',0,-h-1.4,2,2,'#4b321e',.6)
+  oval(c,'#fff5bc',-.45,-h-2.15,.84,.84)
   c.restore()
 }
 function drum(c,a,x,y,r,h,roof,door=false) {
   c.save(); c.translate(x,y)
-  const next=rng(Math.abs(x)*237+h*77)
-  const rim=(w,v)=>[-w,v-w*.13,-w*.46,v+w*.28,w*.46,v+w*.28,w,v-w*.13]
-  const back=(w,v)=>[w,v-w*.13,w*.46,v-w*.48,-w*.46,v-w*.48,-w,v-w*.13]
-  oval(c,shade,3,0,r*1.2,r*.41)
-  poly(c,'#706257',[...rim(r+2,1),...back(r+2,1)],dark,1.35)
-  const sections = rim(r,0)
-  for(let i=0;i<6;i+=2) {
-    const x0 = sections[i], x1=sections[i+2], y0=sections[i+1], y1=sections[i+3]
-    c.save(); c.transform(1,(y1-y0)/(x1-x0),0,1,x0,y0)
-    const w=x1-x0
-    rect(c,['#e4d1a4','#b9a786','#83746d'][i/2],0,-h,w+.5,h)
-    for(let j=0;j<h/5;j++) {
-      for(let u=(j%2? -4:0);u<w;u+=9) {
-        const left=Math.max(0,u), right=Math.min(u+9,w)
-        rect(c,next()<.48?'rgba(250,248,226,.16)':'rgba(59,42,30,.15)',left+.45,-j*5-4.6,right-left-.7,3.7)
-      }
-    }
-    rect(c,'#57423860',0,-h,w,8)
-    rect(c,'#523d3080',0,-5,w,5)
-    rect(c,'#f4eac291',0,-6,w,1.6)
-    if(h>35 || !door) {
-      if(w>=21) { windowSlit(c,w*.27,-h+19); windowSlit(c,w*.73,-h+19) }
-      else if (w>=8) windowSlit(c,w*.52,-h+19)
-      if(h>=44) {
-        rect(c,'#5f473f',0,-h+24,w,4)
-        rect(c,'#f5d297',0,-h+23,w,2)
-        if(i!==2 || !door) windowSlit(c,w*.5,-h+40,1.65,9)
-      }
-    }
-    c.restore()
+  const limestone=wash(c,-r,0,r,0,'#be9c79','#e4cba3','#c2a584','#816856','#473a34')
+  const band=(w,y,col,lineW)=>{
+    c.beginPath();c.ellipse(0,y,w,.28*w,0,0,PI)
+    paint(c,null,col,lineW)
   }
-  line(c,'#534337',1.6,-r,-h,-r,-r*.13)
-  line(c,'#473534',1.6,r,-h,r,-r*.13)
-  line(c,'#f5e5be',1.5,-r*.46,-h+r*.28,-r*.46,r*.28-3)
-  if(door) gate(c,a,r*.28,Math.min(1.04,h/33,r/20))
-  else if(h>37) badge(c,a,0,r*.28-h+27,.91)
-  c.translate(0,-h)
-  // Projecting cornice under the battlements.
-  const w=r+2
-  line(c,'#433030',7,...rim(w,2))
-  line(c,'#b6a281',4,...rim(w,1))
-  line(c,'#ffe6af',1.4,...rim(w,0))
-  poly(c,'#50443f',[...rim(w,-2),...back(w,-2)],dark,1.25)
-  if(roof) {
-    const peak=-roof
-    const edge=rim(w+1,-3)
-    poly(c,a[0],[0,peak,...edge],black,1.8)
-    for(let i=0;i<6;i+=2) {
-      const [x0,y0,x1,y1]=edge.slice(i,i+4)
-      poly(c,[a[3],a[2],a[1]][i/2],[0,peak,x0,y0,x1,y1])
-      for(let j=.37;j<1;j+=.18) {
-        const u0=x0*j, v0=peak*(1-j)+y0*j, u1=x1*j, v1=peak*(1-j)+y1*j
-        line(c,a[0],1.35,u0,v0,u1,v1)
-        line(c,[a[4],a[3],a[2]][i/2],.9,u0,v0+1,u1,v1+1)
-      }
-      line(c,i===0?a[5]:i===2?a[4]:a[2],1.25,0,peak,x0,y0)
+  oval(c,'#21191970',4,3,r+6,r*.41)
+  c.save();c.beginPath();c.moveTo(-r,-h);c.lineTo(r,-h)
+  c.ellipse(0,0,r,r*.28,0,0,PI);c.closePath()
+  paint(c,limestone,'#433328',1.3); c.clip()
+  blocks(c,-r,-h,r*2,h+r*.4,x+235)
+  rect(c,wash(c,0,-h,0,-h+13,'#1c1314aa','#37262300'),-r,-h,r*2,13)
+  band(r,-.6,'#3e2c26a1',6); band(r,-3.7,'#e3c398',1.4)
+  c.restore()
+  band(r+1,0,'#554136',2.6)
+  band(r+1,-.75,limestone,1.75)
+  for(const j of [-.68,0,.68]){
+    const v=-h+Math.min(21,h*.47)-Math.abs(j)*3
+    windowSlit(c,r*j,v,1.65,h>48?10:8)
+    rect(c,'#604633',r*j-2.5,v,5,1.1)
+  }
+  if(h>36){
+    band(r,-h+19,'#4934299a',3.8)
+    band(r,-h+18,limestone,2.1)
+    band(r,-h+17,'#fff1c781',.8)
+  }
+  band(r,-h+1,'#2b1a19',6);band(r,-h,limestone,4.8);band(r,-h-.5,'#f1d7aa',1.1)
+  if(roof){
+    band(r+2,-h-1,'#3f271d',4)
+    spire(c,0,-h-2,r+3,roof)
+    if(x!==0)banner(c,a,-1,-h+28,12,18)
+  }else{
+    oval(c,'#695346',0,-h-1,r+2,(r+2)*.28,'#c4a47e',1.9)
+    for(const j of [8,9,7,6,10,11,5,0,4,1,3,2]){
+      const u=cos(j*PI/6)*(r-.7), v=sin(j*PI/6)*r*.28-h-1
+      rect(c,'#524338',u-3.6,v-7.8,7.5,8.8)
+      rect(c,j>5?'#84725e':'#d5b790',u-3.2,v-7,5.1,7.5)
+      poly(c,'#f5e1b6',[u-4,v-7.2,u-2.5,v-9,u+3.7,v-9,u+2.3,v-7.2])
     }
-    line(c,gold,1.6,...edge)
-    oval(c,gold,0,peak,2.8,2.8,dark,1)
-  } else {
-    for(let j=0;j<10;j++) {
-      const i=[6,7,8,9,0,5,1,4,2,3][j]
-      const theta=i*PI/5, u=cos(theta)*(w-3), v=sin(theta)*w*.4-w*.09
-      rect(c,dark,u-4.5,v-8,9,10)
-      rect(c,i<5?'#c6b694':'#897b69',u-3.6,v-7,7.2,8)
-      rect(c,'#f3e3b8',u-4,v-7,8,2.5)
-      rect(c,'#7e6c5a',u+2,v-5,2,6)
+    if(door){
+      archway(c,0,r*.28,.82)
+      for(const s of [-1,1])banner(c,a,s*14,-h+26,8,15)
     }
   }
   c.restore()
 }
 function pad(c,r) {
-  poly(c,shade2,[-r,1,0,-r*.46,r+14,3,9,r*.51,-5,r*.51])
-  poly(c,'#857350',[-r,0,-1,-r*.47,r,0,0,r*.47],'#6b573c',1.6)
-  poly(c,'#ad905d',[-r+5,-2,0,-r*.46,r-4,-2,0,r*.415])
-  const next=rng(7543)
-  for(let i=0;i<85;i++) {
-    const x=(next()-.5)*r*1.9, y=(next()-.5)*(r-Math.abs(x))*.83-1
-    oval(c,i%2?'#c1a575':'#917447',x,y,next()*2.4+.7,next()+.5)
+  // Broken edges and sparse stones blend the yard into irregular terrain.
+  const next=rng(7543+r)
+  const ring=(size,n)=>{
+    const xy=[]
+    for(let i=0;i<n;i++){
+      const theta=tau*i/n,f=size*(.92+next()*.11)
+      xy.push(cos(theta)*f,sin(theta)*.46*f)
+    }
+    return xy
   }
+  poly(c,'#593c2350',ring(r*1.04,43))
+  poly(c,'#90784dd9',ring(r*.98,46))
+  poly(c,'#c3a375ae',ring(r*.94,36))
+  for(let i=0;i<r*2.3;i++) {
+    const theta=next()*tau,k=(.32+next()*.74)*r
+    const x=k*cos(theta), y=sin(theta)*k*.44
+    oval(c,i%2?'#efd5a560':'#66503280',x,y,next()*1.75+.35,next()*.85+.16)
+  }
+  poly(c,'#231d205b',[-.6*r,0,8,-r*.45,r+8,-r*.07,r+11,r*.15,r*.47,r*.39,0,r*.36])
 }
 function castle(c,a) {
   pad(c,76)
-  drum(c,a,0,-11,29,61,36)
-  for(const sign of [-1,1]) {
-    c.save(); c.scale(sign,1)
-    poly(c,sign>0?'#938472':'#cdbe98',[11,27,51,4,51,-24,11,-2],dark,1.5)
-    line(c,'#5f5346',3,11,23,51,1)
-    line(c,'#ecd6a9',1.4,11,21,51,-1)
-    for(let i=0;i<4;i++) {
-      const x=18+i*8, y=-7-i*4.3
-      rect(c,'#645647',x-3,y-6,7,8)
-      rect(c,'#bba683',x-2.4,y-5,5.6,6)
-      rect(c,'#fff1bb',x-3,y-6,7,2)
+  drum(c,a,0,-9,27,60,36)
+  for(const s of [-1,1]){
+    c.save();c.transform(s,-.39,0,1,0,22)
+    rect(c,s===1?'#87725b':'#cbb08a',10,-37,40,37)
+    blocks(c,10,-37,40,35)
+    rect(c,'#3924197e',10,-37,40,6)
+    rect(c,'#71563f',10,-38,40,2.7)
+    rect(c,'#e8cda6',10,-39,40,1.3)
+    for(let i=0;i<5;i++){
+      const x=15+i*7
+      rect(c,'#705a46',x,-45,4.7,7)
+      rect(c,'#c3a37c',x,-45,3.7,7)
+      rect(c,'#f9dea9',x,-45,4.7,1.5)
     }
-    drum(c,a,49,0,17,44,26)
+    windowSlit(c,27,-13,2.25,12)
     c.restore()
   }
-  drum(c,a,0,20,22,34,0,true)
+  // A closer gatehouse in front of the central tower carries the clan crest.
+  rect(c,'#524133',-23,-34,46,57)
+  rect(c,wash(c,-23,0,23,0,'#e3cba8','#bc9b7a','#866956'),-22,-34,44,56)
+  blocks(c,-22,-34,44,54)
+  for(const s of [-1,1]){
+    rect(c,'#4b392a',s*19-3.6,-38,7.2,60)
+    rect(c,'#bda480',s*19-3.2,-38,5,59)
+    blocks(c,s*19-3.2,-38,5,57)
+    rect(c,'#f2d5a0',s*19-3.6,-39,7.2,2)
+  }
+  archway(c,0,22,1.18)
+  banner(c,a,0,-56,28,39)
+  for(const x of [-47,47])drum(c,a,x,2,17,48,24)
 }
 function watch(c,a) {
   pad(c,31)
   drum(c,a,0,0,21,59,0,true)
-  line(c,dark,2,0,-67,0,-57)
-  for(const sign of [-1,1]) {
-    c.save(); c.scale(sign,1); c.translate(14,-58)
-    line(c,dark,2.5,-3,6,4,-5)
-    oval(c,'#ff7930',4,-7,3.5,4.1,'#953d17',1)
-    poly(c,'#ffed85',[2,-6,5,-12,6,-6,4,-4])
-    c.restore()
+  for(const s of [-1,1]){
+    line(c,dark,2.3,s*17,-53,s*20,-64)
+    oval(c,'#cb5a22',s*20,-65,2.7,4.2,'#713c22',.85)
+    oval(c,'#ffe08d',s*20,-64,1.25,3.1)
   }
+}
+// Bilinear interpolation keeps tile courses aligned with all four corners
+// of the sloped roof, including the two separate faces of the gambrel.
+function tiles(c,quad,cols,rows) {
+  const [x0,y0,x1,y1,x2,y2,x3,y3]=quad
+  const pos=(u,v)=>[
+    (x0*(1-u)+x1*u)*(1-v)+(x3*(1-u)+x2*u)*v,
+    (y0*(1-u)+y1*u)*(1-v)+(y3*(1-u)+y2*u)*v
+  ]
+  const next=rng(cols*347+rows*709)
+  const hues=['#bd6d49','#994325','#a05137','#9d4828','#b75f3a','#974329','#a85331']
+  poly(c,'#633523',quad,'#37201c',2.2)
+  for(let j=0;j<rows;j++){
+    const v=j/rows,t=(j+1)/rows
+    for(let i=j%2?-.5:0;i<cols;i++){
+      const u=Math.max(0,i/cols),r=Math.min(1,(i+1)/cols)
+      const a=pos(u,v),b=pos(r,v),d=pos(u,t),e=pos(r,t)
+      poly(c,hues[Math.floor(next()*hues.length)],[...a,...b,...e,...d],'#56271893',.58)
+      line(c,'#ffd7a07d',.72,d[0],d[1]-.55,e[0],e[1]-.55)
+      line(c,'#ffcd8c74',.54,a[0]+.6,a[1]+.55,d[0]+.6,d[1]-.8)
+    }
+  }
+  poly(c,wash(c,x0,y0,x2,y2,'#f8bd713f','#82512904','#25162355'),quad)
+  line(c,'#421f19',2.2,x3,y3+1,x2,y2+1)
+  line(c,'#e6a274',.82,x3,y3,x2,y2)
+  line(c,'#e5a578',1.15,x0,y0,x1,y1)
 }
 function chimney(c,x,y,h) {
   rect(c,dark,x-6,y-h,12,h)
@@ -406,8 +509,9 @@ function hut(c,a,x,y,r,type) {
   if(type==='workshop') chimney(c,24,-21,39)
   // Plaster, stone foundations and timber braces.
   c.save(); c.transform(1,-.5,0,1,3,14)
-  rect(c,'#ac8258',0,-27,26,27)
+  rect(c,wash(c,0,-22,0,0,'#553d2e','#ae8b67','#775542'),0,-27,26,27)
   rect(c,'#644633',0,-6,26,6)
+  blocks(c,0,-8,26,5)
   for(let i=0;i<3;i++) {
     rect(c,'#4f3229',i*12,-25,2.8,24)
     rect(c,'#91623e',i*12,-25,.8,24)
@@ -423,16 +527,21 @@ function hut(c,a,x,y,r,type) {
   rect(c,'#341d2670',0,-25,27,6)
   c.restore()
   c.save(); c.transform(1,.5,0,1,-27,-1)
-  poly(c,'#f2cf8c',[0,0,0,-26,15,-45,30,-26,30,0],dark,1.5)
-  rect(c,'#9a8769',0,-5,30,5)
-  for (const i of [0,6,22,28]) rect(c,'#623b27',i,-26,2.2,27)
-  rect(c,'#623b27',0,-26,30,3.5)
+  poly(c,wash(c,0,-15,30,-26,'#b99872','#ead7b3','#b79b78'),[0,0,0,-26,15,-45,30,-26,30,0],dark,1)
+  rect(c,'#897053',0,-6,30,6)
+  blocks(c,0,-7,30,5)
+  for(const i of [0,6,22,28]){
+    rect(c,'#513727',i,-26,2.4,27)
+    rect(c,'#a0754d',i+.1,-26,.65,27)
+  }
+  rect(c,'#533723',0,-27,30,3)
+  line(c,'#be8b59',.83,0,-26.5,30,-26.5)
   line(c,'#77412b',2,1,-12,11,-24,19,-24,29,-12)
   rect(c,'#623b27',13,-43,4,21)
   if (type==='house') {
     windowSlit(c,15,-27,2.3,7)
     portal(c,15,0,6.2,19,'#542e21','#f5e0a8',1.1)
-    for(let i=0;i<4;i++) rect(c,'#a86937',10+i*2.7,-14,2,14)
+    for(let i=0;i<4;i++) rect(c,'#844a28',10+i*2.7,-14,2,14)
     oval(c,gold,18,-7,1,1)
     rect(c,wood,7,-1,16,2)
   } else {
@@ -446,24 +555,17 @@ function hut(c,a,x,y,r,type) {
     }
   }
   c.restore()
-  // Slate roof with a brass finial.
-  poly(c,a[2],[-32,-27,-16,-50,15,-64,-13,-35],dark,1.6)
-  poly(c,a[1],[-15,-50,15,-64,34,-23,4,-8],a[0],1.5)
-  poly(c,a[3],[-14,-50,15,-64,31,-29,1,-15])
-  for(let i=0;i<5;i++) {
-    const u=14-i*3.75, v=-8-i*8.3
-    line(c,a[0],1.4,u-10,v,u+20,v-15)
-    line(c,a[4],.9,u-10,v-1,u+19,v-16)
-    for(let j=0;j<4;j++) {
-      const px=u-8+j*7+(i%2)*3, py=v-(px-u+10)*.5
-      line(c,a[2],.8,px,py-1,px-2.8,py-7)
-    }
-  }
-  line(c,dark,4.2,-32,-27,-15,-50,4,-9)
-  line(c,'#d49553',2,-32,-28,-15,-51,4,-10)
-  line(c,a[4],2,-15,-51,15,-65)
-  line(c,'#ffce73',1.8,4,-10,34,-25)
-  line(c,dark,1,4,-8.5,34,-23.5)
+  // Clay pantiles on two faces. A hanging standard leaves the door clear.
+  poly(c,wash(c,-31,-32,-15,-41,'#a1573c','#773824'),[-32,-27,-16,-50,15,-64,-13,-35],dark,.9)
+  tiles(c,[-15,-50,15,-64,34,-24,4,-9],6,7)
+  line(c,dark,3.4,-32,-27,-15,-50,4,-9)
+  line(c,'#a46f43',1.9,-32,-28,-15,-51,4,-10)
+  line(c,'#ecc499',.86,-32,-29,-15,-52,4,-11)
+  line(c,'#693728',3,-15,-51,15,-65)
+  line(c,'#e09564',1.55,-15,-51.8,15,-65.8)
+  c.save();c.translate(17,-11);c.transform(1,-.46,0,1,0,0)
+  banner(c,a,0,0,13,17)
+  c.restore()
   if(type==='barracks') {
     line(c,'#fbf3d5',2.4,-25,-33,-8,-15)
     line(c,'#fbf3d5',2.4,-9,-33,-25,-15)
@@ -487,8 +589,8 @@ function fence(c,sign,offset=0) {
   c.save(); c.scale(sign,1); c.translate(0,offset)
   for(let i=0;i<5;i++) {
     const x=50-i*6.6, y=10+i*3.3
-    poly(c,'#8e502c',[x-3,y,x-3,y-14,x,y-18,x+3,y-14,x+3,y],dark,1.3)
-    line(c,'#dd9f56',1.8,x-1.7,y-2,x-1.7,y-14,x,y-17)
+    poly(c,wash(c,x-3,0,x+3,0,'#b68853','#875032','#59341e'),[x-3,y,x-3,y-14,x,y-18,x+3,y-14,x+3,y],dark,.8)
+    line(c,'#dbab76',.8,x-1.7,y-2,x-1.7,y-14,x,y-17)
   }
   line(c,dark,4,20,16,54,-1)
   line(c,'#b4743d',2,20,15,54,-2)
@@ -527,16 +629,16 @@ function range(c,a) {
     line(c,dark,5,x,y,x,y+32)
     line(c,'#efb066',2,x-1,y,x-1,y+31)
   }
-  // Canvas roof, scalloped team-color trim and arrow rack.
-  poly(c,a[1],[-62,-31,-45,-52,26,-75,34,-48,-38,-14],black,1.9)
-  poly(c,a[3],[-45,-52,26,-75,34,-52,-38,-19],a[0],1.3)
+  // Tiled gallery with a heavy canvas valance and stitched swallowtails.
+  poly(c,'#5e3928',[-62,-31,-45,-52,26,-75,34,-48,-38,-14],dark,1.12)
+  tiles(c,[-45,-52,26,-75,34,-52,-38,-19],12,6)
   for(let i=0;i<8;i++){
     const x=-38+9*i,y=-19-i*4.125
-    line(c,a[4],1.4,x,y,-45+i*8.875,-52-i*2.875)
-    poly(c,i%2?a[3]:a[1],[x,y,x+9,y-4.125,x+8,y+2,x+5,y+5,x,y+4],black,.8)
+    poly(c,i%2?a[3]:a[2],[x,y,x+9,y-4.125,x+9,y+4,x+4.5,y+9,x,y+8],dark,.75)
+    line(c,'#fed485',.97,x+.75,y+6,x+4.5,y+7,x+8.25,y+3)
   }
-  line(c,gold,2,-62,-31,-45,-52,26,-75)
-  line(c,gold,1.5,-38,-19,34,-52)
+  line(c,'#dea276',1.35,-62,-31,-45,-52,26,-75)
+  line(c,'#ffcc7e',1.4,-38,-19,34,-52)
   for(let i=0;i<3;i++){
     const x=-26+i*28,y=8-i*13
     oval(c,shade,x+4,y+1,16,5)
@@ -546,7 +648,7 @@ function range(c,a) {
     }
     c.save();c.translate(x,y-18);c.transform(.83,-.29,0,1,0,0)
     oval(c,'#995d29',-3,-1,15,15,black,1.8)
-    for(const [r,f] of [[15,'#dfa342'],[12.6,pale],[10.3,'#ce4831'],[7.5,pale],[4.9,'#c52e2b'],[2.4,gold]])
+    for(const [r,f] of [[15,'#ca9048'],[12.6,'#dbc8a7'],[10.3,'#ac432b'],[7.5,'#eedaba'],[4.9,'#a93423'],[2.4,gold]])
       oval(c,f,0,0,r,r,dark,.8)
     c.restore()
     const offset=i===1?1:4
@@ -567,7 +669,7 @@ function stable(c,a) {
   pad(c,72)
   fence(c,-1,-18);fence(c,1,-18)
   // Long timber stall with a gambrel roof, paired box doors and hayloft.
-  poly(c,'#a86439',[-53,-3,-53,-40,21,-40,21,13,-12,14],black,2)
+  poly(c,wash(c,0,-36,0,11,'#362624','#a06a3b','#704627'),[-53,-3,-53,-40,21,-40,21,13,-12,14],dark,1)
   poly(c,'#6c3c2a',[21,13,21,-40,50,-53,50,-3],black,2)
   for(let i=0;i<4;i++)line(c,'#bb7640',2,25+i*7,7-i*3.8,25+i*7,-38-i*3.4)
   for(let i=0;i<2;i++){
@@ -587,19 +689,17 @@ function stable(c,a) {
     line(c,'#e5ac62',2.5,x-14,y,x+13,y-12,x-14,y-12,x+14,y)
     line(c,wood,5,x-16,y,x-16,y-36)
   }
-  poly(c,a[1],[-60,-34,-51,-51,-32,-67,29,-67,52,-46,56,-34,16,-26],black,2)
-  poly(c,a[3],[-51,-51,-32,-67,29,-67,48,-50,22,-37],black,1.6)
-  poly(c,a[2],[-51,-51,22,-37,16,-26,-60,-34],black,1.2)
-  for(let i=0;i<8;i++){
-    const x=-32+8*i
-    line(c,a[4],1.2,x,-66,-50+9*i,-51+i*1.75,-58+9.4*i,-35+i)
-  }
-  line(c,a[1],1.3,-43,-58,34,-45)
-  line(c,'#ecae56',2.3,-59,-34,16,-26,55,-34)
-  line(c,gold,2,-32,-67,29,-67)
+  poly(c,'#693c28',[-60,-34,-51,-51,-32,-67,29,-67,52,-46,56,-34,16,-26],dark,1.2)
+  for(let i=0;i<4;i++)line(c,'#bd8b56',1,25+7*i,-34,30+i*6,-57+i*4)
+  tiles(c,[-32,-67,29,-67,22,-37,-51,-51],11,5)
+  tiles(c,[-51,-51,22,-37,16,-26,-60,-34],12,3)
+  line(c,'#e8b171',1.4,16,-26,55,-34)
+  line(c,'#472b24',1.8,22,-37,29,-66,51,-45,56,-34)
+  line(c,'#d3905b',1.2,21,-37,28,-66,51,-45)
+  for(const x of [-48,15])banner(c,a,x,-27+x*.1,10,20)
   // A hanging brass horseshoe above the two stalls.
   c.save();c.translate(0,-6)
-  oval(c,wood,-15,-37,13,13,dark,1.7)
+  oval(c,'#41291d',-15,-37,10,10,dark,1)
   const shoe=[-21,-42,-22,-35,-19,-30,-14,-29,-10,-31,-8,-36,-9,-42]
   line(c,black,6,...shoe);line(c,gold,4,...shoe)
   for(const x of [-21,-9])oval(c,dark,x,-40,1,1)
@@ -621,12 +721,11 @@ function school(c,a) {
     line(c,black,4,x,-42,x,-70)
     line(c,gold,2,x,-42,x,-70)
     oval(c,gold,x,-71,2.7,2.7,black,1)
-    poly(c,a[3],[x-9,-48,x+9,-48,x+9,-17,x,-9,x-9,-17],black,1.5)
-    poly(c,a[1],[x,-48,x+9,-48,x+9,-17,x,-9])
-    line(c,gold,1.4,x-8,-21,x,-14,x+8,-21)
+    banner(c,a,x,-48,17,36)
     star(c,x,-32,5.8,pale)
   }
-  poly(c,'#e6c487',[-32,2,-32,-49,32,-49,32,2,13,14,-13,14],dark,2)
+  poly(c,wash(c,0,-47,0,10,'#887358','#d6bd98','#b99e79'),[-32,2,-32,-49,32,-49,32,2,13,14,-13,14],dark,1)
+  blocks(c,-32,-45,64,45)
   poly(c,'#9f7555',[13,-44,32,-51,32,2,13,14])
   for(const x of [-24,24])windowSlit(c,x,-8,2.8,18)
   for(const x of [-16,16]){
@@ -640,14 +739,10 @@ function school(c,a) {
     const y=12+i*3.7,x=14+i*2
     line(c,dark,5,-x,y,x,y);line(c,'#deb070',2,-x,y-1,x,y-1)
   }
-  poly(c,a[1],[-39,-48,-23,-65,-8,-77,8,-77,23,-65,39,-48,0,-37],black,2)
-  poly(c,a[3],[-39,-48,-23,-65,-8,-77,1,-77,1,-37],a[0],1)
-  for(let i=-2;i<=2;i++){
-    const x=i*12
-    line(c,a[4],1.5,x,-39-Math.abs(x)*.25,x*.56,-62-Math.abs(x)*.15,x*.23,-76)
-  }
-  line(c,gold,2.1,-39,-48,0,-37,39,-48)
-  line(c,gold,2,-23,-65,0,-61,23,-65)
+  tiles(c,[-23,-65,23,-65,39,-48,-39,-48],10,4)
+  tiles(c,[-8,-77,8,-77,23,-65,-23,-65],6,3)
+  poly(c,'#593527',[-39,-47,39,-47,0,-37],dark,.86)
+  line(c,'#d09c62',1.6,-39,-47,0,-37,39,-47)
   // Crossed sabres behind the crest and two brass parade drums.
   for(const s of [-1,1]){
     line(c,black,5,s*12,-21,-s*14,-44,-s*16,-49)
@@ -773,14 +868,19 @@ function trader(c,a,pose,returning) {
     line(c,a[3],5,-18,-21,-4,-24)
     for(const x of [-14,-8])line(c,pale,1.8,x,-25,x+1,-20)
   }
-  poly(c,'#a76330',[-24,-18,0,-18,-2,-9,-21,-9],black,1.75)
-  line(c,'#ffcc7c',2,-22,-16.5,-1,-16.5)
+  poly(c,clothShade(c,0,-18,0,-9,'#b78149','#684024'),[-24,-18,0,-18,-2,-9,-21,-9],hide,1.25)
+  line(c,'#d6a76a',1,-22,-16.5,-1,-16.5)
+  line(c,'#412e22',1,-22,-13,-2,-13)
+  // Livery panel remains visible on the return journey, even with a full cart.
+  poly(c,a[3],[-7,-17,0,-17,-1,-8,-5,-6,-8,-10],hide,.75)
+  line(c,oldGold,1,-7,-10,-5,-7,-1,-9)
   wheel(c,-11,-6.5,7.1,angle)
   c.save();c.translate(12,0)
+  mantle(c,a,pose,1,-4,.77)
   tunic(c,a,pose)
   face(c,'#613a29')
-  poly(c,a[3],[-9,-26,-5,-32,0,-34,7,-32,8,-27,10,-25,0,-26],black,1.4)
-  line(c,gold,2,-7,-28,0,-29,8,-28)
+  poly(c,clothShade(c,-6,-33,4,-24,a[4],a[3],a[2],a[0]),[-8,-27,-5,-33,1,-34,6,-32,7,-28,9,-26,0,-27],hide,1)
+  line(c,oldGold,1.5,-6,-28,0,-29,7,-28)
   limb(c,a[1],-4,-16,-6,-12,-10,-13)
   hand(c,-10,-13)
   c.restore()
@@ -807,16 +907,15 @@ function monastery(c,a){
     rect(c,'#a87c54',x-15,-50,30,48)
     rect(c,'#fbdfaa',x-14,-48,20,46)
     arch(x-2,0,1.12)
-    poly(c,a[2],[x-17,-49,x,-72,x+17,-49,x,-43],black,1.6)
-    poly(c,a[3],[x-15,-49,x,-70,x-3,-46])
-    line(c,'#ffc660',2,x-16,-49,x,-44,x+16,-49)
+    spire(c,x,-49,17,23)
     line(c,dark,2.3,x,-70,x,-81)
     oval(c,gold,x,-77,3.1,3.1,dark,1.2)
   }
   oval(c,shade,0,12,37,14)
-  poly(c,'#dfc398',[-32,5,-32,-61,32,-61,32,5,12,15,-12,15],dark,1.8)
+  poly(c,wash(c,-32,-51,32,-17,'#f0d5a0','#c7aa81','#8c725b'),[-32,5,-32,-61,32,-61,32,5,12,15,-12,15],dark,1)
+  blocks(c,-32,-60,64,65)
   poly(c,'#9e7359',[12,-50,32,-60,32,5,12,15])
-  for(const x of [-22,22])arch(x,6,.81)
+  for(const x of [-22,22]){arch(x,6,.81);banner(c,a,x,-50,11,24)}
   for(const x of [-31,-13,13,31]){
     const y=Math.abs(x)>15?5:15
     line(c,'#6c4a3e',5,x,y,x,-60)
@@ -837,15 +936,20 @@ function monastery(c,a){
   for(const [y,w,color] of [[-53,7,dark],[-54,5,'#eac486'],[-55,1,pale]]){
     line(c,color,w,-35,y-7,-13,y,13,y,35,y-7)
   }
-  oval(c,a[1],0,-62,32,8,black,1.7)
-  // Each quadrant is a tapered copper panel following the round dome.
+  oval(c,'#433731',0,-62,32,8,dark,1.45)
+  // Tapered copper panels follow the curvature of the dome.
+  const copper=['#51615c','#869277','#acaf85','#788574','#485d59','#334641']
   for(let i=0;i<6;i++){
     const x=i*10-30
     c.beginPath();c.moveTo(x,-62)
     c.bezierCurveTo(x,-82,x*.55,-88,0,-104)
     c.bezierCurveTo((x+10)*.55,-88,x+10,-82,x+10,-62)
     c.lineTo(x+5,-58+Math.abs(x+5)*-.12)
-    c.closePath();paint(c,a[[2,3,4,3,2,1][i]],'#5a3931',1.1)
+    c.closePath()
+    paint(c,wash(c,0,-98,0,-56,'#d8b26c',copper[i],copper[i],'#574532'),'#563f2b',.84)
+    c.save(); c.clip()
+    for(let y=-91;y<-64;y+=6)line(c,'#332c2964',.74,-30,y,0,y+4,30,y)
+    c.restore()
   }
   line(c,dark,3.2,0,-98,0,-114)
   line(c,gold,1.6,0,-98,0,-114)
@@ -865,7 +969,7 @@ function monastery(c,a){
 }
 function mill(c,a){
   pad(c,33)
-  poly(c,'#ffe1a1',[-21,1,-11,-51,11,-51,21,1,0,9],dark,1.7)
+  poly(c,wash(c,0,-51,0,0,'#574037','#ddc9a3','#ae8f68'),[-21,1,-11,-51,11,-51,21,1,0,9],dark,1.1)
   poly(c,'#bc9269',[0,8,0,-48,11,-51,21,1])
   for(let i=0;i<3;i++){
     const y=-8-i*12,w=19-i*2
@@ -873,9 +977,8 @@ function mill(c,a){
   }
   portal(c,0,8,5.7,16,wood,dark,2)
   windowSlit(c,12,-5,1.8,7)
-  poly(c,a[2],[-18,-45,0,-66,18,-45,0,-41],black,1.6)
-  poly(c,a[3],[-17,-45,0,-65,1,-42])
-  line(c,gold,1.6,-17,-45,0,-41,17,-45)
+  spire(c,0,-45,17,21)
+  banner(c,a,-10,-29,9,17)
   for(const x of [-20,-25,20]){
     oval(c,'#e7ba64',x,2,4.4,6.5,dark,1.3)
     line(c,wood,1.7,x-3,-3,x+3,-3)
@@ -886,7 +989,7 @@ function sails(c,a,t){
   for(let i=0;i<4;i++){
     c.rotate(PI*.5)
     poly(c,pale,[-3,-11,-2,-31,7,-31,4,-11],dark,1.35)
-    poly(c,a[3],[-2,-30,6,-30,5,-25,-2,-25])
+    poly(c,a[3],[-2,-30,6,-30,5,-23,-2,-23])
     for(const y of [-14,-19,-24])line(c,'#ba8e4e',1,-2,y,4,y)
     line(c,dark,3,-1,-32,-1,0);line(c,'#c08242',1.5,-1,-32,-1,0)
   }
@@ -898,10 +1001,10 @@ function lumber(c,a){
   for(const x of [-18,7,18]){
     line(c,dark,5,x,0,x,-28);line(c,'#df9d58',2.5,x-1,0,x-1,-28)
   }
-  poly(c,a[1],[-30,-31,-13,-49,8,-54,28,-31,10,-24,-11,-28],black,1.7)
-  poly(c,a[3],[-13,-48,8,-53,26,-33,10,-26])
-  for(let i=0;i<4;i++)line(c,a[0],1.25,-10+i*5,-48-i*1.4,10+i*4,-27-i*1.4)
-  line(c,'#e3a956',2.2,-29,-30,-13,-49,10,-25,28,-32)
+  poly(c,'#61341f',[-30,-31,-13,-49,8,-54,28,-31,10,-24,-11,-28],dark,1)
+  tiles(c,[-13,-49,8,-54,28,-31,10,-24],5,5)
+  line(c,'#d99e61',1.5,-29,-30,-13,-49,10,-25,28,-32)
+  banner(c,a,-17,-34,14,17)
   for(const [x,y] of [[-23,-6],[-14,-3],[-5,0],[4,4],[-18,-13],[-9,-10],[0,-7]]){
     line(c,black,10,x,y,x+18,y-8)
     line(c,wood,8,x,y,x+18,y-8)
@@ -926,12 +1029,14 @@ function miningCamp(c,a){
     line(c,wood,4,u*15,-16,u*6,-29)
     line(c,silver,1.4,u*10,-8,u*12,8)
   }
-  poly(c,a[3],[-22,-26,-19,-33,19,-33,22,-26],black,1.6)
+  poly(c,a[3],[-22,-24,-19,-33,19,-33,22,-24],dark,1.2)
+  line(c,'#f5ca7c',1.22,-21,-25,21,-25)
   line(c,a[5],1.2,-18,-32,18,-32)
   badge(c,a,0,-29,.65)
   stone(c,2,-5,12,13,true)
-  poly(c,'#56616d',[-13,-12,15,-12,12,1,-9,1],black,1.8)
-  rect(c,'#b8c1c5',-11,-10,24,2.6)
+  poly(c,wash(c,0,-12,0,1,'#958a77','#604c38','#382918'),[-13,-12,15,-12,12,1,-9,1],black,1.15)
+  rect(c,'#b8afa2',-11,-10,24,1.5)
+  rect(c,a[3],-8,-7,18,3.9)
   for(const x of [-6,10])wheel(c,x,3,4.5)
 }
 const structures={keep:castle,house,barracks,range,stable,school,tower:watch,workshop,market,monastery,mill,lumber,mine:miningCamp}
@@ -952,6 +1057,7 @@ function bake(type,color,pose,species,faction,evolved,carrying) {
   else if(type==='trader') trader(ctx,colors(color),pose,carrying)
   else if(type==='monk') monk(ctx,colors(color),pose,carrying)
   else troop(ctx,type,colors(color),pose,faction,evolved)
+  lightSprite(surface,left,top,!!building,type==='wood')
   return {surface,w,h,left,top}
 }
 function structureDetails(c,e,a,t) {
@@ -959,17 +1065,21 @@ function structureDetails(c,e,a,t) {
   if (type==='keep') {
     flag(c,a,0,-107,1.06,t)
     if(e.age>=3){
-      // A triple gold coronet on the keep makes the final age legible.
-      poly(c,gold,[-15,-96,-7,-88,0,-101,7,-88,15,-96,11,-79,-11,-79],black,1.7)
-      line(c,pale,1.6,-10,-82,10,-82)
-      poly(c,a[2],[-3,-87,0,-93,3,-87,0,-84],a[0],1)
+      // A gilded fitting over the top courses marks the final age.
+      poly(c,'#8e5725',[-10,-97,-5,-93,0,-100,5,-93,10,-97,8,-87,0,-85,-8,-87],dark,.9)
+      line(c,'#ffdf92',1.5,-9,-96,-5,-91,0,-98,5,-91,9,-96)
+      line(c,'#eebe62',1.5,-8,-87,0,-85,8,-87)
+      poly(c,a[3],[-2.6,-91,0,-94.5,2.6,-91,0,-87.5],'#ffe4ac',.8)
     }
   }
   if(type==='monastery'&&e.relics){
     const n=Math.min(5,e.relics)
     for(let j=0;j<n;j++)sacredCan(c,(j-(n-1)/2)*10,24,.39)
   }
-  if(type==='market') flag(c,a,15,-76,.8,t)
+  if(type==='market') flag(c,a,15,-76,.98,t)
+  if(type==='house')flag(c,a,13,-57,.69,t)
+  if(type==='lumber')flag(c,a,7,-53,.7,t)
+  if(type==='mine')flag(c,a,-9,-44,.81,t)
   if(type==='mill')sails(c,a,t)
   if(e.upgraded){
     // Brass double chevrons mark the upgraded economy buildings.
@@ -979,9 +1089,9 @@ function structureDetails(c,e,a,t) {
     }
   }
   if (type==='tower') flag(c,a,0,-62,.99,t)
-  if (type==='barracks') flag(c,a,-23,-64,.89,t)
-  if (type==='range') flag(c,a,-44,-50,.96,t)
-  if (type==='stable') flag(c,a,13,-66,.86,t)
+  if (type==='barracks') flag(c,a,-23,-64,1.04,t)
+  if (type==='range') flag(c,a,-44,-50,1.1,t)
+  if (type==='stable') flag(c,a,13,-66,1.01,t)
   if (type==='school') {
     flag(c,a,0,-77,.86,t)
     if(e.paused){
@@ -994,7 +1104,7 @@ function structureDetails(c,e,a,t) {
       }
     }
   }
-  if (type==='workshop') flag(c,a,-19,-63,.86,t)
+  if (type==='workshop') flag(c,a,-19,-63,1.02,t)
   const burning=e.hp<e.maxHp*.45
   if(type==='workshop' || burning) {
     const x=burning?-13:31, y=burning?(type==='keep'?-50:-28):-82
@@ -1017,7 +1127,7 @@ function structureDetails(c,e,a,t) {
     c.restore()
   }
 }
-export function drawSprite(c,e,color='#429bfa',time=0,moving=false,tick=0) {
+export function drawSprite(c,e,color=defaultColor(e.faction),time=0,moving=false,tick=0) {
   const {type}=e, id=e.id||0
   const resource=resources[type], building=structures[type]
   if(!sizes[type]) return
@@ -1114,31 +1224,98 @@ export function drawEffect(c,fx,color,progress,dx=0,dy=0) {
 // Three gait frames plus a strike pose, mirrored by the renderer as needed.
 function horse(c,a,pose,armored) {
   const s=pose===1?3:pose===2?-3:0
-  const mane=armored?'#2b2529':'#4d2a21'
-  const coat=armored?'#674038':'#b4652d'
-  const light=armored?'#a06645':'#ed9a4c'
-  poly(c,mane,[-10,-19,-17,-18,-23,-7+s,-16,-10,-12,-15],black)
+  const mane=armored?'#292625':'#4d2c1f'
+  const coat=armored?'#634032':'#a56132'
+  const light=armored?'#a46f4e':'#d89a57'
+  const flank=clothShade(c,-8,-23,-5,-9,light,coat,mane)
+  poly(c,mane,[-11,-20,-17,-18,-22,-9+s,-24,-6+s,-19,-8+s,-15,-12,-13,-16],black,.75)
+  line(c,coat,.95,-13,-19,-17,-16,-20,-10+s)
   for (let i=0;i<4;i++) {
     const x=i<2?-10:8, u=x+((i%2)?s:-s)+((i%2)?-2:2)
-    line(c,black,4.5,x,-13,u-1,-7,u,-1,u+1,-1)
-    line(c,i%2?coat:mane,2.3,x,-13,u-1,-8,u,-3)
+    line(c,mane,3.7,x,-13,u-1,-7,u,-1.6)
+    line(c,i%2?coat:mane,2.4,x,-13,u-1,-8,u,-3)
+    line(c,black,2.7,u,-1.9,u+1.8,-1.6)
+    if(i%2)line(c,light,.75,x-.75,-12,u-1.75,-8)
   }
-  oval(c,coat,-2,-15,14,7.8,black,1.65)
-  oval(c,light,-8,-18,5,2.4)
-  poly(c,coat,[5,-10,4,-20,13,-29,17,-28,22,-20,20,-17,15,-19,11,-11],black,1.55)
-  poly(c,mane,[3,-19,7,-27,10,-26,15,-32,15,-26,11,-24,7,-16])
-  line(c,light,1.9,17,-25,20,-20)
-  line(c,'#281f21',1.5,16,-26,13,-20,20,-19)
-  line(c,black,1.7,2,-21,13,-16,18,-22)
-  oval(c,black,16,-24,1.3,1.15)
+  oval(c,flank,-2,-15,14,7.5,mane,.9)
+  line(c,light,.95,-15,-18,-12,-20.5,-8,-21.5)
+  poly(c,clothShade(c,8,-25,18,-18,light,coat,mane),
+    [4,-11,3,-20,8,-27,14,-30,14,-33,16,-30,18,-31,17,-28,22.5,-21,22,-18,19,-17.5,14,-21,11,-12,8,-10],mane,.85)
+  poly(c,mane,[3,-19,4,-24,7,-24,7,-27,11,-30,14,-30,12,-28,9,-25,6,-18])
+  line(c,light,1.1,17,-26,20.5,-21)
+  line(c,'#281f21',1.35,16,-27,13,-21,20,-19)
+  line(c,black,1.15,2,-21,13,-17,18,-22)
+  oval(c,black,16,-24,.95,1)
+  oval(c,'#cab292',14,-21,.9,.9)
   if(armored) {
-    poly(c,a[2],[12,-29,17,-28,20,-24,15,-25,10,-16,6,-19],black,.9)
-    line(c,gold,1.3,12,-29,16,-29,19,-25)
-    line(c,a[4],1.1,8,-19,13,-27)
+    poly(c,clothShade(c,10,-29,16,-21,ivory,steel,'#343945'),[12,-29,17,-28,20,-24,15,-25,10,-16,6,-19],black,.9)
+    line(c,oldGold,1,12,-29,16,-29,19,-25)
+    for(let i=0;i<3;i++)line(c,'#51483c',.75,8+i*1.35,-20-i*2,11+i*1.35,-18-i*2)
   }
-  poly(c,a[2],[-11,-22,5,-23,7,-11,-1,-8,-12,-12],black,1.3)
-  poly(c,a[3],[-9,-21,5,-21,6,-13,-3,-10,-10,-13])
-  line(c,gold,1.3,-11,-12,-2,-9,6,-12)
+  saddle(c,a)
+}
+
+// The worn gilt edge and the folds use the same direction of light on all
+// player colours. Only the cloth and enamel respond to a change of livery.
+const oldGold='#d5a35c', giltLight='#ffedbd', hide='#4c3126'
+function clothShade(c,x,y,u,v,...stops) {
+  const shade=c.createLinearGradient(x,y,u,v)
+  stops.forEach((color,i)=>shade.addColorStop(i/(stops.length-1),color))
+  return shade
+}
+function saddle(c,a) {
+  poly(c,clothShade(c,-12,-21,7,-15,a[2],a[3],a[2],a[3],a[1]),
+    [-13,-21,3,-23,7,-20,7,-11,-1,-7,-13,-11],hide,.95)
+  line(c,oldGold,1,-12,-12,-1,-8.5,6,-12)
+  line(c,a[4],.85,-11,-20,-8,-12.5)
+  for(const x of [-10,-1,5])oval(c,giltLight,x,x===-1?-8.5:-11.5,.65,.75)
+  line(c,hide,2.2,-12,-21,-4,-22,6,-21)
+}
+function mantle(c,a,pose,x=0,y=0,scale=1) {
+  // Long folds behind the weapon silhouette, with a lifted hem in motion.
+  c.save();c.translate(x,y);c.scale(scale,scale)
+  const d=pose===1?-1.6:pose===2?1.1:pose===3?-2.1:0
+  c.beginPath();c.moveTo(2,-21)
+  c.bezierCurveTo(-10,-25,-12,-16,-23,-13+d)
+  c.lineTo(-19,-12+d);c.lineTo(-21,-8+d)
+  c.quadraticCurveTo(-18,-9+d,-15,-6+d)
+  c.lineTo(-9,-8+d);c.lineTo(-6,-6);c.lineTo(-1,-12);c.closePath()
+  paint(c,clothShade(c,-14,-20,-8,-7,a[4],a[3],a[3],a[1]),'#302a24',.85)
+  poly(c,a[2],[-3,-21,-14,-12+d,-19,-11+d,-15,-14+d])
+  poly(c,a[1],[-6,-19,-11,-9+d,-16,-7+d,-13,-10+d])
+  line(c,a[4],.85,-21,-13+d,-15,-15+d,-9,-19,-5,-20)
+  line(c,oldGold,.8,-20,-9+d,-15,-7+d,-10,-9+d,-7,-8)
+  c.restore()
+}
+function heater(c,a,x,y,scale=1,eagle=false){
+  c.save();c.translate(x,y);c.scale(scale,scale)
+  const outline=[-7,-8,0,-9,7,-8,6,1,3,6,0,9,-5,5,-7,0]
+  poly(c,clothShade(c,-7,-7,7,-5,a[2],a[3],a[3],a[1]),outline,'#3a2820',2.3)
+  poly(c,null,outline,oldGold,1.1)
+  line(c,giltLight,.75,-6,-3,-6.5,-7,0,-8.5,5,-7.5)
+  if(eagle) {
+    for(const d of [-1,1]) {
+      c.save();c.scale(d,1)
+      poly(c,giltLight,[0,-2,5,-5,4,-3,1,-1,5,-2,3,0,1,0,3,1,1,2,0,1])
+      c.restore()
+    }
+    poly(c,ivory,[-1,-3,0,-5,2,-4,1,-3,0,5,-1,1])
+  } else {
+    line(c,giltLight,1.2,-4,-1,0,-5,4,-1)
+    poly(c,giltLight,[-2,0,0,-2,2,0,0,4])
+  }
+  c.restore()
+}
+function boots(c,pose) {
+  const stride=pose===1?2.5:pose===2?-1.7:pose===3?1.3:0
+  for(const d of [1,-1]){
+    const x=d*(3.6+stride)
+    line(c,'#2e2321',4.25,d*3,-12,x+.4,-6,x,-2)
+    line(c,d>0?'#635241':'#8c6548',2.5,d*3,-11,x+.4,-7,x,-3)
+    line(c,hide,3.6,x,-2.5,x+1.8,-1.6)
+    line(c,'#2b211e',1.4,x-1.5,-.5,x+3.4,-.5)
+    line(c,'#c3905c',.85,x-1,-7,x+1.4,-7.5)
+  }
 }
 function sesame(c,x,y,r){
   c.save();c.translate(x,y);c.scale(r/10,r/10)
@@ -1153,29 +1330,38 @@ function sesame(c,x,y,r){
 function bombard(c,a,pose){
   const angle=pose===1?.43:pose===2?-.43:0
   wheel(c,-12,-14,9,angle);wheel(c,17,-14,9,angle)
-  poly(c,'#cc8343',[-26,-16,-12,-24,20,-24,26,-16,19,-10,-24,-8],black,1.7)
-  line(c,a[3],4,-24,-13,15,-14,23,-18)
+  poly(c,'#734223',[-26,-16,-12,-24,20,-24,26,-16,19,-10,-24,-8],hide,1.3)
+  line(c,'#c39355',1.5,-24,-13,15,-14,23,-18)
   c.save();c.translate(pose===3?-4:0,-23);c.rotate(-.28)
-  // Iron barrel, gold reinforcing hoops and an oversized flared muzzle.
-  poly(c,'#354256',[-22,-8,-17,-11,19,-10,27,-13,27,13,19,10,-17,11,-22,7],black,2)
-  poly(c,'#738495',[-21,-7,-16,-10,22,-9,21,-5,-19,-4])
-  line(c,'#9bd7e0',1.5,-20,-6,23,-7)
-  line(c,a[3],3,-20,1,21,1)
-  for(const x of [-17,-7,14]){
-    line(c,dark,5,x,-11,x,11)
-    line(c,'#d98938',3.4,x,-11,x,11)
-    line(c,pale,2.8,x,-10,x,-6)
+  // Cast iron with a warm reflection on top, brass ribs and dark bore.
+  const brass=clothShade(c,0,-11,0,10,'#ae773e',giltLight,oldGold,'#a16a32','#693c23')
+  const metal=clothShade(c,0,-11,0,10,'#353331','#b8af98','#716e65','#41413e','#201e1c','#3b3028')
+  poly(c,metal,[-22,-8,-17,-11,19,-10,27,-13,27,13,19,10,-17,11,-22,7],black,1.3)
+  line(c,'#e5d6b5',.8,-20,-6,23,-7)
+  for(const x of [-17,-8,11,16]){
+    line(c,'#332418',4.8,x,-10,x,10)
+    line(c,brass,3.1,x,-10,x,10)
+    line(c,giltLight,1.05,x-.6,-8,x-.6,-5)
+    for(const y of [-3,3,8])oval(c,'#51331e',x,y,.65,.65)
   }
-  oval(c,'#e99635',26,0,6.6,13,black,1.8)
-  oval(c,black,27,0,4.3,9.2,pale,1)
-  oval(c,pose===3?'#fff980':'#a8441b',28,0,2.2,6)
+  oval(c,brass,26,0,6.6,13,hide,1.1)
+  oval(c,'#221c17',27,0,4.3,9.2,oldGold,1.1)
+  oval(c,pose===3?'#fff980':'#120f0d',28,0,2.6,7)
   if(pose===3) {
     star(c,35,0,11,'#ff941f');star(c,34,0,7,pale)
   }
   c.restore()
-  wheel(c,-17,-8,9.5,angle);wheel(c,13,-9,10.5,angle)
-  oval(c,a[1],-2,-21,10.4,10.4,black,1.5)
-  sesame(c,-2,-21,8.7)
+  // Dyed mantlet on the carriage, between the two brass-bound wheels.
+  poly(c,clothShade(c,-12,-27,8,-23,a[2],a[3],a[3],a[2],a[1]),[-13,-26,10,-26,10,-11,-2,-5,-13,-10],hide,1.1)
+  line(c,oldGold,1,-12,-11,-2,-6,9,-12)
+  for(const [x,y,r] of [[-17,-8,9.5],[13,-9,10.5]]) {
+    wheel(c,x,y,r,angle)
+    oval(c,null,x,y,r*.78,r*.95,'#51473b',1.45)
+    line(c,'#e0cda2',.85,x-r*.75,y-2,x-r*.5,y-r*.72,x,y-r*.94)
+    oval(c,oldGold,x,y,2.5,2.8,hide,.7)
+    oval(c,hide,x+.25,y+.25,1.2,1.4)
+  }
+  sesame(c,-2,-18,6.5)
 }
 function catapult(c,a,pose,faction) {
   if(faction==='mooks')return bombard(c,a,pose)
@@ -1205,31 +1391,40 @@ function catapult(c,a,pose,faction) {
   line(c,wood,3,-25,-7,-19,-3,-14,-5)
   c.restore()
   wheel(c,-16,-7,8,angle); wheel(c,9,-7,8,angle)
-  badge(c,a,1,-19,.7)
+  heater(c,a,1,-18,.97)
+  // A trailing pennon stays above the frame when the throwing arm fires.
+  line(c,hide,2,9,-16,7,-36)
+  poly(c,a[3],[7,-35,-1,-36,-8,-34,-5,-31,-8,-27,6,-29],hide,.8)
+  line(c,a[4],1,-7,-34,0,-35,6,-34)
+  line(c,a[1],.95,-7,-28,6,-30)
+  oval(c,oldGold,7,-36,1.2,1.3)
 }
 // Clan-specific work clothes are baked into four poses once per owner tint.
 // All six keep a player-coloured tunic and their existing tool animation.
 function workClothes(c,faction,a){
   if(faction==='mooks'){
-    // Bakery whites with a bagel hung on a sea-green apron.
-    poly(c,'#157569',[-8,-18,-2,-15,-4,-7,-11,-9],black,1.4)
+    // Bakery whites with a bagel hung on the dyed apron.
+    poly(c,a[3],[-8,-18,-2,-15,-4,-7,-11,-9],hide,.9)
     oval(c,null,-9,-15,4.5,4.5,dark,4.7);oval(c,null,-9,-15,4.5,4.5,'#ef9a44',2.7)
     line(c,'#ffdb8a',1.5,-12,-18,-10,-19,-8,-19)
-    for(const [x,y] of [[-5,-30],[0,-33],[5,-30]])oval(c,'#fff4e0',x,y,4.9,4.8,black,1.2)
-    rect(c,'#fef7df',-6,-32,12,7)
-    line(c,'#0a645f',3,-7,-26,7,-27)
+    const linen=clothShade(c,-6,-36,6,-28,'#fff6dc','#f7eed4','#baaa8f')
+    for(const [x,y] of [[-4,-30],[0,-33],[4,-30]])oval(c,linen,x,y,4.4,4.1,hide,.9)
+    rect(c,linen,-6,-31,12,5)
+    line(c,a[3],3.2,-6,-26,6,-27)
+    line(c,a[1],.75,-6,-25,6,-26)
   }else if(faction==='burd'){
     // Angler's broad brim, waders and a silver catch.
-    poly(c,'#396b70',[-9,-25,-5,-33,3,-34,8,-26],black,1.5)
-    line(c,'#f49235',2.5,-6,-29,5,-30)
-    oval(c,'#609890',0,-26.1,10.2,1.9,black,1.45)
+    poly(c,clothShade(c,-6,-31,5,-25,a[4],a[3],a[2]),[-8,-26,-5,-32,3,-33,7,-27],hide,.95)
+    line(c,oldGold,1.65,-6,-29,5,-30)
+    oval(c,a[3],0,-27,9.6,1.55,hide,.9)
+    line(c,a[4],.8,-9,-27,-2,-28,4,-28)
     poly(c,'#93d7e6',[-14,-21,-10,-24,-7,-19,-9,-14,-7,-10,-14,-10,-11,-14],black,1.35)
     line(c,'#fdf4d7',1.5,-12,-20,-11,-16)
     oval(c,black,-11,-21,1.1,1.1)
   }else if(faction==='mooch'){
     // A dark agent fedora and an orange cookie satchel.
     poly(c,'#3e3348',[-7,-24,-6,-32,-2,-31,4,-32,7,-26],black,1.5)
-    line(c,'#f49747',2.5,-6,-28,6,-29)
+    line(c,a[3],3.3,-6,-28,6,-29)
     line(c,black,3.3,-10,-24,10,-26)
     line(c,black,4.5,1,-22,7,-22)
     line(c,'#78d5fb',1,2,-22,4,-23)
@@ -1237,8 +1432,8 @@ function workClothes(c,faction,a){
     for(const [x,y] of [[-12,-16],[-8,-15],[-11,-12]])oval(c,'#452229',x,y,1.3,1.3)
   }else if(faction==='salmon'){
     // Bard's beret, tiny piano satchel and tortilla-chip pin.
-    oval(c,'#8847b3',0,-28,9.1,4.6,black,1.5)
-    line(c,'#f4acfd',1.4,-6,-29,-2,-31,2,-31)
+    oval(c,clothShade(c,-5,-32,2,-24,a[4],a[3],a[1]),0,-28,8,4.1,hide,.9)
+    line(c,a[4],1,-6,-29,-2,-31,2,-31)
     poly(c,gold,[-9,-27,-2,-30,-4,-23],black,1)
     c.save();c.translate(-9,-14);c.rotate(-.24)
     rect(c,black,-5,-8,10,15)
@@ -1247,8 +1442,9 @@ function workClothes(c,faction,a){
     c.restore()
   }else if(faction==='husky'){
     // Mountain mage's soft cap and climbing rope.
-    poly(c,'#6241a2',[-10,-24,-5,-32,-13,-36,-7,-40,0,-38,8,-26],black,1.55)
-    line(c,'#99c3f0',1.6,-12,-36,-7,-39,0,-37)
+    poly(c,clothShade(c,-6,-38,4,-28,a[4],a[3],a[2],a[1]),[-9,-25,-5,-32,-13,-36,-7,-40,0,-38,7,-26],hide,1.05)
+    line(c,a[4],1.15,-12,-36,-7,-39,0,-37)
+    line(c,a[3],1.7,-6,-27,-3,-33)
     line(c,'#edb356',2.6,-9,-25,8,-27)
     star(c,0,-32,3.3,pale)
     oval(c,null,-10,-14,5.1,6.6,black,3.9)
@@ -1277,69 +1473,64 @@ function troop(c,type,a,pose,faction,evolved) {
     if(type==='spear') return climber(c,a,pose)
     if(type==='rider') return frostRider(c,a,pose)
   }
+  footOrHorse(c,type,a,pose,faction)
+}
+function footOrHorse(c,type,a,pose,faction) {
   const mounted=type==='rider'||type==='scout', armored=type==='rider'||type==='spear'
   const scout=type==='scout', archer=type==='archer', worker=type==='worker'
   const strike=pose===3
   if(mounted) {
     horse(c,a,pose,armored)
     c.translate(-2,-13)
-  } else {
-    const s=pose===1?2.2:pose===2?-2.1:0
-    for(const dir of [-1,1]) {
-      const x=(3+s)*dir
-      line(c,black,5.3,dir*3,-10,x,-2,x+1,-1.7)
-      line(c,'#965d3e',2.1,dir*3,-9,x,-4)
-    }
   }
   if(worker) {
-    // Forester's pack.
-    poly(c,'#ae713b',[-9,-20,-4,-22,-4,-11,-11,-10],dark,1.6)
-    line(c,'#d7a463',1.5,-9,-17,-6,-18)
-  } else if(archer) {
-    for(let i=0;i<3;i++) {
-      line(c,wood,2,-7,-14,-13+i*2,-24-i*2)
-      line(c,pale,1.4,-12+i*2,-21-i*2,-14+i*2,-25-i*2)
+    // Work coat, slit at the hem to leave the tool and the pack visible.
+    mantle(c,a,pose,-2,-2,.82)
+    poly(c,'#89542d',[-8,-20,-4,-22,-4,-11,-11,-10],dark,1.1)
+    line(c,'#d7a463',1.3,-9,-17,-6,-18)
+  } else {
+    mantle(c,a,pose,0,0,mounted?1.03:.98)
+    if(archer) {
+      for(let i=0;i<3;i++) {
+        line(c,wood,1.5,-7,-14,-13+i*2,-24-i*2)
+        line(c,giltLight,1.45,-12+i*2,-21-i*2,-14+i*2,-25-i*2)
+      }
+      line(c,hide,4.2,-6,-12,-10,-20)
+      line(c,oldGold,1,-9,-19,-12,-18)
     }
-    line(c,dark,5,-6,-12,-10,-20)
-  } else if(mounted) {
-    poly(c,a[2],[-4,-22,-16,-15,-10,-15,-15,-11,-6,-10],black)
   }
   const reach = strike ? 2 : 0
-  line(c,black,5.5,2,-16,8+reach,-15)
-  line(c,'#e9aa6b',3,3,-16,8+reach,-15)
-  poly(c,a[2],[-6,-19,0,-21,5,-18,7,-8,1,-6,-7,-8],black,1.6)
-  poly(c,a[3],[-5,-18,0,-20,3,-18,3,-8,-6,-9])
-  line(c,a[4],1.8,-5,-16,-2,-18,1,-17)
-  line(c,dark,2.8,-5,-10,5,-10)
-  rect(c,gold,0,-11.5,3,2.7)
-  if(mounted) {
-    line(c,black,4.8,-2,-10,1,-8,0,-2,2,-2)
-    line(c,'#9e693d',2,-2,-10,1,-8,0,-4)
-    line(c,gold,1.2,0,-4,2,-4)
+  line(c,hide,4.8,2,-17,8+reach,-15)
+  line(c,'#cb9669',2.8,3,-17,8+reach,-15)
+  tunic(c,a,pose,mounted)
+  if(armored) {
+    // Shoulders and skirt of mail under a coloured tabard.
+    poly(c,clothShade(c,-6,-21,2,-14,giltLight,'#858887','#404347'),
+      [-8,-16,-6,-21,0,-23,6,-20,8,-16,5,-15,1,-18,-1,-16],hide,.8)
+    line(c,oldGold,.85,-7,-17,-1,-17,1,-19,6,-16)
+    for(let i=0;i<3;i++)line(c,'#b2aa8e',.65,2,-10+i,5,-10+i)
   }
-  // Face, hair, and faction-coloured headgear.
   c.save(); c.translate(strike?1:0,0)
-  oval(c,worker?'#e5a26b':scout?'#c07a44':'#f4b97b',.5,-22,6,5.9,black,1.65)
-  oval(c,'#eead6c',5.4,-21,1.9,1.6)
-  oval(c,black,4,-22,1,1.1)
+  face(c,'#673b25',worker?'#e5a26b':scout?'#c07a44':'#f4b97b')
   if(worker&&faction) workClothes(c,faction,a)
   else if(faction==='mooks') eagleHelm(c,a)
+  else if(faction==='mooch') bearHelm(c)
   else if(armored) {
-    poly(c,'#838f9d',[-7,-20,-7,-26,-4,-30,1,-31,6,-28,8,-24,2,-23,-2,-18],black,1.5)
-    poly(c,'#e9f0e7',[-6,-25,-3,-29,1,-30,4,-27,-1,-25])
-    line(c,a[3],2.6,-3,-30,-6,-33,-10,-31)
-    line(c,gold,1.5,-6,-22,6,-25)
-    line(c,'#404352',1.7,2,-22,7,-23)
+    poly(c,clothShade(c,-5,-31,5,-19,'#e7dfcc','#a6acae','#5f6569','#393539'),
+      [-7,-20,-6,-27,-3,-30,1,-31,6,-28,7,-24,3,-23,1,-18],black,1)
+    line(c,ivory,1,-5,-26,-3,-29,1,-30)
+    line(c,a[3],3,-2,-30,-6,-33,-10,-31,-13,-28)
+    line(c,a[4],.9,-3,-31,-6,-34,-10,-32)
+    line(c,oldGold,1.15,-6,-22,6,-25)
+    line(c,'#25272a',1.45,1,-22,6,-23)
   } else if(archer) {
-    poly(c,a[2],[-8,-16,-7,-24,-10,-28,-1,-31,4,-30,8,-25,2,-25,-1,-22,-1,-17],black,1.4)
+    poly(c,a[2],[-8,-16,-7,-24,-10,-28,-1,-31,4,-30,8,-25,2,-25,-1,-22,-1,-17],black,.95)
     poly(c,a[3],[-7,-27,0,-30,5,-28,0,-25,-4,-21])
-    line(c,a[4],1.5,-5,-20,-2,-25,5,-27)
+    line(c,a[4],1.15,-5,-20,-2,-25,5,-27)
   } else {
-    poly(c,'#5c3324',[-7,-19,-6,-27,-1,-29,5,-27,7,-24,1,-25,-1,-19],black)
-    poly(c,a[3],[-9,-21,-6,-29,-2,-31,4,-30,8,-25,-5,-23],black,1.5)
-    line(c,a[4],1.6,-6,-26,-2,-29,3,-29)
-    if(scout) line(c,pale,1.8,-3,-29,-10,-34)
-    else line(c,'#f8ca72',1.6,-8,-22,7,-25)
+    poly(c,clothShade(c,-4,-31,0,-23,a[4],a[3],a[1]),[-8,-23,-6,-29,-2,-31,4,-30,8,-26,-5,-24],hide,.8)
+    if(scout) line(c,pale,1.6,-3,-29,-10,-34)
+    else line(c,oldGold,1.25,-8,-23,7,-25)
   }
   c.restore()
   // Each troop type has its own silhouette at tactical zoom.
@@ -1370,11 +1561,12 @@ function troop(c,type,a,pose,faction,evolved) {
   oval(c,'#efb875',0,0,2.35,2.35,dark,1)
   c.restore()
   if(armored) {
-    badge(c,a,-5,-13,.8)
-    if(faction==='mooks' && mounted) {
-      oval(c,a[0],-5,-14,4.3,4.3)
-      star(c,-5,-14,4.5,mint)
-    }
+    if(faction==='mooch') {
+      oval(c,clothShade(c,-12,-16,2,-8,a[4],a[3],a[2],a[1]),-5,-13,7.8,8.8,hide,2.25)
+      oval(c,null,-5,-13,7.8,8.8,oldGold,1.1)
+      oval(c,giltLight,-5,-11,3.35,2.6)
+      for(const [x,y] of [[-9,-14],[-7,-16.5],[-4,-17],[-1.5,-15]])oval(c,giltLight,x,y,.9,1.4)
+    } else heater(c,a,-5,-13,.95,faction==='mooks')
   }
   else {
     line(c,black,5,-4,-15,-3,-12,archer?3:1,-13)
@@ -1532,45 +1724,67 @@ function twitch(p) { return .045*sin(p*35) }
 // same gait clock, but gear and mounts supply the silhouettes at small scales.
 const mint='#70ffd1', ivory='#f5f7ea', steel='#a1b3c5', skin='#ffbc7b'
 function limb(c,hue,...path) {
-  line(c,black,5.8,...path)
-  line(c,hue,3.2,...path)
+  line(c,'#322822',4.95,...path)
+  line(c,hue,3.35,...path)
 }
-function hand(c,x,y) { oval(c,skin,x,y,2.3,2.35,dark,1.2) }
+function hand(c,x,y) {
+  oval(c,'#d79962',x,y,1.95,2.1,hide,.85)
+  line(c,'#ffd79d',.85,x-1,y-.85,x+.4,y-1.35)
+}
 function tunic(c,a,pose,mounted=false) {
-  if(!mounted) {
-    const stride=pose===1?2.3:pose===2?-2.25:0
-    for(const d of [-1,1]){
-      const x=d*(3.2+stride)
-      limb(c,'#66463b',d*3,-10,x,-2.5)
-      line(c,black,3.5,x,-1.8,x+2,-1.8)
-    }
-  }
-  poly(c,a[2],[-6,-18,1,-21,6,-17,7,-8,1,-6,-7,-8],black,1.7)
-  poly(c,a[3],[-5,-18,1,-20,3,-18,3,-8,-6,-9])
-  line(c,a[4],1.8,-5,-16,-2,-18,2,-17)
-  line(c,dark,2.6,-5,-10,5,-10)
-  rect(c,gold,0,-11.5,3,2.7)
+  if(!mounted) boots(c,pose)
+  const dye=clothShade(c,-7,-17,7,-16,a[2],a[3],a[3],a[2],a[1])
+  poly(c,dye,[-6,-20,1,-23,6,-19,5,-12,7,-8,1,-7,-7,-8,-5,-13],hide,.9)
+  line(c,a[4],1,-5,-17,-3,-20,2,-20)
+  line(c,a[1],.8,-3,-14,-4,-9)
+  line(c,hide,2.5,-5,-12,5,-12)
+  rect(c,oldGold,.5,-13.1,2.6,2.3)
+  rect(c,hide,1.2,-12.5,1.2,1.1)
+  line(c,oldGold,.7,-6,-8.5,1,-7.7,6,-8.8)
   if(mounted) {
-    limb(c,wood,-3,-10,1,-8,-1,-2)
-    line(c,black,3.7,-1,-2,2,-2)
-    line(c,gold,1.3,-2,-4,.4,-4)
+    limb(c,wood,-3,-11,1,-9,-1,-3)
+    line(c,hide,3.7,-1,-2,2,-2)
+    line(c,oldGold,1.3,-2,-4,.4,-4)
   }
 }
 function face(c,hair='#623a28',tone=skin) {
-  oval(c,tone,.6,-22.8,6.7,6.5,black,1.6)
-  oval(c,tone,6,-21.5,1.8,1.4)
-  oval(c,black,4.4,-22.6,1.15,1.3)
-  poly(c,hair,[-5,-19,-7,-25,-5,-29,1,-31,7,-28,7,-25,3,-26,-1,-24,-2,-20],black,1.25)
-  oval(c,tone,-3.2,-21.5,1.6,1.8)
+  // Three-quarter profile with a recessed eye, cheek plane and shaded jaw.
+  const cheek=clothShade(c,3,-28,-2,-18,'#ffdfac',tone,'#9f5b39')
+  poly(c,cheek,[-5,-24,-3,-28,3,-28,5,-26,5,-24,7,-22,5.5,-21.5,5,-19,3,-18,-2,-19,-5,-22],hide,.85)
+  poly(c,hair,[-5,-20,-6,-25,-5,-28,0,-30,5,-28,6,-26,3,-26,1,-24,-1,-25,-2,-20],hide,.8)
+  line(c,'#b18054',.8,-5,-26,-3,-28,0,-29)
+  oval(c,tone,-2,-22,1,1.3)
+  line(c,'#3e2a24',.85,2,-24,4.25,-23.8)
+  oval(c,'#251f1a',3.7,-23.2,.67,.78)
+  line(c,'#85442e',.7,3.25,-20.3,5,-20.3)
 }
 function eagleHelm(c,a) {
-  poly(c,a[2],[-7,-21,-8,-26,-5,-31,0,-33,5,-31,8,-26,1,-25,-4,-20],black,1.7)
-  poly(c,a[3],[-5,-29,-1,-32,4,-31,7,-27,0,-27])
-  line(c,mint,1.5,-3,-23,1,-26,7,-26)
-  poly(c,gold,[5,-26,10,-25,8,-21,6,-23,3,-24],dark,1)
-  poly(c,ivory,[-3,-23,-9,-24,-14,-29,-11,-29,-15,-35,-8,-31,-3,-30,0,-27],black,1.45)
-  line(c,steel,1.2,-10,-29,-4,-27)
-  oval(c,gold,-3,-25,1.6,1.6,black,.9)
+  // Swept ivory feathers and a brass hooked beak on a dark sallet.
+  poly(c,clothShade(c,-3,-31,3,-20,'#dedeca','#777979','#272a2f'),
+    [-6,-20,-7,-27,-3,-31,2,-32,6,-29,7,-25,3,-23,1,-18],hide,1)
+  poly(c,a[3],[-6,-25,-6,-28,0,-32,5,-30,6,-27,-2,-25],hide,.7)
+  poly(c,ivory,[-5,-24,-11,-26,-8,-27,-15,-30,-11,-30,-15,-35,-6,-32,-3,-34,4,-32,7,-29,7,-26,2,-27,-2,-25,-4,-21],hide,.95)
+  line(c,'#afafa4',1,-11,-32,-5,-29,3,-30)
+  line(c,'#919796',.85,-10,-29,-5,-27,1,-29)
+  poly(c,oldGold,[5,-27,10,-26,11,-24,9,-21,8,-24,3,-24],hide,.7)
+  line(c,giltLight,.85,6,-26,9,-25.5)
+  poly(c,'#222426',[1,-29,6,-28,4,-26])
+  oval(c,'#efad44',4,-27.4,.77,.55)
+  oval(c,oldGold,-3,-24,1.45,1.45,hide,.6)
+}
+function bearHelm(c) {
+  const fur=clothShade(c,-6,-30,4,-19,'#d0a16b','#9e5c32','#563425','#2d211e')
+  for(const x of [-5,2]) {
+    oval(c,'#945933',x,-31,2.6,2.5,hide,.9)
+    oval(c,'#5b321e',x,-30.7,1.6,1.45)
+  }
+  poly(c,fur,[-9,-21,-7,-22,-9,-24,-7,-29,-3,-31,3,-31,6,-28,7,-26,11,-25,10,-22,5,-22,1,-24,0,-20,-4,-18,-5,-20,-8,-18],hide,1)
+  line(c,'#e9ba7f',1,-5,-29,-1,-30,3,-30,5,-28)
+  line(c,'#241d18',1.2,2,-27,5,-26)
+  line(c,'#e0ac70',1,6,-25,9,-24.5)
+  oval(c,'#221c18',10,-24.8,1.45,1)
+  line(c,'#c18454',.8,-6,-25,-7,-23)
+  line(c,'#c18454',.8,-4,-24,-5,-21)
 }
 function pennyScout(c,a,pose) {
   const push=pose===1, hit=pose===3
@@ -1588,8 +1802,7 @@ function pennyScout(c,a,pose) {
   line(c,ivory,2.6,5,-8,10,-8)
   line(c,ivory,2.6,push?-18:-10,push?-6:-8,push?-14:-6,push?-6:-8)
   c.save(); c.translate(hit?2:-1,-6); c.rotate(push?.21:.1)
-  poly(c,a[2],[-8,-17,-20,-22,-16,-16,-20,-14,-9,-12],black,1)
-  line(c,mint,1.5,-17,-19,-10,-16)
+  mantle(c,a,pose,-2,-2,.95)
   limb(c,a[3],3,-15,8,-12,hit?15:12,hit?-20:-13)
   hand(c,hit?15:13,hit?-20:-13)
   poly(c,a[3],[-7,-9,-6,-19,3,-20,5,-15,3,-8],black,1.6)
@@ -1608,6 +1821,7 @@ function agentScout(c,a,pose) {
   }
   c.save(); c.translate(0,-2)
   if(step)c.rotate(.12)
+  mantle(c,a,pose)
   limb(c,'#242939',5,-15,9,-12,pose===3?17:11,pose===3?-16:-17)
   hand(c,pose===3?17:11,pose===3?-16:-17)
   poly(c,'#303342',[-6,-18,0,-21,5,-18,6,-8,2,-7,0,-9,-2,-7,-8,-8],black,1.65)
@@ -1625,13 +1839,14 @@ function agentScout(c,a,pose) {
   limb(c,'#393b49',-5,-15,-9,-11,-12,-14)
   hand(c,-12,-14)
   rect(c,black,-17,-13,11,9)
-  rect(c,a[2],-16,-12,9,6)
+  rect(c,a[3],-16,-12,9,6)
   rect(c,a[4],-16,-12,9,1.5)
   rect(c,gold,-12,-11,2,2)
   c.restore()
 }
 function pulseTech(c,a,pose) {
   const firing=pose===3
+  mantle(c,a,pose,-4,0)
   line(c,black,2,-9,-19,-13,-33)
   oval(c,mint,-13,-33,2,2,black)
   poly(c,'#283745',[-13,-22,-6,-24,-4,-11,-13,-10],black,1.6)
@@ -1656,6 +1871,7 @@ function pulseTech(c,a,pose) {
   hand(c,2,-13)
 }
 function marksman(c,a,pose) {
+  mantle(c,a,pose)
   tunic(c,a,pose)
   line(c,ivory,2.4,-5,-18,5,-10)
   line(c,ivory,2.4,5,-18,-5,-10)
@@ -1701,21 +1917,19 @@ function prideTroop(c,type,a,pose) {
     line(c,wood,5.5,-7,-11,-11,-23)
     line(c,ivory,2,-11,-20,-14,-27)
   }
-  troop(c,type,a,pose)
+  // The painted bear helm and paw shield identify the guard. Keep the
+  // rainbow high on the standard to leave the player's enamel unobscured.
+  footOrHorse(c,type,a,pose,'mooch')
   if(!guard) {
-    pride(c,-3,-35,15,10)
-    oval(c,gold,-3,-29,2.4,2.4,black)
-  } else {
-    c.save(); c.translate(-5,-13); c.rotate(-.85)
-    const colors=['#ff4548','#ff9228','#ffed36','#42e973','#4abfff','#b665ff']
-    colors.forEach((f,i)=>rect(c,f,-3,-4.5+i*1.5,6,1.55))
-    c.restore()
+    pride(c,-8,-35,13,9)
+    oval(c,oldGold,-8,-29,1.5,1.5,hide,.7)
   }
 }
 function chevalier(c,a,pose) {
   horse(c,a,pose,true)
   const strike=pose===3
   c.translate(-3,-14)
+  mantle(c,a,pose)
   tunic(c,a,pose,true)
   poly(c,steel,[-7,-18,-2,-21,6,-17,3,-10,-5,-10],black,1.5)
   line(c,ivory,2,-6,-17,1,-18,4,-16)
@@ -1740,8 +1954,8 @@ function chevalier(c,a,pose) {
   c.restore()
   hand(c,8,-14)
   // A Florida sunset and palm on the heater shield.
-  poly(c,a[3],[-14,-19,-1,-19,-2,-10,-7,-5,-13,-10],black,2.7)
-  poly(c,null,[-14,-19,-1,-19,-2,-10,-7,-5,-13,-10],gold,1.4)
+  poly(c,clothShade(c,-14,-17,1,-10,a[4],a[3],a[3],a[1]),[-15,-21,0,-21,-1,-10,-7,-4,-14,-10],hide,2.3)
+  poly(c,null,[-15,-21,0,-21,-1,-10,-7,-4,-14,-10],oldGold,1.1)
   oval(c,'#ff9b2d',-7,-14,4.4,4)
   line(c,'#233e36',1.45,-8,-9,-7,-15,-11,-13)
   line(c,'#233e36',1.45,-4,-12,-7,-15,-10,-17)
@@ -1772,10 +1986,11 @@ function camel(c,a,pose) {
   oval(c,black,21,-33,1.25,1.2)
   line(c,dark,1,24,-30,27,-29)
   line(c,'#733025',1.5,23,-34,22,-29,11,-25,4,-26)
-  poly(c,a[2],[-12,-23,8,-24,9,-14,2,-8,-11,-13],black,1.5)
+  poly(c,clothShade(c,-12,-23,10,-14,a[4],a[3],a[2],a[3],a[1]),[-12,-23,8,-24,9,-14,2,-8,-11,-13],hide,1)
   line(c,gold,1.6,-11,-15,2,-10,8,-15)
   for(let i=0;i<3;i++)oval(c,'#ed5b49',-10+i*6,-12+i*2,1.6,1.6)
   c.translate(1,-15)
+  mantle(c,a,pose)
   tunic(c,a,pose,true); face(c,'#69472d','#c78052')
   oval(c,a[2],0,-28,8,5.5,black,1.5)
   line(c,a[4],2.6,-7,-28,-1,-31,5,-30)
@@ -1785,16 +2000,17 @@ function camel(c,a,pose) {
   poly(c,ivory,[-2,-1,-1,-12,4,-18,3,-10,1,-1],black,1.4)
   line(c,gold,2,-4,-1,4,-1)
   c.restore()
-  hand(c,7,-12);badge(c,a,-5,-12,.7)
+  hand(c,7,-12);heater(c,a,-5,-12,.85)
 }
 function pianoBard(c,a,pose,evolved) {
+  mantle(c,a,pose,-2,0)
   tunic(c,a,pose)
   poly(c,'#312747',[-6,-17,5,-17,2,-9,-6,-11],black)
   poly(c,ivory,[-3,-18,5,-18,2,-10])
   face(c,'#a34626')
   line(c,a[3],3,-6,-17,3,-17)
   poly(c,a[1],[-7,-26,-8,-35,6,-34,6,-26],black,1.5)
-  line(c,a[3],3,-6,-29,6,-29)
+  line(c,a[3],4,-6,-30,5,-30)
   line(c,pale,1.4,-6,-28,6,-28)
   line(c,black,3.4,-9,-26,9,-26)
   if(evolved){
@@ -1839,12 +2055,12 @@ function chipRider(c,a,pose,evolved) {
   oval(c,ivory,19,-19,4.5,3.8,black,1)
   oval(c,black,21,-20,1,.8); oval(c,black,16,-24,1.3,1.3)
   line(c,'#653f33',1.4,20,-23,15,-19,1,-22)
-  poly(c,a[3],[-13,-19,4,-21,6,-11,-2,-7,-12,-11],black,1.4)
-  line(c,gold,1.55,-12,-12,-2,-9,5,-12)
+  saddle(c,a)
+  mantle(c,a,pose,-6,-9,.95)
   c.translate(pose===3?0:-4,evolved?-30:-27)
   if(evolved) {
-    poly(c,'#91fdff',[-5,-2,-20,-10,-16,0,-19,0,-10,6,0,2],black,1.45)
-    line(c,'#3ea9dd',2,-17,-6,-10,0)
+    poly(c,a[3],[-5,-2,-20,-10,-16,0,-19,0,-10,6,0,2],hide,1)
+    line(c,a[4],1.45,-17,-6,-10,0)
     poly(c,gold,[-5,-8,-6,-16,-2,-13,0,-18,2,-13,7,-16,5,-8],dark,1.35)
     c.scale(1.25,1.25)
   }
@@ -1863,6 +2079,7 @@ function chipRider(c,a,pose,evolved) {
   if(evolved)star(c,8,-9,3.8,ivory)
 }
 function cardWizard(c,a,pose) {
+  mantle(c,a,pose,-1,0,.95)
   tunic(c,a,pose)
   poly(c,a[3],[-5,-17,4,-17,8,-5,1,-7,-9,-4],black,1.45)
   line(c,gold,1.5,-8,-6,-1,-8,6,-6)
@@ -1894,17 +2111,18 @@ function floatingCards(c,t) {
   }
 }
 function climber(c,a,pose) {
+  mantle(c,a,pose,-4,0)
   tunic(c,a,pose)
   face(c)
-  oval(c,'#ee7521',.5,-28,7.8,5.7,black,1.4)
-  line(c,'#ffcf61',2.2,-5,-30,-1,-32,2,-32)
+  oval(c,clothShade(c,-5,-33,3,-24,a[4],a[3],a[2],a[1]),.5,-28,7.3,5.5,hide,1)
+  line(c,giltLight,1.35,-5,-30,-1,-32,2,-32)
   line(c,black,2.7,-6,-26,8,-26)
   oval(c,'#fffac9',6,-28,2.45,2.5,black,1.2)
   line(c,ivory,1.9,-5,-17,4,-10)
   line(c,a[3],2.2,1,-18,-3,-12)
   c.save(); c.translate(9,-13); c.rotate(pose===3?1.56:.2)
   line(c,black,4,0,9,0,-17)
-  line(c,'#fc6229',2.2,0,8,0,-16)
+  line(c,'#ae7640',2.2,0,8,0,-16)
   poly(c,steel,[-5,-18,-1,-20,6,-18,9,-12,4,-15,0,-16,-5,-14],black,1.5)
   line(c,ivory,1.2,-3,-18,1,-19,6,-17)
   c.restore(); hand(c,9,-13)
@@ -1935,9 +2153,9 @@ function frostRider(c,a,pose) {
     line(c,ivory,1,x-2,-34,x+1,-29)
   }
   oval(c,black,26,-21,1.6,1.6)
-  poly(c,a[3],[-12,-22,3,-21,5,-12,-4,-8,-14,-13],black,1.35)
-  line(c,gold,1.55,-13,-14,-4,-10,4,-13)
+  saddle(c,a)
   c.translate(-4,-14)
+  mantle(c,a,pose)
   tunic(c,a,pose,true)
   face(c)
   poly(c,a[2],[-7,-17,-9,-26,-10,-33,-5,-30,-1,-33,6,-31,8,-26,1,-26,-3,-23,-2,-18],black,1.4)
@@ -1948,7 +2166,7 @@ function frostRider(c,a,pose) {
   line(c,ivory,1.25,-.5,-4,.5,-16)
   line(c,gold,2,-4,-1,4,-1)
   c.restore()
-  hand(c,7,-13);badge(c,a,-7,-12,.71)
+  hand(c,7,-13);heater(c,a,-7,-12,.8)
 }
 
 // Black and gold identify the clan. Each miniature also carries the actual
@@ -1992,10 +2210,10 @@ function terrier(c,a,pose,feral,lead) {
   oval(c,iron,-4,-12,12.5,6.7,black,1.7)
   poly(c,tan,[1,-16,10,-17,8,-8,6,-10,5,-6,1,-9])
   // Team cape, striped scarf, and a round brass tag.
-  poly(c,a[2],[-16,-13,-9,-19,3,-18,2,-11,-7,-7,-8,-10,-17,-9],black,1.35)
-  poly(c,a[3],[-15,-12,-9,-18,1,-17,-5,-12,-8,-13])
-  line(c,a[4],1.45,-14,-12,-8,-17,-4,-17)
-  poly(c,saffron,[3,-16,-7,-19,-13,-21+step*2,-10,-17,-14,-16+step*2,-6,-15,1,-13],black,1.2)
+  poly(c,clothShade(c,-14,-18,-9,-6,a[4],a[3],a[3],a[1]),[-18,-14,-10,-20,3,-18,2,-11,-7,-6,-10,-8,-19,-8],hide,1.05)
+  line(c,a[4],1.05,-17,-14,-11,-18,-4,-18)
+  line(c,oldGold,.85,-18,-9,-10,-9,-7,-7,0,-11)
+  poly(c,saffron,[3,-16,-7,-19,-13,-21+step*2,-10,-17,-14,-16+step*2,-6,-16,1,-14],hide,.9)
   line(c,iron,2.5,-7,-18,-8,-16)
   line(c,black,5,-1,-17,3,-14,10,-13)
   line(c,saffron,2.5,0,-17,3,-15,10,-14)
@@ -2033,6 +2251,7 @@ function terrier(c,a,pose,feral,lead) {
 }
 function architect(c,a,pose) {
   const tap=pose===3
+  mantle(c,a,pose,-3,0)
   // Surveyor's roll on the back, and a hinged laptop facing the engineer.
   line(c,dark,7,-8,-10,-12,-26)
   line(c,'#3783ae',5,-8,-10,-12,-26)
@@ -2041,8 +2260,8 @@ function architect(c,a,pose) {
   oval(c,'#306997',-12,-26,1.3,.7)
   tunic(c,a,pose)
   face(c,iron)
-  poly(c,iron,[-7,-25,-7,-29,-4,-33,1,-34,6,-32,7,-27,9,-25],black,1.5)
-  line(c,saffron,3,-6,-26,8,-26)
+  poly(c,clothShade(c,-5,-34,3,-25,a[4],a[3],a[1]),[-7,-25,-7,-29,-4,-33,1,-34,6,-32,7,-27,9,-25],iron,1.1)
+  line(c,saffron,2,-6,-26,8,-26)
   line(c,saffron,1.8,-2,-32,-1,-29)
   for(const x of [1,6]) {
     oval(c,'#80e0fc',x,-22.4,2.35,2.1,black,1.4)
@@ -2062,7 +2281,7 @@ function architect(c,a,pose) {
 }
 function halberdier(c,a,pose) {
   const strike=pose===3
-  poly(c,a[2],[-7,-18,0,-10,-14,-4,-13,-12],black,1.5)
+  mantle(c,a,pose)
   tunic(c,a,pose)
   poly(c,iron,[-7,-23,-7,-29,0,-35,7,-31,8,-22,4,-17,-4,-19],black,1.7)
   poly(c,slate,[-6,-25,-6,-29,0,-34,2,-28,-2,-26])
@@ -2080,15 +2299,14 @@ function halberdier(c,a,pose) {
   line(c,saffron,2.5,-1,-16,1,-16)
   c.restore()
   hand(c,10,-14)
-  poly(c,a[3],[-13,-18,-5,-20,0,-17,-2,-7,-7,-4,-13,-8],black,1.6)
-  poly(c,iron,[-12,-16,-6,-18,-1,-16,-3,-9,-7,-6,-11,-9])
+  poly(c,clothShade(c,-13,-18,1,-11,a[4],a[3],a[3],a[1]),[-14,-18,-6,-21,0,-18,-2,-7,-7,-4,-13,-8],iron,1.4)
+  line(c,oldGold,.8,-13,-17,-6,-20,-1,-17)
   line(c,saffron,2.1,-11,-11,-7,-15,-3,-11)
   line(c,saffron,1.6,-9,-9,-7,-11,-5,-9)
 }
 function ranger(c,a,pose) {
   const firing=pose===3
-  poly(c,a[2],[-7,-18,0,-10,-16,-5,-13,-10,-17,-11],black,1.5)
-  line(c,a[3],3,-7,-17,-13,-11)
+  mantle(c,a,pose,-1,0)
   tunic(c,a,pose)
   face(c,iron,'#d08c58')
   poly(c,iron,[-7,-16,-9,-22,-7,-28,-12,-32,-5,-31,1,-35,8,-29,10,-25,3,-26,-2,-22,-3,-17],black,1.5)
@@ -2279,7 +2497,8 @@ function monk(c,a,pose,carrying) {
     line(c,'#e4af80',1.4,x,-2.4,x+2,-2.4)
   }
   // Sandals, homespun habit, knotted cord and a small coloured shoulder sash.
-  poly(c,'#80472e',[-6,-19,4,-20,7,-14,9,-4,3,-3,-2,-4,-9,-3,-6,-13],black,1.6)
+  poly(c,clothShade(c,-9,-11,9,-10,'#744634','#a46743','#60311f','#79513c','#352420'),
+    [-6,-19,4,-20,7,-14,9,-4,3,-3,-2,-4,-9,-3,-6,-13],hide,.95)
   poly(c,'#ac6239',[-5,-13,-2,-9,-5,-4,-8,-5])
   poly(c,'#5c3329',[4,-13,8,-5,4,-4,2,-9])
   poly(c,a[3],[5,-19,-6,-9,-8,-9,-7,-15,2,-21],black,1.2)
@@ -2300,8 +2519,9 @@ function monk(c,a,pose,carrying) {
   limb(c,'#84482f',4,-16,7,-12,10,-14)
   hand(c,11+d*.45,-14)
   // Hood and a long white beard.
-  poly(c,'#81412c',[-9,-18,-8,-27,-10,-33,-3,-35,4,-34,8,-29,9,-22,6,-17,-3,-15],dark,1.8)
-  poly(c,'#b77041',[-8,-31,-3,-34,3,-33,-2,-29,-7,-22])
+  poly(c,clothShade(c,-9,-29,7,-23,a[4],a[3],a[3],a[1]),
+    [-10,-17,-9,-27,-11,-33,-3,-35,4,-34,8,-29,9,-22,6,-17,-3,-15],hide,1.1)
+  poly(c,a[2],[-9,-31,-3,-34,3,-33,-2,-29,-7,-22])
   oval(c,'#4c2c29',2,-24,6.85,7.5)
   oval(c,'#e7a168',2.9,-23,5.15,5.4)
   line(c,'#dfba88',1.3,-3,-23,-1,-28,4,-29,7,-26)
@@ -2309,8 +2529,9 @@ function monk(c,a,pose,carrying) {
   line(c,'#bdbaba',1.2,0,-20,3,-16)
   for(const x of [1.8,6.3]) oval(c,black,x,-24,1,1.1)
   oval(c,skin,4.4,-21.9,1.6,1.3)
-  line(c,a[2],3.5,-7,-26,-5,-31,0,-33,4,-32)
-  line(c,a[4],1.4,-7,-26,-5,-31,0,-33,4,-32)
+  line(c,a[3],3.5,-7,-26,-5,-31,0,-33,4,-32)
+  line(c,a[4],1,-7,-26,-5,-31,0,-33,4,-32)
+  line(c,oldGold,1.1,-4,-23,-2,-29,2,-31,6,-28)
   if(carrying){
     const light=c.createRadialGradient(-9,-17,3,-9,-17,12)
     light.addColorStop(0,'#fff28bc9')

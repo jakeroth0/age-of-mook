@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { drawSprite } from '../../public/game/sprites.js'
 import { drawStandard } from '../../public/game/standards.js'
 import { drawResource } from '../../public/game/currency.js'
+import { ARMIES, PALETTE } from '../../public/game/colors.js'
 
 const { createCanvas, loadImage, Path2D } = createRequire(import.meta.url)('@napi-rs/canvas')
 globalThis.document = { createElement: () => createCanvas(1, 1) }
@@ -16,7 +17,7 @@ globalThis.Path2D = Path2D
 
 // Keep these indexes in sync with the native game. All troop poses face right.
 const factions = ['mooks', 'burd', 'mooch', 'salmon', 'husky', 'josh']
-const colors = ['#429bfa', '#f05c50', '#ffbf3c', '#62c771', '#b084ff', '#ff80bf']
+assert.deepEqual(factions.map(name => ARMIES[name]), PALETTE)
 const kinds = [
   'worker', 'scout', 'spear', 'archer', 'rider', 'siege', 'monk', 'trader',
   'keep', 'house', 'barracks', 'range', 'stable', 'workshop', 'tower',
@@ -24,17 +25,46 @@ const kinds = [
   'food', 'wood', 'gold', 'post', 'relic'
 ]
 const ids = new Set()
-const chunks = []
+const palette = Buffer.alloc(4 * PALETTE.length)
+PALETTE.forEach((hex, i) => palette.writeUInt32LE(parseInt(hex.slice(1), 16), 4 * i))
+const chunks = [Buffer.from('AOM2'), palette]
 
-// Concatenated records until EOF. Header fields are all little-endian:
-// u16 id, u16 width, u16 height, i16 anchorX, i16 anchorY. Pixels below
-// the header are tightly packed top-down RGBA with unassociated alpha.
+// Only the pixels that actually change get alternatives. Repainting all six
+// swatches preserves shadows and antialiasing without tinting stone, skin or
+// clan-specific ornament. Each patch has a u16 pixel index and six RGB values.
+function accents(id, variants) {
+  if (!variants) return Buffer.alloc(0)
+  const base = variants[0]
+  assert(base.length / 4 <= 65535, 'Too many pixels for patch offsets')
+  const size = 2 + 3 * PALETTE.length
+  const patches = Buffer.allocUnsafe(size * base.length / 4)
+  let count = 0
+  for (let i = 0; i < base.length; i += 4) {
+    if (!variants.some(v => v[i] !== base[i] || v[i+1] !== base[i+1] || v[i+2] !== base[i+2])) continue
+    let offset = count++ * size
+    patches.writeUInt16LE(i / 4, offset)
+    offset += 2
+    for (const v of variants) {
+      assert.equal(v[i+3], base[i+3], 'Accent changed alpha in sprite ' + id)
+      patches[offset++] = v[i]
+      patches[offset++] = v[i+1]
+      patches[offset++] = v[i+2]
+    }
+  }
+  assert(count > 0, 'Missing team accent in sprite ' + id)
+  return Buffer.from(patches.subarray(0, count * size))
+}
+
+// AOM2: six u32 swatches then records until EOF. Little-endian headers:
+// u16 id, width, height; i16 anchorX, anchorY; u8 clan (255 = neutral);
+// u16 patch count. Tightly packed top-down RGBA, then the sparse patches.
 // getImageData gives straight alpha. Canvas.data() would be premultiplied.
-function emit(id, ctx, ax = 0, ay = 0, trim = false) {
+function emit(id, ctx, ax = 0, ay = 0, trim = false, clan = 255, paint = null) {
   assert(!ids.has(id), 'Duplicate sprite ' + id)
   ids.add(id)
   const { width, height } = ctx.canvas
   let image = ctx.getImageData(0, 0, width, height)
+  let patches = Buffer.alloc(0)
   if (trim) {
     let left = width, top = height, right = -1, bottom = -1
     for (let y = 0; y < height; y++) {
@@ -50,33 +80,44 @@ function emit(id, ctx, ax = 0, ay = 0, trim = false) {
     assert(left > 0 && top > 0 && right < width - 1 && bottom < height - 1,
       'Sprite hit the edge of the painting area ' + id)
     image = ctx.getImageData(left, top, right - left + 1, bottom - top + 1)
+    if (paint) {
+      patches = accents(id, PALETTE.map((hex, i) => i === clan ? image.data
+        : paint(hex).getImageData(left, top, image.width, image.height).data))
+    }
     ax -= left
     ay -= top
   }
-  const header = Buffer.alloc(10)
+  const header = Buffer.alloc(13)
   header.writeUInt16LE(id, 0)
   header.writeUInt16LE(image.width, 2)
   header.writeUInt16LE(image.height, 4)
   header.writeInt16LE(ax, 6)
   header.writeInt16LE(ay, 8)
-  chunks.push(header, Buffer.from(image.data))
+  header[10] = clan
+  header.writeUInt16LE(patches.length / (2 + 3 * PALETTE.length), 11)
+  chunks.push(header, Buffer.from(image.data), patches)
 }
 
-function sprite(id, clan, type, pose, age = 3) {
-  const ctx = createCanvas(256, 240).getContext('2d')
-  ctx.translate(128, 176)
-  ctx.imageSmoothingQuality = 'high'
+function sprite(id, clan, type, pose, age = 3, scenery = {}) {
   const entity = {
-    id: 0, p: clan, faction: factions[clan], type, age,
+    id: 0, p: clan, faction: factions[clan], type, age, ...scenery,
     progress: 1, hp: 100, maxHp: 100, hit: pose === 3 ? 0 : -100
   }
   // Walking in the original painter alternates at seven steps per second.
   // Select the middle of each stride for a reliable pose on either leg.
   const walking = pose === 1 || pose === 2
   const time = walking ? (pose - .5) / 7 : .42
-  drawSprite(ctx, entity, colors[clan], time, walking, 0)
-  drawStandard(ctx, entity, colors[clan], time)
-  emit(id, ctx, 128, 176, true)
+  const paint = color => {
+    const ctx = createCanvas(256, 240).getContext('2d')
+    ctx.translate(128, 176)
+    ctx.imageSmoothingQuality = 'high'
+    drawSprite(ctx, entity, color, time, walking, 0)
+    drawStandard(ctx, entity, color, time)
+    return ctx
+  }
+  const ctx = paint(PALETTE[clan])
+  if (kinds.indexOf(type) < 21) emit(id, ctx, 128, 176, true, clan, paint)
+  else emit(id, ctx, 128, 176, true)
 }
 
 for (let clan = 0; clan < factions.length; clan++) {
@@ -89,6 +130,11 @@ for (let clan = 0; clan < factions.length; clan++) {
   }
 }
 sprite(900, 0, 'siege', 0, 2) // Heron's earlier catapult, before the Bagel Bombard.
+
+// Mixed native groves use the same oak, elm and pine painter as LAN.
+// The ID only affects the appearance, never the resource amount or footprint.
+const grove=['oak','','elm','oak','','autumn','elm','','oak','elm','','oak']
+grove.forEach((tree,i) => sprite(910+i, 0, 'wood', 0, 3, {id:i+1,tree}))
 
 const asset = name => loadImage(fileURLToPath(new URL('../../public/' + name + '.webp', import.meta.url)))
 const [portraits, tony, valley] = await Promise.all(['clans', 'tony', 'valley'].map(asset))
@@ -118,7 +164,7 @@ for (const [type, base] of [['food', 1020], ['gold', 1030]]) {
     emit(base + clan, ctx)
   }
 }
-assert.equal(ids.size, 295)
+assert.equal(ids.size, 295 + grove.length)
 const atlas = Buffer.concat(chunks)
 mkdirSync(new URL('../assets/', import.meta.url), { recursive: true })
 writeFileSync(new URL('../assets/atlas.bin', import.meta.url), atlas)

@@ -6,6 +6,7 @@ import { drawSprite, drawEffect, spriteSize } from './sprites.js'
 import { currency, drawResource, food } from './currency.js'
 import { GATHER_RADIUS } from './economy.js'
 
+import { ARMIES } from './colors.js'
 import { drawStandard } from './standards.js'
 import { drawHaste } from './clanfx.js'
 import { drawDucks } from './ducks.js'
@@ -101,7 +102,7 @@ function field(values,stride,x,y) {
        + (values[i+stride]*(1-tx)+values[i+stride+1]*tx)*ty
 }
 function paintGround(g,random) {
-  const scale=18, w=N*scale
+  const scale=25, w=N*scale
   const texture=buffer(w)
   const c=texture.getContext('2d',{willReadFrequently:true})
   c.scale(scale,scale)
@@ -137,7 +138,7 @@ function paintGround(g,random) {
     if(campus&&lake>.31)coast[i>>2]=1
     const path=pixels[i+3]/255
     const beach=hasSand?field(sand,stride,a+.5,b+.5):0
-    const light=hills*54+patch*41+tuft*22+brush*15+grain*16
+    const light=hills*47+patch*36+tuft*24+brush*16+grain*31
     let r,gc,bl
     if(lake>.5) {
       const deep=clamp((lake-.58)*2.8,0,1)
@@ -146,14 +147,16 @@ function paintGround(g,random) {
     } else {
       const trees=field(groves,stride,a+.5,b+.5)
       const dry=clamp((hills+patch*.62+tuft*.2)*2-.27,0,1)
-      r=124 + light + 31*dry - 49*trees
-      gc=163 + light*.8 + 7*dry - 38*trees
-      bl=77 + light*.42 - 2*dry - 9*trees
-      if(campus){r-=10;bl+=9;gc-=2;if(g.map==='woods'){r-=6;gc-=6;bl+=2}}
+      // Warm, tawny meadows keep the lime and teal heraldry distinctive.
+      // The tree mask cools the ground immediately below woodland.
+      r=128 + light + 30*dry - 50*trees
+      gc=136 + light*.87 + 10*dry - 32*trees
+      bl=73 + light*.52 - 2*dry - 11*trees
+      if(campus){r-=7;bl+=3;if(g.map==='woods'){r-=6;gc-=4;bl+=2}}
       const dust=clamp(path*.83+beach*.94+displacement*.85-.04,0,1)
-      r+=(210+light*.65-r)*dust
-      gc+=(175+light*.7-gc)*dust
-      bl+=(113+light*.54-bl)*dust
+      r+=(195+light*.79-r)*dust
+      gc+=(161+light*.73-gc)*dust
+      bl+=(106+light*.62-bl)*dust
       if(lake>.32) {
         const shade=lake>.444 ? -40 : 9
         r=184+shade+light; gc=157+shade+light; bl=96+shade*.75+light*.7
@@ -223,13 +226,13 @@ function bridges(c,g) {
 
 function meadow(c,x,y,n,random) {
   const bloom=n<.085
-  const count=bloom?9:4
+  const count=bloom?10:5
   const flower=n<.03?'#fff5d3':n<.059?'#ffcd42':'#f0a3ae'
   for(let k=0;k<count;k++) {
     const a=x+(random()-.5)*21,b=y+(random()-.5)*9
     const h=random()*4+1.5
     polygon(c,[a,b, a-3,b-h, a+.5,b-1, a+2,b-h*1.5, a+2,b-1, a+5,b-h, a+2,b],
-      k%2?'rgba(49,91,28,.53)':'rgba(71,109,29,.56)')
+      k%2?'rgba(57,70,27,.48)':'rgba(96,104,46,.56)')
     if(bloom) oval(c,a+2,b-h-1,1.8,1.5,flower)
     else polygon(c,[a+2,b-.5,a+2,b-h-1,a+3.5,b-h*.65],'rgba(233,230,126,.66)')
   }
@@ -245,11 +248,11 @@ function pebbles(c,x,y,random) {
 }
 function buildTerrain(g) {
   const random=rng(g.seed)
-  const floor=buffer(N*46,N*24)
+  const floor=buffer(N*56,N*29)
   const c=floor.getContext('2d')
   const texture=paintGround(g,random)
   c.translate(floor.width/2,0)
-  c.scale(23/X,12/Y)
+  c.scale(28/X,14.5/Y)
   c.save();c.transform(X,Y,-X,Y,0,0)
   c.drawImage(texture,0,0,N,N)
   c.restore()
@@ -266,7 +269,7 @@ function buildTerrain(g) {
     if(t==='bridge'||(campus && random()<.56))continue
     for(let k=0;k<7;k++) {
       const a=u+random(),b=v+random(),xx=sx(a,b),yy=sy(a,b)
-      c.fillStyle=k%3?'rgba(238,230,135,.35)':'rgba(45,80,36,.31)'
+      c.fillStyle=k%3?'rgba(238,216,135,.33)':'rgba(52,65,28,.35)'
       c.fillRect(xx,yy,random()*5+1,1.4)
     }
     const n=random()
@@ -455,7 +458,8 @@ function smallMap(canvas,camera) {
       const r=e.p<0?1.2:TYPES[e.type].kind==='unit'?1.7:2.65
       if(e.p<0)m.fillStyle=resourceColor[e.type]
       else {
-        m.fillStyle=selected.has(e.id)?'#fff':allied(g,pid,e.p)?mint:'#131e20'
+        const edge=colorOf(g,e.p)===ARMIES.burd?'#dbdcce':'#131e20'
+        m.fillStyle=selected.has(e.id)?'#fff':allied(g,pid,e.p)?mint:edge
         m.fillRect(x-r-.6,y-r-.6,2*r+1.2,2*r+1.2)
         m.fillStyle=colorOf(g,e.p)
       }

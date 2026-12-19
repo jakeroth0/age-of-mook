@@ -1,4 +1,5 @@
 import {$,app,esc,clans,portrait,factions,badge,sfx,guide,dialog,hideModal,showModal,notice,read,save,fullControl,soundControl,iconButton,I,maps,levels} from './common.js'
+import {PALETTE,defaultColor,colorName,resolveColors} from './colors.js'
 import {createGame,powerFor,applyTuning} from './sim.js'
 import {activeRules,editBalance} from './lab.js'
 import {roster,cameo} from './roster.js'
@@ -14,6 +15,8 @@ let format='ffa',team=1
 let invite=(new URL(location.href).searchParams.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)
 let online=!!(invite||resumeCode()||location.hash==='#multiplayer'), current=read('clan','mooks'),map='campus',difficulty='easy',bots=1,onlineBots=0,name=read('name',''),mode=invite?'join':'host',room,session,stopGame,busy=false
 if(!factions.includes(current))current='mooks'
+const linkedColor='#'+new URLSearchParams(location.hash.slice(1)).get('color')
+let manualColor=PALETTE.includes(linkedColor)?linkedColor:undefined
 const ready=()=>import('./battle.js')
 function header(lobby=false){
   return '<header class="nav"><div class="wordmark" role="img" aria-label="Age of Mook"><img src="/favicon.svg" width="47" height="50" alt=""/>Age <em>of</em> <span>Mook</span></div>'+
@@ -27,8 +30,8 @@ function makeMain(){
   $('#connection').textContent=''
   app.innerHTML='<div class="hall">'+header()+'<section class="setup"><h1><i></i>Choose your clan<i></i></h1><div class="deck">'+factions.map(f=>{
     let c=clans[f]
-    return '<button class="clan" data-clan="'+f+'" style="'+portrait(f)+'" aria-pressed="'+(current===f)+'"><span class="portrait"></span><span class="corners"></span><span class="chosen">'+I('Check')+'</span><span class="clan-title">'+c.name+'</span><span class="role"><i></i>'+c.role+'<i></i></span></button>'
-  }).join('')+'</div><div id="skills"></div><div id="setup-controls"></div></section></div>'
+    return '<button class="clan" data-clan="'+f+'" style="'+portrait(f)+'" aria-pressed="'+(current===f)+'"><span class="portrait"></span><span class="corners"></span><i class="clan-dye" title="Default color · '+colorName(c.accent)+'"></i><span class="chosen">'+I('Check')+'</span><span class="clan-title">'+c.name+'</span><span class="role"><i></i>'+c.role+'<i></i></span></button>'
+  }).join('')+'</div><div id="skills"></div><div id="army-picker"></div><div id="setup-controls"></div></section></div>'
   $('#guide').onclick=()=>guide()
   $('#dev-mode').onclick=()=>{
     if(online||busy)return
@@ -42,6 +45,7 @@ function makeMain(){
   $('#multi').onclick=()=>changeTab(true)
   app.querySelectorAll('[data-clan]').forEach(b=>b.onclick=()=>{
     if(busy)return
+    if(current!==b.dataset.clan)manualColor=undefined
     sfx('select');current=b.dataset.clan;save('clan',current)
     app.querySelectorAll('[data-clan]').forEach(c=>c.setAttribute('aria-pressed',String(c===b)))
     skills();centerClan('smooth')
@@ -61,6 +65,35 @@ function changeTab(v){
   $('#solo').setAttribute('aria-pressed',String(!v));$('#multi').setAttribute('aria-pressed',String(v))
   skills();settings()
 }
+function colorPicker(faction,color,pinned,blocked=[]){
+  const swatches=PALETTE.map(value=>{
+    const used=blocked.includes(value),label=colorName(value)+(used?' · Taken':'')
+    return '<button type="button" class="army-swatch" data-color="'+value+'" aria-label="'+label+'" title="'+label+'" style="--dye:'+value+'" aria-pressed="'+(value===color)+'"'+(used?' disabled':'')+'>'+I('Check')+'</button>'
+  }).join('')
+  const tip='Use '+colorName(defaultColor(faction))+' for '+clans[faction].name+' or the next free color.'
+  return '<div class="army-dyes" role="group" aria-label="Army color"><div class="dye-label"><small>Army color</small><strong aria-live="polite">'+colorName(color)+'</strong></div>'+
+    '<div class="dye-samples">'+swatches+'</div><button type="button" class="army-auto" data-color="auto" title="'+tip+'" aria-label="Automatic color. '+tip+'" aria-pressed="'+!pinned+'">Auto</button></div>'
+}
+function paintPicker(){
+  const color=manualColor||defaultColor(current)
+  // Show the selected army's actual dye without changing any other clan's
+  // default. Clicking a different clan always starts that clan on Auto.
+  app.querySelectorAll('[data-clan]').forEach(button=>{
+    const f=button.dataset.clan, active=f===current && !!manualColor
+    const swatch=button.querySelector('.clan-dye')
+    const dye=active?color:defaultColor(f)
+    swatch.style.setProperty('--dye',dye)
+    swatch.title=(active?'Army color':'Default color')+' · '+colorName(dye)
+  })
+  $('#army-picker').innerHTML=colorPicker(current,color,!!manualColor)
+  app.querySelectorAll('[data-color]').forEach(button=>button.onclick=()=>{
+    if(busy)return
+    const value=button.dataset.color
+    manualColor=value==='auto'?undefined:value
+    sfx('select');skills()
+    $('[data-color="'+value+'"]').focus({preventScroll:true})
+  })
+}
 function skills(){
   const p=powerFor({faction:current,tuning:online?null:activeRules}),c=clans[current]
   const block=(i,title,text,meta,detail='')=>'<div class="skill"><span class="medal">'+I(i)+'</span><div><h3>'+title+' <span>'+meta+'</span></h3><p>'+text+'</p>'+detail+'</div></div>'
@@ -68,8 +101,10 @@ function skills(){
   const coin=currency(current)
   const resources='<div class="clan-resources"><b title="Food">'+foodIcon(current)+esc(food(current).name)+'</b><b title="'+esc(coin.name)+'" aria-label="'+esc(coin.name)+'">'+currencyIcon(current)+esc(coin.ticker)+'</b></div>'
   $('#skills').innerHTML=block(c.sigil,c.trait,p.passive,'Passive',resources)+'<em></em>'+block(c.icon,p.name,p.desc,p.cd/10+'s cooldown')+squad
-  cameo($('#view-units canvas'),c.featured,current)
-  $('#view-units').onclick=()=>roster(current)
+  const color=manualColor||defaultColor(current)
+  cameo($('#view-units canvas'),c.featured,current,1,color)
+  $('#view-units').onclick=()=>roster(current,hideModal,false,color)
+  paintPicker()
 }
 const select=(key,label,icon,values,value)=>'<label class="field">'+I(icon)+'<span>'+label+'</span><select id="'+key+'" aria-label="'+label+'">'+Object.entries(values).map(([k,v])=>'<option value="'+k+'" '+(k==value?'selected':'')+'>'+v+'</option>').join('')+'</select>'+I('ChevronDown')+'</label>'
 const botOptions=()=>Object.fromEntries([0,1,2,3,4,5].filter(n=>n||online).map(n=>[n,n===0?'No bots':n+' bot'+(n>1?'s':'')]))
@@ -126,6 +161,7 @@ function updateDifficulty(){
 function disable(v){
   busy=v
   const controls=$('#setup-controls')
+  if($('#army-picker'))$('#army-picker').inert=v
   if(controls){controls.inert=v;controls.style.opacity=v?'.55':''}
 }
 async function skirmish(){
@@ -136,7 +172,7 @@ async function skirmish(){
     const j=Math.floor(Math.random()*(i+1));[others[i],others[j]]=[others[j],others[i]]
   }
   const count=format==='ffa'?bots:seats(format)-1
-  const players=[{name:'You',bot:false,faction:current},...others.slice(0,count).map(f=>({name:clans[f].name,bot:true,faction:f}))]
+  const players=[{name:'You',bot:false,faction:current,color:manualColor},...others.slice(0,count).map(f=>({name:clans[f].name,bot:true,faction:f}))]
   if(format!=='ffa'){
     const teams=sides(format)
     players.forEach((p,i)=>p.team=teams[(i+team-1)%teams.length])
@@ -150,7 +186,7 @@ async function enter(code){
   if(busy)return
   disable(true);sfx()
   try{
-    session=await connect({name:name.trim()||clans[current].name,faction:current,code,map,difficulty,bots:onlineBots,format,team:!code&&format!=='ffa'?team:undefined,
+    session=await connect({name:name.trim()||clans[current].name,autoName:!name.trim(),faction:current,color:manualColor,code,map,difficulty,bots:onlineBots,format,team:!code&&format!=='ffa'?team:undefined,
       onLobby:showRoom,onStart:launch,onError:(message,fatal)=>{if(fatal)makeMain();notice(message)},
       onStatus:msg=>$('#connection').textContent=msg})
     invite=''
@@ -177,8 +213,33 @@ function sidePicker(data,p,i){
   }
   return '<label class="seat-side"><select aria-label="Team for '+esc(p.name)+'" data-member="'+p.ref+'">'+options+'</select>'+I('ChevronDown')+'</label>'
 }
+function roomPicker(data){
+  const me=data.players[data.pid]
+  const taken=data.players.filter((p,i)=>p.manualColor&&i!==data.pid).map(p=>p.color)
+  const menu=factions.map(f=>'<option value="'+f+'"'+(f===me.faction?' selected':'')+'>'+clans[f].name+'</option>').join('')
+  return '<div class="army-options"><label class="room-clan"><small>Your clan</small><select id="room-clan">'+menu+'</select>'+I('ChevronDown')+'</label>'+
+    colorPicker(me.faction,me.color,me.manualColor,taken)+'</div>'
+}
+async function changeArmy(action,selector){
+  const lobby=$('.lobby')
+  lobby.inert=true
+  try{
+    await action()
+    sfx('select')
+  }catch(e){
+    if($('#room-clan'))$('#room-clan').value=room.players[room.pid].faction
+    notice(e.message)
+  }finally{
+    lobby.inert=false
+    $(selector)?.focus({preventScroll:true})
+  }
+}
 function showRoom(data){
   busy=false;room=data
+  const colors=resolveColors(room.players)
+  const me=room.players[room.pid]
+  current=me.faction;save('clan',current)
+  manualColor=me.manualColor?colors[room.pid]:undefined
   const n=room.players.length,type=data.format||'ffa',teamGame=type!=='ffa'
   const roster=Array.from({length:seats(type)},(_,i)=>({p:room.players[i],i}))
   if(teamGame)roster.sort((a,b)=>a.p.team-b.p.team)
@@ -188,14 +249,21 @@ function showRoom(data){
     const role=p.bot?'Bot':i===0?'Host':'Player'
     const side=teamGame?sidePicker(data,p,i):'<span>'+role+'</span>'
     const title=esc(p.name)+(i===room.pid?' (you)':'')
-    return '<div class="seat"'+(teamGame?' data-side="'+p.team+'"':'')+'>'+badge(p.faction)+'<div><strong>'+title+'</strong><p>'+clans[p.faction].name+(teamGame&&i===0?' · Host':'')+'</p></div>'+side+kick+'</div>'
+    const dye='<p class="seat-color"><i style="--dye:'+colors[i]+'"></i>'+colorName(colors[i])+'</p>'
+    return '<div class="seat"'+(teamGame?' data-side="'+p.team+'"':'')+'>'+badge(p.faction)+'<div><strong>'+title+'</strong><p>'+clans[p.faction].name+(teamGame&&i===0?' · Host':'')+'</p>'+dye+'</div>'+side+kick+'</div>'
   }).join('')
   const humanCount=n-room.bots
   const seatInfo=teamGame?humanCount+' player'+(humanCount===1?'':'s'):n+' of 6 seats'
   const botInfo=room.bots?room.bots+' '+levels[room.difficulty]+' bot'+(room.bots===1?'':'s'):''
   const summary=[maps[room.map],formats[type],seatInfo,botInfo].filter(Boolean).join(' &nbsp;·&nbsp; ')
   const tip=teamGame?'<p class="team-tip">'+(room.host?'Use the team menus to move or swap players.':'Use your team menu to switch sides. The host can swap players.')+(room.bots?' Friends replace bots as they join.':'')+'</p>':''
-  app.innerHTML='<div class="hall">'+header(true)+'<section class="lobby"><h1><i></i>Battle room<i></i></h1><div class="invite"><div><small>Room code</small><b>'+esc(data.code)+'</b></div>'+action('copy','Copy invite link','Link','outline')+'</div><div class="seats'+(teamGame?' team-seats '+(type==='3v3'?'triples':'pairs'):'')+'">'+rows+'</div><div class="lobby-summary"><p>'+summary+'</p>'+tip+'</div><div class="row">'+action('leave',room.host?'Close room':'Leave room','LogOut','outline')+(room.host?action('begin','Start battle','Swords'):'<span>Waiting for the host…</span>')+'</div><div class="link-area"></div></section></div>'
+  app.innerHTML='<div class="hall">'+header(true)+'<section class="lobby"><h1><i></i>Battle room<i></i></h1><div class="invite"><div><small>Room code</small><b>'+esc(data.code)+'</b></div>'+action('copy','Copy invite link','Link','outline')+'</div>'+(me.color?roomPicker(data):'')+'<div class="seats'+(teamGame?' team-seats '+(type==='3v3'?'triples':'pairs'):'')+'">'+rows+'</div><div class="lobby-summary"><p>'+summary+'</p>'+tip+'</div><div class="row">'+action('leave',room.host?'Close room':'Leave room','LogOut','outline')+(room.host?action('begin','Start battle','Swords'):'<span>Waiting for the host…</span>')+'</div><div class="link-area"></div></section></div>'
+  const clanMenu=$('#room-clan')
+  if(clanMenu)clanMenu.onchange=()=>changeArmy(()=>session.changeClan(clanMenu.value),'#room-clan')
+  app.querySelectorAll('[data-color]').forEach(button=>button.onclick=()=>{
+    const value=button.dataset.color
+    changeArmy(()=>session.changeColor(value),'[data-color="'+value+'"]')
+  })
   app.querySelectorAll('[data-member]').forEach(menu=>menu.onchange=async()=>{
     const option=menu.selectedOptions[0],lobby=$('.lobby')
     lobby.inert=true

@@ -1,4 +1,5 @@
 import {clans,dialog,esc,factions,hideModal,I,showModal} from './common.js'
+import {resolveColors} from './colors.js'
 import {unitName} from './lineups.js'
 import {drawSprite,spriteSize} from './sprites.js'
 import {compareDuel} from './duel.js'
@@ -6,8 +7,7 @@ import {compareDuel} from './duel.js'
 const units={scout:'Scout',spear:'Spearman',archer:'Archer',rider:'Rider',siege:'Siege'}
 const rivals={scout:'scout',spear:'rider',archer:'spear',rider:'archer',siege:'rider'}
 const sides=['left','right']
-const colors={left:'#429bfa',right:'#f05c50'}
-const sideName={left:'Blue',right:'Red'}
+const sideName={left:'Left',right:'Right'}
 
 function picker(side){
   const select=(field,choices)=>'<label><span>'+(field==='type'?'Unit':field)+'</span><select id="spar-'+side+'-'+field+'" aria-label="'+sideName[side]+' '+(field==='type'?'unit':field)+'">'+
@@ -18,7 +18,7 @@ function picker(side){
     select('clan',factions.map(f=>[f,clans[f].name]))+select('type',Object.entries(units))+'</section>'
 }
 
-function pose(canvas,side,unit,age){
+function pose(canvas,side,unit,age,color){
   const ctx=canvas.getContext('2d')
   const e={...unit,id:1,age,p:side==='left'?0:1,flip:side==='right',hit:-100,progress:1}
   const {width,height,radius}=spriteSize(e)
@@ -27,7 +27,7 @@ function pose(canvas,side,unit,age){
   ctx.save()
   ctx.translate(canvas.width/2,canvas.height/2+scale*(height-radius*.45)/2)
   ctx.scale(scale,scale)
-  drawSprite(ctx,e,colors[side],0,false,10)
+  drawSprite(ctx,e,color,0,false,10)
   ctx.restore()
 }
 
@@ -57,7 +57,7 @@ export function openSparring(values,onReturn=hideModal,initialType='spear',facti
       '<button data-spar-age="'+(i+1)+'">Age '+label+'</button>').join('')+'</div>'+
     '<div class="spar-match">'+picker('left')+'<div class="spar-versus" aria-hidden="true">'+I('Swords')+'</div>'+picker('right')+'</div>'+
     '<div class="spar-rules"><p>1v1 from 8 tiles apart with full vision and no activated powers.</p>'+
-    '<p>Both attack at once. Blue acts first on ties. The trial ends at 120 seconds.</p></div>'+
+    '<p>Both attack at once. The left side acts first on ties. The trial ends at 120 seconds.</p></div>'+
     '<div id="spar-results" role="status" aria-live="polite" aria-atomic="true"></div>'+
     '<footer><button class="action outline" id="spar-swap">'+I('RotateCcw')+'Swap sides</button>'+
     '<button class="action gold" id="spar-return">'+I('ChevronLeft')+'Back to editor</button></footer></section>',onReturn)
@@ -75,6 +75,9 @@ export function openSparring(values,onReturn=hideModal,initialType='spear',facti
       button.title=button.disabled?'Siege units require Age II or later':''
     }
     const names={}
+    const [a,b]=resolveColors([left,right])
+    const colors={left:a,right:b}
+    for(const side of sides)panel.style.setProperty('--'+side,colors[side])
     for(const side of sides){
       const unit=side==='left'?left:right
       const pick=panel.querySelector('.spar-pick.spar-'+side)
@@ -82,7 +85,7 @@ export function openSparring(values,onReturn=hideModal,initialType='spear',facti
       el(side+'-type').value=unit.type
       names[side]=unitName(unit.faction,unit.type,age)
       pick.querySelector('strong').textContent=names[side]
-      pose(pick.querySelector('canvas'),side,unit,age)
+      pose(pick.querySelector('canvas'),side,unit,age,colors[side])
     }
     if(names.left===names.right){
       for(const side of sides)names[side]=sideName[side]+' '+names[side]

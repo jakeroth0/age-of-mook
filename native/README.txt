@@ -1,5 +1,5 @@
 AGE OF MOOK
-Windows skirmish preview 0.1.0  |  64-bit Windows 10 and 11
+Windows skirmish preview 0.2.0  |  64-bit Windows 10 and 11
 
 Extract the folder and open Age-of-Mook.exe. This is an unsigned preview.
 The game runs locally and has no installer or extra runtime to download.
@@ -7,6 +7,18 @@ Choose a clan, choose the match type, then press Enter to begin.
 You control one seat. Bots take the other seats, including your allies.
 For a match with friends use https://age-of-mook.dampgrass5.chatgpt.site
 or the separate Age-of-Mook.zip desktop edition.
+
+ARMY COLORS
+
+Pick a clan or press 1 through 6, then click a color or press C to cycle.
+Default restores each clan's color. Choosing a different clan also resets
+your choice. If you take a bot's color, it takes your clan's default.
+
+Mook Heron   Lime green       Burd     Navy blue      Mooch   Orange
+Salmon       Teal             Husky    Pink           Josh    Purple
+
+Look for your flags, banners, shields, capes and equipment. A color change
+does not affect your team, clan abilities or unit stats.
 
 FIRST BATTLE
 

@@ -69,7 +69,7 @@ async function post(payload) {
 }
 
 export async function connect({
-  code, name, faction, map = 'valley', difficulty = 'standard', bots = 0, format = 'ffa', team,
+  code, name, autoName, faction, color, map = 'valley', difficulty = 'standard', bots = 0, format = 'ffa', team,
   onLobby = zero, onStart = zero, onError = zero, onStatus = zero
 }) {
   const joined = code != null
@@ -80,7 +80,7 @@ export async function connect({
   try {
     first = await post({
       op: previous ? 'lobby' : joined ? 'join' : 'create',
-      token, name, faction, map, difficulty, bots, code, format, team
+      token, name, autoName, faction, color, map, difficulty, bots, code, format, team
     })
   } catch (error) {
     if ([400, 403, 404, 409, 410].includes(error.status)) finishJoin(code, token)
@@ -96,7 +96,7 @@ export async function connect({
   let since = 0, pending = null, more = false, failures = 0
   let serverTime = -1000, readAt = 0, lead = 3, status = ''
   const outbox = [], events = []
-  const session = { code, pid:first.pid, advance, send, start, kick, changeTeam, leave, close }
+  const session = { code, pid:first.pid, advance, send, start, kick, changeTeam, changeColor, changeClan, leave, close }
   function message(next) {
     if (!stopped && next !== status) { status = next; onStatus(next) }
   }
@@ -139,6 +139,12 @@ export async function connect({
   }
   async function changeTeam(ref, team, swap) {
     return lobbyChange('team', {ref, team, swap})
+  }
+  async function changeColor(color) {
+    return lobbyChange('color', {color})
+  }
+  async function changeClan(faction) {
+    return lobbyChange('clan', {faction})
   }
   async function leave() {
     if (stopped) return

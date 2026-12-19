@@ -85,9 +85,11 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
     assert.match(files.get('Play-Age-of-Mook.'+ext).toString(),/Age-of-Mook\.html/)
     assert.match(files.get('Host-Age-of-Mook.'+ext).toString(),/server\.mjs --open/)
   }
-  for(const name of ['README.txt','server.mjs','relay.mjs','address.mjs','public/index.html','public/game/main.js']){
+  for(const name of ['README.txt','server.mjs','relay.mjs','address.mjs','public/index.html','public/game/main.js','public/game/colors.js']){
     assert.ok(files.get(name)?.length,name)
   }
+  // The packaged relay lives one directory above its location in the source.
+  assert.match(files.get('relay.mjs').toString(),/from ['"]\.\/public\/game\/colors\.js['"]/)
   const html=files.get('Age-of-Mook.html').toString()
   for (const page of [html,files.get('public/index.html').toString()]) {
     assert.ok(page.includes('<title>Age of Mook</title>'))
@@ -125,6 +127,11 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
   assert.ok(element('#app').innerHTML.includes('aria-label="Age of Mook"'))
   assert.ok(element('#app').innerHTML.includes('Choose your clan'))
   assert.ok(element('#setup-controls').innerHTML.includes('Start battle'))
+  const palette=element('#army-picker').innerHTML
+  assert.ok(palette.includes('Army color'))
+  assert.equal([...palette.matchAll(/class="army-swatch"/g)].length,6)
+  assert.match(palette,/data-color="#a3e635"[^>]+aria-pressed="true"/)
+  assert.match(palette,/data-color="auto"[^>]+aria-pressed="true"/)
   assert.ok(element('#app').innerHTML.includes('Dev Mode'), 'Dev Mode missing from skirmish setup')
   assert.equal(element('#dev-mode').hidden,false)
   assert.equal(typeof element('#dev-mode').onclick,'function')

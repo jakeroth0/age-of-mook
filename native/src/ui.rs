@@ -5,7 +5,15 @@ use crate::{
 };
 use Kind::*;
 mod field;
-const NAMES: [&str; 6] = ["Heron", "Burd", "Mooch", "Salmon", "Husky", "Josh"];
+const NAMES: [&str; 6] = ["Mook Heron", "Burd", "Mooch", "Salmon", "Husky", "Josh"];
+const COLOR_NAMES: [&str; 6] = [
+    "Lime green",
+    "Navy blue",
+    "Orange",
+    "Teal",
+    "Pink",
+    "Purple",
+];
 const FOODS: [&str; 6] = [
     "Bagels",
     "Tuna Steaks",
@@ -94,6 +102,8 @@ enum Page {
 #[derive(PartialEq, Clone, Copy, Debug)]
 enum Action {
     Choose(usize),
+    ArmyColor(usize),
+    DefaultColor,
     Format(usize),
     Start,
     Pause,
@@ -128,6 +138,7 @@ use Action::*;
 pub struct App {
     game: Game,
     me: usize,
+    swatches: [usize; 6],
     mode: usize,
     page: Page,
     back: Page,
@@ -162,6 +173,7 @@ impl App {
         Self {
             game: Game::new(4, 0),
             me: 4,
+            swatches: DEFAULT_SWATCHES,
             mode: 0,
             page: Page::Home,
             back: Page::Home,
@@ -275,8 +287,23 @@ impl App {
         let id = self.selected.first().copied().unwrap_or(u32::MAX);
         let result = match a {
             Choose(i) => {
+                if self.me != i {
+                    self.swatches = DEFAULT_SWATCHES;
+                }
                 self.me = i;
                 self.sound.cue(0);
+                return;
+            }
+            ArmyColor(i) => {
+                // This skirmish has one seat per clan. Give the displaced bot
+                // our default, so all other seats keep their original colors.
+                self.swatches = DEFAULT_SWATCHES;
+                self.swatches.swap(self.me, i);
+                self.sound.cue(0);
+                return;
+            }
+            DefaultColor => {
+                self.swatches = DEFAULT_SWATCHES;
                 return;
             }
             Format(i) => {
@@ -437,7 +464,8 @@ impl App {
         match self.page {
             Page::Home => match key {
                 13 => self.action(Start),
-                49..=54 => self.me = key - 49,
+                49..=54 => self.action(Choose(key - 49)),
+                67 => self.action(ArmyColor((self.swatches[self.me] + 1) % 6)),
                 _ => {}
             },
             Page::Play => match key {
@@ -769,6 +797,43 @@ impl App {
         );
         self.controls.push((r, a))
     }
+    fn color_picker(&mut self, c: &mut Canvas) {
+        let chosen = self.swatches[self.me];
+        let mut preview = chosen;
+        for i in 0..6 {
+            let x = 464 + i as i32 * 43;
+            let area = (x, 503, 38, 33);
+            let over = inside(area, self.pos);
+            if over {
+                preview = i;
+            }
+            let active = i == chosen;
+            c.rect(area, INK);
+            c.border(
+                area,
+                if over {
+                    PAPER
+                } else if active {
+                    GOLD
+                } else {
+                    BORDER
+                },
+            );
+            c.rect((x + 4, 507, 30, 25), c.palette[i]);
+            if active {
+                c.border((x + 1, 504, 36, 31), GOLD);
+                // Pale check edged in ink stays visible on both navy and lime.
+                for (shift, color) in [(2, INK), (1, INK), (0, PAPER), (-1, PAPER)] {
+                    c.line((x + 11, 518 + shift), (x + 17, 524 + shift), color);
+                    c.line((x + 17, 524 + shift), (x + 27, 513 + shift), color);
+                }
+            }
+            self.controls.push((area, ArmyColor(i)));
+        }
+        c.text(464, 488, "COLOR", 12, SOFT, 1);
+        c.text(521, 489, COLOR_NAMES[preview], 16, PAPER, 1);
+        self.button(c, (630, 468, 87, 28), DefaultColor, "Default", 0);
+    }
     fn deck(&mut self, c: &mut Canvas) {
         c.blit(1010, (0, 0, W, H), false, 256);
         c.shade((0, 0, W, H), 0x05111f, 156);
@@ -820,7 +885,7 @@ impl App {
                 x + 94,
                 395,
                 NAMES[i],
-                27,
+                if i == 0 { 22 } else { 27 },
                 if selected { GOLD } else { PAPER },
                 2,
             );
@@ -836,6 +901,26 @@ impl App {
                 c.border((x + 3, 161, 183, 276), GOLD);
                 c.rect((x + 74, 438, 41, 4), GOLD)
             }
+            // A small hanging pennant identifies each army on the clan cards.
+            let center = x + 28;
+            for y in 0..34 {
+                let half = 14 - (y - 24).max(0);
+                c.rect((center - half - 1, 158 + y, 2 * half + 3, 1), GOLD);
+                c.rect((center - half, 158 + y, 2 * half + 1, 1), c.player_color(i));
+            }
+            c.rect((center - 5, 192, 11, 1), GOLD);
+            c.center(
+                center,
+                180,
+                &(i + 1).to_string(),
+                16,
+                if matches!(self.swatches[i], 1 | 5) {
+                    PAPER
+                } else {
+                    INK
+                },
+                1,
+            );
             self.controls.push((r, Choose(i)));
         }
         c.shade((41, 459, 1198, 89), INK, 225);
@@ -856,6 +941,7 @@ impl App {
             PAPER,
             0,
         );
+        self.color_picker(c);
         for (id, tx, text) in [(1020, 747, FOODS[self.me]), (1030, 1042, MONEY[self.me])] {
             c.blit(id + self.me, (tx, 481, 44, 44), false, 256);
             c.text(
@@ -1154,6 +1240,7 @@ impl App {
         }
     }
     pub fn render(&mut self, c: &mut Canvas) {
+        c.set_swatches(self.swatches);
         self.controls.clear();
         self.hint.clear();
         if self.page == Page::Home
@@ -1178,7 +1265,7 @@ impl App {
         let p = &self.game.players[me];
         let age = p.age;
         let cooldown = p.cooldown;
-        c.rect((14, 12, 4, 35), COLORS[me]);
+        c.rect((14, 12, 5, 35), c.player_color(me));
         c.text(30, 27, NAMES[me], 20, GOLD, 2);
         c.text(
             30,
@@ -1261,7 +1348,10 @@ impl App {
             };
             c.text(219, 617, &status, 16, SOFT, 0);
             c.rect((219, 630, 183, 5), BORDER);
-            c.rect((219, 630, 183 * e.hp / e.max_hp.max(1), 5), SEA);
+            c.rect(
+                (219, 630, 183 * e.hp / e.max_hp.max(1), 5),
+                if e.p < 6 { c.player_color(e.p) } else { SEA },
+            );
             let detail = if e.progress < 1. {
                 format!("Building   {}%", (e.progress * 100.) as i32)
             } else if e.kind == School {
@@ -1465,6 +1555,40 @@ mod integration {
         app.mouse(x + w / 2, y + h / 2);
         app.down(false);
         app.up();
+    }
+    #[test]
+    fn clan_swatches_are_unique_and_overrides_reach_the_battle() {
+        let mut app = App::new();
+        let mut c = Canvas::new();
+        for me in 0..6 {
+            app.key(49 + me);
+            assert_eq!(app.swatches, DEFAULT_SWATCHES);
+            for color in 0..6 {
+                app.action(ArmyColor(color));
+                assert_eq!(app.swatches[me], color);
+                assert_eq!(app.swatches[color], me);
+                let mut sorted = app.swatches;
+                sorted.sort_unstable();
+                assert_eq!(sorted, DEFAULT_SWATCHES);
+            }
+        }
+        click(&mut app, &mut c, Choose(1));
+        click(&mut app, &mut c, ArmyColor(4));
+        assert_eq!(app.swatches, [0, 4, 2, 3, 1, 5]);
+        click(&mut app, &mut c, DefaultColor);
+        assert_eq!(app.swatches, DEFAULT_SWATCHES);
+        app.key(67); // Cycle navy to orange.
+        assert_eq!(app.swatches[1], 2);
+        click(&mut app, &mut c, Choose(0));
+        assert_eq!(app.swatches, DEFAULT_SWATCHES);
+        click(&mut app, &mut c, ArmyColor(1));
+        click(&mut app, &mut c, Start);
+        app.render(&mut c);
+        assert_eq!(c.player_color(0), 0x183b78);
+        assert_eq!(c.player_color(1), 0xa3e635);
+        assert_eq!(c.pixels[(20 * W + 15) as usize], 0x183b78);
+        assert_eq!(app.me, 0);
+        assert_eq!(app.game.players[0].team, 0);
     }
     #[test]
     fn mouse_keyboard_and_simulation() {

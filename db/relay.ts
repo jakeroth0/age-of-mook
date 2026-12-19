@@ -1,5 +1,7 @@
 // D1 provides a single order and clock for all browsers. A match has no
 // privileged host after launch. Closing its creator's tab cannot stop play.
+import { PALETTE, colorName, resolveColors } from "../public/game/colors.js";
+
 const botNames: Record<string, string> = {
   mooks: "Heron", burd: "Burd", mooch: "Mooch", salmon: "Salmon", husky: "Husky", josh: "Josh",
 };
@@ -17,7 +19,7 @@ const page = 100;
 type Data = Record<string, unknown>;
 const formats = { ffa: [], "2v2": [1, 2], "3v3": [1, 2], "2v2v2": [1, 2, 3] };
 type Format = keyof typeof formats;
-type Human = { name: string; faction: string; token: string; ref: string; team?: number };
+type Human = { name: string; autoName?: boolean; faction: string; token: string; ref: string; team?: number; color?: string };
 type Lobby = { format?: Format; members: Human[]; bots: number; pool?: string[]; map: string; difficulty: string; seed: number };
 type Room = { code: string; revision: number; started: number | null; lobby: string };
 
@@ -37,12 +39,23 @@ function validObject(value: unknown): value is Data {
 function validUUID(v: unknown): v is string {
   return typeof v === "string" && uuid.test(v);
 }
-function member(data: Data, token: string): Human {
+// A manual color reserves that swatch for one human. Automatic seats and bots
+// get their colors from the full roster, even after a clan switch or a kick.
+function chooseColor(value: unknown, humans: Human[], self?: Human) {
+  if (value === "auto") return undefined;
+  if (typeof value !== "string" || !PALETTE.includes(value)) throw new Issue("Choose a valid army color.");
+  if (humans.some(p => p !== self && p.color === value)) {
+    throw new Issue(colorName(value) + " is taken. Choose another color or Auto.", 409);
+  }
+  return value;
+}
+function member(data: Data, token: string, humans: Human[] = []): Human {
   const name = typeof data.name === "string" ?
     Array.from(data.name.replace(/[<>&"\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "").trim()).slice(0, 18).join("") : "";
   if (!name) throw new Issue("Enter a player name.");
   if (typeof data.faction !== "string" || !clans.includes(data.faction)) throw new Issue("Choose a clan.");
-  return { name, faction: data.faction, token, ref: crypto.randomUUID() };
+  const color = data.color === undefined ? undefined : chooseColor(data.color, humans);
+  return { name, autoName: data.autoName === true, faction: data.faction, token, ref: crypto.randomUUID(), color };
 }
 // Persist only human assignments. A new join replaces a bot on the least
 // populated side without changing the team (or seat order) of existing players.
@@ -83,7 +96,9 @@ function changeSide(lobby: Lobby, pid: number, data: Data) {
   }
 }
 function info(code: string, lobby: Lobby, pid: number, started: boolean) {
-  const players = lobby.members.map(({ name, faction, ref, team }) => ({ name, faction, ref, team, bot: false }));
+  const players = lobby.members.map(({ name, autoName, faction, ref, team, color }) => ({
+    name: autoName ? "Mook " + botNames[faction] : name, faction, ref, team, color, bot: false
+  }));
   const remaining = capacity(lobby) - players.length;
   const count = teams(lobby).length ? remaining : Math.min(lobby.bots, remaining);
   // Bot factions are part of the replay. Never substitute a newly introduced
@@ -92,9 +107,11 @@ function info(code: string, lobby: Lobby, pid: number, started: boolean) {
   const choices = pool.filter(c => !players.some(p => p.faction === c)).concat(pool.filter(c => players.some(p => p.faction === c)));
   for (let i = 0; i < count; i++) {
     const faction = choices[i];
-    players.push({ name: "Bot " + botNames[faction], faction, bot: true, ref: "bot" + i, team: chooseSide(lobby, players) });
+    players.push({ name: "Bot " + botNames[faction], faction, bot: true, color: undefined, ref: "bot" + i, team: chooseSide(lobby, players) });
   }
-  return { code, players, format: lobby.format ?? "ffa", bots: count, map: lobby.map, difficulty: lobby.difficulty,
+  const colors = resolveColors(players);
+  const roster = players.map((p, i) => ({ ...p, color: colors[i], manualColor: !!p.color }));
+  return { code, players: roster, format: lobby.format ?? "ffa", bots: count, map: lobby.map, difficulty: lobby.difficulty,
     seed: lobby.seed, started, pid, host: pid === 0 };
 }
 
@@ -196,7 +213,7 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
       if (lobby.members.length >= capacity(lobby)) {
         throw new Issue(capacity(lobby) === 4 ? "All four seats are taken." : "All six seats are taken.", 409);
       }
-      const guest = member(data, token);
+      const guest = member(data, token, lobby.members);
       if (!(lobby.pool ?? originalClans).includes(guest.faction)) {
         throw new Issue("This room predates that clan. Choose another clan or ask the host to create a new room.", 409);
       }
@@ -210,6 +227,20 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
       return reply(info(code, lobby, pid, true));
     } else if (started !== null) {
       throw new Issue("This match is already underway.", 409);
+    } else if (data.op === "color") {
+      const self = lobby.members[pid];
+      if (data.ref !== undefined && data.ref !== self.ref) throw new Issue("Choose your own army color.", 403);
+      self.color = chooseColor(data.color, lobby.members, self);
+    } else if (data.op === "clan") {
+      const self = lobby.members[pid];
+      if (data.ref !== undefined && data.ref !== self.ref) throw new Issue("Choose your own clan.", 403);
+      if (typeof data.faction !== "string" || !(lobby.pool ?? originalClans).includes(data.faction)) {
+        throw new Issue("Choose an available clan.");
+      }
+      if (self.faction !== data.faction) {
+        self.faction = data.faction;
+        delete self.color;
+      }
     } else if (data.op === "team") {
       changeSide(lobby, pid, data);
     } else if (data.op === "leave") {

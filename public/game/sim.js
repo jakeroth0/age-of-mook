@@ -4,6 +4,7 @@ import { isCampus, campusTile, campusResources } from './campus.js'
 import { scatterPosts, startTrade, runTrade } from './trade.js'
 import { gatherPercent } from './economy.js'
 import { normalizeTuning, counters as stockCounters } from './tuning.js'
+import { resolveColors } from './colors.js'
 import { createOrders } from './orders.js'
 
 export const POP_LIMIT = 200
@@ -269,7 +270,6 @@ function clanStats(owner,type) {
   if(type==='siege' && owner.faction==='husky')return boulder
   return TYPES[type]
 }
-const COLORS=['#429bfa','#f05c50','#ffbf3c','#62c771','#b084ff','#ff80bf']
 const resources=['food','wood','gold']
 const counters={spear:'rider',rider:'archer',archer:'spear'}
 const housing=e=>e.type==='house'||(e.type==='mill'&&e.faction==='husky')
@@ -448,7 +448,7 @@ function layout(format,players){
   return teams.map(team=>({team,slot:groups[team-1].shift()}))
 }
 export function createGame({seed=1,map='valley',difficulty='standard',players,format='ffa'}) {
-  const seats=layout(format,players)
+  const seats=layout(format,players),colors=resolveColors(players)
   const masks=new Map()
   for(const {team} of seats)if(!masks.has(team))masks.set(team,new Uint8Array(CELLS))
   const g={
@@ -456,7 +456,7 @@ export function createGame({seed=1,map='valley',difficulty='standard',players,fo
     blocked:new Uint8Array(CELLS),masks:seats.map(seat=>masks.get(seat.team)),
     starts:seats.map(({slot})=>{const [x,y]=starts[players.length][slot];return {x:x+.5,y:y+.5}}),
     players:players.map(({name,faction,bot},id)=>({
-      id,team:seats[id].team,name,faction,bot:!!bot,color:COLORS[id],food:160,wood:210,gold:80,pop:6,cap:14,age:1,
+      id,team:seats[id].team,name,faction,bot:!!bot,color:colors[id],food:160,wood:210,gold:80,pop:6,cap:14,age:1,
       cooldown:0,dead:false,kills:0,buildings:0,bank:{wood:0,gold:0,food:0},reserved:0,
       relics:0,relicTicks:[]
     }))

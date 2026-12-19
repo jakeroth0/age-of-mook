@@ -10,9 +10,9 @@ impl Ground {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
             seed >> 24
         };
-        // Combine four scales of seamless, bilinearly filtered grass color noise.
+        // Soft pasture, dry straw and fine, irregular grass in a tileable field.
         let mut field = vec![0f32; 512 * 512];
-        for (size, weight) in [(128, 0.28), (32, 0.23), (8, 0.17), (1, 0.32)] {
+        for (size, weight) in [(128, 0.29), (32, 0.22), (8, 0.16), (2, 0.14), (1, 0.19)] {
             let n = 512 / size;
             let data = (0..n * n).map(|_| rand() as f32).collect::<Vec<_>>();
             for j in 0..512 {
@@ -27,10 +27,31 @@ impl Ground {
                 }
             }
         }
-        let tile = field
+        let mut tile: Vec<_> = field
             .iter()
-            .map(|&t| blend(0x2e593a, 0xa7b55e, t as u32))
+            .map(|&t| blend(0x394925, 0xc3b168, t as u32))
             .collect();
+        // Bake small clumps into the field once. Screen projection
+        // compresses the ground vertically, so the blades are elongated.
+        for _ in 0..900 {
+            let cx = (rand() * 2) as usize;
+            let cy = (rand() * 2) as usize;
+            let blossom = rand() < 7;
+            for _ in 0..4 {
+                let x = cx + (rand() % 14) as usize;
+                let y = cy + (rand() % 9) as usize;
+                let h = (rand() % 5 + 2) as usize;
+                for j in 0..h {
+                    let k = ((y + j) & 511) * 512 + ((x + j / 3) & 511);
+                    let hue = match j {
+                        0 if blossom => 0xffe7ab,
+                        0 | 1 => 0xd2c473,
+                        _ => 0x353f1d,
+                    };
+                    tile[k] = blend(tile[k], hue, if blossom && j == 0 { 192 } else { 82 });
+                }
+            }
+        }
         Self { tile }
     }
 }
@@ -145,8 +166,13 @@ impl App {
                         .abs()
                         .min((y - 40.).abs())
                         .min(((x - 40.).abs() - (y - 40.).abs()).abs() * 0.72);
-                    if road < 0.63 {
-                        col = blend(col, 0xcaaf7e, if road < 0.50 { 154 } else { 75 })
+                    if road < 0.86 {
+                        // Slightly ragged edges with two lighter wagon ruts.
+                        let grain = ((col >> 8) & 31) as f32;
+                        let distance = road + (grain - 15.) * 0.005;
+                        let edge = ((0.78 - distance) * 480.).clamp(0., 152.);
+                        let rut = ((distance - 0.32).abs() < 0.063) as u32;
+                        col = blend(col, 0xc09d6c, edge as u32 + rut * 32);
                     }
                     if n == 1 {
                         col = blend(col, 0x091729, 144)
@@ -195,7 +221,7 @@ impl App {
             let e = &self.game.entities[id as usize];
             let owned = e.p < 6;
             let selected = self.selected.contains(&id);
-            let team = if owned { COLORS[e.p] } else { GOLD };
+            let team = if owned { c.player_color(e.p) } else { GOLD };
             let unit = troop(e.kind);
             let radius = if unit {
                 16.
@@ -208,7 +234,7 @@ impl App {
                 25.
             };
             let rx = (radius * z) as i32;
-            c.oval(x, y, rx, rx / 2, 0x0e241b, 83, false);
+            // Contact and cast shadows are already part of the sprite.
             if selected || hover == Some(id) {
                 c.oval(
                     x,
@@ -230,7 +256,9 @@ impl App {
             } else {
                 0
             };
-            let s = if e.kind == Siege && e.p == 0 && self.game.players[0].age < 3 {
+            let s = if e.kind == Wood {
+                910 + (id as usize % 12)
+            } else if e.kind == Siege && e.p == 0 && self.game.players[0].age < 3 {
                 900
             } else {
                 sprite(e.p, e.kind) + f
@@ -256,6 +284,12 @@ impl App {
                     (x - w / 2, top, (w as f32 * ratio) as i32, 4),
                     if e.progress < 1. { GOLD } else { team },
                 );
+                if e.progress >= 1. {
+                    c.rect(
+                        (x - w / 2, top, (w as f32 * ratio) as i32, 1),
+                        blend(team, PAPER, 105),
+                    );
+                }
             }
             if e.stun > 0 || e.carrying || e.upgraded {
                 c.oval(
@@ -354,7 +388,7 @@ impl App {
             let (x, y) = point(e.x, e.y);
             let r = if e.kind == Keep { 3 } else { 1 };
             let col = if e.p < 6 {
-                COLORS[e.p]
+                c.player_color(e.p)
             } else {
                 match e.kind {
                     Wood => 0x314531,
@@ -365,6 +399,13 @@ impl App {
             };
             if e.kind == Keep {
                 c.border((x - 4, y - 4, 9, 9), PAPER)
+            } else if e.p < 6 {
+                // Contrast outline so navy is visible on dark terrain and
+                // lime stays distinct from nearby trees.
+                c.border(
+                    (x - 2, y - 2, 5, 5),
+                    if self.swatches[e.p] == 1 { PAPER } else { INK },
+                );
             }
             c.rect((x - r, y - r, 2 * r + 1, 2 * r + 1), col);
         }
@@ -376,5 +417,61 @@ impl App {
             c.line(corners[i], corners[(i + 1) % 4], PAPER)
         }
         c.border((12, 565, 186, 140), GOLD);
+    }
+}
+
+// Headless art check. Render from the actual native atlas on the battlefield
+// surface, at playable scale, so accents can be reviewed across all six clans.
+impl App {
+    pub(crate) fn review_armies(&self, c: &mut Canvas) {
+        c.set_swatches(self.swatches);
+        c.rect((0, 0, W, H), INK);
+        c.text(26, 46, "Age of Mook", 32, GOLD, 2);
+        c.text(1060, 42, "CLAN COLORS", 17, SOFT, 1);
+        for (p, name) in NAMES.iter().enumerate() {
+            let (x, y) = (24 + 415 * (p as i32 % 3), 72 + 318 * (p as i32 / 3));
+            let tint = c.player_color(p);
+            c.rect((x, y, 401, 303), PANEL);
+            c.rect((x + 17, y + 14, 20, 20), tint);
+            c.border((x + 17, y + 14, 20, 20), PAPER);
+            c.text(x + 50, y + 33, name, 23, PAPER, 2);
+            let label = COLOR_NAMES[self.swatches[p]];
+            c.text(
+                x + 382 - Canvas::width(label, 16, 1),
+                y + 31,
+                label,
+                16,
+                SOFT,
+                1,
+            );
+            for j in 48..303 {
+                for i in 0..401 {
+                    let u = ((i + x) & 511) as usize;
+                    let v = ((2 * j + y) & 511) as usize;
+                    let base = self.terrain.tile[512 * v + u];
+                    c.pixels[((j + y) * W + i + x) as usize] = base;
+                }
+            }
+            for (id, tx, ty, size) in [
+                (911, 49, 130, 1.05),
+                (914, 94, 136, 1.),
+                (910, 75, 149, 1.23),
+                (913, 353, 124, 1.07),
+                (912, 313, 136, 1.1),
+            ] {
+                c.sprite(id, x + tx, y + ty, size, false, 256);
+            }
+            let mut place = |k, dx, dy, z| c.sprite(sprite(p, k), x + dx, y + dy, z, false, 256);
+            place(Keep, 136, 195, 1.04);
+            place(House, 293, 149, 1.12);
+            place(Worker, 356, 195, 1.23);
+            place(Siege, 264, 206, if p == 5 { 0.93 } else { 1.16 });
+            place(Spear, 58, 275, 1.39);
+            place(Archer, 125, 275, 1.39);
+            place(Rider, 205, 275, 1.33);
+            place(Monk, 280, 275, 1.33);
+            place(Trader, 348, 275, 1.33);
+            c.border((x, y, 401, 303), BORDER);
+        }
     }
 }

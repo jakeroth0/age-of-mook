@@ -62,7 +62,9 @@ function multiplayer(){
     try{
       const link=roomAddress(address.value, code.value)
       const clan=$('.clan[aria-pressed="true"]')?.dataset.clan
-      location.assign(link + (Object.hasOwn(clans,clan) ? '#clan='+clan : ''))
+      const swatch=$('.army-auto[aria-pressed="false"]')&&$('.army-swatch[aria-pressed="true"]')?.dataset.color
+      const color=swatch?'&color='+swatch.slice(1):''
+      location.assign(link + (Object.hasOwn(clans,clan) ? '#clan='+clan+color : ''))
     }catch(error){ notice(error.message,5000) }
   }
 }

@@ -1,10 +1,11 @@
+import {ARMIES} from './colors.js'
 import {TYPES} from './sim.js'
 
 // The unit class stays the same across all six armies, so a Camel, a Knight
 // and a Donkey all share the same cavalry counter. Keep the role visible.
 export const clans={
   mooks:{
-    name:'Mook Heron',role:'The Engineer',icon:'Waves',trait:'Bagel Ovens',sigil:'Cpu',accent:'#67ebd9',
+    name:'Mook Heron',role:'The Engineer',icon:'Waves',trait:'Bagel Ovens',sigil:'Cpu',accent:ARMIES.mooks,
     bio:'The Eagles fan from Virginia Beach rides a Penny board to the bakery. He wired the ovens with microcontrollers, watches Star Trek between batches and can stop an army with one burp.',
     economy:'Military Schools train free troops on a timer. Build 2 in Age I, 3 in Age II and 4 in Age III.',
     age:'Schools can now train riders. Advance again to turn your catapults into Bagel Bombards.',
@@ -18,7 +19,7 @@ export const clans={
     }
   },
   burd:{
-    name:'Mook Burd',role:'The Angler',icon:'FishingHook',trait:'Fishing Script',sigil:'Fish',accent:'#80c8ff',
+    name:'Mook Burd',role:'The Angler',icon:'FishingHook',trait:'Fishing Script',sigil:'Fish',accent:ARMIES.burd,
     bio:'Raised in a military family, this Florida developer codes his fishing routes and builds Oil & Gas between casts. His drill of choice is a French cavalry charge behind a line of marksmen.',
     economy:'Mills, mining camps and lumber camps cost 40 wood each. Tide Knights get a fresh charge after 3 seconds out of combat.',
     featured:'rider',highlight:'Tide Knights have 20 extra HP. Their next hit gains 10 damage after three seconds without attacking.',
@@ -29,7 +30,7 @@ export const clans={
     }
   },
   mooch:{
-    name:'Mook Mooch',role:'The Raider',icon:'PawPrint',trait:'Snack Thief',sigil:'Drumstick',accent:'#ffab64',
+    name:'Mook Mooch',role:'The Raider',icon:'PawPrint',trait:'Snack Thief',sigil:'Drumstick',accent:ARMIES.mooch,
     bio:'A Chicago Bears fan runs a snack ring from Chicago to Philly. His secret agents locate the buttered noodles, the Pride Guard leads the parade, and a camelCase caravan disappears with everybody’s dinner.',
     economy:'Finish 3 buildings within 12 tiles of your Town Center for 10% faster production and research. At 6 buildings the bonus doubles.',
     featured:'rider',highlight:'Agents see 3 tiles farther. A camelCase rider can steal up to 6 food per hit.',
@@ -42,7 +43,7 @@ export const clans={
     }
   },
   salmon:{
-    name:'Mook Salmon',role:'The Bard',icon:'Sparkles',trait:'Plain Chips',sigil:'Triangle',accent:'#d7a1ff',
+    name:'Mook Salmon',role:'The Bard',icon:'Sparkles',trait:'Plain Chips',sigil:'Triangle',accent:ARMIES.salmon,
     bio:'This bard packs a piano, plain tortilla chips and a collection of tiny beasts on his trusty donkey. If he brought his glasses, the contacts are coming out and game night is going until sunrise.',
     economy:'Mills cost just 35 wood. Use the savings to train long-range Piano Bards.',
     featured:'archer',highlight:'In Age II the glasses go on. Piano Bards reach 7 tiles and the donkey’s little companion evolves.',
@@ -54,7 +55,7 @@ export const clans={
     }
   },
   husky:{
-    name:'Mook Husky',role:'The Mage',icon:'Camera',trait:'Peanut Ammo',sigil:'Bean',accent:'#ff9182',
+    name:'Mook Husky',role:'The Mage',icon:'Camera',trait:'Peanut Ammo',sigil:'Bean',accent:ARMIES.husky,
     bio:'A climbing rope, a camera and a deck of spells share one backpack. Around the campfire, the mages enchant spare CDs and trade peanuts with the creatures that guard the trail.',
     economy:'Each mill also houses 8 people. Your Town Center gains a tile of attack range each time you advance.',
     featured:'spear',highlight:'Crag Pikes use climbing gear to deal double damage to buildings. Camp Mages cast spells from their cards.',
@@ -66,7 +67,7 @@ export const clans={
     }
   },
   josh:{
-    name:'Mook Josh',role:'The Builder',icon:'Mountain',trait:'Civil Engineering',sigil:'Hammer',accent:'#ffcf4d',
+    name:'Mook Josh',role:'The Builder',icon:'Mountain',trait:'Civil Engineering',sigil:'Hammer',accent:ARMIES.josh,
     bio:'A Hokie civil engineer with a Cavalier at home, Josh designs hill forts on a gaming laptop. His black-and-gold fellowship eats organic, rides to the clop of coconut shells and takes orders from Tony, a tiny terrier.',
     economy:'Watchtowers reach 1.5 tiles farther. Build houses behind them for a steady supply of Man Cakes.',
     featured:'scout',highlight:'Tony hits for 10 instead of 6. The pack runs 15% faster than normal riders with 18 fewer HP. Each finished house grows 0.5 food per second.',

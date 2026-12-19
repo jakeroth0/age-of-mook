@@ -144,3 +144,55 @@ test('browser host and guests launch with the same assignments after changing si
     assert.deepEqual(game.players.map(p=>p.team),other.room.players.map(p=>p.team))
   }
 })
+
+test('color reservations follow their owner and reset only when the clan changes',async t=>{
+  const {api}=roomService(t)
+  const host=human(0),guest=human(1)
+  const hostConfig={...options,...host,autoName:true,op:'create',format:'3v3'}
+  const navy='#183b78',pink='#f472b6',lime='#a3e635'
+  for(const color of ['#fff','#123456','__proto__',false,null,[navy],{color:pink}]){
+    await api({...hostConfig,color},400)
+  }
+  const {code}=await api({...hostConfig,color:navy})
+  await api({...guest,op:'join',code,color:navy},409)
+  const joined=await api({...guest,op:'join',code})
+  const [h,g]=joined.players
+  assert.equal(h.color,navy)
+  assert.equal(g.color,lime)
+  assert.equal(new Set(joined.players.map(p=>p.color)).size,6)
+  await api({...guest,op:'color',code,color:navy},409)
+  await api({...guest,op:'color',code,color:lime,ref:h.ref},403)
+  await api({...guest,op:'clan',code,faction:'josh',ref:h.ref},403)
+  await api({...guest,op:'clan',code,faction:'__proto__'},400)
+  await api({...guest,op:'color',code,color:'pink'},400)
+  await api({...guest,op:'color',code},400)
+  const moved=await api({...host,op:'team',code,team:2})
+  assert.equal(moved.players[0].color,navy)
+  const changed=await api({...host,op:'clan',code,faction:'husky'})
+  assert.equal(changed.players[0].name,'Mook Husky')
+  assert.equal(changed.players[1].name,guest.name)
+  assert.equal(changed.players[0].color,pink)
+  assert.equal(changed.players[0].manualColor,false)
+  assert.equal(changed.players[1].color,navy)
+  const claimed=await api({...guest,op:'color',code,color:pink})
+  assert.equal(claimed.players[1].color,pink)
+  assert.equal(claimed.players[1].manualColor,true)
+  const reset=await api({...guest,op:'color',code,color:'auto'})
+  assert.deepEqual(reset.players,changed.players)
+  const start=await api({...host,op:'start',code})
+  await api({...guest,op:'color',code,color:lime},409)
+  await api({...guest,op:'clan',code,faction:'josh'},409)
+  assert.deepEqual((await api({...guest,op:'lobby',code})).players,start.players)
+})
+
+test('simultaneous manual claims cannot reserve a color twice',async t=>{
+  const {api}=roomService(t)
+  const [host,a,b]=[0,1,2].map(human)
+  const {code}=await api({...options,...host,op:'create'})
+  for(const p of [a,b])await api({...p,op:'join',code})
+  const request={op:'color',code,color:'#f472b6'}
+  await Promise.all([api({...a,...request}),api({...b,...request},409)])
+  const {players}=await api({...host,op:'lobby',code})
+  assert.deepEqual(players.map(p=>p.manualColor),[false,true,false])
+  assert.equal(new Set(players.map(p=>p.color)).size,3)
+})
