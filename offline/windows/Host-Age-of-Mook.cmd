@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Age of Mook 0.6.0 - Private host
+title Age of Mook 0.6.1 - Private host
 pushd "%~dp0Game" 2>nul || goto missing
 if not exist ".\node.exe" goto missing
 if not exist ".\public\index.html" goto missing

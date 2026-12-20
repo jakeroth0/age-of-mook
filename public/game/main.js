@@ -1,4 +1,4 @@
-import {$,app,esc,clans,portrait,factions,badge,sfx,guide,dialog,hideModal,showModal,notice,read,save,fullControl,soundControl,iconButton,I,maps,levels} from './common.js'
+import {$,app,esc,clans,portrait,factions,badge,sfx,guide,dialog,hideModal,showModal,notice,read,save,desktop,fullControl,soundControl,iconButton,I,maps,levels} from './common.js'
 import {PALETTE,defaultColor,colorName,resolveColors} from './colors.js'
 import {createGame,powerFor,applyTuning} from './sim.js'
 import {activeRules,editBalance} from './lab.js'
@@ -37,10 +37,15 @@ const character={
   husky:'Trail photos and spell decks',josh:'Tony runs the job site',
   davis:'ROTC at dawn. Golf by noon.'
 }
+const desktopAction=desktop&&(
+  location.protocol==='http:'?{command:'home',button:iconButton('desktop-quit','House','Back to main menu (F8)','aria-keyshortcuts="F8"')}:
+  location.protocol==='file:'?{command:'quit',button:iconButton('desktop-quit','LogOut','Exit game')}:null
+)
 function header(lobby=false){
   return '<header class="nav"><div class="wordmark" role="img" aria-label="Age of Mook"><img src="/favicon.svg" width="47" height="50" alt=""/>Age <em>of</em> <span>Mook</span></div>'+
   (lobby?'<div class="waiting-title">'+I('UsersRound')+' Multiplayer</div>':'<nav><button id="solo" aria-pressed="'+!online+'">'+I('Swords')+'Single Player</button><button id="multi" aria-pressed="'+online+'">'+I('UsersRound')+'Multiplayer</button></nav>')+
-  '<div class="settings">'+(lobby?'':'<button id="dev-mode" aria-haspopup="dialog">'+I('SlidersHorizontal')+'Dev Mode<small hidden></small></button><button id="history" aria-haspopup="dialog" title="Match history" aria-label="Match history">'+I('Clock3')+'<span>History</span></button>')+coachButton('coach-setup')+'<button id="guide" aria-label="How to play">'+I('BookOpen')+'<span>How to play</span></button><em></em>'+soundControl()+fullControl()+'</div></header>'
+  '<div class="settings">'+(lobby?'':'<button id="dev-mode" aria-haspopup="dialog">'+I('SlidersHorizontal')+'Dev Mode<small hidden></small></button><button id="history" aria-haspopup="dialog" title="Match history" aria-label="Match history">'+I('Clock3')+'<span>History</span></button>')+coachButton('coach-setup')+'<button id="guide" aria-label="How to play">'+I('BookOpen')+'<span>How to play</span></button><em></em>'+soundControl()+fullControl()+
+  (desktopAction&&!lobby?desktopAction.button:'')+'</div></header>'
 }
 function makeMain(){
   lobbyChat?.dispose()
@@ -54,6 +59,7 @@ function makeMain(){
     return '<button class="clan" data-clan="'+f+'" style="'+portrait(f)+'" aria-pressed="'+(current===f)+'"><span class="portrait"></span><span class="corners"></span><i class="clan-dye" title="Default color · '+colorName(c.accent)+'"></i><span class="chosen">'+I('Check')+'</span><span class="clan-title">'+c.name+'</span><span class="role"><i></i>'+c.role+'<i></i></span><span class="clan-flavor">'+character[f]+'</span></button>'
   }).join('')+'</div><div id="skills"></div><div id="army-picker"></div><div id="setup-controls"></div></section></div>'
   bindCoach('coach-setup')
+  if(desktopAction)$('#desktop-quit').onclick=()=>window.chrome.webview.postMessage(desktopAction.command)
   $('#guide').onclick=()=>guide()
   $('#history').onclick=async()=>{const {showHistory}=await import('./results.js');showHistory()}
   $('#dev-mode').onclick=()=>{

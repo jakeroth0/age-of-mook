@@ -1,6 +1,13 @@
 # What would make game night better?
 
-For a group of four on **Windows 0.6.0**, choose **4v2 co-op** to put everyone on one team against two AI opponents. The first three players can start without waiting for the fourth, but once the match starts the only way back in is to reclaim an existing seat. For a competitive second game, try 2v2 on Split River with Open victory enabled.
+[Download Age of Mook for Windows 0.6.1](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.1/Age-of-Mook-0.6.1-Windows-x64.exe). One person runs the installer, which creates a desktop shortcut and opens the game in fullscreen. Anyone with the game can host next time.
+
+1. Connect to the same home network or private VPN. In **Multiplayer → Host LAN**, select the private network you share.
+2. For a group of four, choose **4v2 co-op**, then **Create room**. You’ll be on one team against two AI opponents.
+3. Click **Copy message** and share the invitation privately. Guests open the link in Edge or Chrome, pick a clan and click **Join room**.
+4. Check everyone’s seat before you click **Start battle**. Once the match starts, players can only reclaim existing seats. Keep the host’s game open and PC awake.
+
+For a competitive second game, try 2v2 on Split River with Open victory enabled. See [Windows requirements and controls](../README.md#play-on-windows) and the [optional browser ZIP](../README.md#other-ways-to-play).
 
 This comparison uses the [Windows feature inventory](FEATURES.md) and prioritizes how often an idea helps a small group, how much waiting it removes and how easy it is to try safely. The reference links describe Age of Empires IV. The proposed rules below are for Age of Mook.
 

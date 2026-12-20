@@ -123,7 +123,9 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
     addEventListener(type,listener,option){if(type==='click'&&option===true)capture=listener}
   }
   const location={href:'file:///Age-of-Mook.html', hash:'', assign(url){this.href=url}}
-  new Script(script).runInNewContext({document,location,URL,URLSearchParams,requestAnimationFrame(){},window:{}})
+  const client=new Script(script)
+  client.runInNewContext({document,location,URL,URLSearchParams,requestAnimationFrame(){},window:{}})
+  assert.doesNotMatch(element('#app').innerHTML,/desktop-quit|mookfullscreenchange/)
   assert.ok(element('#app').innerHTML.includes('aria-label="Age of Mook"'))
   assert.ok(element('#app').innerHTML.includes('Choose your clan'))
   assert.ok(element('#setup-controls').innerHTML.includes('Start battle'))
@@ -137,6 +139,8 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
   assert.equal(typeof element('#dev-mode').onclick,'function')
   capture({target:{closest:id=>id==='#multi'},stopImmediatePropagation(){}})
   assert.ok(element('#dialog').innerHTML.includes('Host LAN'))
+  assert.match(element('#dialog').innerHTML,/Host-Age-of-Mook\.cmd/)
+  assert.doesNotMatch(element('#dialog').innerHTML,/id="lan-start"/)
   element('#open-online').onclick()
   assert.equal(location.href,'https://age-of-mook.dampgrass5.chatgpt.site/#multiplayer')
   element('#web-code').value='h33p4y'
@@ -147,4 +151,78 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
   element('#lan-code').value='h33p4y'
   element('#lan-connect').onsubmit({preventDefault(){}})
   assert.equal(location.href,'http://10.1.1.4:8080/?room=H33P4Y')
+
+  // Reuse the packed game in a mock WebView2 host with no browser Fullscreen API.
+  const sent=[], events={}, clicks=[]
+  const webview={
+    postMessage:message=>sent.push(message),
+    addEventListener:(type,listener)=>{events[type]=listener},
+    removeEventListener:(type,listener)=>{if(events[type]===listener)delete events[type]}
+  }
+  const window={mookDesktop:true,mookFullscreen:false,chrome:{webview},addEventListener:webview.addEventListener}
+  document.addEventListener=(type,listener,option)=>{
+    if(type==='click'&&option===true)capture=listener
+    else if(type==='click')clicks.push(listener)
+  }
+  document.createElement=()=>({})
+  const toggles=[{id:'full'},{id:'menu-full'}]
+  document.querySelectorAll=s=>s==='#full,#menu-full'?toggles:[]
+  elements.clear()
+  location.href='file:///Age-of-Mook.html'
+  location.protocol='file:'
+  client.runInNewContext({document,location,URL,URLSearchParams,requestAnimationFrame(){},window})
+  assert.match(element('#app').innerHTML,/Full screen \(F11\)/)
+  assert.match(element('#app').innerHTML,/Exit game/)
+  for(const listener of clicks)listener({target:{closest:s=>s==='button'?toggles[0]:null}})
+  window.mookFullscreen=true
+  events.mookfullscreenchange()
+  for(const toggle of toggles)assert.match(toggle.outerHTML,/Exit full screen/)
+  element('#desktop-quit').onclick()
+  assert.deepEqual(sent,['fullscreen','quit'])
+  element('.clan[aria-pressed="true"]').dataset.clan='davis'
+  element('.army-swatch[aria-pressed="true"]').dataset.color='#a3e635'
+  assert.equal(window.mookHostSelection(),'#clan=davis&color=a3e635')
+  capture({target:{closest:id=>id==='#multi'},stopImmediatePropagation(){}})
+  assert.doesNotMatch(element('#dialog').innerHTML,/Host-Age-of-Mook\.cmd/)
+  assert.match(element('#dialog').innerHTML,/id="lan-start"/)
+  element('#lan-picker').hidden=true
+  const start=element('#lan-start'), network=element('#lan-network')
+  network.replaceChildren=(...options)=>{network.options=options}
+  start.onclick()
+  start.onclick()
+  assert.deepEqual(sent,['fullscreen','quit','networks'])
+  const receive=networks=>events.message({data:{type:'networks',networks}})
+  const invalid={name:'Public',address:'8.8.8.8'}, wifi={name:'<b>Wi-Fi</b>',address:'192.168.1.5'}
+  element('#lan-join').onclick()
+  receive([wifi])
+  assert.equal(sent.at(-1),'networks')
+  element('#lan-host').onclick()
+  start.onclick()
+  receive([invalid])
+  assert.equal(start.disabled,false)
+  assert.match(element('#lan-status').textContent,/Connect to a home network/)
+  start.onclick()
+  receive([invalid,wifi,{name:'VPN',address:'100.64.0.2'}])
+  assert.equal(start.disabled,true)
+  assert.equal(network.options[1].textContent,'<b>Wi-Fi</b> · 192.168.1.5')
+  network.value=network.options[2].value
+  network.onchange()
+  start.onclick()
+  assert.equal(sent.at(-1),'host:2')
+  events.message({data:{type:'error',message:'<b>Address in use</b>'}})
+  assert.equal(element('#lan-status').textContent,'<b>Address in use</b>')
+  assert.equal(start.disabled,false)
+  start.onclick()
+  receive([wifi])
+  assert.equal(sent.at(-1),'host:0')
+  element('#close').onclick()
+  assert.equal(events.message,undefined)
+  elements.clear()
+  location.href='http://192.168.1.5:8080/?host'
+  location.protocol='http:'
+  client.runInNewContext({document,location,URL,URLSearchParams,requestAnimationFrame(){},window})
+  assert.match(element('#app').innerHTML,/Back to main menu \(F8\)/)
+  assert.doesNotMatch(element('#app').innerHTML,/Exit game/)
+  element('#desktop-quit').onclick()
+  assert.equal(sent.at(-1),'home')
 })

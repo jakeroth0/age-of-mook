@@ -92,12 +92,26 @@ document.addEventListener('click',e=>{
   }
   if(b.id==='full'||b.id==='menu-full')toggleFull()
 })
-export const fullControl=(id='full')=>document.fullscreenEnabled?iconButton(id,document.fullscreenElement?'Minimize':'Maximize',document.fullscreenElement?'Exit full screen':'Full screen'):''
+// The Windows shell owns the window even when the page Fullscreen API is unavailable.
+export const desktop=typeof window!=='undefined'&&window.mookDesktop===true
+export function fullControl(id='full'){
+  if(!desktop&&!document.fullscreenEnabled)return ''
+  const full=desktop?window.mookFullscreen:document.fullscreenElement
+  return iconButton(id,full?'Minimize':'Maximize',(full?'Exit full screen':'Full screen')+
+    (desktop?' (F11)':''),desktop?'aria-keyshortcuts="F11"':'')
+}
 export async function toggleFull(){
-  try{await(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())}
+  try{
+    if(desktop)return window.chrome.webview.postMessage('fullscreen')
+    await(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())
+  }
   catch{notice('Full screen is unavailable here.')}
 }
-document.addEventListener('fullscreenchange',()=>{for(const b of document.querySelectorAll('#full,#menu-full'))b.outerHTML=fullControl(b.id)})
+function updateFullControls(){
+  for(const b of document.querySelectorAll('#full,#menu-full'))b.outerHTML=fullControl(b.id)
+}
+if(desktop)window.addEventListener('mookfullscreenchange',updateFullControls)
+else document.addEventListener('fullscreenchange',updateFullControls)
 let timer=0
 export function notice(msg,ms=2700){
   clearTimeout(timer)

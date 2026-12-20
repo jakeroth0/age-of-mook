@@ -1,23 +1,29 @@
-# Age of Mook · Windows 0.6.0 feature guide
+# Age of Mook · Windows 0.6.1 feature guide
+
+[Download the Windows installer](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.1/Age-of-Mook-0.6.1-Windows-x64.exe). Run it on Windows 10 or 11 x64 with .NET Framework 4.8 and Microsoft Edge WebView2 Runtime. It installs in your account’s `%LOCALAPPDATA%` folder, creates a desktop shortcut and launches the game in fullscreen.
+
+Use **F11** or the fullscreen button to toggle fullscreen in the app, or **Alt+F4** to exit.
 
 | In the match | How to use it |
 | --- | --- |
 | Beginner coach | Click the lightbulb or open the battle menu. Coach suggests resource assignments, housing and age-ups. Its button can select a villager or show a choice. You give all orders. Click X to dismiss a suggestion for one minute. |
-| Live standings | Click the crown. Player colors and ages match the end report. The setting stays in this browser. Each resource earned adds 0.1 point, rounded down across all income. Population adds 5 per slot, kills and completed buildings 10 each, technologies 15, enemy buildings destroyed 30, age advances 50. Score does not decide victory. |
+| Live standings | Click the crown. Player colors and ages match the end report. The setting saves locally. Each resource earned adds 0.1 point, rounded down across all income. Population adds 5 per slot, kills and completed buildings 10 each, technologies 15, enemy buildings destroyed 30, age advances 50. Score does not decide victory. |
 
-This guide covers the **desktop and LAN ZIP**. It uses Age of Empires IV as a reference for common strategy game features and quality-of-life tools. The separate native build and hosted service have different features. This is a guide to playing this release, without a patch-by-patch comparison or a claim of content parity.
+The Windows app embeds the web game in a C# shell using WebView2. The [optional browser ZIP](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.1/Age-of-Mook-0.6.1-Windows-x64.zip) uses the same JavaScript simulation. The separate Rust solo game is unchanged. The hosted online edition has its own features. This guide uses Age of Empires IV as a reference for common strategy game features and quality-of-life tools.
 
 **Included** means you can use the feature in this edition. **Partial** means there are limits or different rules. **Unavailable** means the feature is absent from this release. All keys below are Age of Mook defaults.
 
 ## Get everyone into a game
 
-One Windows player extracts the ZIP, runs `Host-Age-of-Mook.cmd`, chooses **Multiplayer**, creates a room and copies the invite link. Friends on the same network or shared VPN open the link in their browsers. The room code works at the host’s game address. Keep the host window open and the PC awake. See the [launcher and network instructions](../offline/README.txt).
+Choose **Multiplayer → Host LAN** and select the private network shared with your friends. Pick a clan and match type, then click **Create room** and **Copy message**. Send the invitation privately. Guests on the same network or private VPN open the link in Edge or Chrome, choose a clan and click **Join room**. Check teams and click **Start battle**. Keep the host app open and the PC awake.
+
+Using the optional ZIP? Extract it first, then run `Host-Age-of-Mook.cmd` and leave the host window open. See the [ZIP launcher and network instructions](../offline/README.txt).
 
 | Feature | Status | What you can do |
 | --- | --- | --- |
-| Single Player | Included | Run `Play-Age-of-Mook.cmd` offline. Choose one to five bots. **Edit AI players** lets you choose a clan and Easy, Standard or Hard separately for each opponent or teammate. |
+| Single Player | Included | Play offline from the desktop shortcut. Choose one to five bots. **Edit AI players** lets you choose a clan and Easy, Standard or Hard separately for each opponent or teammate. |
 | Sandbox | Included | Pick a map and clans in Single Player. **Sandbox** starts frozen with AI off and the map revealed. Place either side’s units or buildings, give resources, advance ages, heal armies or toggle AI and fog. Use **Run**, **Freeze** or **+1s**. Town Centers are protected and practice stays out of History. |
-| Invitations | Included | Any Windows player with the ZIP can host. **Copy message** includes joining instructions. **Copy invite link** gives the room URL alone. Friends open the link in a browser. |
+| Invitations | Included | Any Windows player with the app or ZIP can host. **Copy message** includes joining instructions. **Copy invite link** gives the room URL alone. Guests can join in a browser without installing the game. |
 | Custom games and co-op | Included | Play a duel, free-for-all, 2v2, 3v3, three teams of two or **4v2 co-op**. In 4v2 up to four friends play together against two computer rivals. Computers fill any remaining team seats. The host picks the bot count in free-for-all. |
 | Lobby and teams | Included | Choose a name, clan, army color and team. The host can swap or remove players before starting. |
 | Player count and connectivity | Partial | Up to six players including the host. No 4v4, console cross-play, public server browser or automatic matchmaking. |
@@ -64,7 +70,7 @@ The charts track population, military units, villagers, buildings standing, tota
 
 The map groups enemy kills within eight tiles of each fight's center. A gap over 15 seconds starts a new fight, as does reaching 90 seconds. Up to 64 battles are retained, favoring larger clashes. A numbered marker counts units and buildings lost. Select an overlapping fight from the time list. The comparison spans the nearest available samples at least 30 seconds before and after combat, bounded by match start and end. That change includes events elsewhere on the map. Income per minute measures resources earned over the preceding minute, using elapsed time for shorter openings.
 
-**History is partial.** Open **History** on the main menu for up to five completed reports in this browser at the same game address, when local storage permits. Clearing site data removes them. There is no account sync, cross-device progression, saved battle playback or replay sharing.
+**History is partial.** Open **History** on the main menu for up to five completed reports saved locally at the same game address. The app and external browsers have separate storage. Clearing site data removes the reports. There is no account sync, cross-device progression, saved battle playback or replay sharing.
 
 AoE IV references include [timeline and age markers](https://www.ageofempires.com/news/age-of-empires-iv-patch-20249/), [military and civilian graphs](https://www.ageofempires.com/news/age-of-empires-iv-patch-23349/) and [match replays](https://support.ageofempires.com/hc/en-us/articles/9132861789460-Age-IV-Replays). Mook’s [report tabs](../public/game/results.js) use these [counters and sampling rules](../public/game/results-data.js).
 
@@ -86,7 +92,7 @@ Compare the AoE IV [economy and victory guide](https://www.ageofempires.com/news
 
 ## Controls and quality of life
 
-Press `F9` in battle or choose **How to play → Controls → Hotkeys** before starting. Search by action or key and select a row to change it. Choose **Changed** to review only your edits. Conflicting shortcuts offer a swap when possible. Changes save locally in this browser for the current game location. Browser shortcuts can take priority.
+Press `F9` in battle or choose **How to play → Controls → Hotkeys** before starting. Search by action or key and select a row to change it. Choose **Changed** to review only your edits. Conflicting shortcuts offer a swap when possible. Changes save locally for the current game location. Browser shortcuts can take priority.
 
 **Grid** changes the letters shared by training and construction. For example, moving `Q` to `N` changes villager training to `N` and the house shortcut to `N N`. Hold Shift to train five. The command bar and the Hotkeys help tab show your updated keys. Custom macros use the exact keys you typed, so review them after changing bindings.
 

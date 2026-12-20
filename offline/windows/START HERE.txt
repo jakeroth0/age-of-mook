@@ -1,10 +1,10 @@
-AGE OF MOOK    /    0.6.0    /    WINDOWS x64
+AGE OF MOOK    /    0.6.1    /    WINDOWS x64
 Seven clans. Up to six people, including the host.
 
 Right-click the ZIP, choose Extract All, then open the Age-of-Mook folder.
 Keep the Game folder next to the launchers. Use current Edge or Chrome.
 
-PLAY 0.6.0 WITH FRIENDS
+PLAY 0.6.1 WITH FRIENDS
 
 1. Connect to the same home network. If you live apart, connect to a
    shared private VPN first. See the instructions below.
@@ -84,7 +84,7 @@ Chat and pings stay out of saved reports.
 
 DIFFERENT HOMES
 
-For 0.6.0, use a trusted private network that lets each friend reach the
+For 0.6.1, use a trusted private network that lets each friend reach the
 host's private IPv4 address. For example, if you use Tailscale, share the
 host PC with each friend, have them accept, then choose the Tailscale
 adapter when hosting. Device sharing can allow access to other services

@@ -2,6 +2,7 @@
 // with Node.js 24 or newer. Only files in public/ can be served as assets.
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { networkInterfaces, homedir } from 'node:os'
 import { join, resolve, dirname, extname, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -185,10 +186,7 @@ function openGame(url) {
     else fallback()
   } else manual()
 }
-async function main() {
-  const restricted = process.argv.includes('--private')
-  const selected = restricted ? await chooseNetwork() : null
-  if (restricted && !selected) return
+async function createHost() {
   const { relay } = await import('./relay.mjs')
   const publicRoot = await realpath(join(root, 'public'))
   const current = join(homedir(), '.age-of-mook')
@@ -197,9 +195,70 @@ async function main() {
   const folder = !existsSync(join(current, 'rooms.sqlite')) && existsSync(join(legacy, 'rooms.sqlite')) ? legacy : current
   await mkdir(folder, {recursive:true, mode:0o700})
   const db = new DatabaseSync(join(folder, 'rooms.sqlite'))
-  const server = createServer({ requestTimeout:15000 }, handler(publicRoot, localStore(db), relay))
+  try {
+    const server = createServer({ requestTimeout:15000 }, handler(publicRoot, localStore(db), relay))
+    return {server, db}
+  } catch (err) {
+    db.close()
+    throw err
+  }
+}
+
+const hostError = err => err.code === 'EADDRINUSE'
+  ? 'Port 8080 is busy. Close any other Age of Mook host and retry.' : err.message
+const appMessage = record => process.stdout.write(JSON.stringify(record) + '\n')
+
+// The desktop launcher owns the stdin pipe for the lifetime of the host.
+// The only command is a zero-based index into this process's own list.
+// EOF means cancel or stop, including when the launcher closes unexpectedly.
+async function appHost() {
+  const networks = privateNetworks()
+  const input = createInterface({input:process.stdin, crlfDelay:Infinity, terminal:false})
+  let closed = false, host, failure
+  input.once('close', () => { closed = true })
+  const stop = () => input.close()
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
+  try {
+    appMessage({type:'networks', networks})
+    if (!networks.length) throw new Error('Connect to your home network or private VPN and try again.')
+    for await (const line of input) {
+      if (host) continue
+      if (!/^(?:0|[1-9]\d*)$/.test(line) || Number(line) >= networks.length) {
+        throw new Error('Choose a network from the list.')
+      }
+      if (closed) break
+      const {address} = networks[Number(line)]
+      host = await createHost()
+      if (closed) break
+      const {server} = host
+      server.listen(port, address)
+      await once(server, 'listening')
+      if (closed) break
+      server.once('error', err => { failure = err; stop() })
+      appMessage({type:'ready', url:'http://' + address + ':' + port + '/?host'})
+    }
+    if (failure) throw failure
+  } finally {
+    input.close()
+    process.stdin.destroy()
+    process.off('SIGINT', stop)
+    process.off('SIGTERM', stop)
+    if (host?.server.listening) {
+      host.server.close()
+      host.server.closeAllConnections()
+    }
+    host?.db.close()
+  }
+}
+
+async function main() {
+  const restricted = process.argv.includes('--private')
+  const selected = restricted ? await chooseNetwork() : null
+  if (restricted && !selected) return
+  const {server, db} = await createHost()
   server.on('error', err => {
-    console.error(err.code === 'EADDRINUSE' ? 'Port 8080 is busy. Close any other Age of Mook host and retry.' : err.message)
+    console.error(hostError(err))
     process.exitCode = 1
   })
   server.listen(port, selected?.address || '0.0.0.0', () => {
@@ -231,5 +290,9 @@ async function main() {
 }
 
 if (import.meta.main ?? (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url)) {
-  main().catch(err => { console.error('Could not start Age of Mook.', err.message); process.exitCode = 1 })
+  if (process.argv.includes('--app')) {
+    appHost().catch(err => { appMessage({type:'error', message:hostError(err)}); process.exitCode = 1 })
+  } else {
+    main().catch(err => { console.error('Could not start Age of Mook.', err.message); process.exitCode = 1 })
+  }
 }
