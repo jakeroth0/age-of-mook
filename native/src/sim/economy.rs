@@ -74,6 +74,17 @@ impl Game {
         if !kind.structure() || kind == Keep || !valid(x, y) {
             return Err("Invalid construction site");
         }
+        if kind == Farm {
+            let (x, y) = self
+                .farm_site(p, x, y)
+                .ok_or("Choose a clear plot by the mill or on open ground")?;
+            return Ok(ConstructionSite {
+                x,
+                y,
+                resource: None,
+                replaces: None,
+            });
+        }
         let mut a = x.floor() + 0.5;
         let mut b = y.floor() + 0.5;
         let replace = if matches!(kind, Gate | StoneGate) {
@@ -145,7 +156,7 @@ impl Game {
         if !kind.structure() || kind == Keep || !valid(x, y) {
             return Err("Invalid construction site");
         }
-        let workers = ids
+        let mut workers = ids
             .iter()
             .map(|&id| id as usize)
             .filter(|&n| self.owned(p, n) && self.entities[n].kind == Worker)
@@ -190,6 +201,11 @@ impl Game {
             }
         }
         let site = self.placement(p, kind, x, y)?;
+        if kind == Farm {
+            let worker = self.choose_farmer(p, ids, site.x, site.y)?;
+            workers.clear();
+            workers.push(worker);
+        }
         if self.players[p].stone < stone_cost(kind) {
             return Err("Not enough stone");
         }
@@ -495,6 +511,25 @@ impl Game {
         self.nearest(p, i, Monastery)
             .unwrap_or(self.players[p].keep) as u32
     }
+    // Keep the farm panel in sync with the actual income calculation.
+    pub fn camp_bonus(&self, p: usize, kind: Kind, x: f32, y: f32) -> u32 {
+        let mut pct = 0;
+        for &n in &self.buildings {
+            let b = &self.entities[n];
+            if b.p == p
+                && b.hp > 0
+                && b.progress >= 1.
+                && b.kind.material() == Some(kind.harvest())
+                && b.dist2(x, y) <= 49.
+            {
+                pct = if b.upgraded { 30 } else { 15 };
+                if pct == 30 {
+                    break;
+                }
+            }
+        }
+        pct
+    }
     pub(super) fn work(&mut self, i: usize) {
         let me = &self.entities[i];
         let (p, action) = (me.p, me.action);
@@ -563,7 +598,14 @@ impl Game {
             }
             return;
         }
-        if !self.walk(i, x, y, reach + kind.radius()) {
+        // Work starts at the field edge. Walk into the crop while planting,
+        // so farmers stay inside their assigned plot even in a full ring.
+        if kind == Farm {
+            if !self.walk(i, x, y, 1.) {
+                return;
+            }
+            self.walk(i, x, y, 0.55);
+        } else if !self.walk(i, x, y, reach + kind.radius()) {
             return;
         }
         self.entities[i].hit = self.tick;
@@ -590,21 +632,7 @@ impl Game {
                     Stone => (3, 14),
                     _ => return,
                 };
-                let mut pct = 100;
-                for &n in &self.buildings {
-                    let b = &self.entities[n];
-                    if b.p == p
-                        && b.hp > 0
-                        && b.progress >= 1.
-                        && b.kind.material() == Some(kind.harvest())
-                        && b.dist2(x, y) <= 49.
-                    {
-                        pct = if b.upgraded { 130 } else { 115 };
-                        if pct == 130 {
-                            break;
-                        }
-                    }
-                }
+                let mut pct = 100 + self.camp_bonus(p, kind, x, y);
                 if p == 1 {
                     pct += 15;
                 }

@@ -113,16 +113,21 @@ export function paintMuster(c,e,color,time,moving,tick) {
   }
   const blit=()=>c.drawImage(img,-ax/3,-ay/3,w,h)
   if(structure && e.progress<1) {
+    // Trestles are fixed to the foundation. Reveal their existing timbers as
+    // work advances, rather than stretching the same two diagonals to the roof.
+    const roof=ay/3, y=-roof*e.progress
     c.save();c.globalAlpha*=.26;blit();c.restore()
-    c.save();c.beginPath();c.rect(-w,-h*e.progress,w*2,h*1.3);c.clip();blit();c.restore()
-    c.strokeStyle='#604326';c.lineWidth=2.2
-    const y=-h*e.progress
-    c.beginPath()
+    c.save();c.beginPath();c.rect(-w,y,w*2,h);c.clip();blit()
+    c.strokeStyle='#604326';c.lineWidth=1.9;c.beginPath()
     for(const dir of [-1,1]) {
-      c.moveTo(dir*w*.35,1);c.lineTo(dir*w*.35,y-3)
-      c.moveTo(dir*w*.35,1);c.lineTo(-dir*w*.35,y)
+      const edge=dir*w*.35, inner=edge-dir*Math.min(w*.15,16)
+      c.moveTo(edge,1);c.lineTo(edge,-roof)
+      c.moveTo(inner,1);c.lineTo(inner,-roof)
+      for(let j=0;j<roof;j+=15) {
+        c.moveTo(edge,-j);c.lineTo(inner,-j-15);c.lineTo(edge,-j-15)
+      }
     }
-    c.stroke()
+    c.stroke();c.restore()
     c.fillStyle='#bd8b55';c.fillRect(-w*.39,y,w*.78,2.3)
   } else blit()
   if(t==='worker') {

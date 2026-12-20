@@ -18,14 +18,15 @@ const FONT: &[u8] = include_bytes!("../assets/fonts.bin");
 pub struct Image {
     pub w: i32,
     pub h: i32,
-    pub ax: i32,
-    pub ay: i32,
+    pub ax: f32,
+    pub ay: f32,
     density: f32,
     data: Cow<'static, [u8]>,
     owner: usize,
     patches: &'static [u8],
 }
-// One size per sprite. Filtering is paid only on first use or a zoom change.
+// One size per interface image or moving troop. Filtering is paid only on
+// first use or a zoom change.
 // Interpolate premultiplied colors to keep translucent edges clean against grass.
 #[derive(Clone, Default)]
 struct Scaled {
@@ -80,8 +81,67 @@ impl Scaled {
     }
 }
 
+// Separate bytes into 16-bit lanes for parallel RGBA interpolation. Each
+// weighted sum fits in a lane (255 * 256 + 128) without a carry.
+const LANES: u64 = 0xff_00ff_00ff_00ff;
+#[derive(Clone, Copy, Default)]
+pub struct Texel(u64);
+impl Texel {
+    #[inline]
+    pub fn from_rgb(rgb: u32) -> Self {
+        let c = rgb as u64;
+        Self(((c & 0xff0000) << 16) | ((c & 0xff00) << 8) | (c & 0xff))
+    }
+    #[inline]
+    pub fn rgb(self) -> u32 {
+        (((self.0 >> 16) & 0xff0000) | ((self.0 >> 8) & 0xff00) | (self.0 & 0xff)) as u32
+    }
+    #[inline]
+    pub fn mix(self, b: Self, t: u64) -> Self {
+        Self(((self.0 * (256 - t) + b.0 * t + 0x80_0080_0080_0080) >> 8) & LANES)
+    }
+    fn premultiplied(px: &[u8]) -> Self {
+        let a = px[3] as u64;
+        let c = |v: u8| (v as u64 * a + 127) / 255;
+        Self((a << 48) | (c(px[0]) << 32) | (c(px[1]) << 16) | c(px[2]))
+    }
+}
+
+// Keep a single, transparent, one-texel border. The cropped edge of a
+// building then fades out smoothly as it crosses a screen pixel.
+fn bordered(image: &Image) -> Vec<Texel> {
+    let stride = image.w as usize + 2;
+    let mut out = vec![Texel::default(); stride * (image.h as usize + 2)];
+    for (src, row) in image
+        .data
+        .chunks_exact(4 * (stride - 2))
+        .zip(out.chunks_exact_mut(stride).skip(1))
+    {
+        for (px, dst) in src.chunks_exact(4).zip(&mut row[1..]) {
+            *dst = Texel::premultiplied(px);
+        }
+    }
+    // Fine mortar, crop rows and leaves use two texels per screen pixel.
+    // A light separable prefilter suppresses shimmer in these small details
+    // during minification. Do this once per texture, not during each pan.
+    if image.density == 2. {
+        let mut scratch = out.clone();
+        for d in [1, stride] {
+            for y in 1..=image.h as usize {
+                for x in 1..=image.w as usize {
+                    let k = y * stride + x;
+                    scratch[k] = out[k].mix(out[k - d].mix(out[k + d], 128), 128);
+                }
+            }
+            std::mem::swap(&mut scratch, &mut out);
+        }
+    }
+    out
+}
+
 pub struct Canvas {
     scaled: Vec<Scaled>,
+    world: Vec<Option<Vec<Texel>>>,
     pub pixels: Vec<u32>,
     pub images: Vec<Image>,
     pub palette: [u32; 6],
@@ -135,8 +195,8 @@ impl Canvas {
                 density,
                 w,
                 h,
-                ax: (n(3) as i16 as f32 / density).round() as i32,
-                ay: (n(4) as i16 as f32 / density).round() as i32,
+                ax: n(3) as i16 as f32 / density,
+                ay: n(4) as i16 as f32 / density,
                 data: Cow::Borrowed(&raw[13..end]),
                 owner: raw[10] as usize,
                 patches: &raw[end..next],
@@ -160,6 +220,7 @@ impl Canvas {
         let mut canvas = Self {
             pixels: vec![INK; (W * H) as usize],
             scaled: vec![Scaled::default(); images.len()],
+            world: vec![None; images.len()],
             images,
             palette,
             swatches: [0; 6],
@@ -182,6 +243,7 @@ impl Canvas {
                 continue;
             }
             self.scaled[id].size = (0, 0);
+            self.world[id] = None;
             let from = 2 + swatches[p] * 3;
             let data = image.data.to_mut();
             for patch in image.patches.chunks_exact(PATCH_SIZE) {
@@ -248,12 +310,12 @@ impl Canvas {
             return;
         }
         let w = (i.w as f32 * scale / i.density).round() as i32;
-        let a = (i.ax as f32 * scale).round() as i32;
+        let a = (i.ax.round() * scale).round() as i32;
         self.blit(
             id,
             (
                 x - if flip { w - a } else { a },
-                y - (i.ay as f32 * scale).round() as i32,
+                y - (i.ay.round() * scale).round() as i32,
                 w,
                 (i.h as f32 * scale / i.density).round() as i32,
             ),
@@ -261,42 +323,98 @@ impl Canvas {
             opacity,
         )
     }
-    // The completed portion rises from the foundation. Render a faint
-    // silhouette above the scaffold without drawing the entire sprite twice.
-    pub fn sprite_construct(
+    // Inverse-map the screen pixel center directly into the source atlas.
+    // Never round the foundation, anchor and image size independently: their
+    // errors would add up differently on every frame of a pan or slow zoom.
+    pub fn scenery(
         &mut self,
         id: usize,
-        x: i32,
-        y: i32,
+        (x, y): (f32, f32),
         scale: f32,
         progress: f32,
+        opacity: u32,
+    ) -> i32 {
+        self.world_sprite(id, (x, y), scale, progress, opacity, false)
+    }
+    pub fn world_sprite(
+        &mut self,
+        id: usize,
+        (x, y): (f32, f32),
+        scale: f32,
+        progress: f32,
+        opacity: u32,
         flip: bool,
     ) -> i32 {
         let i = &self.images[id];
-        let h = (i.ay as f32 * scale).round() as i32;
-        let line = y - (h as f32 * progress).round() as i32;
-        let width = (i.w as f32 * scale / i.density).round() as i32;
-        let anchor = (i.ax as f32 * scale).round() as i32;
-        let rect = (
-            x - if flip { width - anchor } else { anchor },
-            y - h,
-            width,
-            (i.h as f32 * scale / i.density).round() as i32,
-        );
-        self.blit_rows(id, rect, flip, 256, line);
+        let line = (y - i.ay * scale * progress).round() as i32;
+        if i.w == 0 || scale <= 0. {
+            return line;
+        }
+        let step = scale / i.density;
+        let bounds = |origin: f32, length: i32, limit: i32| {
+            let start = (origin - 0.5 * step).floor().max(0.) as i32;
+            let end = (origin + (length as f32 + 0.5) * step)
+                .ceil()
+                .min(limit as f32) as i32;
+            // 16.16 texel coordinates. Offset by the border and half a
+            // texel to address the four samples surrounding the pixel.
+            let first = (((start as f32 + 0.5 - origin) / step + 0.5) * 65536.).round() as i32;
+            (start, end, first)
+        };
+        let anchor = if flip {
+            i.w as f32 / i.density - i.ax
+        } else {
+            i.ax
+        };
+        let (l, r, u0) = bounds(x - anchor * scale, i.w, W);
+        let (t, b, v0) = bounds(y - i.ay * scale, i.h, H);
+        if l >= r || t >= b {
+            return line;
+        }
+        let src = self.world[id].get_or_insert_with(|| bordered(i));
+        let stride = (i.w + 2) as usize;
+        let delta = (65536. / step).round() as i32;
+        // Mirror the texel coordinate about the same floating point pivot.
+        // A gate has to meet both wall faces at exactly the same zoom.
+        let (u0, du) = if flip {
+            (((i.w + 1) << 16) - u0, -delta)
+        } else {
+            (u0, delta)
+        };
+        let axis = |value: i32, size: i32| {
+            let v = value.clamp(0, ((size + 1) << 16) - 1);
+            ((v >> 16) as usize, ((v >> 8) & 255) as u64)
+        };
+        for row in t..b {
+            let (sy, v) = axis(v0 + (row - t) * delta, i.h);
+            let top = &src[sy * stride..];
+            let bottom = &top[stride..];
+            // Only the portion still above the scaffold is translucent.
+            let alpha = if progress < 1. && row < line {
+                70
+            } else {
+                opacity
+            };
+            let mut u = u0;
+            for dst in &mut self.pixels[(row * W + l) as usize..(row * W + r) as usize] {
+                let (sx, f) = axis(u, i.w);
+                u += du;
+                let a = top[sx].mix(top[sx + 1], f);
+                let b = bottom[sx].mix(bottom[sx + 1], f);
+                let mut color = a.mix(b, v);
+                if alpha != 256 {
+                    color = Texel(((color.0 * alpha as u64) >> 8) & LANES);
+                }
+                let coverage = (color.0 >> 48) as u32;
+                if coverage > 0 {
+                    *dst = color.rgb() + blend(*dst, 0, coverage);
+                }
+            }
+        }
         line
     }
     pub fn blit(&mut self, id: usize, rect: Rect, flip: bool, opacity: u32) {
-        self.blit_rows(id, rect, flip, opacity, i32::MIN)
-    }
-    fn blit_rows(
-        &mut self,
-        id: usize,
-        (x, y, w, h): Rect,
-        flip: bool,
-        opacity: u32,
-        foundation: i32,
-    ) {
+        let (x, y, w, h) = rect;
         let i = &self.images[id];
         if i.w == 0 || w <= 0 || h <= 0 || x >= W || y >= H || x + w <= 0 || y + h <= 0 {
             return;
@@ -308,7 +426,6 @@ impl Canvas {
         };
         for j in y.max(0)..(y + h).min(H) {
             let sy = j - y;
-            let opacity = if j < foundation { 70 } else { opacity };
             for k in x.max(0)..(x + w).min(W) {
                 let mut sx = k - x;
                 if flip {
@@ -404,13 +521,95 @@ mod tests {
         let render = |c: &mut Canvas| {
             c.pixels.fill(INK);
             c.sprite(32, 160, 220, 1.23, false, 256);
+            c.scenery(32, (530.5, 308.25), 1.23, 1., 256);
             c.pixels.clone()
         };
         let original = render(&mut canvas);
         canvas.set_swatches([1, 0, 2, 3, 4, 5]);
-        assert_ne!(original, render(&mut canvas));
+        let swapped = render(&mut canvas);
+        for offset in [0, 400] {
+            assert!((0..400).any(|y| {
+                let start = (y * W + offset) as usize;
+                original[start..start + 400] != swapped[start..start + 400]
+            }));
+        }
         canvas.set_swatches(DEFAULT_SWATCHES);
         assert_eq!(original, render(&mut canvas));
+    }
+
+    #[test]
+    fn keep_walls_and_gates_track_fractional_camera_moves_and_zoom() {
+        let mut c = Canvas::new();
+        // Measure the center of light from the real atlas. Project adjacent
+        // segments one grid tile apart on either side of the gate.
+        let mut center = |id: usize, flip: bool, x: f32, y: f32, zoom: f32| {
+            c.rect((0, 0, 320, 320), 0);
+            let wall = match id {
+                1304 => Some(1303), // palisade and timber gate
+                1306 => Some(1305), // stone wall and gatehouse
+                _ => None,
+            };
+            let dx = if flip { -33. } else { 33. };
+            if let Some(w) = wall {
+                c.world_sprite(w, (x - dx * zoom, y - 17. * zoom), zoom, 1., 256, flip);
+            }
+            c.world_sprite(id, (x, y), zoom, 1., 256, flip);
+            if let Some(w) = wall {
+                c.world_sprite(w, (x + dx * zoom, y + 17. * zoom), zoom, 1., 256, flip);
+            }
+            let (mut sx, mut sy, mut mass) = (0u64, 0u64, 0u64);
+            for (row, pixels) in c.pixels.chunks_exact(W as usize).take(320).enumerate() {
+                for (col, &p) in pixels[..320].iter().enumerate() {
+                    let light = ((p & 255) + ((p >> 8) & 255) + ((p >> 16) & 255)) as u64;
+                    sx += light * col as u64;
+                    sy += light * row as u64;
+                    mass += light;
+                }
+            }
+            assert!(mass > 0);
+            (
+                (sx as f32 / mass as f32 + 0.5 - x) / zoom,
+                (sy as f32 / mass as f32 + 0.5 - y) / zoom,
+            )
+        };
+        for (id, flip) in [
+            (32, false),
+            (1304, false),
+            (1304, true),
+            (1306, false),
+            (1306, true),
+        ] {
+            let base = center(id, flip, 160., 246., 1.4);
+            for frame in 1..=16 {
+                let f = frame as f32;
+                let z = 1.4 + f * 0.002;
+                let (x, y) = center(id, flip, 160. + f * 0.125, 246. - f * 0.15, z);
+                let dx = (x - base.0).abs() * z;
+                let dy = (y - base.1).abs() * z;
+                assert!(
+                    dx < 0.1 && dy < 0.1,
+                    "{id} flip={flip} drifts by ({dx},{dy}) px at frame {frame}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn subpixel_edges_are_premultiplied_and_clipped() {
+        let mut c = Canvas::new();
+        c.images[999] = Image {
+            w: 2,
+            h: 1,
+            density: 1.,
+            data: Cow::Borrowed(&[255, 0, 0, 255, 0, 255, 0, 0]),
+            ..Image::default()
+        };
+        c.pixels.fill(0);
+        c.scenery(999, (-0.5, 0.), 1., 1., 256);
+        assert_eq!(c.pixels[0], 0x800000);
+        assert_eq!(c.pixels[1], 0);
+        c.scenery(999, (W as f32 - 0.5, H as f32 - 0.5), 1., 1., 256);
+        assert_eq!(c.pixels.last(), Some(&0x400000));
     }
 
     #[test]

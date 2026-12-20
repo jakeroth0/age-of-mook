@@ -42,12 +42,34 @@ export function gatherOrder(node){
   return job
 }
 
+// Assign one villager per placement. Spread repeated Shift-clicks across
+// the shortest queues, then prefer idle and nearby villagers deterministically.
+export function pickFarmer(g,workers,site,append) {
+  let best,rank=Infinity,distance=Infinity
+  for(const u of workers){
+    const target=g.ids[u.order?.target]
+    const working=target?.type==='farm'&&target.hp>0
+    const building=working&&u.order.kind==='build'&&target.progress<1
+    // An immediate order should not strand a paid foundation. Appended
+    // orders may follow construction, but not an endless harvest.
+    if(building&&!append||working&&u.order.kind==='gather'&&append)continue
+    const priority=(append?5*(u.pending?.length||0):0)+
+      (!u.order?0:building?4:working?3:u.order.kind==='build'?2:1)
+    const d=(u.x-site.x)**2+(u.y-site.y)**2
+    if(priority<rank||priority===rank&&(d<distance||d===distance&&u.id<best.id)){
+      best=u;rank=priority;distance=d
+    }
+  }
+  return best
+}
+
 export function assignFarm(g,plot,workers,order) {
-  const current=farmer(g,plot)
+  const current=plot.progress===1?farmer(g,plot):g.entities.find(u=>
+    u.p===plot.p&&u.hp>0&&u.order?.kind==='build'&&u.order.target===plot.id)
   if(current && !workers.includes(current))return 'Farm occupied. Build another farm.'
-  const d=u=>(u.x-plot.x)**2+(u.y-plot.y)**2
-  const closest=current || workers.reduce((a,b)=>d(a)<=d(b)?a:b)
-  order(closest,gatherOrder(plot))
+  const hand=current||pickFarmer(g,workers,plot,false)
+  if(!hand)return 'Select another villager for this farm'
+  order(hand,plot.progress===1?gatherOrder(plot):{kind:'build',target:plot.id})
 }
 
 // Acquiring a deer is a short, visible hunt. Once downed, all approaching

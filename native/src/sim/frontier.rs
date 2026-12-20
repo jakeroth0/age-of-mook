@@ -219,23 +219,16 @@ impl Game {
         }
         Ok(())
     }
-    pub(super) fn farm_free(&self, site: u32, worker: u32) -> bool {
-        !self
-            .entities
-            .iter()
-            .any(|u| u.hp > 0 && u.id != worker && u.action == Action::Gather(site))
-    }
     pub(super) fn resume_worker(&mut self, n: usize) {
         let saved = self.entities[n].return_to.take();
         let order = match saved {
-            Some(Action::Gather(id))
+            Some(saved @ (Action::Gather(id) | Action::Build(id)))
                 if self.alive(id)
                     && (self.entities[id as usize].kind != Farm
                         || self.farm_free(id, n as u32)) =>
             {
-                Action::Gather(id)
+                saved
             }
-            Some(Action::Build(id)) if self.alive(id) => Action::Build(id),
             _ => Action::Idle,
         };
         self.entities[n].sheltered = false;

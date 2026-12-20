@@ -1,4 +1,4 @@
-AGE OF MOOK   /   SIX CLANS, FOUR AGES
+AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.1
 
 START HERE
 
@@ -122,7 +122,10 @@ Age I    Right-click food, deer, trees, stone or gold with villagers. Each
          Research Improved Tools at each site. Houses raise your
          population allowance to a maximum of 200 per player.
 
-         Build a Farm for renewable food. One villager works each.
+         Select villagers. Press Q, then F for Farm. Click open ground
+         or a mill. Hold Shift and click the mill once per extra field.
+         An open ring fits eight. Fields share paths. Each field costs
+         65 wood and takes one farmer. Select it to see the mill bonus.
          Drag palisades in the Defense menu. Replace a section with
          a gate for allies. Right-click home with up to seven villagers
          to shelter. Select the Town Center and choose Release to

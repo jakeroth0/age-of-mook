@@ -1,5 +1,6 @@
 import {specialistSize,drawSpecialist} from './specialist-art.js'
 import {landSizes,drawLand} from './land-art.js'
+import { farmIcon } from './farms.js'
 import { paintMuster, frameFor } from './muster.js'
 import { frames } from './frames.js'
 // Age of Mook · painted miniatures. All coordinates are relative to the object's
@@ -9,6 +10,7 @@ import { lightSprite } from './sunlight.js'
 import { drawClanEffect } from './clanfx.js'
 const sizes = {
   ...landSizes,
+  farm:[132,36,60],
   keep: [146, 134, 76], barracks: [142, 90, 72], workshop: [135, 86, 70],
   range: [142, 82, 72], stable: [142, 90, 72], school: [144, 101, 73],
   house: [66, 59, 35], tower: [60, 89, 33],
@@ -1142,6 +1144,7 @@ function structureDetails(c,e,a,t) {
   }
 }
 export function drawSprite(c,e,color=defaultColor(e.faction),time=0,moving=false,tick=0) {
+  if(e.type==='farm'&&e.artPose==null)return farmIcon(c,color)
   if(drawSpecialist(c,e,color,time,moving,tick))return
   if(drawLand(c,e,color,time))return
   if(paintMuster(c,e,color,time,moving,tick)) return

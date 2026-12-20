@@ -65,6 +65,7 @@ impl Game {
             if wall.hp <= 0
                 || !wall.kind.structure()
                 || wall.kind.barrier()
+                || wall.kind == Farm
                 || wall.dist2(x, y) < 0.1
             {
                 continue;

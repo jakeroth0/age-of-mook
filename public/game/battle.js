@@ -2,7 +2,7 @@ import {battleKeys,militaryGrid,plans,schoolChanges} from './controls.js'
 import {editKeys,binding} from './keymap.js'
 import {editMacros} from './macros.js'
 import {editBalance} from './lab.js'
-import {TYPES,powerFor,applyTuning,statsFor,command,tick,canBuild,cost,vision,schoolTime} from './sim.js'
+import {TYPES,powerFor,applyTuning,statsFor,command,tick,canBuild,buildSite,cost,vision,schoolTime} from './sim.js'
 import {unitName,skin,unitTip,duties} from './lineups.js'
 import {roster} from './roster.js'
 import {openTree} from './tree-ui.js'
@@ -35,7 +35,7 @@ const deposit=e=>e.type==='keep'||e.type==='monastery'&&e.progress===1
 const tips={
   keep:'Q villager · W scout · Choose Advance to enter a new age.',
   stone:'Mine with villagers for stone walls and castles.',
-  farm:'One villager grows food here indefinitely. Place near a mill to improve gathering.',
+  farm:'One villager grows food indefinitely. Click a mill to fill one of eight nearby plots.',
   deer:'Send a villager to hunt and gather food.',
   palisade:'Drag on the ground to build a wooden barrier, up to 24 segments.',
   gate:'Build on clear ground or replace one of your completed palisades. Allies can pass.',
@@ -115,7 +115,7 @@ function sprite(el,type,owner,model){
   const {width,height,radius}=spriteSize(e),s=Math.min(102/width,100/(height+radius*.4))
   const c=el.getContext('2d')
   c.save();c.clearRect(0,0,120,120)
-  c.translate(60,60+s*(height-radius*.4)/2);c.scale(s,s);drawSprite(c,e,color,0,false,1);c.restore()
+  c.translate(60,type==='farm'?60:60+s*(height-radius*.4)/2);c.scale(s,s);drawSprite(c,e,color,0,false,1);c.restore()
 }
 function miniature(type){
   if(type==='tools')return I('Hammer')
@@ -260,13 +260,13 @@ export function battle(g,pid,session,exit,retry){
     center(list.reduce((s,e)=>s+e.x,0)/list.length,list.reduce((s,e)=>s+e.y,0)/list.length)
   }
   function zoom(factor,a=map.clientWidth/2,b=map.clientHeight/2){
-    const before=world.point(a,b)
+    const before=world.cameraPoint(a,b)
     cam.zoom=clamp(cam.zoom*factor,.35,2.6)
-    const after=world.point(a,b)
+    const after=world.cameraPoint(a,b)
     center(cam.x+before.x-after.x,cam.y+before.y-after.y)
   }
   function pan(x,y){
-    const q=world.point(map.clientWidth/2+x,map.clientHeight/2+y)
+    const q=world.cameraPoint(map.clientWidth/2+x,map.clientHeight/2+y)
     center(q.x,q.y)
   }
   function startView(){
@@ -317,6 +317,7 @@ export function battle(g,pid,session,exit,retry){
   // A tree canopy can be several tiles above its footprint on the canvas.
   // Snap both the ghost and the issued order when the player hits the art.
   function buildPoint(pos,target){
+    if(ui.build==='farm'&&target?.type==='mill'&&target.p===pid)return {x:target.x,y:target.y}
     if(!target)return pos
     const match=target.type===gatheringSites[ui.build]||
       (ui.build==='mill'&&target.type==='deer')||(ui.build==='mine'&&target.type==='stone')||
@@ -359,11 +360,12 @@ export function battle(g,pid,session,exit,retry){
         if(issue({kind:'build',type,ids,x:start.x,y:start.y,x2:x,y2:y,append},pos,'build')&&append)setMode('build',type)
         return
       }
-      if(!canBuild(g,pid,type,pos.x,pos.y)){
-        notice(gatheringSites[type]?'Choose a visible resource with room nearby, or clear ground.':'Choose clear, visible ground away from units and resources.')
+      const site=buildSite(g,pid,type,x,y)
+      if(!site){
+        notice(type==='farm'?'Choose a clear plot or a mill with space around it.':gatheringSites[type]?'Choose a visible resource with room nearby, or clear ground.':'Choose clear, visible ground away from units and resources.')
         return
       }
-      if(issue({kind:'build',type,ids,x,y,append},pos,'build')&&append)setMode('build',type)
+      if(issue({kind:'build',type,ids,x,y,append},site,'build')&&append)setMode('build',type)
       return
     }
     if(!forced&&target&&!['attackMove','move','patrol'].includes(mode)){
@@ -746,6 +748,7 @@ export function battle(g,pid,session,exit,retry){
     if(mode==='rally')return 'Choose a rally point or resource for new units'
     if(mode==='patrol')return 'Select the far end of your patrol route'
     if(mode==='box')return 'Drag over your units to select them'
+    if(mode==='build'&&ui.build==='farm')return touch()?'Tap open ground or your mill to plant a farm':'Click open ground or your mill · Shift-click to queue more plots'
     if(mode==='build'&&gatheringSites[ui.build]){
       const target={mill:'food or deer',mine:'gold or stone',lumber:'a tree'}[ui.build]
       return 'Choose '+target+' to build beside it and gather, or select clear ground'
@@ -779,6 +782,7 @@ export function battle(g,pid,session,exit,retry){
     if(e.solid)return 'Harvest this oak with a villager to open a route'
     if(e.p!==pid)return e.p<0?tips[e.type]:'Select your troops to attack.'
     if(building(e)) {
+      if(e.type==='farm'&&e.progress<1)return 'One villager plants the field and stays to grow food'
       if(e.progress<1)return touch()?'Tap with villagers selected to build faster':'Right-click with villagers to build faster'
       if(gatheringSites[e.type])return '+'+(e.upgraded?30:15)+'% '+(e.type==='mine'?money.ticker+' and stone':resource(gatheringSites[e.type]))+' within 7 tiles · Bonuses do not stack'
       if(e.type==='keep'&&canRelease(e))return 'Release villagers to resume work · Each sheltered villager adds 2 damage'
@@ -847,8 +851,10 @@ export function battle(g,pid,session,exit,retry){
       }
       if(e.type==='farm'&&e.p===pid&&e.progress===1){
         const occupied=farmer(g,e)
+        const bonus=gatherPercent(g,p,e)-100
         queue=occupied?'Farmer assigned':'No farmer'
-        write($('#farm-work'),occupied?'One villager is growing food here.':'Send one villager here to grow food.')
+        const work=occupied?'One villager is growing food.':'Send one villager to grow food.'
+        write($('#farm-work'),work+(bonus?' Mill bonus +'+bonus+'%.':' Build a mill within 7 tiles for +15%.'))
       }
       const bonus=organic?gatherPercent(g,p,e)-100:0
       if(bonus)queue='+'+bonus+'% gathering'
@@ -1059,7 +1065,8 @@ export function battle(g,pid,session,exit,retry){
     if(updated!==g.tick){updated=g.tick;refresh()}
     if(!dialog.open&&following){
       const units=ownUnits()
-      if(units.length){focus(units);following=true}else following=false
+      // Track the poses visible this frame instead of jumping a full tick at a time.
+      if(units.length){focus(units.map(world.interpolate(g,ui.alpha)));following=true}else following=false
     }
     if(edge&&!dialog.open&&!drag&&!mode&&!keys.size){
       const d=Math.min(dt,40)*.44

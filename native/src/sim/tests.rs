@@ -900,3 +900,216 @@ fn previews_and_committed_builds_snap_to_identical_quarry_sites() {
     assert_eq!((mine.x, mine.y), preview);
     assert_eq!(mine.site, Some(first(&g, NEUTRAL, Stone) as u32));
 }
+
+fn field_test_game() -> Game {
+    let mut g = Game::new(4, 3);
+    bank(&mut g, 4);
+    for e in &mut g.entities {
+        if e.p == NEUTRAL {
+            e.hp = 0;
+        } else if e.kind == Worker {
+            e.assign(Action::Idle);
+        }
+    }
+    g
+}
+
+#[test]
+fn farms_fill_all_eight_shared_edges_in_preview_order() {
+    let mut g = field_test_game();
+    let (x, y) = (30.5, 30.5);
+    g.spawn(4, Mill, x, y);
+    let offsets = [
+        (0., -2.),
+        (2., -2.),
+        (2., 0.),
+        (2., 2.),
+        (0., 2.),
+        (-2., 2.),
+        (-2., 0.),
+        (-2., -2.),
+    ];
+    let workers: Vec<_> = offsets
+        .iter()
+        .map(|(dx, dy)| g.spawn(4, Worker, x + dx, y + dy) as u32)
+        .collect();
+    let before = (g.players[4].wood, g.players[4].pop);
+    let mut plots = vec![];
+    for (i, (dx, dy)) in offsets.iter().enumerate() {
+        assert_eq!(g.farm_site(4, x, y), Some((x + dx, y + dy)));
+        assert_eq!(g.preview_site(Farm, x, y), Some((x + dx, y + dy)));
+        g.build(&workers, Farm, x, y).unwrap();
+        let b = g.entities.last().unwrap();
+        assert_eq!((b.kind, b.x, b.y), (Farm, x + dx, y + dy));
+        assert_eq!(g.entities[workers[i] as usize].action, Action::Build(b.id));
+        assert!(g.farming(b.id));
+        plots.push(b.id);
+    }
+    assert_eq!(g.farm_site(4, x, y), None);
+    assert!(g.build(&workers, Farm, x, y).is_err());
+    assert_eq!(
+        (g.players[4].wood, g.players[4].pop),
+        (before.0 - 8 * 65, before.1)
+    );
+    advance(&mut g, 64);
+    assert!(plots
+        .iter()
+        .all(|&id| g.entities[id as usize].progress < 1.));
+    advance(&mut g, 1);
+    for (id, w) in plots.into_iter().zip(workers) {
+        assert_eq!(g.entities[id as usize].progress, 1.);
+        assert_eq!(g.entities[w as usize].action, Action::Gather(id));
+    }
+}
+
+#[test]
+fn farm_snap_rejects_map_edges_resources_and_foundations_and_allows_unit_traffic() {
+    let mut g = field_test_game();
+    let w = g.spawn(4, Worker, 30.5, 30.5) as u32;
+    assert_eq!(g.farm_site(4, 0.7, 10.2), None);
+    assert_eq!(g.farm_site(4, 10.2, 79.5), None);
+    assert_eq!(g.farm_site(4, f32::NAN, 30.), None);
+    assert_eq!(g.farm_site(4, 30.4, 30.1), Some((30.5, 30.5)));
+    g.spawn(4, Mill, 30.5, 30.5);
+    g.spawn(NEUTRAL, Wood, 30.5, 28.5);
+    assert_eq!(g.farm_site(4, 30.5, 30.7), Some((32.5, 28.5)));
+    assert_eq!(g.farm_site(4, 27.5, 30.4), Some((28.5, 30.5)));
+    assert_eq!(g.farm_site(4, 32.6, 30.3), Some((32.5, 30.5)));
+    g.players[4].wood = 64;
+    assert!(g.build(&[w], Farm, 30.5, 30.5).is_err());
+    assert_eq!(g.players[4].wood, 64);
+    g.players[4].wood = 200;
+    g.build(&[w], Farm, 30.5, 30.5).unwrap();
+    assert!(g.build(&[w], Farm, 30.5, 30.5).is_err());
+    assert!(g.build(&[w], House, 32.5, 28.5).is_err());
+    assert_eq!(g.players[4].wood, 135);
+    assert_eq!(g.farm_site(4, 32.6, 28.6), None);
+    assert_eq!(g.farm_site(4, 30.5, 30.5), Some((32.5, 30.5)));
+    g.spawn(4, Farm, 50.5, 50.5);
+    assert_eq!(g.farm_site(4, 52.9, 50.), Some((52.5, 50.5)));
+    let scout = g.spawn(4, Scout, 48., 50.5);
+    g.order(&[scout as u32], 53., 50.5, None, false).unwrap();
+    advance(&mut g, 12);
+    assert!(g.entities[scout].x > 52.5);
+    assert_eq!(g.entities[scout].y, 50.5);
+}
+
+#[test]
+fn sole_farmer_uses_normal_mill_rates_without_consuming_plot_hp() {
+    let mut g = field_test_game();
+    let (x, y) = (30.5, 30.5);
+    let plot = g.spawn(4, Farm, x, y);
+    let a = g.spawn(4, Worker, x, y);
+    let b = g.spawn(4, Worker, x + 2., y);
+    let target = Some(plot as u32);
+    g.order(&[b as u32, a as u32], x, y, target, false).unwrap();
+    assert_eq!(g.entities[b].action, Action::Idle);
+    assert!(g.order(&[b as u32], x, y, target, false).is_err());
+    let before = g.players[4].food;
+    for _ in 0..2000 {
+        g.work(a)
+    }
+    assert_eq!(g.players[4].food - before, 340);
+    let mill = g.spawn(4, Mill, x, y - 2.);
+    for _ in 0..2000 {
+        g.work(a)
+    }
+    assert_eq!(g.players[4].food - before, 340 + 391);
+    g.entities[mill].upgraded = true;
+    for _ in 0..2000 {
+        g.work(a)
+    }
+    assert_eq!(g.players[4].food - before, 340 + 391 + 442);
+    assert_eq!(g.entities[plot].hp, 320);
+    assert!(g.upgrade(plot as u32).is_err());
+    g.stop(&[a as u32]).unwrap();
+    assert!(!g.farming(plot as u32));
+    let food = g.players[4].food;
+    advance(&mut g, 10);
+    assert_eq!(g.players[4].food, food);
+    g.hurt(plot, 5);
+    g.order(&[b as u32], x, y, target, false).unwrap();
+    assert_eq!(g.entities[b].action, Action::Build(plot as u32));
+    advance(&mut g, 20);
+    assert_eq!(g.entities[b].action, Action::Gather(plot as u32));
+    assert_eq!(g.entities[plot].hp, 320);
+    g.hurt(b, 100);
+    assert!(!g.farming(plot as u32));
+}
+
+#[test]
+fn enemy_can_raid_but_never_harvest_our_plot() {
+    let mut g = field_test_game();
+    let (x, y) = (30.5, 30.5);
+    let plot = g.spawn(4, Farm, x, y);
+    let worker = g.spawn(4, Worker, x, y);
+    let raider = g.spawn(1, Worker, x + 1., y);
+    let enemy_plot = g.spawn(1, Farm, x + 2., y);
+    let id = plot as u32;
+    g.order(&[worker as u32], x, y, Some(id), false).unwrap();
+    g.order_for(1, &[raider as u32], x, y, Some(id), false)
+        .unwrap();
+    assert_eq!(g.entities[raider].action, Action::Attack(id));
+    g.combat(raider);
+    assert_eq!(g.entities[plot].hp, 315);
+    g.hurt(plot, 320);
+    g.work(worker);
+    assert_eq!(g.entities[worker].action, Action::Idle);
+    assert!(!g.farming(id));
+    assert!(!g.farming(enemy_plot as u32));
+    assert_eq!(g.farm_site(4, x, y), Some((x, y)));
+}
+
+#[test]
+fn worker_group_reaches_every_plot_from_one_side_of_the_mill() {
+    let mut g = field_test_game();
+    let (x, y) = (30.5, 30.5);
+    g.spawn(4, Mill, x, y);
+    let ids = (0..8)
+        .map(|i| g.spawn(4, Worker, x - 5., y + i as f32 - 3.) as u32)
+        .collect::<Vec<_>>();
+    for _ in 0..8 {
+        g.build(&ids, Farm, x, y).unwrap();
+    }
+    advance(&mut g, 150);
+    for &id in &ids {
+        let w = &g.entities[id as usize];
+        let Action::Gather(plot) = w.action else {
+            panic!("Worker {id} never reached plot: {w:?}")
+        };
+        assert!(g.entities[plot as usize].dist2(w.x, w.y) <= 0.55 * 0.55);
+    }
+}
+
+#[test]
+fn sheltered_farmers_only_resume_if_the_plot_is_still_free() {
+    for complete in [false, true] {
+        for replace in [false, true] {
+            let mut g = field_test_game();
+            let tc = g.players[4].keep as u32;
+            let worker = g.spawn(4, Worker, 15.5, 15.5);
+            let relief = g.spawn(4, Worker, 18.5, 15.5);
+            let plot = if complete {
+                g.spawn(4, Farm, 18.5, 15.5)
+            } else {
+                g.foundation(4, Farm, 18.5, 15.5, None)
+            } as u32;
+            g.order(&[worker as u32], 18.5, 15.5, Some(plot), false)
+                .unwrap();
+            let old_order = g.entities[worker].action;
+            g.order(&[worker as u32], 14.5, 14.5, Some(tc), false)
+                .unwrap();
+            advance(&mut g, 1);
+            assert!(g.entities[worker].sheltered && !g.farming(plot));
+            if replace {
+                g.order(&[relief as u32], 18.5, 15.5, Some(plot), false)
+                    .unwrap();
+            }
+            g.unload(tc).unwrap();
+            let owner = if replace { relief } else { worker };
+            let idle = if replace { worker } else { relief };
+            assert_eq!(g.entities[owner].action, old_order);
+            assert_eq!(g.entities[idle].action, Action::Idle);
+        }
+    }
+}

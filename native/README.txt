@@ -1,12 +1,12 @@
 AGE OF MOOK
-Windows skirmish preview 0.4.0  |  64-bit Windows 10 and 11
+Windows skirmish preview 0.4.1  |  64-bit Windows 10 and 11
 
 Extract the folder and open Age-of-Mook.exe. This is an unsigned preview.
 The game runs locally and has no installer or extra runtime to download.
 Choose a clan, choose the match type, then press Enter to begin.
 You control one seat. Bots take the other seats, including your allies.
 For a match with friends on your home network, use the separate
-Age-of-Mook-0.4.0-LAN.zip edition. The host needs Node.js 24.
+Age-of-Mook-0.4.1-LAN.zip edition. The host needs Node.js 24.
 
 ARMY COLORS
 
@@ -40,7 +40,11 @@ Pick Open victory at setup to add two more ways to win. Hold three
 relics across your team or defend an Age IV Monument for two minutes.
 
 Send villagers after deer or build farms for a renewable food source.
-One villager works each farm. Mine stone near your starting position.
+Select villagers and press 5 for Farm. Click open ground or a mill.
+Hold Shift and click the mill once per additional field. An open ring
+fits eight. Each field costs 65 wood and takes one farmer. Neighboring
+fields share paths. Select a working field to see the mill bonus.
+Mine stone near your starting position.
 Drag palisades in Age I and stone walls in Age II. Place a matching
 gate on a finished section so your team can pass. Add castles in Age III.
 

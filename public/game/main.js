@@ -18,6 +18,12 @@ if(!factions.includes(current))current='mooks'
 const linkedColor='#'+new URLSearchParams(location.hash.slice(1)).get('color')
 let manualColor=PALETTE.includes(linkedColor)?linkedColor:undefined
 const ready=()=>import('./battle.js')
+// Short card lines remain visible even when nobody has opened the roster.
+const character={
+  mooks:'Bagels, code and Star Trek', burd:'Writes code. Casts lines.',
+  mooch:'Bears fan and snack thief',salmon:'Plain chips and midnight piano',
+  husky:'Trail photos and spell decks',josh:'Tony runs the job site'
+}
 function header(lobby=false){
   return '<header class="nav"><div class="wordmark" role="img" aria-label="Age of Mook"><img src="/favicon.svg" width="47" height="50" alt=""/>Age <em>of</em> <span>Mook</span></div>'+
   (lobby?'<div class="waiting-title">'+I('UsersRound')+' Multiplayer</div>':'<nav><button id="solo" aria-pressed="'+!online+'">'+I('Swords')+'Skirmish</button><button id="multi" aria-pressed="'+online+'">'+I('UsersRound')+'Multiplayer</button></nav>')+
@@ -30,7 +36,7 @@ function makeMain(){
   $('#connection').textContent=''
   app.innerHTML='<div class="hall">'+header()+'<section class="setup"><h1><i></i>Choose your clan<i></i></h1><div class="deck">'+factions.map(f=>{
     let c=clans[f]
-    return '<button class="clan" data-clan="'+f+'" style="'+portrait(f)+'" aria-pressed="'+(current===f)+'"><span class="portrait"></span><span class="corners"></span><i class="clan-dye" title="Default color · '+colorName(c.accent)+'"></i><span class="chosen">'+I('Check')+'</span><span class="clan-title">'+c.name+'</span><span class="role"><i></i>'+c.role+'<i></i></span></button>'
+    return '<button class="clan" data-clan="'+f+'" style="'+portrait(f)+'" aria-pressed="'+(current===f)+'"><span class="portrait"></span><span class="corners"></span><i class="clan-dye" title="Default color · '+colorName(c.accent)+'"></i><span class="chosen">'+I('Check')+'</span><span class="clan-title">'+c.name+'</span><span class="role"><i></i>'+c.role+'<i></i></span><span class="clan-flavor">'+character[f]+'</span></button>'
   }).join('')+'</div><div id="skills"></div><div id="army-picker"></div><div id="setup-controls"></div></section></div>'
   $('#guide').onclick=()=>guide()
   $('#dev-mode').onclick=()=>{

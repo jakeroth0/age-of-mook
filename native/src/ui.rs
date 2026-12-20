@@ -7,7 +7,9 @@ use Kind::*;
 #[path = "ui/capture.rs"]
 mod capture;
 mod council;
+mod farms;
 mod field;
+mod heraldry;
 const AGES: [&str; 4] = ["I", "II", "III", "IV"];
 const NAMES: [&str; 6] = ["Mook Heron", "Burd", "Mooch", "Salmon", "Husky", "Josh"];
 const COLOR_NAMES: [&str; 6] = [
@@ -744,6 +746,14 @@ impl App {
             return;
         }
         let result = match a {
+            Some(Build(Farm)) => {
+                let pt = self.farm_target((x, y), target);
+                if self.farm_preview(pt).is_none() {
+                    Err("Choose open, visible ground or a mill with space.")
+                } else {
+                    self.game.build(&self.selected, Farm, pt.0, pt.1)
+                }
+            }
             Some(Build(k)) => {
                 let pos = self.build_target(k, (x, y), target);
                 self.game.build(&self.selected, k, pos.0, pos.1)
@@ -774,7 +784,15 @@ impl App {
         };
         match result {
             Ok(()) => {
-                self.mark = Some((x, y, self.elapsed, color));
+                if a == Some(Build(Farm)) && self.held[16] {
+                    self.cursor = a;
+                }
+                let mark = if a == Some(Build(Farm)) {
+                    self.game.entities.last().map_or((x, y), |f| (f.x, f.y))
+                } else {
+                    (x, y)
+                };
+                self.mark = Some((mark.0, mark.1, self.elapsed, color));
                 if a == Some(Power) {
                     self.sound.cue(2)
                 } else {
@@ -943,6 +961,38 @@ impl App {
             format!("{count} sections   /   {total} {unit}"),
             total <= stock,
         )
+    }
+    // Alternate names keep the unit's original class and controls.
+    fn unit_label(&self, p: usize, k: Kind) -> &'static str {
+        let age = self.game.players.get(p).map_or(1, |pl| pl.age);
+        match (p, k) {
+            (0, Scout) => "Penny Scout",
+            (0, Spear) => "Eagle Pike",
+            (0, Archer) => "Pulse Bow",
+            (0, Rider) => "Star Rider",
+            (0, Siege) if age >= 3 => "Bagel Bombard",
+            (1, Rider) => "Tide Knight",
+            (1, Archer) => "Marksman",
+            (2, Scout) => "Field Agent",
+            (2, Spear) => "Pride Guard",
+            (2, Archer) => "Prism Bow",
+            (2, Rider) => "camelCase",
+            (2, Siege) => "Cookie Maw",
+            (3, Archer) => "Piano Bard",
+            (3, Rider) if age >= 2 => "Chipking",
+            (3, Rider) => "Chipkin",
+            (4, Spear) => "Crag Pike",
+            (4, Archer) => "Camp Mage",
+            (4, Rider) => "Trail Beast",
+            (4, Siege) => "Rockfall",
+            (5, Worker) => "Engineer",
+            (5, Scout) => "Tony",
+            (5, Spear) => "Vale Guard",
+            (5, Archer) => "Glen Ranger",
+            (5, Rider) => "Tony Pack",
+            (5, Siege) => "Crag Titan",
+            _ => label(k),
+        }
     }
     fn context(&self) -> Vec<Action> {
         let Some(e) = self.selected() else {
@@ -1144,7 +1194,7 @@ impl App {
             c.rect((x, 413, 189, 27), 0x07111d);
             c.center(
                 x + 94,
-                395,
+                379,
                 NAMES[i],
                 if i == 0 { 22 } else { 27 },
                 if selected { GOLD } else { PAPER },
@@ -1152,12 +1202,15 @@ impl App {
             );
             c.center(
                 x + 94,
-                422,
+                402,
                 ["ENGINEER", "ANGLER", "RAIDER", "BARD", "WARDEN", "BUILDER"][i],
                 13,
                 if selected { PAPER } else { SOFT },
                 1,
             );
+            let flavor = heraldry::FLAVOR[i];
+            c.center(x + 94, 424, flavor, fit(flavor, 12, 179, 0), PAPER, 0);
+            heraldry::crest(c, i, x + 157, 192, 48, c.player_color(i));
             if selected {
                 c.border((x + 3, 161, 183, 276), GOLD);
                 c.rect((x + 72, 438, 45, 4), GOLD);
@@ -1197,12 +1250,12 @@ impl App {
             65,
             521,
             [
-                "A blast damages enemies and stuns troops.",
-                "Pull enemies into a tight, stunned cluster.",
-                "Smash tightly packed opponents.",
-                "Hit a wide area with a shower of chips.",
-                "Blind enemy troops and defenses.",
-                "Heal and hasten your troops.",
+                "Burp to damage and stun nearby troops.",
+                "Reel enemies in and stun the whole catch.",
+                "Tackle a crowd with a Chicago blitz.",
+                "Play a chord to rain down tortilla chips.",
+                "Pop the flash to blind troops and defenses.",
+                "Clop coconuts to heal and speed up troops.",
             ][self.me],
             17,
             PAPER,
@@ -1513,7 +1566,7 @@ impl App {
                     ),
                     (
                         "Economy",
-                        "Hunt deer, mine stone and work one farmer per field.",
+                        "Choose Farm, then Shift-click a mill to ring it with fields.",
                     ),
                     (
                         "Age II",
@@ -1768,10 +1821,8 @@ impl App {
         } else if let Some(e) = self.selected() {
             let title = if let Some(v) = e.variant {
                 v.name().to_owned()
-            } else if e.kind == Siege && e.p == 0 && self.game.players[0].age >= 3 {
-                "Bagel Bombard".to_string()
             } else {
-                label(e.kind).to_string()
+                self.unit_label(e.p, e.kind).to_string()
             };
             c.text(219, 589, &title, fit(&title, 20, 183, 2), GOLD, 2);
             let status = if e.kind == Relic {
@@ -1826,7 +1877,18 @@ impl App {
                 }
                 .to_owned()
             } else if e.kind == Farm {
-                "Renewable food".into()
+                if e.p != self.me {
+                    "Renewable food".into()
+                } else if self.game.farming(e.id) {
+                    let bonus = self.game.camp_bonus(e.p, e.kind, e.x, e.y);
+                    if bonus > 0 {
+                        format!("{}  /  Mill +{bonus}%", FOODS[e.p])
+                    } else {
+                        format!("Growing {}", FOODS[e.p])
+                    }
+                } else {
+                    "Needs one villager".into()
+                }
             } else if e.kind == Keep && e.p == self.me {
                 if e.hp < e.max_hp {
                     "Shift + right-click to repair"
@@ -1842,6 +1904,8 @@ impl App {
                 "Stunned".into()
             } else if e.moving {
                 "Marching".into()
+            } else if e.variant.is_none() && self.unit_label(e.p, e.kind) != label(e.kind) {
+                label(e.kind).into()
             } else {
                 String::new()
             };
@@ -1860,6 +1924,11 @@ impl App {
                     c.border(r, BORDER);
                 }
                 c.text(321, 700, &format!("{} / 7 inside", e.garrison), 14, SOFT, 1);
+            } else if e.p < NAMES.len() {
+                // Identify a clan even if its player swapped colors in the lobby.
+                heraldry::crest(c, e.p, 233, 699, 30, c.player_color(e.p));
+                let tag = heraldry::TRAIT[e.p];
+                c.text(254, 704, tag, fit(tag, 14, 148, 1), GOLD, 1);
             }
             if let Some(job) = e.queue.first() {
                 c.rect(
@@ -1882,7 +1951,7 @@ impl App {
         for (i, a) in self.context().into_iter().enumerate() {
             let text = match a {
                 Build(k) => label(k).to_string(),
-                Train(k) => label(k).to_string(),
+                Train(k) => self.unit_label(me, k).to_string(),
                 Recruit(v) => v.name().to_string(),
                 Cancel => "Cancel last".into(),
                 Age => match age {
@@ -1939,6 +2008,8 @@ impl App {
             let inset = if let Some(k) = preview {
                 let id = if let Recruit(v) = a {
                     specialist_sprite(me, v)
+                } else if k == Farm {
+                    933
                 } else if k == Siege && me == 0 && age < 3 {
                     900
                 } else {
@@ -2000,7 +2071,7 @@ impl App {
                 self.hint = match a {
                     Build(k) if locked => format!("Advance to Age {} to build a {}.",AGES[min_age as usize-1],label(k)),
                     Build(Monument) => "Defend a finished Monument for two minutes to win.".into(),
-                    Build(Farm) => "One villager can work each field for renewable food.".into(),
+                    Build(Farm) => "One villager per field. Click a mill to fill the next open plot.".into(),
                     Build(Gate|StoneGate) => "Build a friendly crossing on open ground or replace a matching wall segment.".into(),
                     Build(Palisade|Wall) => "Drag across visible ground to plan a wall. Costs are per section.".into(),
                     Build(k) => format!("Build {}     /     F = Food   /   W = Wood   /   G = Gold   /   S = Stone",label(k)),
@@ -2064,6 +2135,7 @@ impl App {
                         format!("Drag to build   /   {price}   /   Right-click to cancel")
                     }
                 }
+                Build(Farm) => "Click a mill or open ground. Shift-click to place more farms with selected villagers.".into(),
                 Build(k) => format!(
                     "Place {} with a left click. Right-click to cancel.",
                     label(k)

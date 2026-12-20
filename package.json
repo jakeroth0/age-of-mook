@@ -2,14 +2,14 @@
   "name": "age-of-mook",
   "private": true,
   "type": "module",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "test": "node --test --test-concurrency=2",
     "package": "node scripts/bundle-lan.mjs",
-    "assets": "node scripts/paths.mjs && node native/tools/assets.mjs && node native/tools/type.mjs",
+    "assets": "node scripts/paths.mjs && node native/tools/assets.mjs && node native/tools/farms.mjs && node native/tools/type.mjs",
     "icons": "node scripts/game-icons.mjs",
     "bench": "node scripts/bench-six.mjs"
   },

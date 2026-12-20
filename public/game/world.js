@@ -2,6 +2,7 @@
 // observer of the fixed-tick simulation. Distances in this module are in world
 // tiles, CSS pixels or, for sprites, pixels at 1x zoom.
 import { TYPES, powerFor, buildSite, vision, schoolTime } from './sim.js'
+import { paintFarms, farmIcon } from './farms.js'
 import {stationFor} from './harvest.js'
 import {wallTiles,isFence} from './defenses.js'
 import { drawSprite, drawEffect, spriteSize } from './sprites.js'
@@ -342,8 +343,18 @@ function resize(canvas,ctx,dpr) {
   if(canvas.width!==width || canvas.height!==height) {
     canvas.width=width;canvas.height=height
   }
-  ctx.setTransform(dpr,0,0,dpr,0,0)
+  // The two backing-store ratios can differ slightly at fractional browser zoom.
+  ctx.setTransform(w?width/w:dpr,0,0,h?height/h:dpr,0,0)
   return {w,h}
+}
+// Align the whole field once in backing-store pixels. At constant zoom the
+// painted roof courses, foundations, gates and ground now move by exactly the
+// same whole-pixel delta, even with fractional pan steps or browser scaling.
+function fieldView(camera,w,h,dpr) {
+  const rx=w?Math.round(w*dpr)/w:dpr,ry=h?Math.round(h*dpr)/h:dpr
+  const left=Math.round((w/2-sx(camera.x,camera.y)*camera.zoom)*rx)
+  const top=Math.round((h/2-sy(camera.x,camera.y)*camera.zoom)*ry)
+  return {left,top,rx,ry}
 }
 const inset=5
 function relicMarker(c,x,y,owner) {
@@ -647,22 +658,31 @@ function gatherZone(c,g,mask,e,zoom,ok=true){
   }
   c.restore()
 }
-function fenceAxis(g,e){
-  const i=cell(e.x,e.y),next=d=>g.fences?.[i+d]!=null?1:0
-  return next(-N)+next(N)>next(-1)+next(1)?'y':'x'
+function fenceAxis(barriers,{x,y}){
+  const next=(a,b)=>inside(a,b)&&barriers.has(cell(a,b))?1:0
+  return next(x,y-1)+next(x,y+1)>next(x-1,y)+next(x+1,y)?'y':'x'
 }
 function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok,axis}) {
   const r=Math.floor(TYPES[ui.build].radius)
   const fill=ok?'#6afa8c5e':'#f131356b',line=ok?'#c6ffb8':'#ffbeab'
   c.save()
   c.translate(sx(x,y),sy(x,y))
+  if(ui.build==='farm'){
+    c.globalAlpha=ok?.76:.52
+    farmIcon(c,colorOf(g,pid))
+    c.globalAlpha=1
+    polygon(c,[-66,0,0,-34,66,0,0,34],fill)
+    c.strokeStyle=line;c.lineWidth=1.8/zoom;c.stroke()
+    c.restore()
+    return
+  }
   for(let u=-r;u<=r;u++) for(let v=-r;v<=r;v++) {
     const a=sx(u,v),b=sy(u,v)
     polygon(c,[a-X,b,a,b-Y,a+X,b,a,b+Y],fill)
     c.strokeStyle=line;c.lineWidth=1/zoom;c.stroke()
   }
   c.globalAlpha=ok ? .72 : .45
-  drawSprite(c,{x,y,id:0,p:pid,type:ui.build,axis:axis||fenceAxis(g,{x,y}),progress:1,queue:[],hit:-100},colorOf(g,pid),time,false,g.tick)
+  drawSprite(c,{x,y,id:0,p:pid,type:ui.build,axis,progress:1,queue:[],hit:-100},colorOf(g,pid),time,false,g.tick)
   c.restore()
 }
 function powerGhost(c,g,pid,mouse,mask,zoom) {
@@ -694,23 +714,31 @@ function pulse(c,mark,time,zoom) {
 // Keep previous positions locally for interpolation. Replays may advance by
 // more than one tick in a frame, and large jumps should not smear across the map.
 function motion() {
-  let tick=-1
+  let match=null,tick=-1
   const positions=new Map()
-  return (g,alpha)=>{
+  return (g,alpha=1)=>{
+    if(match!==g){match=g;tick=-1;positions.clear()}
     if(tick!==g.tick) {
       const contiguous=tick+1===g.tick
       tick=g.tick
       for(const e of g.entities) {
+        // Only the scaffolding advances. Keep the base at its exact map position.
+        if(e.progress<1) {
+          const old=contiguous?positions.get(e.id)?.progress:null
+          positions.set(e.id,{before:old??e.progress,progress:e.progress})
+          continue
+        }
         if(TYPES[e.type].kind!=='unit')continue
         const prev=positions.get(e.id)
         const smooth=contiguous&&prev&&(prev.x-e.x)**2+(prev.y-e.y)**2<1.3
         positions.set(e.id,{ax:smooth?prev.x:e.x,ay:smooth?prev.y:e.y,x:e.x,y:e.y})
       }
-      for(const id of positions.keys())if(!g.ids[id])positions.delete(id)
+      for(const id of positions.keys())if(!g.ids[id]||g.ids[id].progress===1)positions.delete(id)
     }
     return e=>{
       const m=positions.get(e.id)
       if(!m)return e
+      if(m.progress!=null)return {...e,progress:m.before+(m.progress-m.before)*alpha}
       return {x:m.ax+(m.x-m.ax)*alpha,y:m.ay+(m.y-m.ay)*alpha}
     }
   }
@@ -813,18 +841,25 @@ function rallyFlag(c,spot,color,now,zoom) {
 // A roof, tower or canopy can completely hide a unit just behind it. Fade
 // only the foreground prop while the two silhouettes overlap. Picking still
 // uses the unit's actual interpolated position, even when it's under a tree.
-function coversTroop(scene,i) {
+function sceneryOpacity(scene,i) {
   const {e,x,y}=scene[i]
-  if(e.type!=='wood' && e.type!=='post' && TYPES[e.type].kind!=='building')return false
+  if(e.type!=='wood' && e.type!=='post' && TYPES[e.type].kind!=='building')return 1
   const {height,width}=spriteSize(e)
+  let fade=0
   for(let j=i-1;j>=0;j--) {
     const other=scene[j]
-    if(y-other.y>height)break
+    const depth=y-other.y
+    if(depth>height)break
     if(TYPES[other.e.type].kind!=='unit')continue
-    const over=(y-other.y+spriteSize(other.e).height*.4)/height
-    if(over<.94&&Math.abs(other.x-x)<width*(.46-.34*over**2))return true
+    // Soften the overlap boundary. Workers skimming a wall used to toggle
+    // the entire building between solid and half transparent every crossing.
+    const over=(depth+spriteSize(other.e).height*.4)/height
+    const side=width*(.46-.34*over**2)-Math.abs(other.x-x)
+    const margin=Math.min(depth,(.94-over)*height,side)
+    fade=Math.max(fade,margin/Math.min(9,.24*height))
+    if(fade>=1)return .53
   }
-  return false
+  return 1-.47*fade*fade*(3-2*fade)
 }
 function shade(c,w,h) {
   const outer=Math.hypot(w,h)/2
@@ -838,31 +873,46 @@ export function createWorld(canvas,mini) {
   const c=canvas.getContext('2d',{alpha:false})
   const camera={x:40,y:40,zoom:1}
   const map=smallMap(mini,camera), fog=fogTexture()
-  let current=null,terrain=null,interpolate=motion()
+  let current=null,terrain=null
+  const interpolate=motion()
+  const view=()=>fieldView(camera,canvas.clientWidth,canvas.clientHeight,Math.min(2,window.devicePixelRatio||1))
   const scene=[]
   // Follow a visible, moving target up to contact. Once struck, ground dust
   // should stay where the projectile landed, even if the rider keeps moving.
   const impacts=new WeakMap()
-  function point(x,y) {
+  // Pan and zoom accumulate subpixel input between frames. Picking and screen
+  // labels use the aligned view so both agree with the rendered foundation.
+  function cameraPoint(x,y) {
     const u=(x-canvas.clientWidth/2)/(camera.zoom*X)
     const v=(y-canvas.clientHeight/2)/(camera.zoom*Y)
     return {x:camera.x+(u+v)/2,y:camera.y+(v-u)/2}
   }
+  function point(x,y) {
+    const {left,top,rx,ry}=view()
+    const u=(x-left/rx)/(camera.zoom*X)
+    const v=(y-top/ry)/(camera.zoom*Y)
+    return {x:(u+v)/2,y:(v-u)/2}
+  }
   function screen(x,y) {
+    const {left,top,rx,ry}=view()
     return {
-      x:canvas.clientWidth/2+sx(x-camera.x,y-camera.y)*camera.zoom,
-      y:canvas.clientHeight/2+sy(x-camera.x,y-camera.y)*camera.zoom
+      x:left/rx+sx(x,y)*camera.zoom,
+      y:top/ry+sy(x,y)*camera.zoom
     }
   }
   function hit(clientX,clientY) {
     const u=point(clientX,clientY)
     const xx=sx(u.x,u.y),yy=sy(u.x,u.y)
     const pad=clamp(5/camera.zoom,3,10)
-    let best=null,cost=Infinity
+    let best=null,cost=Infinity,ground=null
     // Give small troops priority over a tree canopy or the keep behind them.
     // In overlapping groups, prefer the sprite closest to the click.
     for(let i=scene.length-1;i>=0;i--) {
       const {e,x,y,idleY}=scene[i]
+      if(e.type==='farm'){
+        if(Math.abs(u.x-e.x)<=1&&Math.abs(u.y-e.y)<=1)ground=e
+        continue
+      }
       if(idleY!=null && Math.hypot(xx-x,yy-idleY)*camera.zoom<10)return e
       const {width,height,radius}=spriteSize(e)
       const unit=TYPES[e.type].kind==='unit'
@@ -875,20 +925,20 @@ export function createWorld(canvas,mini) {
       const d=score+(unit?0:2)+i*-.0003
       if(d<cost){cost=d;best=e}
     }
-    return best
+    return best||ground
   }
   function draw(g,pid,ui) {
     if(current!==g) {
-      current=g;terrain=buildTerrain(g);interpolate=motion()
+      current=g;terrain=buildTerrain(g)
     }
     const now=performance.now(),time=now/1000
     const dpr=Math.min(2,window.devicePixelRatio||1)
     const {w,h}=resize(canvas,c,dpr)
     if(w<=0||h<=0)return
     const zoom=camera.zoom
-    const cx=sx(camera.x,camera.y),cy=sy(camera.x,camera.y)
-    const minX=cx-w/zoom*.5,minY=cy-h/zoom*.5
-    const maxX=cx+w/zoom*.5,maxY=cy+h/zoom*.5
+    const {left,top,rx,ry}=fieldView(camera,w,h,dpr)
+    const minX=-left/(rx*zoom),minY=-top/(ry*zoom)
+    const maxX=minX+w/zoom,maxY=minY+h/zoom
     const active=g.winner==null&&!g.players[pid]?.dead
     const teammateAlive=g.players.some(other=>!other.dead&&allied(g,pid,other.id))
     const restricted=active||(g.winner==null&&teammateAlive)
@@ -896,22 +946,27 @@ export function createWorld(canvas,mini) {
     const alpha=clamp(ui.alpha??1,0,1)
     const selected=new Set(ui.selected)
     const position=interpolate(g,alpha)
+    // Resolve wall orientation in map space. Include offscreen neighbors but
+    // never let an unseen enemy wall influence an exposed gate or its preview.
+    const barriers=new Set()
     scene.length=0
     for(const e of g.entities) {
       const level=mask[cell(e.x,e.y)]
       if(!level||level<2&&e.p>=0)continue
+      if(isFence(e.type))barriers.add(cell(e.x,e.y))
       const p=position(e),x=sx(p.x,p.y),y=sy(p.x,p.y)
       if(x<minX-120||x>maxX+120||y<minY-102||y>maxY+180)continue
-      scene.push({e,x,y,level})
+      scene.push({e,x,y,level,art:e.progress<1?p:e})
     }
     scene.sort((a,b)=>a.y-b.y || a.x-b.x)
 
     c.fillStyle='#0c1a26';c.fillRect(0,0,w,h)
     c.save()
-    c.scale(zoom,zoom);c.translate(-minX,-minY)
+    c.setTransform(rx*zoom,0,0,ry*zoom,left,top)
     const half=N*X,end=N*Y
     c.drawImage(terrain.floor,-half,0,half*2,end*2)
     shimmer(c,terrain.water,time,minX,minY,maxX,maxY)
+    paintFarms(c,scene,selected,ui.hover,zoom,p=>colorOf(g,p))
     if(restricted) {
       c.save();c.transform(X,Y,-X,Y,0,0)
       c.drawImage(fog(mask,g.tick,isCampus(g.map)),0,0,N,N)
@@ -938,6 +993,7 @@ export function createWorld(canvas,mini) {
     const flags=orders(c,g,selected,pid,mask,now,zoom,position)
     for(let i=0;i<scene.length;i++) {
       const {e,x,y,level}=scene[i]
+      if(e.type==='farm')continue
       const color=colorOf(g,e.p),focus=selected.has(e.id),hover=e.id===ui.hover
       const r=spriteSize(e).radius
       if(focus||hover) {
@@ -945,14 +1001,17 @@ export function createWorld(canvas,mini) {
         ring(c,x,y,r+2,fill,(focus?2.25:1.5)/zoom)
       }
       c.save();c.translate(x,y)
-      if(coversTroop(scene,i))c.globalAlpha=.53
-      else if(level===1)c.globalAlpha=.54
+      if(TYPES[e.type].kind!=='unit'){
+        c.globalAlpha=Math.min(level===1?.54:1,sceneryOpacity(scene,i))
+        c.imageSmoothingQuality='medium'
+      }
       const recoil=g.tick+alpha-e.hit
       if(e.type==='siege'&&recoil>=0&&recoil<3) {
         const kick=1-recoil/3
         c.translate((e.flip?1:-1)*4*kick*kick,0)
       }
-      drawSprite(c,isFence(e.type)?{...e,axis:fenceAxis(g,e)}:e,color,time,e.moving,g.tick+alpha)
+      const art=scene[i].art
+      drawSprite(c,isFence(e.type)?{...art,axis:fenceAxis(barriers,e)}:art,color,time,e.moving,g.tick+alpha)
       if(e.ceremonyTick!=null||e.healedTick!=null)drawBoon(c,e,g.tick+alpha,spriteSize(e).height)
       if(e.type==='gold'||e.type==='food')emblem(c,g.players[pid].faction,e.type,zoom)
       if(e.progress===1)drawStandard(c,e,color,time)
@@ -1017,17 +1076,19 @@ export function createWorld(canvas,mini) {
     if(aiming) {
       if(preview&&ui.wallStart&&(ui.build==='wall'||ui.build==='palisade')){
         const {x,y}=ui.wallStart
-        const axis=Math.abs(ui.mouse.x-x)<Math.abs(ui.mouse.y-y)?'y':'x'
         const points=wallTiles(x,y,ui.mouse.x,ui.mouse.y)
         const valid=points.length&&points.every(pt=>buildSite(g,pid,ui.build,pt.x,pt.y))
-        if(points.length)for(const pt of points)buildGhost(c,g,pid,ui,time,zoom,{...pt,axis,ok:valid})
-        else buildGhost(c,g,pid,ui,time,zoom,{...preview,axis,ok:false})
-      }else if(preview)buildGhost(c,g,pid,ui,time,zoom,preview)
+        // Keep the preview fixed while the pointer moves inside one tile.
+        // The finished wall uses exactly this same neighbor rule.
+        for(const pt of points)barriers.add(cell(pt.x,pt.y))
+        if(points.length)for(const pt of points)buildGhost(c,g,pid,ui,time,zoom,{...pt,axis:fenceAxis(barriers,pt),ok:valid})
+        else buildGhost(c,g,pid,ui,time,zoom,{...preview,axis:fenceAxis(barriers,preview),ok:false})
+      }else if(preview)buildGhost(c,g,pid,ui,time,zoom,{...preview,axis:fenceAxis(barriers,preview)})
       else if(ui.power)powerGhost(c,g,pid,ui.mouse,mask,zoom)
     }
     c.restore()
     shade(c,w,h)
     map.draw(g,pid,mask,w,h,selected)
   }
-  return {camera,draw,point,screen,hit,miniPoint:map.miniPoint}
+  return {camera,draw,point,cameraPoint,screen,hit,interpolate,miniPoint:map.miniPoint}
 }

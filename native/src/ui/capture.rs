@@ -129,21 +129,34 @@ fn setup(app: &mut App, shot: &str) -> Site {
     }
     match shot {
         "fields" => {
+            // Use the player's mill placement routine. The three rings share long
+            // borders. Villagers still walk to each farm and earn food in play.
+            for (mx, my) in [(35.5, 40.5), (41.5, 40.5), (41.5, 34.5)] {
+                g.spawn(me, Mill, mx, my);
+                for j in 0..8 {
+                    let (x, y) = g.farm_site(me, mx, my).expect("Clear mill ring");
+                    let plot = g.spawn(me, Farm, x, y) as u32;
+                    if j % 2 == 0 || j == 3 {
+                        let worker =
+                            g.spawn(me, Worker, mx + (x - mx) * 0.32, my + (y - my) * 0.32) as u32;
+                        s.aim(g, worker, plot)
+                    }
+                }
+            }
             s.scenery(
                 g,
                 me,
                 &[
-                    (House, -6.6, -5.),
-                    (Mill, -2.6, -4.4),
-                    (Mill, 2.7, -4.35),
-                    (Blacksmith, 6.8, -5.),
-                    (Lumber, 10.3, -4.3),
+                    (House, -7.6, -5.4),
+                    (House, -1., -6.5),
+                    (Blacksmith, 9.8, -5.8),
+                    (Lumber, 11.5, -2.3),
                     (Tower, -10., -3.6),
-                    (Market, 8., 3.3),
-                    (House, -8., 1.),
-                    (House, -6.5, 2.6),
-                    (House, -10., 4.3),
-                    (House, -8., 5.8),
+                    (Market, 8.3, 3.4),
+                    (House, -7.4, 1.7),
+                    (House, -5.7, 3.1),
+                    (House, -8.8, 4.1),
+                    (House, -6.8, 5.6),
                     (Post, -12., -6.),
                 ],
             );
@@ -154,21 +167,9 @@ fn setup(app: &mut App, shot: &str) -> Site {
                 (10., -10.),
                 (-12., 8.),
                 (12., 8.),
+                (-0.5, -9.5),
             ] {
-                s.trees(g, x, y, 13);
-            }
-            for side in [-1., 1.] {
-                for i in 0..3 {
-                    for j in 0..4 {
-                        let u = side * (1.6 + i as f32 * 1.68);
-                        let v = -2.55 + 1.71 * j as f32;
-                        let plot = s.put(g, me, Farm, u, v);
-                        if (i + j) % 2 == 0 {
-                            let id = s.put(g, me, Worker, u - side * 2.1, v + 2.);
-                            s.aim(g, id, plot);
-                        }
-                    }
-                }
+                s.trees(g, x, y, 13)
             }
             let post = g.entities.iter().find(|e| e.kind == Post).unwrap().id;
             for i in 0..3 {
@@ -176,8 +177,8 @@ fn setup(app: &mut App, shot: &str) -> Site {
                 s.aim(g, id, post);
             }
             for i in 0..7 {
-                let id = s.put(g, me, Rider, -9. - i as f32 * 1.19, 5.5 - i as f32 * 0.25);
-                s.advance(g, id, 13., 4.9, false);
+                let id = s.put(g, me, Rider, -9. - i as f32 * 1.19, 7.7 - i as f32 * 0.19);
+                s.advance(g, id, 13., 7.1, false);
             }
         }
         "woods" => {
@@ -241,13 +242,11 @@ fn setup(app: &mut App, shot: &str) -> Site {
                     (House, 4.9, 2.6),
                     (Range, -6.3, 5.9),
                     (Blacksmith, 2., -5.),
-                    (Farm, -3.6, 3.3),
-                    (Farm, -5.2, 3.2),
-                    (Farm, -3.6, 5.),
-                    (Farm, -5.2, 5.),
-                    (Farm, -2., 5.),
                 ],
             );
+            for (dx, dy) in [(-2., 0.), (0., 0.), (2., 0.), (-2., 2.), (0., 2.)] {
+                g.spawn(me, Farm, s.0 + dx, s.1 + 6. + dy);
+            }
             for i in 0..7 {
                 let v = -3.6 + i as f32 * 1.17;
                 let id = s.put(g, me, Worker, 5. + 0.42 * (i % 3) as f32, v);
@@ -263,17 +262,11 @@ fn setup(app: &mut App, shot: &str) -> Site {
             g.players[me].food = 420;
             g.players[me].wood = 265;
             g.players[me].gold = 240;
-            s.scenery(
-                g,
-                me,
-                &[
-                    (Mill, -4., -2.7),
-                    (Range, 5., -0.2),
-                    (Farm, -4., 0.),
-                    (Farm, -5.7, 0.),
-                    (Farm, -4., 1.7),
-                ],
-            );
+            s.scenery(g, me, &[(Range, 5., -0.2)]);
+            g.spawn(me, Mill, s.0 - 5., s.1 + 2.);
+            for (dx, dy) in [(0., 2.), (2., 2.), (0., 4.)] {
+                g.spawn(me, Farm, s.0 - 5. + dx, s.1 + 2. + dy);
+            }
             app.selected.push(
                 g.entities
                     .iter()
@@ -681,13 +674,13 @@ impl App {
         let f = frame as f32 / (FRAMES - 1) as f32;
         let ease = f * f * (3. - 2. * f);
         let (u, v, z) = match shot {
-            "fields" => (-3.6 + 6.5 * ease, 1.1, 1.33 + 0.42 * ease),
-            "woods" => (-1.7 + 4.6 * ease, 0.8, 1.98 + 0.18 * ease),
+            "fields" => (-1.3 + 3.6 * ease, 0.65, 1.36),
+            "woods" => (-1.7 + 4.6 * ease, 0.8, 1.98),
             "shelter" => (1.6 + 1.4 * ease, 0.3, 1.41),
             "plans" => (0., 0.4, 1.36),
-            "breach" => (-3.5 + 2.7 * ease, 0., 1.38 + 0.29 * ease),
-            "gatehouse" => (3. - 4.6 * ease, 0.35, 1.75 - 0.21 * ease),
-            "crown" => (0., 1.8 - 0.8 * ease, 1.26 + 0.51 * ease),
+            "breach" => (-3.5 + 2.7 * ease, 0., 1.48),
+            "gatehouse" => (2.6 - 3.8 * ease, 0.35, 1.62),
+            "crown" => (0., 1.8 - 0.8 * ease, 1.45 + 0.12 * ease),
             "village" => (-2.3 + 4.35 * ease, 1. + 0.65 * ease, 1.34 + 0.38 * ease),
             "build" => (1.25, 0.7, 1.34),
             "relic" => (-1.3 + 2.2 * (t * 0.52).sin(), 1.3, 1.7),

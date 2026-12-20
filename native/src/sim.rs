@@ -6,6 +6,8 @@ mod ai;
 mod combat;
 #[path = "sim/economy.rs"]
 mod economy;
+#[path = "sim/farms.rs"]
+mod farms;
 #[path = "sim/frontier.rs"]
 mod frontier;
 #[path = "sim/objectives.rs"]
@@ -238,7 +240,8 @@ impl Kind {
             Worker | Spear | Archer | Monk => 0.3,
             Scout | Rider | Trader => 0.4,
             Siege => 0.6,
-            House | Tower | Mill | Lumber | Mine | Farm => 0.65,
+            House | Tower | Mill | Lumber | Mine => 0.65,
+            Farm => 1.,
             Palisade | Gate | Wall | StoneGate => 0.49,
             _ if self.structure() => 1.5,
             Post => 0.85,
@@ -688,6 +691,12 @@ impl Game {
         if target.is_some_and(|id| !self.alive(id)) {
             return Err("Target lost");
         }
+        if let Some(t) = target {
+            let b = &self.entities[t as usize];
+            if b.kind == Farm && b.p == p {
+                return self.assign_farm(p, ids, t);
+            }
+        }
         let mut assigned = 0;
         let cols = (ids.len() as f32).sqrt().ceil().max(1.) as usize;
         for &id in ids {
@@ -717,12 +726,6 @@ impl Game {
                             continue;
                         }
                         Action::Shelter(t)
-                    }
-                    (Worker, Farm) if b.p == p && b.progress >= 1. && b.hp == b.max_hp => {
-                        if !self.farm_free(t, id) {
-                            continue;
-                        }
-                        Action::Gather(t)
                     }
                     (Worker, k)
                         if k.structure() && b.p == p && (b.progress < 1. || b.hp < b.max_hp) =>
@@ -770,7 +773,6 @@ impl Game {
                 Some(t) if t.kind == Keep && t.p == p && t.garrison >= 7 => {
                     Err("Town Center full (7 villagers)")
                 }
-                Some(t) if t.kind == Farm && t.p == p => Err("Farm occupied. Build another farm"),
                 _ => Err("Choose a unit that can do that"),
             }
         } else {

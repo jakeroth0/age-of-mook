@@ -3,6 +3,7 @@
 // validation without ever treating a field from a network packet as trusted.
 import { tradePartner, tradeOrigin, tradeGold } from './trade.js'
 import { wallTiles } from './defenses.js'
+import { pickFarmer } from './harvest.js'
 
 const base = Symbol('execute now')
 const commands = new Set(['move','attackMove','stop','hold','patrol','target','build','rally','cancel'])
@@ -86,9 +87,10 @@ export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe
     // Placement, validation and payment all happen exactly once. Idle
     // workers start now. Busy workers resume their interrupted task and
     // later target the foundation as an ordinary construction order.
-    const error=direct(g,pid,{...c,append:false})
+    const error=direct(g,pid,c)
     if(error)return error
     for(const {e,previous,foe,moving} of busy){
+      if(e.order===previous)continue // Unchosen villagers keep their queues.
       append(e,{kind:'target',target:e.order.target})
       Object.assign(e,{order:previous,foe,moving})
     }
@@ -148,6 +150,10 @@ export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe
         })
       }
       else if(t.p<0)units=units.filter(e=>e.type==='worker')
+      else if(t.p===pid&&t.type==='farm'&&(t.progress<1||t.hp===t.maxHp)){
+        const hand=pickFarmer(g,units.filter(e=>e.type==='worker'),t,true)
+        units=hand?[hand]:[]
+      }
       else if(t.p===pid)units=units.filter(e=>
         (e.type==='worker'&&TYPES[t.type].kind==='building'&&(t.hp<t.maxHp||t.type==='farm'||t.type==='keep'))||
         (e.type==='monk'&&e.carrying&&(t.type==='keep'||(t.type==='monastery'&&t.progress===1))))

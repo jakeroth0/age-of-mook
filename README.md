@@ -4,7 +4,24 @@ This snapshot contains two playable editions. The Windows game runs natively in
 Rust and includes skirmishes against computer opponents. For six human players
 on a local network, use the desktop ZIP edition and its Node.js host.
 
-## Harvest & Siege · 0.4.0
+## Harvest & Siege · 0.4.1
+
+Buildings, walls and gates now move together when you pan the camera.
+The native renderer keeps fractional positions through the final drawing
+step. The LAN renderer aligns the landscape and buildings to one origin.
+
+Select villagers and choose **Farm** with **5** on Windows or **Q**, then
+**F** in the LAN edition. Click a mill once for one field. Hold Shift
+and click the mill once per additional plot. Each click uses 65 wood
+and assigns one selected villager. A clear mill fits eight fields.
+You can also start in open ground. Adjoining fields share paths and
+leave fences at the outer edges. Select a working farm to check its
+mill bonus, 15% with a finished mill or 30% after the tools upgrade.
+
+See [the six clan profiles](docs/CLANS.md) for the friends behind the
+armies, their interests, emblems, units, powers and research paths.
+Their new lobby lines stay with them when the player changes color.
+
 
 Select **Open victory** to add two ways to win. Keep three relics in
 allied storage for two minutes or defend an Age IV Monument for two

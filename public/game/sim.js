@@ -3,7 +3,7 @@
 import { isCampus, campusTile, campusResources } from './campus.js'
 import { scatterPosts, startTrade, runTrade } from './trade.js'
 import { gatherPercent } from './economy.js'
-import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, starterHarvest, stationFor, takeHarvest, wildHarvest } from './harvest.js'
+import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, pickFarmer, starterHarvest, stationFor, takeHarvest, wildHarvest } from './harvest.js'
 import { normalizeTuning, counters as stockCounters } from './tuning.js'
 import { resolveColors } from './colors.js'
 import { createOrders } from './orders.js'
@@ -130,7 +130,7 @@ export const TYPES = {
   mill:{name:'Mill',kind:'building',wood:50,time:65,radius:.65,hp:380,sight:6,trains:['tools']},
   lumber:{name:'Lumber Camp',kind:'building',wood:50,time:65,radius:.65,hp:380,sight:6,trains:['tools']},
   mine:{name:'Mining Camp',kind:'building',wood:50,time:65,radius:.65,hp:380,sight:6,trains:['tools']},
-  farm:{name:'Farm',kind:'building',wood:65,time:65,radius:.65,hp:320,sight:4,trains:[]},
+  farm:{name:'Farm',kind:'building',wood:65,time:65,radius:1,hp:320,sight:4,trains:[]},
   tools:{name:'Improved Tools',kind:'upgrade',food:50,gold:25,time:120,radius:0},
   age3:{name:'Age III',kind:'upgrade',food:400,gold:250,time:300,radius:0},
   age4:{name:'Age IV',kind:'upgrade',food:700,gold:450,time:450,radius:0},
@@ -382,6 +382,8 @@ function place(g,type,p,x,y,amount=0,progress=1,id=g.next++) {
   return e
 }
 function footprint(g,e,placed) {
+  // A field reserves space for construction, but never blocks a path.
+  if(e.type==='farm')return
   const r=Math.floor(rad(e))
   for (let dy=-r;dy<=r;dy++) for (let dx=-r;dx<=r;dx++) g.blocked[cell(e.x+dx,e.y+dy)]=placed?1:0
   routeCache.delete(g)
@@ -576,7 +578,7 @@ function canPlace(g,p,type,x,y) {
   }
   // Don't trap troops under a new building or block a mine.
   for (const e of g.entities) {
-    if (!living(e)) continue
+    if (!living(e)||(type==='farm'&&isUnit(e))) continue
     // The grid already checked static footprints above. A palisade must
     // be able to meet a watchtower without leaving a whole tile open.
     if((isFence(type)&&e.type==='tower')||(type==='tower'&&isFence(e.type)))continue
@@ -594,9 +596,32 @@ for(let dx=-4;dx<=4;dx++)for(let dy=-4;dy<=4;dy++){
   if(d>=4 && d<=16)stationOffsets.push({dx,dy,d})
 }
 stationOffsets.sort((a,b)=>a.d-b.d)
+// Grid coordinates are world units. A two-unit field exactly meets the
+// next plot's edge, even when the mill was placed on an odd-numbered tile.
+const farmRing=[[0,-2],[2,-2],[2,0],[2,2],[0,2],[-2,2],[-2,0],[-2,-2]]
+function farmSite(g,p,x,y) {
+  const point={x,y}
+  // Entities are in ID order, so ties favor the first foundation.
+  const anchor=(type,r)=>closest(point,g.entities,
+    e=>e.p===p.id&&e.type===type&&living(e)&&d2(point,e)<=r*r)
+  const mill=anchor('mill',4.5)
+  if(mill&&d2(point,mill)<=1){
+    for(const [dx,dy] of farmRing){
+      const a=mill.x+dx,b=mill.y+dy
+      if(canPlace(g,p,'farm',a,b))return {x:a,y:b}
+    }
+    return null
+  }
+  const ref=mill||anchor('farm',3.5)
+  const align=(v,base)=>base+2*Math.round((v-base)/2)
+  x=ref?align(x,ref.x):roundTile(x)
+  y=ref?align(y,ref.y):roundTile(y)
+  return canPlace(g,p,'farm',x,y)?{x,y}:null
+}
 export function buildSite(g,pid,type,x,y) {
   const p=g.players[pid]
   if(!p||p.dead||!Number.isFinite(x)||!Number.isFinite(y)||!inside(x,y))return null
+  if(type==='farm')return farmSite(g,p,x,y)
   x=roundTile(x);y=roundTile(y)
   const replace=gateUpgrade(g,pid,type,x,y)
   if(replace&&p.age>=defenses[type].age&&g.masks[pid][cell(x,y)]===2)return {x,y,replace:replace.id}
@@ -813,6 +838,8 @@ export function command(g,pid,c) {
     const site=buildSite(g,pid,c.type,c.x,c.y)
     if(!site) return 'Choose a clear, visible site'
     if(!enough(p,c.type)) return 'Need more resources'
+    const planter=c.type==='farm'&&pickFarmer(g,workers,site,c.append)
+    if(c.type==='farm'&&!planter)return 'Select another villager to plant this farm'
     pay(p,c.type)
     if(site.replace){
       target=g.ids[site.replace]
@@ -820,6 +847,7 @@ export function command(g,pid,c) {
       Object.assign(target,{type:c.type,maxHp,hp:Math.round(maxHp*.12),progress:0})
     }else target=place(g,c.type,pid,site.x,site.y,0,0)
     if(site.node)target.resourceId=site.node
+    if(planter)return order(planter,{kind:'build',target:target.id})
   } else if(c.kind==='target'){
     target=Number.isInteger(c.target)&&g.ids[c.target]
     if(!living(target)) return 'Target lost'
@@ -849,7 +877,7 @@ export function command(g,pid,c) {
       return
     }
     if(!workers.length) return 'Select a villager first'
-    if(target.type==='farm' && target.progress===1 && target.hp===target.maxHp)return assignFarm(g,target,workers,order)
+    if(target.type==='farm' && (target.progress<1 || target.hp===target.maxHp))return assignFarm(g,target,workers,order)
     if(target.p===pid && (!isBuilding(target)||target.hp>=target.maxHp)) return 'No repairs needed'
   } else return 'Invalid order'
   for(const u of workers)order(u,target.p<0?gatherOrder(target):{kind:'build',target:target.id})
@@ -940,7 +968,13 @@ function workOn(g,p,u,orderInfo) {
     hunt(g,u,b,effect)
     return
   }
-  if(!contact(u,b,1.05)){
+  if(b.type==='farm'){
+    // Work can start on crossing the field edge. Keep walking a few
+    // steps so neighboring farmers are clearly inside their own plots.
+    const distance=d2(u,b)
+    if(distance>sq(.55)&&walk(g,u,b)){order(u,null);return}
+    if(distance>1)return
+  }else if(!contact(u,b,1.05)){
     if(walk(g,u,b)) order(u,null)
     return
   }
@@ -1256,15 +1290,20 @@ const levels={
   hard:{think:12,workers:14,first:740,wave:400,age:580,second:1150}
 }
 function botSpot(g,p,b,type){
+  if(type==='farm'){
+    const mill=g.entities.find(e=>e.p===p.id&&e.type==='mill'&&living(e)&&e.progress===1&&canBuild(g,p.id,type,e.x,e.y))
+    if(mill)return {x:mill.x,y:mill.y}
+  }
+  const valid=(x,y)=>type==='farm'?canBuild(g,p.id,type,x,y):canPlace(g,p,type,x,y)
   const dir=b.y>40?-1:1
   const spots=type==='tower' ? [[0,7],[-4,7],[4,7]] : [[4,-1],[-4,-3],[1,5],[-3,5],[6,-2],[7,1],[-7,-3],[5,7],[-5,7],[0,-9]]
   for(const [dx,dy] of spots) {
     const x=b.x+dir*dx,y=b.y+dir*dy
-    if(canPlace(g,p,type,x,y)) return {x,y}
+    if(valid(x,y)) return {x,y}
   }
   for(let trial=0;trial<32;trial++){
     const x=b.x+Math.floor(rand(g)*19)-9,y=b.y+Math.floor(rand(g)*19)-9
-    if(canPlace(g,p,type,x,y)) return {x,y}
+    if(valid(x,y)) return {x,y}
   }
 }
 function raidTarget(g,p,keep,enemies){

@@ -229,6 +229,7 @@ impl Game {
             .filter(|u| !matches!(u.action, Action::Shelter(_)))
             .min_by_key(|e| match e.action {
                 Action::Idle => 0,
+                Action::Gather(id) if self.entities[id as usize].kind == Farm => 3,
                 Action::Gather(_) => 1,
                 _ => 2,
             })?
@@ -260,19 +261,8 @@ impl Game {
                 .find(|b| b.kind == Mill)
                 .map(pos)
             {
-                for (dx, dy) in [
-                    (2., 0.),
-                    (-2., 0.),
-                    (0., 2.),
-                    (0., -2.),
-                    (2., 2.),
-                    (-2., 2.),
-                    (2., -2.),
-                    (-2., -2.),
-                ] {
-                    if self.build_for(p, &[builder], kind, x + dx, y + dy).is_ok() {
-                        return None;
-                    }
+                if self.build_for(p, &[builder], kind, x, y).is_ok() {
+                    return None;
                 }
             }
         }

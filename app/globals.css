@@ -807,3 +807,8 @@ dialog:has(.tt-tree){width:min(96vw,940px);max-height:94dvh;padding:26px 30px 24
 .win-options svg{width:17px;color:var(--gold)}
 .win-options:has(:checked) label{color:var(--gold)}
 @media(max-width:700px){.win-options{flex-wrap:wrap;text-align:center;gap:4px}.win-options span{font-size:.81rem}}
+
+.clan .clan-flavor{display:block;color:#f4e7cb;max-width:98%;padding:0 3px;font-size:clamp(10px,.79vw,12px);line-height:1.15;letter-spacing:0;text-align:center;text-transform:none;font-weight:500;text-wrap:balance;text-shadow:0 1px 3px #091521}
+.clan:before{background:linear-gradient(to top,#06131f 3%,#08131efb 19%,#08131ed1 28%,#08131e73 39%,transparent 58%)}
+@media(max-width:1100px){.clan .clan-flavor{min-height:2.3em;display:flex;align-items:center;justify-content:center}}
+@media(max-height:615px) and (min-width:741px){.clan .clan-flavor{display:none}}

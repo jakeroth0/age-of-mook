@@ -12,6 +12,9 @@ const out = process.argv[2] ? resolve(process.argv[2]) : resolve(root,'outputs/A
 if (!out.toLowerCase().endsWith('.zip')) throw new Error('Choose a .zip output file.')
 const read = name => readFileSync(resolve(root,name))
 const files = new Map()
+// Leave development links and proposed artwork in the repository.
+files.set('CLANS.md', Buffer.from(read('docs/CLANS.md').toString().split('## Ideas for future art')[0]
+  .replace(' The mill decorations at the end are ideas for future artwork.', '')))
 for (const name of ['README.txt','Play-Age-of-Mook.command','Play-Age-of-Mook.cmd','Host-Age-of-Mook.command','Host-Age-of-Mook.cmd','server.mjs','address.mjs']) {
   const bytes = read('offline/' + name)
   files.set(name, name.endsWith('.cmd') ? Buffer.from(bytes.toString().replace(/\r?\n/g,'\r\n')) : bytes)

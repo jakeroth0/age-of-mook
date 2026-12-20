@@ -3,9 +3,14 @@ use super::*;
 mod combat_fx;
 
 pub(super) struct Ground {
-    tile: Vec<u32>,
-    soil: Vec<u32>,
+    tile: Vec<Texel>,
+    soil: Vec<Texel>,
     bend: Vec<f32>,
+    // The terrain is immutable. Reuse the last view between camera moves
+    // unless the visibility mask changed. All entities are painted later.
+    view: Option<(f32, f32, f32, bool)>,
+    visibility: Vec<u8>,
+    background: Vec<u32>,
 }
 impl Ground {
     pub(super) fn new() -> Self {
@@ -89,12 +94,41 @@ impl Ground {
                 (t * 5.).sin() * 0.36 + (t * 13.).sin() * 0.11 + (t * 31.).cos() * 0.038
             })
             .collect();
-        Self { tile, soil, bend }
+        // The ground has twice as many samples along its vertical axis.
+        // Filter adjacent rows before minification to keep small highlights
+        // from blinking whenever a slow pan crosses a texture row.
+        let filter = |pixels: Vec<u32>| {
+            pixels
+                .iter()
+                .enumerate()
+                .map(|(i, &p)| {
+                    Texel::from_rgb(p).mix(Texel::from_rgb(pixels[(i + 512) % pixels.len()]), 128)
+                })
+                .collect()
+        };
+        Self {
+            tile: filter(tile),
+            soil: filter(soil),
+            bend,
+            view: None,
+            visibility: Vec::new(),
+            background: Vec::new(),
+        }
     }
     #[inline]
-    fn pasture(&self, x: f32, y: f32, u: i32, v: i32) -> u32 {
-        let k = (((v & 511) * 512) + (u & 511)) as usize;
-        let col = self.tile[k];
+    fn pasture(&self, x: f32, y: f32, u: f32, v: f32) -> u32 {
+        let iu = u.floor() as i32;
+        let iv = v.floor() as i32;
+        let du = ((u - iu as f32) * 256.) as u64;
+        let dv = ((v - iv as f32) * 256.) as u64;
+        let sample = |data: &[Texel]| {
+            let row = |j: i32| {
+                let k = ((j & 511) * 512) as usize;
+                data[k + (iu & 511) as usize].mix(data[k + ((iu + 1) & 511) as usize], du)
+            };
+            row(iv).mix(row(iv + 1), dv).rgb()
+        };
+        let col = sample(&self.tile);
         let a = x - 40.;
         let b = y - 40.;
         let base = a.abs().min(b.abs()).min((a.abs() - b.abs()).abs() * 0.72);
@@ -106,12 +140,12 @@ impl Ground {
         let road = (a + wave((y * 47.) as i32))
             .abs()
             .min((b + wave((x * 47.) as i32)).abs())
-            .min((u as f32 / 46.67 + wave(v)).abs())
-            .min((v as f32 / 48.08 - 56.57 + wave(u)).abs());
+            .min((u / 46.67 + wave(iv)).abs())
+            .min((v / 48.08 - 56.57 + wave(iu)).abs());
         let d = road + grain * 0.0028;
         let verge = ((0.65 - d) * 629.).clamp(0., 216.) - (1. - road * 7.).max(0.) * 52.;
         let rut = (1. - (road + grain * 0.0006 - 0.26).abs() * 9.).clamp(0., 1.);
-        let dirt = blend(self.soil[k], 0xf1d2a5, (rut * 127.) as u32);
+        let dirt = blend(sample(&self.soil), 0xf1d2a5, (rut * 127.) as u32);
         blend(col, dirt, verge as u32)
     }
 }
@@ -119,12 +153,16 @@ fn tile(x: f32, y: f32) -> usize {
     (y.clamp(0., 79.99) as usize) * 80 + (x.clamp(0., 79.99) as usize)
 }
 impl App {
-    pub(super) fn project(&self, x: f32, y: f32) -> (i32, i32) {
+    pub(super) fn project_f32(&self, x: f32, y: f32) -> (f32, f32) {
         let (a, b) = (x - self.cam.0, y - self.cam.1);
         (
-            640 + ((a - b) * 33. * self.zoom).round() as i32,
-            310 + ((a + b) * 17. * self.zoom).round() as i32,
+            640. + (a - b) * 33. * self.zoom,
+            310. + (a + b) * 17. * self.zoom,
         )
+    }
+    pub(super) fn project(&self, x: f32, y: f32) -> (i32, i32) {
+        let (u, v) = self.project_f32(x, y);
+        (u.round() as i32, v.round() as i32)
     }
     pub(super) fn unproject(&self, (x, y): (i32, i32)) -> (f32, f32) {
         let (dx, dy) = (
@@ -163,34 +201,45 @@ impl App {
             }
         }
     }
-    fn visible(&self, e: &Entity) -> bool {
+    pub(super) fn visible(&self, e: &Entity) -> bool {
         e.hp > 0
             && !e.sheltered
             && (e.p == self.me
                 || self.seen[tile(e.x, e.y)] == 2
                 || e.p >= 6 && self.seen[tile(e.x, e.y)] == 1)
     }
-    fn position(&self, e: &Entity) -> (i32, i32) {
+    fn world_position(&self, e: &Entity) -> (f32, f32) {
+        if !troop(e.kind) {
+            return (e.x, e.y);
+        }
         let (x, y) = self
             .previous
             .get(e.id as usize)
             .copied()
             .unwrap_or((e.x, e.y));
-        self.project(x + (e.x - x) * self.phase, y + (e.y - y) * self.phase)
+        (x + (e.x - x) * self.phase, y + (e.y - y) * self.phase)
     }
     pub(super) fn hit(&self) -> Option<u32> {
         let mut best = (1.01f32, None);
+        let mut plot = None;
+        let pt = self.unproject(self.pos);
         for e in &self.game.entities {
             if !self.visible(e) {
                 continue;
             }
-            let (x, y) = self.position(e);
+            if e.kind == Farm {
+                if (pt.0 - e.x).abs() <= 1. && (pt.1 - e.y).abs() <= 1. {
+                    plot = Some(e.id)
+                }
+                continue;
+            }
+            let (u, v) = self.world_position(e);
+            let (x, y) = self.project(u, v);
             let (w, h) = match e.kind {
                 Wood => (22., 58.),
                 Food | Gold | Stone => (25., 29.),
                 Deer if e.hunted => (20., 17.),
                 Deer => (20., 39.),
-                Farm => (33., 30.),
                 Gate | StoneGate => (25., 54.),
                 Wall | Palisade => (21., 39.),
                 Castle | Monument => (85., 146.),
@@ -212,35 +261,22 @@ impl App {
                 best = (score, Some(e.id))
             }
         }
-        best.1
+        best.1.or(plot)
     }
-    fn grass(&self, c: &mut Canvas, clean: bool) {
-        let (ox, oy) = self.project(0., 0.);
-        let inv = 1. / self.zoom;
-        for j in if clean { 0..H } else { 58..552 } {
-            let yy = (j - oy) as f32 * inv;
-            let by = yy / 34.;
-            for i in 0..W {
-                let xx = (i - ox) as f32 * inv;
-                let bx = xx / 66.;
-                let (x, y) = (by + bx, by - bx);
-                let n = if x >= 0. && x < 80. && y >= 0. && y < 80. {
-                    self.seen[(y as usize) * 80 + x as usize]
-                } else {
-                    0
-                };
-                let mut col = 0x0e202b;
-                if n > 0 {
-                    col = self.terrain.pasture(x, y, xx as i32, (yy * 2.) as i32);
-                    if n == 1 {
-                        col = blend(col, 0x091729, 144)
-                    }
-                } else {
-                    let r = (((i * 171 + j * 713) ^ (j * 7 + i * 9)) & 63) as u32;
-                    col = blend(col, 0x193c4b, r);
-                }
-                c.pixels[(j * W + i) as usize] = col;
-            }
+    fn grass(&mut self, c: &mut Canvas, clean: bool) {
+        let (ox, oy) = self.project_f32(0., 0.);
+        let key = Some((ox, oy, self.zoom, clean));
+        let rows = if clean { 0..H } else { 58..552 };
+        let span = (rows.start * W) as usize..(rows.end * W) as usize;
+        if self.terrain.view == key && self.terrain.visibility == self.seen {
+            c.pixels[span].copy_from_slice(&self.terrain.background);
+        } else {
+            self.paint_terrain(c, rows, ox, oy);
+            self.terrain.view = key;
+            self.terrain.visibility.clear();
+            self.terrain.visibility.extend_from_slice(&self.seen);
+            self.terrain.background.clear();
+            self.terrain.background.extend_from_slice(&c.pixels[span]);
         }
         for &(x, y) in &self.landmarks {
             let (a, b) = self.project(x, y);
@@ -260,6 +296,34 @@ impl App {
             }
         }
     }
+    fn paint_terrain(&self, c: &mut Canvas, rows: std::ops::Range<i32>, ox: f32, oy: f32) {
+        let inv = 1. / self.zoom;
+        for j in rows {
+            let yy = (j as f32 + 0.5 - oy) * inv;
+            let by = yy / 34.;
+            for i in 0..W {
+                let xx = (i as f32 + 0.5 - ox) * inv;
+                let bx = xx / 66.;
+                let (x, y) = (by + bx, by - bx);
+                let n = if x >= 0. && x < 80. && y >= 0. && y < 80. {
+                    self.seen[(y as usize) * 80 + x as usize]
+                } else {
+                    0
+                };
+                let mut col = 0x0e202b;
+                if n > 0 {
+                    col = self.terrain.pasture(x, y, xx, yy * 2.);
+                    if n == 1 {
+                        col = blend(col, 0x091729, 144)
+                    }
+                } else {
+                    let r = (((i * 171 + j * 713) ^ (j * 7 + i * 9)) & 63) as u32;
+                    col = blend(col, 0x193c4b, r);
+                }
+                c.pixels[(j * W + i) as usize] = col;
+            }
+        }
+    }
     pub(super) fn field(&mut self, c: &mut Canvas) {
         self.paint_field(c, false)
     }
@@ -274,22 +338,32 @@ impl App {
         let mut barriers = [false; 6400];
         let z = self.zoom;
         for e in &self.game.entities {
-            if self.visible(e) {
+            if e.kind != Farm && self.visible(e) {
                 if matches!(e.kind, Palisade | Wall | Gate | StoneGate) {
                     barriers[tile(e.x, e.y)] = true;
                 }
-                let (x, y) = self.position(e);
-                if (-180..=W + 180).contains(&x) && (0..=870).contains(&y) {
-                    sprites.push((y, x, e.id))
+                let (u, v) = self.world_position(e);
+                let at = self.project_f32(u, v);
+                if (-200. ..=W as f32 + 200.).contains(&at.0)
+                    && (-100. ..=H as f32 + 330.).contains(&at.1)
+                {
+                    sprites.push((u + v, u - v, e.id, at))
                 }
             }
         }
-        sprites.sort_unstable();
+        // Sort on the ground plane. Screen-space ties otherwise change order
+        // whenever the camera crosses a pixel and make overlapping walls pop.
+        sprites.sort_unstable_by(|a, b| {
+            a.0.total_cmp(&b.0)
+                .then_with(|| a.1.total_cmp(&b.1))
+                .then_with(|| a.2.cmp(&b.2))
+        });
         let hover = if !clean && self.page == Page::Play && (60..550).contains(&self.pos.1) {
             self.hit()
         } else {
             None
         };
+        self.farmland(c, clean, hover);
         let vertical = |x: f32, y: f32| {
             let count = |dx: f32, dy: f32| {
                 [1., -1.]
@@ -303,7 +377,8 @@ impl App {
             };
             count(0., 1.) > count(1., 0.)
         };
-        for (y, x, id) in sprites {
+        for (_, _, id, at) in sprites {
+            let (x, y) = (at.0.round() as i32, at.1.round() as i32);
             let e = &self.game.entities[id as usize];
             let owned = e.p < 6;
             let selected = !clean && self.selected.contains(&id);
@@ -371,18 +446,22 @@ impl App {
             } else {
                 sprite(e.p, e.kind) + f
             };
-            if e.progress < 1. {
-                let level = c.sprite_construct(s, x, y, z, e.progress, flip);
-                self.scaffold(c, x, y, level, rx);
+            if unit {
+                c.sprite(s, x + dx, y + dy, z, flip, 256);
+                self.support_fx(c, e, x, y);
             } else {
                 let alpha = if !owned && self.seen[tile(e.x, e.y)] < 2 {
                     132
                 } else {
                     256
                 };
-                // Guards can shoot from either side without mirroring the building.
-                c.sprite(s, x + dx, y + dy, z, flip, alpha);
-                if e.kind == Blacksmith {
+                let level = c.world_sprite(s, at, z, e.progress, alpha, flip);
+                if e.progress < 1. {
+                    self.scaffold(c, x, y, level, rx);
+                } else if owned && e.hp * 2 < e.max_hp {
+                    self.fire(c, e, x, y, c.images[s].ay.round() as i32);
+                }
+                if e.kind == Blacksmith && e.progress >= 1. {
                     // Wisps from the forge move with the simulation clock.
                     for n in 0..4 {
                         let t = ((self.game.tick % 80) as f32 + self.phase + n as f32 * 20.) % 80.
@@ -398,11 +477,6 @@ impl App {
                         );
                     }
                 }
-                if unit {
-                    self.support_fx(c, e, x, y);
-                } else if owned && e.hp * 2 < e.max_hp {
-                    self.fire(c, e, x, y, c.images[s].ay);
-                }
             }
             if clean {
                 continue;
@@ -414,7 +488,7 @@ impl App {
             } else {
                 s
             };
-            let top = y - (c.images[health_sprite].ay as f32 * z) as i32 - 9;
+            let top = (at.1 - c.images[health_sprite].ay * z).round() as i32 - 9;
             if owned
                 && (selected
                     || hover == Some(id)
@@ -481,6 +555,7 @@ impl App {
         if let Some(a) = self.cursor {
             if (60..550).contains(&self.pos.1) {
                 match a {
+                    Build(Farm) => self.farm_ghost(c, hover),
                     Build(k @ (Palisade | Wall)) => {
                         let (x, y) = self.unproject(self.drag.unwrap_or(self.pos));
                         let (u, v) = self.unproject(self.pos);
@@ -498,7 +573,14 @@ impl App {
                             if hidden || !cost.1 || !self.game.free_site(k, a, b, None) {
                                 c.oval(px, py, (30. * z) as i32, (15. * z) as i32, RED, 170, false);
                             }
-                            c.sprite(sprite(self.me, k), px, py, self.zoom, flip, 180);
+                            c.world_sprite(
+                                sprite(self.me, k),
+                                self.project_f32(a, b),
+                                z,
+                                1.,
+                                180,
+                                flip,
+                            );
                         }
                     }
                     Build(k) => {
@@ -522,7 +604,14 @@ impl App {
                             190,
                             false,
                         );
-                        c.sprite(sprite(self.me, k), px, py, self.zoom, flip, 166)
+                        c.world_sprite(
+                            sprite(self.me, k),
+                            self.project_f32(ax, ay),
+                            z,
+                            1.,
+                            166,
+                            flip,
+                        );
                     }
                     Power => {
                         let r = ([4.5, 5.5, 3.5, 5.5, 5., 6.][self.me] * 46.7 * z) as i32;
@@ -538,7 +627,8 @@ impl App {
             self.hint = format!(
                 "{}   /   {}   /   {}",
                 if e.p < 6 { NAMES[e.p] } else { "Wild" },
-                e.variant.map_or(label(e.kind), Variant::name),
+                e.variant
+                    .map_or(self.unit_label(e.p, e.kind), Variant::name),
                 if e.p == self.me && e.kind == Keep && e.hp < e.max_hp {
                     format!("{} / 7 inside   /   Right-click to shelter   /   Shift + right-click to repair",e.garrison)
                 } else if e.p == self.me && e.kind == Keep {
@@ -654,7 +744,7 @@ impl App {
                 for i in 0..401 {
                     let u = ((i + x) & 511) as usize;
                     let v = ((2 * j + y) & 511) as usize;
-                    let base = self.terrain.tile[512 * v + u];
+                    let base = self.terrain.tile[512 * v + u].rgb();
                     c.pixels[((j + y) * W + i + x) as usize] = base;
                 }
             }
