@@ -214,3 +214,29 @@ test('gentle pans do not flip the placement card, and snapping keeps the origina
   for(let i=0;i<30;i++)assert.ok(locate(680+i/10).x>680)
   assert.ok(locate(680,{x:780,y:284}).x<680)
 })
+
+test('the local grid fits the snapped farm, snapped camps and the end of a wall',async()=>{
+  const {gridEdges}=await import('../public/game/build-grid.js')
+  const {preview,add,mask}=setup()
+  const mill=add('mill',40,40)
+  const farm=preview('farm',mill)
+  assert.equal(farm.point.y,mill.y-2)
+  const node=add('gold',33,36,{p:-1})
+  const mine=preview('mine',node)
+  assert.notEqual(cell(mine.point),cell(node))
+  const wall=preview('palisade',spot(32,30),{wallStart:spot(22,30)})
+  assert.ok(wall.points.length>2)
+  for(const {point} of [farm,mine,wall]){
+    const rows=new Set(),columns=new Set()
+    gridEdges(point,mask,(a,b,x,y,level)=>{
+      assert.ok(level>0&&level<=6)
+      assert.equal(Math.abs(x-a)+Math.abs(y-b),1)
+      if(x===a)columns.add(x-point.x)
+      else rows.add(y-point.y)
+    })
+    const extent=point.type==='farm'?1:.5
+    for(const set of [rows,columns])for(const offset of [-extent,extent])assert.ok(set.has(offset))
+  }
+  mask.fill(1)
+  gridEdges(farm.point,mask,()=>assert.fail('grid outside current vision'))
+})

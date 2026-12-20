@@ -345,6 +345,20 @@ impl Canvas {
         opacity: u32,
         flip: bool,
     ) -> i32 {
+        self.world_sprite_in(id, (x, y), scale, progress, opacity, flip, 0..W)
+    }
+    // Split rails keep the same subpixel texture coordinates on both sides
+    // of the cut. Only the framebuffer span changes.
+    pub fn world_sprite_in(
+        &mut self,
+        id: usize,
+        (x, y): (f32, f32),
+        scale: f32,
+        progress: f32,
+        opacity: u32,
+        flip: bool,
+        columns: std::ops::Range<i32>,
+    ) -> i32 {
         let i = &self.images[id];
         let line = (y - i.ay * scale * progress).round() as i32;
         if i.w == 0 || scale <= 0. {
@@ -366,7 +380,8 @@ impl Canvas {
         } else {
             i.ax
         };
-        let (l, r, u0) = bounds(x - anchor * scale, i.w, W);
+        let (origin, end, u0) = bounds(x - anchor * scale, i.w, W);
+        let (l, r) = (origin.max(columns.start), end.min(columns.end));
         let (t, b, v0) = bounds(y - i.ay * scale, i.h, H);
         if l >= r || t >= b {
             return line;
@@ -395,7 +410,7 @@ impl Canvas {
             } else {
                 opacity
             };
-            let mut u = u0;
+            let mut u = u0 + (l - origin) * du;
             for dst in &mut self.pixels[(row * W + l) as usize..(row * W + r) as usize] {
                 let (sx, f) = axis(u, i.w);
                 u += du;

@@ -1,4 +1,4 @@
-AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.5
+AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.6
 
 START HERE
 
@@ -18,6 +18,14 @@ SKIRMISH   /   PLAY OFFLINE
 Pick a clan, map and match type, then click Start battle. All skirmish
 assets are included, so you can play against bots without a connection
 or any extra software. Try a clan power under View roster.
+
+BUILDING ON THE MAP
+
+Choose a building to see the square grid around the site. Farms cover
+2 by 2 tiles. Select several villagers and click the mill with the
+farm tool to fill the ring, one plot per order. A new building wears
+a path to a nearby completed building. Felled trees leave stumps and
+spent mines leave rubble. These ground marks do not affect travel.
 
 BATTLEFIELD CONTROLS
 
@@ -57,6 +65,14 @@ In a LAN room, you can change your clan or color until the host starts.
 Manual picks take priority. Auto assigns an unused color if two players
 want the same one. Check the name and shield next to each player before
 starting. Switching teams keeps your color.
+
+BUILDING ON THE MAP
+
+Choose a building to see the square grid around the site. Farms cover
+2 by 2 tiles. Select several villagers and click the mill with the
+farm tool to fill the ring, one plot per order. A new building wears
+a path to a nearby completed building. Felled trees leave stumps and
+spent mines leave rubble. These ground marks do not affect travel.
 
 BATTLEFIELD CONTROLS
 

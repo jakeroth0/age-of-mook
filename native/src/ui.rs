@@ -258,7 +258,6 @@ pub struct App {
     activity: activity::Activity,
     book: clan_book::Book,
     terrain: field::Ground,
-    landmarks: Vec<(f32, f32)>,
     seen: [u8; 6400],
     hint: String,
     tip: String,
@@ -297,7 +296,6 @@ impl App {
             activity: Default::default(),
             book: Default::default(),
             terrain: field::Ground::new(),
-            landmarks: vec![],
             seen: [0; 6400],
             hint: String::new(),
             tip: String::new(),
@@ -324,18 +322,12 @@ impl App {
         self.game.objectives = objectives;
         self.game.set_units(units);
         self.game.set_tuning(self.tuning);
-        self.landmarks = self
-            .game
-            .entities
-            .iter()
-            .filter(|e| e.kind == Keep)
-            .map(|e| (e.x, e.y))
-            .collect();
         self.page = Page::Play;
         self.rate = 1.;
         self.zoom = 1.;
         self.phase = 0.;
         self.seen.fill(0);
+        self.terrain.reset_sites();
         self.previous.clear();
         self.mark = None;
         self.focus();
@@ -364,7 +356,12 @@ impl App {
         self.selected
             .first()
             .and_then(|&i| self.game.entities.get(i as usize))
-            .filter(|e| e.hp > 0 && !e.sheltered)
+            .filter(|e| {
+                e.hp > 0
+                    && !e.sheltered
+                    && (!matches!(e.kind, Wood | Gold | Stone)
+                        || self.seen[e.y as usize * 80 + e.x as usize] == 2)
+            })
     }
     fn voice(&mut self, action: usize) {
         if let Some(e) = self.selected() {

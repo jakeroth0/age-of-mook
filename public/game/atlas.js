@@ -1,7 +1,7 @@
 import {$,maps,showModal,hideModal,dialog,I,sfx} from './common.js'
 import {createGame} from './sim.js'
 import {isCampus,places} from './campus.js'
-import {drawCampusPaths} from './grounds.js'
+import {drawCampusTurf} from './grounds.js'
 import {tradeMarker} from './world.js'
 
 const info={
@@ -67,7 +67,7 @@ function paint(canvas,id,live){
     c.fillStyle='#c2b178'
     c.fillRect(i%80,Math.floor(i/80),1.12,1.12)
   }
-  drawCampusPaths(c,id,true)
+  drawCampusTurf(c,id)
   for(let i=0;i<6400;i++){
     const tile=tiles[i],x=i%80,y=Math.floor(i/80)
     if(tile==='water'){

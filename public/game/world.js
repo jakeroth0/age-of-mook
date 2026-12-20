@@ -5,6 +5,7 @@ import { TYPES, powerFor, vision, schoolTime } from './sim.js'
 import { paintFarms, farmIcon } from './farms.js'
 import {placementInfo,selectionInfo} from './placement.js'
 import {drawPlacementCard} from './placement-hud.js'
+import {constructionGrid} from './build-grid.js'
 import {isFence} from './defenses.js'
 import { drawSprite, drawEffect, spriteSize } from './sprites.js'
 import { currency, drawResource, food } from './currency.js'
@@ -18,7 +19,8 @@ import { drawHaste } from './clanfx.js'
 import { drawBoon, drawCombat, drawRubble } from './combatfx.js'
 import { drawDucks } from './ducks.js'
 import { isCampus } from './campus.js'
-import { drawCampusPaths, paintCampus } from './grounds.js'
+import { drawCampusTurf, paintCampus } from './grounds.js'
+import { createWear } from './trails.js'
 
 const N = 80
 const X = 33, Y = 17
@@ -52,55 +54,6 @@ function polygon(ctx,pts,c) {
   ctx.closePath(); ctx.fillStyle=c; ctx.fill()
 }
 
-// Build a shared road tree from each keep toward the center. Paths find their
-// way across actual bridges, then a curve softens the staircase of the grid.
-function paths(ctx,g,random) {
-  let root=0, best=Infinity
-  for (let i=0;i<N*N;i++) {
-    const d = (i%N-40)**2 + (Math.floor(i/N)-40)**2
-    if(g.tiles[i]!=='water' && d<best) { root=i; best=d }
-  }
-  const dist=new Int16Array(N*N).fill(-1), q=[root]
-  dist[root]=0
-  for(let k=0;k<q.length;k++) {
-    const i=q[k]
-    for (const j of [i+1,i-1,i+N,i-N]) {
-      if(dist[j]!==-1 || Math.abs(i%N-j%N)>1 || g.tiles[j]==='water') continue
-      dist[j]=dist[i]+1; q.push(j)
-    }
-  }
-  ctx.lineCap='round'; ctx.lineJoin='round'
-  for(const s of g.starts || g.entities.filter(e=>e.type==='keep')) {
-    ctx.fillStyle='#fff'; oval(ctx,s.x,s.y,2.45,2.45,'#fff')
-    const route=[]
-    for (let i=cell(s.x,s.y);dist[i]>0;) {
-      if(dist[i]%4===1 || g.tiles[i]==='bridge') {
-        route.push({x:i%N+.5+(random()-.5)*.7,y:Math.floor(i/N)+.5+(random()-.5)*.7})
-      }
-      let cost=Infinity, next=-1
-      for(const j of [i+1,i-1,i+N,i-N]){
-        if(dist[j]!==dist[i]-1 || Math.abs(i%N-j%N)>1) continue
-        const c=(j%N-root%N)**2+(Math.floor(j/N)-Math.floor(root/N))**2 + random()*16
-        if(c<cost) {next=j;cost=c}
-      }
-      if(next===-1) break
-      i=next
-    }
-    route.push({x:root%N+.5,y:Math.floor(root/N)+.5})
-    ctx.beginPath(); ctx.moveTo(s.x,s.y)
-    for(let j=0;j<route.length-1;j++) {
-      const a=route[j],b=route[j+1]
-      ctx.quadraticCurveTo(a.x,a.y,(a.x+b.x)*.5,(a.y+b.y)*.5)
-    }
-    ctx.lineTo(route.at(-1).x,route.at(-1).y)
-    // Encode the cart tracks separately in the red channel. The meandering
-    // center strip is partly reclaimed by grass and both verges wear unevenly.
-    for(const [width,shade] of [[1.65,'#ff000027'],[1.23,'#ff000066'],[.92,'#ff0000c9'],[.63,'#360000'],[.51,'#ff0000']]) {
-      ctx.strokeStyle=shade;ctx.lineWidth=width;ctx.stroke()
-    }
-  }
-}
-
 // A tile mask and a few octaves of smooth value noise are rasterized once
 // per match. No terrain tessellation or per-pixel work runs in the frame loop.
 function field(values,stride,x,y) {
@@ -113,10 +66,8 @@ function paintGround(g,random) {
   const scale=25, w=N*scale
   const texture=buffer(w)
   const c=texture.getContext('2d',{willReadFrequently:true})
-  c.scale(scale,scale)
   const campus=isCampus(g.map)
-  if(!campus)paths(c,g,random)
-  const image=c.getImageData(0,0,w,w), pixels=image.data
+  const image=c.createImageData(w,w), pixels=image.data
   const coast=campus?new Uint8Array(w*w):null
   const noise=Float32Array.from({length:256*256},()=>random()-.5)
   const stride=N+2
@@ -144,8 +95,6 @@ function paintGround(g,random) {
     const displacement=tuft*.31+brush*.11+grain*.12
     const lake=field(wet,stride,a+.5,b+.5)+displacement
     if(campus&&lake>.31)coast[i>>2]=1
-    const path=pixels[i+3]/255
-    const rut=path*(1-pixels[i]/255)
     const beach=hasSand?field(sand,stride,a+.5,b+.5):0
     const light=hills*47+patch*36+tuft*24+brush*16+grain*31
     let r,gc,bl
@@ -165,9 +114,8 @@ function paintGround(g,random) {
       gc=135 + straw*.78 + 14*dry - 46*trees
       bl=53 + straw*.52 + 8*dry - 14*trees
       if(campus){r-=9;bl+=6;if(g.map==='woods'){r-=8;gc-=5;bl+=4}}
-      const wear=clamp(.78+patch*.3+fine*.44+tuft*.53+grain*.41,.38,1)
-      const dust=clamp(path*(wear+.20*rut)+beach*.94+displacement*.57-.025,0,1)
-      const grit=light*.69+grain*24+fine*30-62*rut*wear
+      const dust=clamp(beach*.94+displacement*.57-.025,0,1)
+      const grit=light*.69+grain*24+fine*30
       r+=(206+grit-r)*dust
       gc+=(169+grit*.92-gc)*dust
       bl+=(118+grit*.79-bl)*dust
@@ -178,7 +126,6 @@ function paintGround(g,random) {
     }
     pixels[i]=r;pixels[i+1]=gc;pixels[i+2]=bl;pixels[i+3]=255
   }
-  c.resetTransform()
   c.putImageData(image,0,0)
   if(campus){
     paintCampus(c,g,scale,random)
@@ -295,7 +242,7 @@ function buildTerrain(g) {
     else if(t!=='sand' && n<.68) meadow(c,x,y,random(),random)
   }
   bridges(c,g)
-  return {floor,water}
+  return {floor,water,wear:createWear(g,X,Y)}
 }
 
 function shimmer(ctx,water,time,minX,minY,maxX,maxY) {
@@ -391,7 +338,7 @@ function smallMap(canvas,camera) {
     water:[44,122,151],grass:[116,145,79],sand:[194,174,116],bridge:[166,121,73]
   }
   const resourceColor={stone:'#e2e4ed',deer:'#eda673',wood:'#234731',food:'#ce7670',gold:'#f5ca4d'}
-  // The background includes fog and roads. Markers move on discrete sim
+  // The background includes fog and turf. Markers move on discrete sim
   // ticks, while the camera frame responds immediately to pan and zoom.
   const base=buffer(1), markers=buffer(1), known=new Uint8Array(N*N)
   const wet=[]
@@ -435,7 +382,7 @@ function smallMap(canvas,camera) {
     b.drawImage(tile,0,0)
     if(isCampus(g.map)){
       b.globalAlpha=.63
-      drawCampusPaths(b,g.map,true)
+      drawCampusTurf(b,g.map)
       b.globalAlpha=1
       for(const i of wet) {
         b.fillStyle=g.tiles[i]==='bridge'?'#e3c696':mask[i]===2?'#498cad':'#225d77'
@@ -444,7 +391,7 @@ function smallMap(canvas,camera) {
     }
     b.restore()
   }
-  function plot(g,pid,mask,selected) {
+  function plot(g,pid,mask,selected,objects) {
     const m=markers.getContext('2d')
     m.save()
     m.clearRect(0,0,markers.width,markers.height)
@@ -471,7 +418,7 @@ function smallMap(canvas,camera) {
       m.lineWidth=1.25;m.strokeStyle='#ffde89';m.stroke()
       m.setLineDash([])
     }
-    for(const e of g.entities) {
+    for(const e of objects) {
       const level=mask[cell(e.x,e.y)]
       if(!level|| (e.p>=0&&level!==2))continue
       const x=px(e.x,e.y),y=py(e.x,e.y)
@@ -512,7 +459,7 @@ function smallMap(canvas,camera) {
     for(const id of selected)if(!lastSelected.has(id))return true
     return false
   }
-  function draw(g,pid,mask,sw,sh,selected) {
+  function draw(g,pid,mask,sw,sh,selected,objects) {
     const ratio=Math.min(2,window.devicePixelRatio||1)
     const size=resize(canvas,ctx,ratio)
     if(size.w<=inset*2||size.h<=inset*2){w=0;return}
@@ -537,7 +484,7 @@ function smallMap(canvas,camera) {
     const replot=resized || advanced || g.entities!==lastEntities ||
       g.entities.length!==lastCount || selectionChanged(selected)
     if(replot) {
-      plot(g,pid,mask,selected)
+      plot(g,pid,mask,selected,objects)
       lastTick=g.tick;lastMask=mask;lastSelected=selected
       lastEntities=g.entities;lastCount=g.entities.length
     }
@@ -986,7 +933,8 @@ export function createWorld(canvas,mini) {
     // Give small troops priority over a tree canopy or the keep behind them.
     // In overlapping groups, prefer the sprite closest to the click.
     for(let i=scene.length-1;i>=0;i--) {
-      const {e,x,y,idleY}=scene[i]
+      const {e,x,y,idleY,level}=scene[i]
+      if(level===1&&(e.type==='wood'||e.type==='gold'||e.type==='stone'))continue
       if(e.type==='farm'){
         if(Math.abs(u.x-e.x)<=1&&Math.abs(u.y-e.y)<=1)ground=e
         continue
@@ -1036,7 +984,9 @@ export function createWorld(canvas,mini) {
     // never let an unseen enemy wall influence an exposed gate or its preview.
     const barriers=new Set()
     scene.length=0
-    for(const e of g.entities) {
+    const remembered=terrain.wear.update(mask)
+    const objects=remembered.length?g.entities.concat(remembered):g.entities
+    for(const e of objects) {
       const level=mask[cell(e.x,e.y)]
       if(!level||level<2&&e.p>=0)continue
       if(isFence(e.type))barriers.add(cell(e.x,e.y))
@@ -1052,6 +1002,7 @@ export function createWorld(canvas,mini) {
     const half=N*X,end=N*Y
     c.drawImage(terrain.floor,-half,0,half*2,end*2)
     shimmer(c,terrain.water,time,minX,minY,maxX,maxY)
+    terrain.wear.draw(c,mask,minX,minY,maxX,maxY)
     paintFarms(c,scene,selected,ui.hover,zoom,p=>colorOf(g,p))
     if(restricted) {
       c.save();c.transform(X,Y,-X,Y,0,0)
@@ -1068,6 +1019,7 @@ export function createWorld(canvas,mini) {
     const preview=aiming&&ui.build?placementInfo(g,pid,ui,mask):null
     const info=preview||(active&&!ui.build&&!ui.power&&!ui.spell&&selected.size===1?
       selectionInfo(g,pid,g.ids[ui.selected[0]],mask):null)
+    if(preview)constructionGrid(c,preview.point,mask,zoom,sx,sy)
     if(info)coverage(c,info,zoom)
     const flags=orders(c,g,selected,pid,mask,now,zoom,position)
     for(let i=0;i<scene.length;i++) {
@@ -1174,7 +1126,7 @@ export function createWorld(canvas,mini) {
     shade(c,w,h)
     if(info)drawPlacementCard(c,info,screen(info.point.x,info.point.y),w,h,zoom,
       preview?screen(ui.mouse.x,ui.mouse.y):null)
-    map.draw(g,pid,mask,w,h,selected)
+    map.draw(g,pid,mask,w,h,selected,objects)
   }
   return {camera,draw,point,cameraPoint,screen,hit,interpolate,miniPoint:map.miniPoint}
 }

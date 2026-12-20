@@ -111,6 +111,24 @@ export function farmArt(index) {
 function art(c,index,x,y){
   c.drawImage(farmArt(index),x-72,y-46,144,88)
 }
+
+// Fields belonging to two different mill grids can meet one tile out of
+// alignment. Keep just the exposed halves, in clockwise corner order.
+function openRail(local,e,dx,dy){
+  const x=e.x+dx,y=e.y+dy
+  const neighbor=t=>local.has(e.p+':'+(x-dy*t)+':'+(y+dx*t))
+  if(neighbor(0))return 0
+  return (neighbor(-.5)?0:1)|(neighbor(.5)?0:2)
+}
+function railSegment(c,i,x,y,halves){
+  if(halves===3)return art(c,5+i,x,y)
+  const a=corners[i][0],b=corners[(i+1)%4][0],mid=(a+b)*.5
+  const left=(halves===1)===(a<b)
+  const start=left?-72:mid,end=left?mid:72
+  // The rails are straight in projection. Crop horizontally at the shared
+  // midpoint, preserving the full-resolution texture and the field anchor.
+  c.drawImage(farmArt(5+i),2*(72+start),0,2*(end-start),176,x+start,y-46,end-start,88)
+}
 function outline(c,x,y,color,zoom) {
   c.beginPath()
   for(const [a,b] of corners)c.lineTo(x+a,y+b)
@@ -134,11 +152,13 @@ export function paintFarms(c,scene,selected,hover,zoom,colorOf){
   for(const {e,x,y} of plots)if(e.type==='farm'){
     let marker=false
     for(const [i,[a,b]] of edges.entries()){
-      if(local.has(e.p+':'+(e.x+a)+':'+(e.y+b)))continue
-      art(c,5+i,x,y)
+      const halves=openRail(local,e,a,b)
+      if(!halves)continue
+      railSegment(c,i,x,y,halves)
       if(!marker) {
         const [u,v]=corners[i],[s,t]=corners[(i+1)%4]
-        const px=x+u*.62+s*.38,py=y+v*.62+t*.38
+        const post=(halves&1) ? .38 : .65
+        const px=x+u*(1-post)+s*post,py=y+v*(1-post)+t*post
         c.fillStyle='#402919';c.fillRect(px-2.55,py-6.3,5.1,5.5)
         c.fillStyle=colorOf(e.p);c.fillRect(px-2,py-5.8,4,4.4)
         marker=true

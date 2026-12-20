@@ -538,8 +538,71 @@ pub(super) struct Preview {
 }
 
 impl App {
+    // Draw only over visible terrain. Use the snapped foundation (or the
+    // current wall endpoint), so mouse movement inside a tile cannot move
+    // the lines. No occupancy queries here: neighbors are measurement only.
+    fn placement_grid(&self, c: &mut Canvas, site: &Site) {
+        let (x, y) = site.at;
+        let center = if matches!(site.kind, Palisade | Wall) {
+            (x.floor() + 0.5, y.floor() + 0.5)
+        } else {
+            (x, y)
+        };
+        if !self.in_sight(center) {
+            return;
+        }
+        // A 2×2 field straddles a grid intersection. Stronger lines at
+        // ±1, ±3, … mark neighboring plots. Other buildings center on a cell.
+        let farm = site.kind == Farm;
+        let phase = if farm { 0. } else { 0.5 };
+        let radius = if farm { 5. } else { 4.5 };
+        let (cx, cy) = self.project_f32(center.0, center.1);
+        let rx = radius * 33. * 2f32.sqrt() * self.zoom;
+        let ry = radius * 17. * 2f32.sqrt() * self.zoom;
+        let dx = 1. / (66. * self.zoom);
+        let dy = 1. / (34. * self.zoom);
+        let spacing = 1. / dx.hypot(dy);
+        let limit = radius * radius;
+        let left = (cx - rx).max(0.) as i32;
+        let right = (cx + rx).ceil().min(W as f32) as i32;
+        let top = (cy - ry).max(TOP as f32) as i32;
+        let bottom = (cy + ry).ceil().min(H as f32) as i32;
+        for j in top..bottom {
+            let b = (j as f32 + 0.5 - cy) * dy;
+            for i in left..right {
+                // Inverse of project_f32, sampled at pixel centers. Distance
+                // to the closest line is in screen pixels at every zoom.
+                let a = (i as f32 + 0.5 - cx) * dx;
+                let (u, v) = (b + a, b - a);
+                let r2 = u * u + v * v;
+                if r2 >= limit {
+                    continue;
+                }
+                let (s, t) = ((u - phase).round(), (v - phase).round());
+                let (du, dv) = ((u - phase - s).abs(), (v - phase - t).abs());
+                let dist = du.min(dv) * spacing;
+                if dist >= 2. || !self.in_sight((center.0 + u, center.1 + v)) {
+                    continue;
+                }
+                let plot = farm && (if du < dv { s } else { t }) as i32 & 1 != 0;
+                let fade = ((limit - r2) / (limit - 4.)).min(1.);
+                let alpha = if plot { 131. } else { 93. };
+                let pixel = &mut c.pixels[(j * W + i) as usize];
+                *pixel = blend(*pixel, INK, ((2. - dist).min(1.) * 56. * fade) as u32);
+                *pixel = blend(
+                    *pixel,
+                    0xfff1cc,
+                    ((1.1 - dist).clamp(0., 1.) * alpha * fade) as u32,
+                );
+            }
+        }
+    }
+
     pub(super) fn plan_terrain(&self, c: &mut Canvas, hover: Option<u32>) -> Option<Preview> {
         let site = self.inspect_site(hover)?;
+        if site.id.is_none() {
+            self.placement_grid(c, &site);
+        }
         let info = self.ground_plan(c, &site);
         Some(Preview { site, info })
     }
@@ -549,7 +612,9 @@ impl App {
         if kind == Farm {
             self.farm_ghost(c, pos, !blocked);
         } else {
-            footprint(c, pos, self.zoom * kind.radius(), tint, true);
+            // Collision clearances are fractional. Outline whole grid cells.
+            let half_width = kind.radius().floor() + 0.5;
+            footprint(c, pos, self.zoom * half_width, tint, true);
             c.world_sprite(
                 sprite(self.me, kind),
                 pos,
@@ -733,6 +798,45 @@ mod tests {
     }
 
     #[test]
+    fn grid_tracks_the_snapped_footprint_and_clips_to_current_sight() {
+        let mut app = scenario(3);
+        let mut canvas = Canvas::new();
+        let sample = |app: &App, canvas: &Canvas, u: f32, v: f32| {
+            let (x, y) = app.project(AT.0 + u, AT.1 + v);
+            let at = (y * W + x) as usize;
+            canvas.pixels[at - 1..=at + 1]
+                .iter()
+                .max()
+                .copied()
+                .unwrap()
+        };
+        for zoom in [0.62, 1., 1.72, 2.] {
+            app.zoom = zoom;
+            app.cursor = Some(Build(House));
+            canvas.pixels.fill(INK);
+            let preview = app.plan_terrain(&mut canvas, None).unwrap();
+            assert_eq!(preview.site.at, AT);
+            assert_eq!(sample(&app, &canvas, 0., 0.), INK);
+            let edge = sample(&app, &canvas, 0.5, 0.);
+            let far = sample(&app, &canvas, 3.5, 0.);
+            assert!(edge > far && far > INK);
+            assert_eq!(sample(&app, &canvas, 5.5, 0.), INK);
+
+            app.cursor = Some(Build(Farm));
+            app.seen[tile(32.5, 30.5)] = 1;
+            canvas.pixels.fill(INK);
+            let preview = app.plan_terrain(&mut canvas, None).unwrap();
+            assert_eq!(preview.site.at, AT);
+            assert_ne!(sample(&app, &canvas, 0., 0.), INK);
+            assert_ne!(sample(&app, &canvas, 1., 0.5), INK);
+            assert_eq!(sample(&app, &canvas, 0.5, 0.5), INK);
+            assert_eq!(sample(&app, &canvas, 2., 0.), INK);
+            assert_ne!(sample(&app, &canvas, -2., 0.), INK);
+            app.seen.fill(2);
+        }
+    }
+
+    #[test]
     fn preview_and_selected_weapon_ranges_track_owner_and_age() {
         let mut a = scenario(5);
         a.cursor = Some(Build(Tower));
@@ -751,6 +855,15 @@ mod tests {
         let placed = a.inspect_site(None).unwrap();
         assert_eq!(placed.id, Some(tower));
         assert_eq!(placed.range, plan.range);
+        // Selecting a tower still paints only its attack range. In particular
+        // the construction grid must disappear as soon as the order is given.
+        let mut canvas = Canvas::new();
+        canvas.pixels.fill(INK);
+        a.ground_plan(&mut canvas, &placed);
+        let expected = canvas.pixels.clone();
+        canvas.pixels.fill(INK);
+        a.plan_terrain(&mut canvas, None).unwrap();
+        assert!(canvas.pixels == expected);
 
         let mut a = scenario(4);
         assert_eq!(a.single_site(Tower, AT, None).range, 7.);

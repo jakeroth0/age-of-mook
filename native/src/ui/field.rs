@@ -3,6 +3,8 @@ use super::*;
 mod combat_fx;
 #[path = "placement.rs"]
 mod placement;
+#[path = "settlement.rs"]
+mod settlement;
 
 // A common map symbol for loose relics and the monks bringing them home.
 fn relic_marker(c: &mut Canvas, x: i32, y: i32, owner: Option<u32>) {
@@ -22,9 +24,8 @@ fn relic_marker(c: &mut Canvas, x: i32, y: i32, owner: Option<u32>) {
 pub(super) struct Ground {
     tile: Vec<Texel>,
     soil: Vec<Texel>,
-    bend: Vec<f32>,
-    // The terrain is immutable. Reuse the last view between camera moves
-    // unless the visibility mask changed. All entities are painted later.
+    wear: settlement::Wear,
+    // Cache both ground and anchored wear, excluding troops and sprites.
     view: Option<(f32, f32, f32, bool)>,
     visibility: Vec<u8>,
     background: Vec<u32>,
@@ -104,13 +105,6 @@ impl Ground {
                 soil[l] = blend(soil[l], 0x503822, 117);
             }
         }
-        // Roads have gentle changes of course plus irregular verges.
-        let bend = (0..4096)
-            .map(|i| {
-                let t = i as f32 * std::f32::consts::TAU / 4096.;
-                (t * 5.).sin() * 0.36 + (t * 13.).sin() * 0.11 + (t * 31.).cos() * 0.038
-            })
-            .collect();
         // The ground has twice as many samples along its vertical axis.
         // Filter adjacent rows before minification to keep small highlights
         // from blinking whenever a slow pan crosses a texture row.
@@ -126,44 +120,28 @@ impl Ground {
         Self {
             tile: filter(tile),
             soil: filter(soil),
-            bend,
+            wear: settlement::Wear::default(),
             view: None,
             visibility: Vec::new(),
             background: Vec::new(),
         }
     }
     #[inline]
-    fn pasture(&self, x: f32, y: f32, u: f32, v: f32) -> u32 {
+    fn sample(data: &[Texel], u: f32, v: f32) -> u32 {
         let iu = u.floor() as i32;
         let iv = v.floor() as i32;
         let du = ((u - iu as f32) * 256.) as u64;
         let dv = ((v - iv as f32) * 256.) as u64;
-        let sample = |data: &[Texel]| {
-            let row = |j: i32| {
-                let k = ((j & 511) * 512) as usize;
-                data[k + (iu & 511) as usize].mix(data[k + ((iu + 1) & 511) as usize], du)
-            };
-            row(iv).mix(row(iv + 1), dv).rgb()
+        let row = |j: i32| {
+            let k = ((j & 511) * 512) as usize;
+            data[k + (iu & 511) as usize].mix(data[k + ((iu + 1) & 511) as usize], du)
         };
-        let col = sample(&self.tile);
-        let a = x - 40.;
-        let b = y - 40.;
-        let base = a.abs().min(b.abs()).min((a.abs() - b.abs()).abs() * 0.72);
-        if base > 1.53 {
-            return col;
-        }
-        let wave = |i: i32| self.bend[(i & 4095) as usize];
-        let grain = (col >> 16) as f32 - 134.;
-        let road = (a + wave((y * 47.) as i32))
-            .abs()
-            .min((b + wave((x * 47.) as i32)).abs())
-            .min((u / 46.67 + wave(iv)).abs())
-            .min((v / 48.08 - 56.57 + wave(iu)).abs());
-        let d = road + grain * 0.0028;
-        let verge = ((0.65 - d) * 629.).clamp(0., 216.) - (1. - road * 7.).max(0.) * 52.;
-        let rut = (1. - (road + grain * 0.0006 - 0.26).abs() * 9.).clamp(0., 1.);
-        let dirt = blend(sample(&self.soil), 0xf1d2a5, (rut * 127.) as u32);
-        blend(col, dirt, verge as u32)
+        row(iv).mix(row(iv + 1), dv).rgb()
+    }
+
+    pub(super) fn reset_sites(&mut self) {
+        self.wear = settlement::Wear::default();
+        self.view = None;
     }
 }
 fn tile(x: f32, y: f32) -> usize {
@@ -213,6 +191,9 @@ impl App {
         }
     }
     pub(super) fn visible(&self, e: &Entity) -> bool {
+        if settlement::harvestable(e) && self.seen[tile(e.x, e.y)] == 1 {
+            return self.terrain.wear.remembered(e.id);
+        }
         e.hp > 0
             && !e.sheltered
             && (e.p == self.me
@@ -286,32 +267,17 @@ impl App {
         let key = Some((ox, oy, self.zoom, clean));
         let rows = if clean { 0..H } else { TOP..H };
         let span = (rows.start * W) as usize..(rows.end * W) as usize;
-        if self.terrain.view == key && self.terrain.visibility == self.seen {
+        let changed = self.terrain.wear.update(&self.game.entities, &self.seen);
+        if !changed && self.terrain.view == key && self.terrain.visibility == self.seen {
             c.pixels[span].copy_from_slice(&self.terrain.background);
         } else {
             self.paint_terrain(c, rows, ox, oy);
+            self.paint_wear(c, (ox, oy));
             self.terrain.view = key;
             self.terrain.visibility.clear();
             self.terrain.visibility.extend_from_slice(&self.seen);
             self.terrain.background.clear();
             self.terrain.background.extend_from_slice(&c.pixels[span]);
-        }
-        for &(x, y) in &self.landmarks {
-            let (a, b) = self.project(x, y);
-            if self.seen[tile(x, y)] != 0 {
-                // Feet, hooves and cart wheels wear away grass around the gate.
-                for r in [112., 94., 76., 58.] {
-                    c.oval(
-                        a,
-                        b,
-                        (r * self.zoom) as i32,
-                        (r * 0.49 * self.zoom) as i32,
-                        0xbe955e,
-                        33,
-                        false,
-                    );
-                }
-            }
         }
     }
     fn paint_terrain(&self, c: &mut Canvas, rows: std::ops::Range<i32>, ox: f32, oy: f32) {
@@ -330,7 +296,7 @@ impl App {
                 };
                 let mut col = 0x0e202b;
                 if n > 0 {
-                    col = self.terrain.pasture(x, y, xx, yy * 2.);
+                    col = Ground::sample(&self.terrain.tile, xx, yy * 2.);
                     if n == 1 {
                         col = blend(col, 0x091729, 144)
                     }
@@ -661,6 +627,8 @@ impl App {
                     "Right-click with a villager to harvest".into()
                 } else if e.p < 6 {
                     format!("{} HP", e.hp)
+                } else if settlement::harvestable(e) && self.seen[tile(e.x, e.y)] < 2 {
+                    "Last seen   /   Scout to check reserves".into()
                 } else if e.kind == Deer {
                     format!(
                         "{} food   /   Right-click with a villager to {}",

@@ -4,6 +4,20 @@ This snapshot contains two playable editions. The Windows game runs natively in
 Rust and includes skirmishes against computer opponents. For six human players
 on a local network, use the desktop ZIP edition and its Node.js host.
 
+## The map · 0.4.6
+
+Both editions use an 80 × 80 square grid seen at an angle. When you choose a
+building, a local grid follows its snapped footprint. Each farm covers a
+2 × 2 square. Click a mill repeatedly with available villagers to plant the
+eight surrounding plots. Staggered fields share just the part of the fence
+they have in common.
+
+Open land starts without a road network. Building foundations wear the
+soil and can create a dirt path to a nearby finished building of the same
+player within eight tiles. As villagers harvest, watch for stumps and
+disturbed stone and gold deposits. These marks are visual. They do not
+change movement, resource yields or the cost of a building.
+
 ## The battlefield · 0.4.5
 
 Select the Town Center, a Barracks and a Workshop in turn to see the

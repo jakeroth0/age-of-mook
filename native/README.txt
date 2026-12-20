@@ -1,12 +1,20 @@
 AGE OF MOOK
-Windows skirmish preview 0.4.5  |  64-bit Windows 10 and 11
+Windows skirmish preview 0.4.6  |  64-bit Windows 10 and 11
 
 Extract the folder and open Age-of-Mook.exe. This is an unsigned preview.
 The game runs locally and has no installer or extra runtime to download.
 Choose a clan, choose the match type, then press Enter to begin.
 You control one seat. Bots take the other seats, including your allies.
 For a match with friends on your home network, use the separate
-Age-of-Mook-0.4.5-LAN.zip edition. The host needs Node.js 24.
+Age-of-Mook-0.4.6-LAN.zip edition. The host needs Node.js 24.
+
+BUILDING ON THE MAP
+
+Choose a building to see the square grid around the site. Farms cover
+2 by 2 tiles. Select several villagers and click the mill with the
+farm tool to fill the ring, one plot per order. A new building wears
+a path to a nearby completed building. Felled trees leave stumps and
+spent mines leave rubble. These ground marks do not affect travel.
 
 BATTLEFIELD CONTROLS
 

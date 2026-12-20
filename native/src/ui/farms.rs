@@ -5,6 +5,41 @@ use std::collections::HashSet;
 
 const CORNERS: [(f32, f32); 4] = [(0., -34.), (66., 0.), (0., 34.), (-66., 0.)];
 const EDGES: [(i32, i32); 4] = [(0, -2), (2, 0), (0, 2), (-2, 0)];
+type Plots = HashSet<(usize, u32, u32)>;
+
+// Use exact world positions. Rounding a staged or off-grid building down
+// to a tile would create a false opening through an otherwise visible fence.
+fn plot(p: usize, x: f32, y: f32) -> (usize, u32, u32) {
+    (p, x.to_bits(), y.to_bits())
+}
+
+// Two farms on different mill grids can share just one tile. The low and
+// high bits describe the first and second half of this edge, clockwise.
+fn open_rail(occupied: &Plots, p: usize, x: f32, y: f32, side: usize) -> u8 {
+    let (dx, dy) = EDGES[side];
+    let (dx, dy) = (dx as f32, dy as f32);
+    let neighbor = |t: f32| occupied.contains(&plot(p, x + dx - dy * t, y + dy + dx * t));
+    if neighbor(0.) {
+        return 0;
+    }
+    u8::from(!neighbor(-0.5)) | (u8::from(!neighbor(0.5)) << 1)
+}
+
+fn rail_segment(c: &mut Canvas, at: (f32, f32), z: f32, side: usize, halves: u8) {
+    if halves == 3 {
+        c.scenery(935 + side, at, z, 1., 256);
+        return;
+    }
+    let a = CORNERS[side].0;
+    let b = CORNERS[(side + 1) % 4].0;
+    let mid = (at.0 + (a + b) * 0.5 * z).round() as i32;
+    let columns = if (halves == 1) == (a < b) {
+        0..mid
+    } else {
+        mid..W
+    };
+    c.world_sprite_in(935 + side, at, z, 1., 256, false, columns);
+}
 fn edge(at: (f32, f32), zoom: f32, n: usize) -> (i32, i32) {
     let corner = CORNERS[n % 4];
     (
@@ -44,7 +79,7 @@ impl App {
     }
     pub(super) fn farmland(&self, c: &mut Canvas, clean: bool, hover: Option<u32>) {
         let z = self.zoom;
-        let plots: Vec<_> = self
+        let mut plots: Vec<_> = self
             .game
             .entities
             .iter()
@@ -58,10 +93,15 @@ impl App {
         if !plots.iter().any(|(e, _)| e.kind == Farm) {
             return;
         }
-        let occupied: HashSet<_> = plots
-            .iter()
-            .map(|(e, _)| (e.p, e.x.floor() as i32, e.y.floor() as i32))
-            .collect();
+        // The crop fringe extends over the footpath. Match the LAN ground
+        // layer's back-to-front order regardless of construction sequence.
+        plots.sort_unstable_by(|(a, _), (b, _)| {
+            (a.x + a.y)
+                .total_cmp(&(b.x + b.y))
+                .then_with(|| (a.x - a.y).total_cmp(&(b.x - b.y)))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        let occupied: Plots = plots.iter().map(|(e, _)| plot(e.p, e.x, e.y)).collect();
         for &(e, at) in &plots {
             let part = if e.kind == Mill {
                 if !plots.iter().any(|(f, _)| {
@@ -90,16 +130,18 @@ impl App {
             }
             let col = c.player_color(e.p);
             let mut marked = false;
-            for (i, (dx, dy)) in EDGES.iter().enumerate() {
-                if occupied.contains(&(e.p, e.x.floor() as i32 + dx, e.y.floor() as i32 + dy)) {
+            for i in 0..EDGES.len() {
+                let halves = open_rail(&occupied, e.p, e.x, e.y, i);
+                if halves == 0 {
                     continue;
                 }
-                c.scenery(935 + i, at, z, 1., 256);
+                rail_segment(c, at, z, i, halves);
                 if !marked {
                     let (u, v) = CORNERS[i];
                     let (s, t) = CORNERS[(i + 1) % 4];
-                    let x = (at.0 + (u * 0.62 + s * 0.38) * z).round() as i32;
-                    let y = (at.1 + (v * 0.62 + t * 0.38 - 3.6) * z).round() as i32;
+                    let post = if halves & 1 != 0 { 0.38 } else { 0.65 };
+                    let x = (at.0 + (u * (1. - post) + s * post) * z).round() as i32;
+                    let y = (at.1 + (v * (1. - post) + t * post - 3.6) * z).round() as i32;
                     let r = (z * 2.).round().max(1.) as i32;
                     c.rect((x - r - 1, y - r - 1, 2 * r + 2, 2 * r + 2), 0x402919);
                     c.rect((x - r, y - r, r * 2, r * 2), col);
@@ -134,6 +176,51 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn staggered_fields_only_remove_the_covered_half_of_each_fence() {
+        let mut occupied = Plots::new();
+        for (side, (tx, ty)) in [(1., 0.), (0., 1.), (-1., 0.), (0., -1.)]
+            .into_iter()
+            .enumerate()
+        {
+            let (dx, dy) = EDGES[side];
+            let (x, y) = (30.5 + dx as f32, 40.5 + dy as f32);
+            let exposed = |neighbors: &Plots| open_rail(neighbors, 2, 30.5, 40.5, side);
+            occupied.clear();
+            occupied.insert(plot(1, x, y));
+            occupied.insert(plot(2, x + 0.25, y + 0.25));
+            assert_eq!(exposed(&occupied), 3);
+            occupied.insert(plot(2, x - tx, y - ty));
+            assert_eq!(exposed(&occupied), 2);
+            occupied.insert(plot(2, x + tx, y + ty));
+            assert_eq!(exposed(&occupied), 0);
+            occupied.remove(&plot(2, x - tx, y - ty));
+            assert_eq!(exposed(&occupied), 1);
+            occupied.insert(plot(2, x, y));
+            assert_eq!(exposed(&occupied), 0);
+        }
+    }
+
+    #[test]
+    fn cropped_rails_preserve_subpixel_alignment_and_clip_at_the_viewport() {
+        let mut c = Canvas::new();
+        for (at, zoom) in [((300.41, 201.72), 1.37), ((2.6, 271.5), 0.62)] {
+            for side in 0..4 {
+                c.pixels.fill(INK);
+                rail_segment(&mut c, at, zoom, side, 3);
+                let full = c.pixels.clone();
+                c.pixels.fill(INK);
+                rail_segment(&mut c, at, zoom, side, 1);
+                if at.0 > 100. {
+                    assert!(c.pixels.iter().any(|&px| px != INK));
+                    assert!(c.pixels != full);
+                }
+                rail_segment(&mut c, at, zoom, side, 2);
+                assert!(c.pixels == full, "rail {side} shifted along its join");
+            }
+        }
+    }
 
     #[test]
     fn shift_click_uses_the_visible_preview_then_stops_at_eight_fields() {

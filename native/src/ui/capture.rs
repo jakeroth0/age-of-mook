@@ -37,6 +37,13 @@ impl Site {
         )
     }
     fn put(self, g: &mut Game, p: usize, k: Kind, u: f32, v: f32) -> u32 {
+        // Camera axes rotate the grid 45 degrees. Two-unit camera offsets
+        // overlap square plots. Require the actual placement path for farms.
+        if k == Farm {
+            let (x, y) = self.point(u, v);
+            let (a, b) = g.farm_site(p, x, y).expect("clear farm in capture");
+            return g.spawn(p, k, a, b) as u32;
+        }
         let (x, y) = self.point(u, v);
         assert!((0.0..80.0).contains(&x) && (0.0..80.0).contains(&y));
         g.spawn(p, k, x, y) as u32
@@ -790,6 +797,21 @@ mod tests {
         for shot in SHOTS {
             let mut app = App::new();
             let site = setup(&mut app, shot);
+            let plots: Vec<_> = app
+                .game
+                .entities
+                .iter()
+                .filter(|e| e.kind == Farm)
+                .collect();
+            for (n, plot) in plots.iter().enumerate() {
+                assert_eq!((plot.x.fract(), plot.y.fract()), (0.5, 0.5), "{shot}");
+                for neighbor in &plots[..n] {
+                    assert!(
+                        (plot.x - neighbor.x).abs() >= 2. || (plot.y - neighbor.y).abs() >= 2.,
+                        "overlapping plots in {shot}"
+                    );
+                }
+            }
             let mut weapons = [false; 6];
             let mut attackers = [false; 6];
             for frame in 0..FRAMES {
