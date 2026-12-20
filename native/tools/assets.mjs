@@ -164,22 +164,25 @@ if (!process.argv.includes("--land")) {
   const asset = name => loadImage(fileURLToPath(new URL('../../public/' + name + '.webp', import.meta.url)))
   const [portraits, tony, valley] = await Promise.all(['clans', 'tony', 'valley'].map(asset))
 
-  function card(id, source, w, h, column = 0, columns = 1) {
+  function card(id, source, w, h, column = 0, columns = 1, zoom = 1) {
     const ctx = createCanvas(w, h).getContext('2d')
     ctx.imageSmoothingQuality = 'high'
     const strip = source.width / columns
     // Inset the five-panel sheet so filtering cannot sample a neighbor.
-    const scale = Math.min((strip - (columns > 1 ? 8 : 0)) / w, source.height / h)
+    const scale = Math.min((strip - (columns > 1 ? 8 : 0)) / w, source.height / h) / zoom
     const sw = w * scale, sh = h * scale
     const x = strip * column + (strip - sw) / 2
-    const y = (source.height - sh) * (source === valley ? .5 : .14)
+    const y = zoom > 1 ? 0 : (source.height - sh) * (source === valley ? .5 : .14)
     ctx.drawImage(source, x, y, sw, sh, 0, 0, w, h)
     emit(id, ctx)
   }
 
   for (let clan = 0; clan < factions.length; clan++) {
-    if (factions[clan] === 'josh') card(1000 + clan, tony, 320, 432)
-    else card(1000 + clan, portraits, 320, 432, clan, 5)
+    const solo = factions[clan] === 'josh'
+    const sheet = solo ? tony : portraits, column = solo ? 0 : clan, total = solo ? 1 : 5
+    card(1000 + clan, sheet, 320, 432, column, total)
+    // Small HUD and council badges show a tighter head-and-shoulders crop.
+    card(1060 + clan, sheet, 99, 135, column, total, 1.65)
   }
   savePart('portraits')
   card(1010, valley, 1280, 720)
@@ -191,7 +194,7 @@ if (!process.argv.includes("--land")) {
       emit(base + clan, ctx)
     }
   }
-  assert.equal(ids.size, 295 + grove.length + factions.length*8)
+  assert.equal(ids.size, 295 + grove.length + factions.length*9)
   savePart('currency')
 }
 

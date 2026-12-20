@@ -19,9 +19,12 @@ pub use orders::Waypoint;
 mod research;
 #[path = "sim/specialists.rs"]
 mod specialists;
+#[path = "sim/spells.rs"]
+mod spells;
 pub use frontier::wall_tiles;
 pub use objectives::HOLD_TICKS;
 pub use specialists::Variant;
+pub use spells::{Book, SpellCast};
 #[cfg(test)]
 #[path = "sim/tests.rs"]
 mod tests;
@@ -125,6 +128,9 @@ pub struct Entity {
     foe: Option<u32>,
     delay: u32,
     haste: u32,
+    pub trail_until: u32,
+    pub shield: i32,
+    pub shield_until: u32,
     site: Option<u32>,
     stored: usize,
     build_ticks: u32,
@@ -157,6 +163,7 @@ pub struct Player {
     // Match-local memories. Never consulted for balance or victory.
     pub deeds: u8,
     pub cooldown: u32,
+    pub book: Book,
     pub dead: bool,
     pub team: usize,
     pub relics: usize,
@@ -194,6 +201,7 @@ const FX_TICKS: u32 = 15;
 pub struct Game {
     pub(crate) strikes: std::collections::VecDeque<Strike>,
     pub(crate) casts: [Option<PowerCast>; 6],
+    pub spell_fx: [Option<SpellCast>; 6],
     pub tick: u32,
     pub players: Vec<Player>,
     pub entities: Vec<Entity>,
@@ -431,6 +439,7 @@ impl Game {
                 age_ii_tick: 0,
                 deeds: 0,
                 cooldown: 0,
+                book: Book::default(),
                 dead: mode == 3 && p != human && p != (human + 3) % 6,
                 team: match mode {
                     1 => p / 3,
@@ -447,6 +456,7 @@ impl Game {
         let mut game = Self {
             strikes: std::collections::VecDeque::with_capacity(64),
             casts: [None; 6],
+            spell_fx: [None; 6],
             tick: 0,
             players,
             entities: Vec::with_capacity(1024),
@@ -599,6 +609,9 @@ impl Game {
             foe: None,
             delay: 0,
             haste: 0,
+            trail_until: 0,
+            shield: 0,
+            shield_until: 0,
             site: None,
             stored: 0,
             build_ticks: 0,
@@ -846,6 +859,11 @@ impl Game {
         {
             self.strikes.pop_front();
         }
+        for cast in &mut self.spell_fx {
+            if cast.is_some_and(|fx| self.tick - fx.tick >= 14) {
+                *cast = None;
+            }
+        }
         for cast in &mut self.casts {
             if cast.is_some_and(|fx| self.tick - fx.tick >= FX_TICKS) {
                 *cast = None;
@@ -854,6 +872,10 @@ impl Game {
         for p in 0..6 {
             if self.players[p].dead {
                 continue;
+            }
+            if p == 4 {
+                let player = &mut self.players[p];
+                player.book.advance(player.age);
             }
             self.income(p);
             if p != self.human && (self.tick + 7 * p as u32) % 20 == 1 {
@@ -870,6 +892,9 @@ impl Game {
         }
         for i in 0..self.entities.len() {
             let e = &mut self.entities[i];
+            if e.shield > 0 && e.shield_until < self.tick {
+                e.shield = 0;
+            }
             if e.hp <= 0 || e.p == NEUTRAL || e.sheltered {
                 continue;
             }

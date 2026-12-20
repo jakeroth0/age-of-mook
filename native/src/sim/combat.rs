@@ -43,17 +43,21 @@ impl Game {
             Spear if u.variant == Some(Variant::Guard) => 2.3,
             Archer if u.variant == Some(Variant::Crossbow) => 2.4,
             Siege if u.variant == Some(Variant::Ram) => 1.65,
+            Siege if u.variant == Some(Variant::Behemoth) => 1.35,
             Siege if u.p == 0 && self.players[0].age >= 3 => 1.45,
             Siege => 1.8,
             Trader => 3.25,
             Monk => 3.,
             _ => 2.5,
         };
-        let haste = if u.haste > 0 {
+        let mut haste = if u.haste > 0 {
             1. + 0.35 * self.tuning[6] as f32 / 100.
         } else {
             1.
         };
+        if u.trail_until > 0 && self.tick <= u.trail_until {
+            haste = haste.max(1. + crate::cards::CARDS[3].value as f32 / 100.);
+        }
         let stride = (speed * haste * self.tuning[0] as f32 / (100. * HZ)
             * (self.units[u.kind as usize][0] as f32 / 100.))
             .min(length);
@@ -149,7 +153,13 @@ impl Game {
         if e.hp <= 0 || e.p >= 6 || damage <= 0 {
             return;
         }
-        e.hp = (e.hp - damage).max(0);
+        let absorbed = if self.tick <= e.shield_until {
+            damage.min(e.shield)
+        } else {
+            0
+        };
+        e.shield -= absorbed;
+        e.hp = (e.hp - (damage - absorbed)).max(0);
         if e.hp != 0 {
             return;
         }
@@ -244,6 +254,7 @@ impl Game {
                 },
             ),
             Siege if e.variant == Some(Variant::Ram) => (50., 1., 20),
+            Siege if e.variant == Some(Variant::Behemoth) => (52., 5.5, 40),
             Siege if p == 0 && age >= 3 => (53., 10.5, 45),
             Siege => (34., 9., 30),
             Keep => {
@@ -295,6 +306,7 @@ impl Game {
         let fixed = kind.structure();
         let variant = e.variant;
         let ram = variant == Some(Variant::Ram);
+        let behemoth = variant == Some(Variant::Behemoth);
         if (fixed && e.delay > 0) || (kind == Worker && action == Action::Idle) {
             return;
         }
@@ -306,6 +318,8 @@ impl Game {
             range + 1.5
         } else if kind == Scout {
             4.5
+        } else if behemoth {
+            10.
         } else if kind == Siege && !ram {
             range + 1.5
         } else if variant == Some(Variant::Guard) {
@@ -358,7 +372,8 @@ impl Game {
                         } else if kind == Siege && t.kind.structure() {
                             -80.
                         } else if variant == Some(Variant::Crossbow)
-                            && (t.variant == Some(Variant::Guard) || t.kind == Rider)
+                            && (matches!(t.variant, Some(Variant::Guard | Variant::Behemoth))
+                                || t.kind == Rider)
                         {
                             -8.
                         } else if variant.is_none()
@@ -462,6 +477,7 @@ impl Game {
             1.5
         } else if other.structure() {
             match kind {
+                Siege if behemoth => 2.,
                 Siege => 3.5,
                 Spear if p == 4 => 2.,
                 Archer | Tower | Keep | Castle => 0.6,
@@ -471,7 +487,7 @@ impl Game {
             1.
         };
         let pierce = variant == Some(Variant::Crossbow)
-            && (defender == Some(Variant::Guard) || other == Rider);
+            && (matches!(defender, Some(Variant::Guard | Variant::Behemoth)) || other == Rider);
         let attack_damage = (attack * mult).round() as i32 + if charge || pierce { 10 } else { 0 };
         let armor = self.players[q].bonuses.resistance(kind, other)
             + defender.map_or(0, |v| v.resistance(kind));
@@ -521,7 +537,7 @@ impl Game {
             }
         }
         if kind == Siege && !ram {
-            let splash: Vec<_> = self
+            let mut splash: Vec<_> = self
                 .nearby(a, b, 2.1)
                 .filter(|&k| {
                     k != j
@@ -529,11 +545,24 @@ impl Game {
                         && self.entities[k].dist2(a, b) <= 4.41
                 })
                 .collect();
+            let fraction = if behemoth {
+                // Hit the four nearest enemies, breaking distance ties by id.
+                splash.sort_unstable_by(|&l, &r| {
+                    self.entities[l]
+                        .dist2(a, b)
+                        .total_cmp(&self.entities[r].dist2(a, b))
+                        .then(l.cmp(&r))
+                });
+                splash.truncate(4);
+                0.5
+            } else {
+                0.75
+            };
             for n in splash {
                 let t = &self.entities[n];
                 let armor = self.players[t.p].bonuses.resistance(kind, t.kind)
                     + t.variant.map_or(0, |v| v.resistance(kind));
-                self.hurt(n, ((attack * 0.75).round() as i32 - armor).max(1));
+                self.hurt(n, ((attack * fraction).round() as i32 - armor).max(1));
             }
         }
     }
@@ -549,6 +578,12 @@ impl Game {
         }
         if self.players[p].cooldown > 0 {
             return Err("Power recharging");
+        }
+        if p == 4 {
+            if !self.point_in_sight(p, x, y) {
+                return Err("Scout this area first");
+            }
+            self.players[p].book.spend(5)?;
         }
         let radius = [4.5, 5.5, 3.5, 5.5, 5., 6.][p];
         self.casts[p] = Some(PowerCast {
@@ -577,7 +612,7 @@ impl Game {
                 }
                 continue;
             }
-            if !self.enemy(p, e) {
+            if !self.enemy(p, e) || (p == 4 && !self.point_in_sight(p, e.x, e.y)) {
                 continue;
             }
             if e.kind.unit() {
@@ -592,7 +627,12 @@ impl Game {
                 ([46., 32., 72., 43., 0.][p] * strength * worker).round() as i32,
             );
             let t = &mut self.entities[i];
-            if t.kind.unit() || p == 4 {
+            if t.kind.unit() {
+                // Camera Flash is strongest against static defenses. Keep a
+                // formation's response window even when the whole line is hit.
+                let ticks = if p == 4 { (duration + 1) / 3 } else { duration };
+                t.stun = t.stun.max(ticks);
+            } else if p == 4 && matches!(t.kind, Tower | Castle | Keep) {
                 t.stun = t.stun.max(duration);
             }
             if p == 1 && t.kind.unit() {

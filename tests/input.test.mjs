@@ -61,6 +61,7 @@ function fixture(){
     findArmy:()=>select(army()),findKeep:()=>select([ids[1]]),
     useOrder:order=>{calls.push(order);if(order==='defend')grid='g'},zoom:factor=>cam.zoom*=factor,
     product:(type,batch)=>products.push([type,batch]),clearMode,mode:()=>mode,
+    spellbook:()=>{mode=mode==='book'?'':'book'},armCard:i=>{mode='spell';calls.push(i)},
     setGrid:v=>{grid=v},grid:()=>grid,latest:()=>last,
     ...Object.fromEntries(['fieldMap','powerMode','menu','help','startView','resume','editBindings','cancelTrain','follow','raid','production','deeds']
       .map(name=>[name,()=>calls.push(name)]))
@@ -75,7 +76,7 @@ test('all default bindings use exact modifiers, physical keys and the Meta equiv
     army:'Ctrl+Shift+C',villagers:'Ctrl+Shift+V',screen:'Ctrl+A',all:'Ctrl+Shift+A',military:'F1',
     economy:'F2',tech:'F3',landmarks:'F4',focus:'F5',players:'F6',follow:'Home',reset:'Backspace',
     food:'Ctrl+F',wood:'Ctrl+B',gold:'Ctrl+G',atlas:'M',power:'R',pause:'Pause',attack:'A',stop:'S',
-    hold:'V',patrol:'P',cancelTrain:'Delete',hotkeys:'F9',trader:'Y',age3:'T',tree:'B',defend:'G',unload:'X',stone:'Ctrl+J',deeds:'L'}
+    hold:'V',patrol:'P',cancelTrain:'Delete',hotkeys:'F9',trader:'Y',age3:'T',tree:'B',defend:'G',unload:'X',stone:'Ctrl+J',deeds:'L',spellbook:'K'}
   for(const [id,label] of Object.entries(defaults)){
     assert.equal(binding(id),label)
     assert.equal(actionFor(key(label,{key:'other'})),id)
@@ -132,6 +133,16 @@ test('context grid dispatches Town Center, mixed military buildings, workshop, f
   b.choose(18);b.press('Q')
   b.choose(1);b.press('Q',{repeat:true});b.aim('power');b.press('Q')
   assert.equal(b.products.length,8)
+})
+
+test('a selected Workshop offers the Quakehorn shortcut only to Josh',()=>{
+  for(const faction of ['josh','husky']){
+    const b=fixture()
+    Object.assign(b.g.players[0],{age:3,faction})
+    b.choose(13)
+    b.press('Z')
+    assert.deepEqual(b.products,faction==='josh'?[['behemoth',false]]:[])
+  }
 })
 
 test('villager submenus take precedence over attack and stop and can be cancelled',()=>{
@@ -435,7 +446,7 @@ test('raid and production shortcuts keep patrol and stone mining commands distin
 })
 
 test('new notification shortcuts leave older saved player bindings intact',async()=>{
-  storage.set('aom.bindings.v1',JSON.stringify({army:'Alt+P',town:'J',tree:'L'}))
+  storage.set('aom.bindings.v1',JSON.stringify({army:'Alt+P',town:'J',tree:'L',focus:'K'}))
   const saved=await import('../public/game/keymap.js?old-j-p')
   assert.equal(saved.actionFor(key('J')),'town')
   assert.equal(saved.actionFor(key('Alt+P')),'army')
@@ -443,6 +454,8 @@ test('new notification shortcuts leave older saved player bindings intact',async
   assert.equal(saved.binding('raid'),'Unbound')
   assert.equal(saved.actionFor(key('L')),'tree')
   assert.equal(saved.binding('deeds'),'Unbound')
+  assert.equal(saved.actionFor(key('K')),'focus')
+  assert.equal(saved.binding('spellbook'),'Unbound')
   storage.clear()
 })
 
@@ -489,4 +502,19 @@ test('deed tracker keeps the earned count through replay without replaying old u
   award(me,'heist')
   update(1502,true)
   assert.equal(classes.size,0)
+})
+
+test('only Husky uses hand keys while the spellbook is open; groups survive casting and cancel',()=>{
+  const b=fixture()
+  b.choose(1);b.press('Ctrl+1');b.choose(2);b.press('K');b.press('1')
+  assert.deepEqual(b.ids(),[1])
+  b.g.players[0].book={hand:[0,1,2]}
+  b.choose(3);b.press('K');b.press('1',{repeat:true});b.press('1')
+  assert.deepEqual(b.ids(),[3])
+  b.press('Escape');b.press('K');b.press('2');b.press('Escape')
+  b.press('K');b.press('3',{code:'Numpad3'});b.press('Escape')
+  assert.deepEqual(b.calls,[0,1,2])
+  assert.deepEqual(b.ids(),[3])
+  b.press('K');b.press('K');b.press('1')
+  assert.deepEqual(b.ids(),[1])
 })

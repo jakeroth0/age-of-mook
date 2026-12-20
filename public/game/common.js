@@ -14,7 +14,13 @@ export const factions=Object.keys(clans)
 export const maps={campus:'Drillfield',pond:'Duck Pond',woods:'Stadium Woods',valley:'Green Valley',river:'Split River',isles:'The Isles'}
 export const levels={easy:'Easy',standard:'Standard',hard:'Hard'}
 export const portrait=f=>(f==='josh'?'--art:url(/tony.webp);--crop:cover;--offset:50%':'--offset:'+(factions.indexOf(f)*25)+'%')+';--tone:'+clans[f].accent
-export const badge=f=>'<span class="badge" style="'+portrait(f)+'"></span>'
+// The small badge zooms in on the face. The five-person strip is 800%
+// wide, so the left edge for each centered crop is 30 + 160 * column.
+export const badge=f=>{
+  const solo=f==='josh'
+  const center=solo?50:(30+160*factions.indexOf(f))/7
+  return '<span class="badge" style="'+portrait(f)+';--face:'+(solo?160:800)+'%;--center:'+center+'%"></span>'
+}
 export const iconButton=(id,icon,label,extra='')=>'<button class="icon-button" id="'+id+'" title="'+label+'" aria-label="'+label+'" '+extra+'>'+I(icon)+'</button>'
 export const soundtrack=createSoundscape({read,save})
 let ctx, sound=read('sound','1')==='1'

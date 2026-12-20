@@ -10,7 +10,7 @@ const militaryTypes=['barracks','range','stable','workshop','school']
 const training={barracks:'spear',range:'archer',stable:'rider',workshop:'siege'}
 const specialist={spear:'guard',archer:'crossbow',siege:'ram'}
 export const troopKeys={spear:'Q',archer:'W',rider:'E',siege:'T'}
-export function militaryGrid(selection){
+export function militaryGrid(selection,faction){
   if(!militaryTypes.includes(selection[0]?.type))return null
   const buildings=selection.filter(e=>e.progress===1&&e.p===selection[0].p)
   const types=new Set(buildings.map(e=>training[e.type]).filter(Boolean))
@@ -21,6 +21,7 @@ export function militaryGrid(selection){
   // and Tab narrows them to a site with a single specialist choice.
   const extra=!automatic&&units.length===1&&specialist[units[0]]
   if(extra){units.push(extra);keys[extra]='F'}
+  if(extra==='ram'&&faction==='josh'){units.push('behemoth');keys.behemoth='Z'}
   return {automatic,units,keys}
 }
 export const plans={
@@ -89,6 +90,7 @@ export function battleKeys(api){
       else notice(age===1?'Advance to Age II first.':'Already in Age IV.')
     },
     deeds:()=>api.deeds(),
+    spellbook:()=>{if(g.players[pid].book)api.spellbook()},
     production:()=>api.production(),
     raid:()=>api.raid(),
     tree:()=>useOrder('tree'),
@@ -106,7 +108,7 @@ export function battleKeys(api){
     const selection=at(),head=selection[0]
     if(!head||head.p!==pid||mode())return false
     if(building(head)){
-      const troops=militaryGrid(selection)
+      const troops=militaryGrid(selection,g.players[pid].faction)
       if(troops){
         const choice=troops.units.find(t=>code==='Key'+troops.keys[t]||code==='Key'+troopKeys[t])
         if(!choice)return false
@@ -149,7 +151,9 @@ export function battleKeys(api){
     const fire=fn=>{e.preventDefault();if(!e.repeat)fn()}
     const d=/^(Digit|Numpad)([0-9])$/.exec(code)?.[2]
     if(d!==undefined){
-      if(alt&&!macro&&!ctrl&&!shift&&d!=='0'){
+      if(!macro&&!alt&&!ctrl&&!shift&&mode()==='book'&&/^[1-3]$/.test(d)){
+        fire(()=>api.armCard(Number(d)-1))
+      }else if(alt&&!macro&&!ctrl&&!shift&&d!=='0'){
         fire(()=>{
           let aborted=false
           const ran=runMacro(d,x=>{
@@ -199,7 +203,7 @@ export function battleKeys(api){
     let action=actionFor(e)
     if(!shift&&ctrl&&!alt)action=code==='KeyH'?'town':code==='KeyM'?'army':action
     if(!action&&!ctrl&&!shift&&!alt&&code==='KeyI'&&binding('idle')==='.')action='idle'
-    if(macro&&['hotkeys','pause','atlas','players','follow','tree','production','raid','deeds'].includes(action))return
+    if(macro&&['hotkeys','pause','atlas','players','follow','tree','production','raid','deeds','spellbook'].includes(action))return
     if(action&&Object.hasOwn(actions,action))fire(actions[action])
   }
   return e=>handle(e)

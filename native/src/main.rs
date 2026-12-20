@@ -1,4 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod cards;
 mod deeds;
 mod draw;
 mod paths;

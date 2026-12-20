@@ -121,7 +121,8 @@ test('all six seats replay monk training, rally targets, cancellations and queue
      {kind:'train',id:37,type:'saws'},{kind:'train',id:37,type:'mooksPath2'},
      {kind:'target',ids:[6],target:37,repair:true},{kind:'unload',id:37}],
     [{...building('wall'),x2:15.5,y2:46.5},...['gate','stonegate','palisade','monument','castle','blacksmith','farm'].map(building)],
-    [building('university'),{kind:'train',id:4,type:'guard'},{kind:'train',id:9,type:'crossbow'},{kind:'train',id:7,type:'ram'}]
+    [building('university'),{kind:'train',id:4,type:'guard'},{kind:'train',id:9,type:'crossbow'},{kind:'train',id:7,type:'ram'},
+     {kind:'train',id:8,type:'behemoth'},{kind:'spell',slot:2,card:5,x:25.6,y:32},{kind:'cycle',slot:0,card:0}]
   ]
   const batches=[orders,unitOrders,...expansion,...[true,false].map(append=>unitOrders.map(c=>({...c,append})))]
   const sync={op:'sync',code,since:0}
@@ -163,6 +164,9 @@ test('invalid IDs, patrol points and queue flags reject the entire network comma
   const hold={kind:'hold',ids:[1]}
   const invalid=[
     {kind:'train',type:'age4',id:9,branch:2},{kind:'train',type:'constructor',id:9},
+    {kind:'cycle',slot:3,card:0},{kind:'cycle',slot:0,card:-1},{kind:'cycle',slot:0,card:6},
+    {kind:'spell',slot:-1,card:0,x:1,y:1},{kind:'spell',slot:0,card:0,x:1},
+    {kind:'spell',slot:0,card:.5,x:1,y:1},{kind:'spell',slot:0,card:0,x:1,y:1,append:true},
     {kind:'unload',id:0},{kind:'train',type:'forged',id:2,branch:1},
     {kind:'build',type:'farm',x:15,y:12,ids:[1],x2:19,y2:16},
     {kind:'build',type:'palisade',x:15,y:12,ids:[1],x2:19},

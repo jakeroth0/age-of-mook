@@ -144,7 +144,8 @@ test('all attack powers scale damage, stun, radius and cooldown without changing
     issue(cast)
     assert.equal(p.cooldown,power.cd/2)
     assert.equal(enemy.maxHp-enemy.hp,Math.round((power.damage||0)/2))
-    assert.equal(enemy.stun,(power.stun||0)*2)
+    assert.equal(enemy.stun,faction==='husky'?40:(power.stun||0)*2)
+    if(faction==='husky')assert.equal(stats.stun,120) // six-second defense blind at double duration
     advance(5)
     tune({})
     assert.equal(p.cooldown,power.cd-10)

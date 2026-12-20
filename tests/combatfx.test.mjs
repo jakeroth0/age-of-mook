@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {createGame, command, tick} from '../public/game/sim.js'
 import {drawCombat, drawBoon} from '../public/game/combatfx.js'
 import {installMuster,paintMuster,frameFor} from '../public/game/muster.js'
-import {drawEffect} from '../public/game/sprites.js'
+import {drawEffect,drawSprite,spriteSize} from '../public/game/sprites.js'
 
 // The desktop client and offline archive both run on Canvas 2D.
 globalThis.document={createElement:()=>createCanvas(1,1)}
@@ -63,6 +63,34 @@ test('artillery leaves its muzzle, follows an arc, hits, smolders and then disap
   assert.equal(render(16).all,0)
   assert.equal(render(-.01).all,0)
   assert.deepEqual(render(6.45).pixels(),render(6.45).pixels())
+})
+
+test('Quakehorn shares its menu silhouette with the field and holds its jaw open during faultfire',()=>{
+  const unit={type:'siege',variant:'behemoth',faction:'josh',id:1,hit:10,hp:500,maxHp:500}
+  const menu={type:'behemoth',faction:'josh',id:1,hit:-100}
+  assert.deepEqual(spriteSize(unit),spriteSize(menu))
+  assert.ok(spriteSize(unit).height>2*spriteSize({type:'spear'}).height)
+  const pose=(age,actor=unit,moving=false)=>{
+    const c=createCanvas(180,125).getContext('2d')
+    c.translate(90,100)
+    drawSprite(c,actor,'#974be3',0,moving,age+10)
+    return c.canvas.toBuffer('image/png')
+  }
+  assert.deepEqual(pose(-1),pose(-1,menu))
+  assert.notDeepEqual(pose(-1),pose(-1,unit,true))
+  assert.notDeepEqual(pose(-1),pose(-1,{...unit,hp:200}))
+  assert.notDeepEqual(pose(3),pose(3,{...unit,flip:true}))
+  assert.deepEqual(pose(3),pose(3.6))
+  assert.notDeepEqual(pose(3),pose(4))
+  const shot={type:'faultfire'}
+  assert.equal(render(1.4,shot).hit,0)
+  assert.ok(render(3.3,shot).sky>10)
+  assert.ok(render(4.5,shot).hit>300)
+  assert.ok(render(11,shot).hit>100)
+  assert.equal(render(16,shot).all,0)
+  assert.equal(render(3.4,shot,false,true).all,0)
+  assert.equal(render(4.4,shot,true,false).all,0)
+  assert.deepEqual(render(7,shot).pixels(),render(7,shot).pixels())
 })
 
 test('an endpoint in fog never reveals a shot path or the concealed position',()=>{

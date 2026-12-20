@@ -244,6 +244,7 @@ impl App {
                 Tower => (28., 83.),
                 House | Mine | Lumber | Mill | Post => (31., 56.),
                 Rider | Scout => (23., 40.),
+                Siege if e.variant == Some(Variant::Behemoth) => (62., 88.),
                 Siege | Trader => (23., 32.),
                 Keep => (75., 141.),
                 Monastery | School => (63., 120.),
@@ -364,7 +365,9 @@ impl App {
             None
         } else {
             let overlay = self.plan_terrain(c, hover);
-            self.draw_orders(c);
+            if !matches!(self.cursor, Some(Grimoire | Spell(_, _))) {
+                self.draw_orders(c);
+            }
             overlay
         };
         let vertical = |x: f32, y: f32| {
@@ -387,7 +390,10 @@ impl App {
             let selected = !clean && self.selected.contains(&id);
             let team = if owned { c.player_color(e.p) } else { GOLD };
             let unit = troop(e.kind);
-            let radius = if unit {
+            let giant = e.variant == Some(Variant::Behemoth);
+            let radius = if giant {
+                38.
+            } else if unit {
                 16.
             } else if matches!(
                 e.kind,
@@ -424,6 +430,15 @@ impl App {
             let barrier = matches!(e.kind, Palisade | Wall | Gate | StoneGate);
             let flip = if barrier {
                 vertical(e.x, e.y)
+            } else if giant && (11..=15).contains(&f) {
+                // A fresh order can turn the body before the jet detaches.
+                // Keep its muzzle aligned with the original direction.
+                self.game
+                    .strikes
+                    .iter()
+                    .rev()
+                    .find(|fx| fx.shooter == e.id && fx.tick == e.hit)
+                    .map_or(e.flip, |fx| fx.to.1 - fx.from.1 > fx.to.0 - fx.from.0)
             } else if e.kind == Deer {
                 id % 2 == 1
             } else {
@@ -495,14 +510,19 @@ impl App {
             } else {
                 s
             };
-            let top = (at.1 - c.images[health_sprite].ay * z).round() as i32 - 9;
+            let height = if giant {
+                88.
+            } else {
+                c.images[health_sprite].ay
+            };
+            let top = (at.1 - height * z).round() as i32 - 9;
             if owned
                 && (selected
                     || hover == Some(id)
                     || e.hp < e.max_hp
                     || (!unit && !barrier && e.kind != Farm))
             {
-                let w = if unit || barrier || e.kind == Farm {
+                let w = if (unit && !giant) || barrier || e.kind == Farm {
                     34
                 } else {
                     68
@@ -531,6 +551,9 @@ impl App {
                     c.border(r, INK);
                 }
             }
+            if e.shield > 0 || e.trail_until > 0 {
+                self.spell_status(c, e, x, top);
+            }
             if e.stun > 0 || e.carrying || e.upgraded {
                 c.oval(
                     x,
@@ -544,6 +567,7 @@ impl App {
             }
         }
         self.battle_fx(c);
+        self.spell_fx(c);
         if clean {
             return;
         }
@@ -564,7 +588,8 @@ impl App {
         } else if let Some(a) = self.cursor {
             if (60..550).contains(&self.pos.1) {
                 match a {
-                    Build(_) => {}
+                    Build(_) | Grimoire => {}
+                    Spell(_, card) => self.spell_target(c, card),
                     Power => {
                         let r = ([4.5, 5.5, 3.5, 5.5, 5., 6.][self.me] * 46.7 * z) as i32;
                         c.oval(self.pos.0, self.pos.1, r, r / 2, GOLD, 33, false);

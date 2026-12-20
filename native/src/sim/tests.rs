@@ -1284,6 +1284,7 @@ mod deeds {
     #[test]
     fn husky_flashes_a_tower_climbs_a_building_and_fires_rockfall() {
         let mut g = match_for(4);
+        g.spawn(4, Scout, 38., 40.); // Camera Flash requires current sight.
         power(&mut g, Tower);
         assert_eq!(g.players[4].deeds, 1);
         attack(&mut g, Spear, Scout);

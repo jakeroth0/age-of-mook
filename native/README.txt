@@ -1,12 +1,25 @@
 AGE OF MOOK
-Windows skirmish preview 0.4.3  |  64-bit Windows 10 and 11
+Windows skirmish preview 0.4.4  |  64-bit Windows 10 and 11
 
 Extract the folder and open Age-of-Mook.exe. This is an unsigned preview.
 The game runs locally and has no installer or extra runtime to download.
 Choose a clan, choose the match type, then press Enter to begin.
 You control one seat. Bots take the other seats, including your allies.
 For a match with friends on your home network, use the separate
-Age-of-Mook-0.4.3-LAN.zip edition. The host needs Node.js 24.
+Age-of-Mook-0.4.4-LAN.zip edition. The host needs Node.js 24.
+
+QUAKEHORN AND THE SPELLBOOK
+
+Josh    Reach Age III and select a completed Workshop. Press 3 or click
+        Quakehorn. Bring 300 Man Cakes and 200 Castar. It takes 40 seconds.
+        You can have one beast, including orders in all Workshop queues.
+        Guard it with spears. Riders and crossbows take it down quickly.
+
+Husky   Press K to open the spellbook. Pick 1, 2 or 3, then click a visible
+        target. Escape cancels. Cycle a card free every 20 seconds.
+        Regain one mana every 10 seconds. Cards and Camera Flash (R) share
+        mana and a 4-second recovery. Flash costs 5 mana and blinds troops
+        for 2 seconds or defenses for 6. Read CLANS.md for all six cards.
 
 CLAN DEEDS
 

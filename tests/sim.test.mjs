@@ -257,7 +257,7 @@ test('factions have unique effects, food and production bonuses, and real cooldo
       assert.equal(target.stun,0)
     } else assert.ok(target.hp<target.maxHp || target.stun>0)
     if(faction==='burd')assert.ok(target.y>20)
-    if(faction==='husky')assert.equal(target.stun,60)
+    if(faction==='husky')assert.equal(target.stun,20)
     if(faction==='salmon')assert.equal(cost(g.players[0],'worker').food,34)
     assert.equal(g.players[0].cooldown,POWERS[faction].cd)
     assert.ok(command(g,0,{kind:'power',x:20,y:20}))

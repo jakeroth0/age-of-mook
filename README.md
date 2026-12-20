@@ -4,6 +4,41 @@ This snapshot contains two playable editions. The Windows game runs natively in
 Rust and includes skirmishes against computer opponents. For six human players
 on a local network, use the desktop ZIP edition and its Node.js host.
 
+## Quakehorn and the spellbook · 0.4.4
+
+Josh can train **Quakehorn** from a completed Age III Workshop. Pick
+**3** on Windows or **Z** on desktop/LAN. One beast or reservation per
+player keeps it a decision even with several Workshops. Crag Titans
+still have the longer reach. Mix in spears to protect the beast.
+
+As Husky, press **K**, choose **1**, **2** or **3**, then click the map.
+Use **Cycle** to trade a card for the next draw. Camera Flash and the
+three schools of magic use the same mana. The [clan guide](docs/CLANS.md)
+lists costs, targets and useful openings. Everyone should join a new
+LAN room using the same version.
+
+The [shared card catalog](public/game/cards.js) defines both games.
+Run `node scripts/cards.mjs` after a card change and `node native/tools/quake.mjs`
+after changing the beast's animation. Portraits use the same six leaders
+in both editions. The native atlas is baked with `node native/tools/assets.mjs`.
+
+### What the balance tests measure
+
+In Age III on the Drillfield, both engines give a lone Quakehorn 113 HP
+left against three clustered catapults. Five Mooch riders defeat it in
+3.2 s and five Mooch crossbows in 5.7 s. These fights start five tiles
+apart with no research. A first volley against a Workshop deals 130 from
+one Quakehorn or 447 from three Crag Titans of similar total cost.
+
+In the LAN test, against eight Husky crossbows, Josh's Quakehorn with four
+spears wins with three survivors. Ice Snare at the start flips that to one
+Husky survivor. Camera Flash once kept whole armies idle for six seconds.
+The new two-second troop blind leaves time to fight back. The six-second
+defense blind still helps against towers. Run `node --test tests/behemoth.test.mjs
+tests/spells.test.mjs` to reproduce the scenarios. These fixed formations
+check counters and timing. Human playtesting is still needed for win rates,
+especially in team games.
+
 ## Clan deeds · 0.4.3
 
 Press **L** in a match to open your clan's story. Complete any of the

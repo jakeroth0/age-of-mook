@@ -6,8 +6,8 @@ use Cue::*;
 
 const HZ: f32 = RATE as f32;
 const NOTES: [f32; 8] = [392., 493.88, 587.33, 739.99, 659.26, 587.33, 493.88, 440.];
-const COUNT: usize = Titan as usize + 1;
-const _: () = assert!(COUNT <= u16::BITS as usize);
+const COUNT: usize = FrostRune as usize + 1;
+const _: () = assert!(COUNT <= u32::BITS as usize);
 
 struct Clip {
     takes: Vec<Vec<f32>>,
@@ -20,10 +20,10 @@ fn palette() -> &'static [Clip; COUNT] {
             takes: vec![],
             gap: 0,
         });
-        for cue in POWERS
-            .into_iter()
-            .chain([Charge, Pumpjack, Cookie, Glasses, Note, Tony, Titan])
-        {
+        for cue in POWERS.into_iter().chain([
+            Charge, Pumpjack, Cookie, Glasses, Note, Tony, Titan, Faultfire, EmberRune, GroveRune,
+            FrostRune,
+        ]) {
             let clip = &mut bank[cue as usize];
             if cue == Note {
                 for hz in NOTES {
@@ -49,7 +49,7 @@ pub(super) struct Player {
     playing: [&'static [f32]; COUNT],
     ready: [u64; COUNT],
     now: u64,
-    active: u16,
+    active: u32,
     note: usize,
     gain: f32,
 }
@@ -65,7 +65,7 @@ impl Player {
             gain: 1.,
         }
     }
-    pub fn trigger(&mut self, mut mask: u16) {
+    pub fn trigger(&mut self, mut mask: u32) {
         while mask != 0 {
             let i = mask.trailing_zeros() as usize;
             mask &= mask - 1;
@@ -219,6 +219,8 @@ fn render(cue: Cue) -> Vec<f32> {
         Glasses => 0.95,
         Tony => 0.45,
         Titan => 1.13,
+        Faultfire => 1.52,
+        EmberRune | FrostRune | GroveRune => 1.18,
         Note => unreachable!(),
     });
     let mut noise = s.noise();
@@ -378,6 +380,33 @@ fn render(cue: Cue) -> Vec<f32> {
                 s.burst(at, len, 0.064, [2900., 680.], 0.004, 1.6);
             }
         }
+        Faultfire => {
+            let mut p: f32 = 0.;
+            s.voice(0., 1.46, 0.103, [0.093, 0.47, 0.32], |t, u| {
+                p += TAU * (45. + 92. * (3.8 * u).sin().max(0.) + 9. * (39. * t).sin()) / HZ;
+                (p.sin() + 0.58 * (2.08 * p).sin() + 0.44 * (3.06 * p).sin()).tanh()
+                    * (0.8 + 0.2 * (63. * t).sin())
+            });
+            s.burst(0.23, 1.23, 0.124, [1950., 110.], 0.07, 1.4);
+            s.tone(0.32, 1.18, 0.105, 110., 33., 2.);
+        }
+        EmberRune => {
+            s.burst(0., 0.63, 0.1, [2460., 165.], 0.05, 1.6);
+            for (i, hz) in [659., 494., 330., 165.].into_iter().enumerate() {
+                s.tone(i as f32 * 0.049, 0.93, 0.076, hz, hz * 0.97, 3.);
+            }
+        }
+        GroveRune => {
+            for (i, hz) in [293.66, 440., 554.37, 659.26].into_iter().enumerate() {
+                s.piano(i as f32 * 0.087, hz, 0.067, 0.89);
+            }
+        }
+        FrostRune => {
+            for (i, hz) in [880., 1318.51, 1760., 1244.51].into_iter().enumerate() {
+                s.tone(i as f32 * 0.061, 0.97, 0.056, hz, hz, 3.);
+            }
+            s.burst(0., 0.48, 0.055, [520., 3500.], 0.015, 1.9);
+        }
         Titan => {
             let mut p: f32 = 0.;
             s.voice(0., 1.08, 0.081, [0.061, 0.44, 0.29], |t, u| {
@@ -427,11 +456,26 @@ mod tests {
             }
         }
         let mut player = Player::new();
-        player.trigger(u16::MAX);
+        player.trigger(u32::MAX);
         for _ in 0..RATE * 2 {
             assert!(player.sample(false).abs() <= 0.19);
         }
         assert_eq!(player.active, 0);
+    }
+
+    #[test]
+    fn distinct_magic_schools_and_faultfire_reach_the_mixer() {
+        let audio = local();
+        for id in 0..6 {
+            audio.spell(id);
+        }
+        audio.monster();
+        let cues = [Faultfire, EmberRune, GroveRune, FrostRune];
+        let mask = cues.iter().fold(0u32, |mask, cue| mask | (1 << *cue as u8));
+        assert_eq!(audio.shared.signals.swap(0, Relaxed), mask);
+        let mut player = Player::new();
+        player.trigger(mask);
+        assert_eq!(player.active, mask);
     }
 
     #[test]

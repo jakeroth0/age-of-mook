@@ -34,6 +34,7 @@ const pages = {
   ],
   View: [
     ['deeds','Clan deeds','L'],
+    ['spellbook','Husky’s spellbook','K'],
     ['production','Global production queue','Alt+P'],
     ['raid','Jump to latest attack','J'],
     ['military','Military buildings','F1'],
@@ -55,6 +56,7 @@ const fixed = [
     ['Town Center','Q villager · W scout · E advance to Age II, then train monks'],
     ['Military','W then Q barracks · W then W archery range · W then E stable'],
     ['Training','Q at a barracks for a spearman, range for an archer, stable for a rider or workshop for siege'],
+    ['Quakehorn','Josh only · Z at a Workshop in Age III · one deployed or in training'],
     ['Specialists','F at barracks for a guard or workshop for a ram from Age II. F at a range for a crossbow from Age III.'],
     ['Mixed sites','F1 selects military buildings · Q spearman · W archer · E rider · T siege · Tab cycles building types'],
     ['Monastery','Q monk · Right-click a can to rally'],
@@ -125,7 +127,7 @@ function load(){
     for(const id of Object.keys(bindings)){
       const key=Object.hasOwn(saved,id)?saved[id]:defaults[id]
       // Keep older custom bindings intact when adding a new default key.
-      if(['age3','trader','defend','unload','tree','stone','production','raid','deeds'].includes(id)&&!Object.hasOwn(saved,id)&&Object.values(saved).includes(key)){
+      if(['age3','trader','defend','unload','tree','stone','production','raid','deeds','spellbook'].includes(id)&&!Object.hasOwn(saved,id)&&Object.values(saved).includes(key)){
         bindings[id]=null
         continue
       }

@@ -1,7 +1,7 @@
 // Local playback runs on its own clock. No audio event touches the simulation.
 use crate::sim::{Game, Kind};
 #[cfg(any(windows, test))]
-use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering::Relaxed};
 #[cfg(any(windows, test))]
 mod clan;
 
@@ -21,6 +21,10 @@ enum Cue {
     Note,
     Tony,
     Titan,
+    Faultfire,
+    EmberRune,
+    GroveRune,
+    FrostRune,
 }
 
 const POWERS: [Cue; 6] = [
@@ -93,11 +97,23 @@ impl Sound {
     fn signal(&self, cue: Cue) {
         self.signal_mask(1 << cue as u8);
     }
-    fn signal_mask(&self, mask: u16) {
+    fn signal_mask(&self, mask: u32) {
         #[cfg(any(windows, test))]
         self.shared.signals.fetch_or(mask, Relaxed);
         #[cfg(not(any(windows, test)))]
         let _ = mask;
+    }
+    pub fn spell(&self, card: usize) {
+        if let Some(c) = crate::cards::CARDS.get(card) {
+            self.signal(match c.school {
+                "Ember" => Cue::EmberRune,
+                "Grove" => Cue::GroveRune,
+                _ => Cue::FrostRune,
+            });
+        }
+    }
+    pub fn monster(&self) {
+        self.signal(Cue::Faultfire);
     }
     pub fn power(&self, clan: usize) {
         if let Some(&cue) = POWERS.get(clan) {
@@ -119,13 +135,17 @@ impl Sound {
     // Shots live for many ticks. Only the firing tick gets a sound. Group
     // volleys into one cue per kind and never reveal an enemy through fog.
     pub fn weapons(&self, game: &Game, me: usize) {
-        let mut issued = 0u16;
+        let mut issued = 0u32;
         for shot in game
             .strikes
             .iter()
             .rev()
             .take_while(|s| s.tick == game.tick)
         {
+            if shot.player == me && shot.variant == Some(crate::sim::Variant::Behemoth) {
+                issued |= 1 << Cue::Faultfire as u8;
+                continue;
+            }
             if shot.player != me || shot.variant.is_some() {
                 continue;
             }
@@ -174,7 +194,7 @@ struct Controls {
     pulse: AtomicBool,
     reply: AtomicU8,
     cues: AtomicU8,
-    signals: AtomicU16,
+    signals: AtomicU32,
     #[cfg(windows)]
     stop: AtomicBool,
 }
@@ -189,7 +209,7 @@ impl Controls {
             pulse: AtomicBool::new(false),
             reply: AtomicU8::new(0),
             cues: AtomicU8::new(0),
-            signals: AtomicU16::new(0),
+            signals: AtomicU32::new(0),
             #[cfg(windows)]
             stop: AtomicBool::new(false),
         }

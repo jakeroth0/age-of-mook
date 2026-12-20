@@ -1,4 +1,5 @@
 import {specialistSize,drawSpecialist} from './specialist-art.js'
+import {drawQuakehorn} from './quake-art.js'
 import {landSizes,drawLand} from './land-art.js'
 import { farmIcon } from './farms.js'
 import { paintMuster, frameFor } from './muster.js'
@@ -40,7 +41,9 @@ function skinFor(e) {
   return skins[e.faction]?.[e.type]
 }
 const metrics = new Map()
+const quakeSize={width:144,height:88,radius:38}
 export function spriteSize(e) {
+  if((e.variant||e.type)==='behemoth')return quakeSize
   const special=specialistSize(e)
   if(special)return special
   const key=frameFor(e)
@@ -1143,7 +1146,40 @@ function structureDetails(c,e,a,t) {
     c.restore()
   }
 }
+// Quakehorn has its own gait and a six-frame bellow. Keep his jaw on the
+// same simulation clock as the fire, including fractional ticks and pauses.
+function quakeSprite(c,e,color,moving,tick){
+  const age=tick-e.hit, clock=tick+(e.id||0)
+  const pose=e.artPose??(e.hit>0&&age>=0&&age<7.5?11+Math.floor(age*.8):
+    moving?3+Math.floor(clock*.8)%8:[0,1,2,1][Math.floor(clock*.3)%4])
+  const key='behemoth'+color+':'+pose
+  let art=images.get(key)
+  if(!art){
+    art=document.createElement('canvas')
+    art.width=328;art.height=244
+    const ctx=art.getContext('2d')
+    ctx.setTransform(2,0,0,2,164,204)
+    drawQuakehorn(ctx,color,pose)
+    images.set(key,art)
+  }
+  c.save()
+  if(e.flip)c.scale(-1,1)
+  c.drawImage(art,-82,-102,164,122)
+  if(e.hp*2<e.maxHp){
+    for(let i=0;i<5;i++){
+      const u=(clock+i*2.4)%12/12
+      c.save()
+      c.globalAlpha*=1-u*u
+      const x=-24+i*6+sin(clock*.5+i)*3,y=-53-31*u-3*i
+      oval(c,'#ff692ba6',x,y,2,2.8)
+      oval(c,'#ffef90',x,y,1,1.3)
+      c.restore()
+    }
+  }
+  c.restore()
+}
 export function drawSprite(c,e,color=defaultColor(e.faction),time=0,moving=false,tick=0) {
+  if((e.variant||e.type)==='behemoth')return quakeSprite(c,e,color,moving,tick)
   if(e.type==='farm'&&e.artPose==null)return farmIcon(c,color)
   if(drawSpecialist(c,e,color,time,moving,tick))return
   if(drawLand(c,e,color,time))return

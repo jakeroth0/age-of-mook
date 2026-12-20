@@ -43,8 +43,8 @@ export const DEEDS={
   },
   husky:{
     title:'The trail spellbook',
-    bio:"Jake packed a camera, a deck of spells and a stack of old CDs for the climb. At camp the mages enchant the discs. The trail beasts stand watch for a handful of peanuts.",
-    age:'The Town Center now covers 7.5 tiles. Pack the climbing gear.',
+    bio:"Jake shuffles a deck of spells by the fire. Three cards in hand, five mana left. Save it for the camera or throw an enchanted CD? The trail beasts vote for peanuts.",
+    age:'Your mana cap rises to 6. The Town Center covers 7.5 tiles.',
     goals:[
       {id:'flash',title:'Group photo',task:'Catch an enemy unit or defense in Camera Flash.',quote:"Everyone blinked. Perfect."},
       {id:'climb',title:'On belay',task:'Strike a building with a Crag Pike for double damage.',quote:"Clip in. The shortest way through the gate is over it."},
@@ -54,7 +54,7 @@ export const DEEDS={
   josh:{
     title:"Tony's building permit",
     bio:"A Hokie engineer and a Cavalier share a home where Tony, a tiny terrier, runs inspections. Josh draws his forts on a gaming laptop. The gardens are organic and the fellowship wears Pittsburgh black and gold.",
-    age:'The Workshop can train a Crag Titan. Tony cleared the site.',
+    age:'Train a Crag Titan now. Quakehorn wakes in Age III.',
     goals:[
       {id:'tony',title:'Site inspector',task:'Land a hit with Tony, your starting scout.',quote:"The inspector is six inches tall. He still found twelve violations."},
       {id:'coconut',title:'A very small cavalry',task:'Catch one of your Tony Pack riders in Coconut Charge.',quote:"Two coconut shells, four tiny paws and a very serious quest."},

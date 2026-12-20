@@ -105,6 +105,12 @@ test('six LAN seats replay a 3v3 team swap, production, host reconnect and allie
     }
     const {x,y} = g.starts[i]
     const builder = g.entities.find(e => e.p === i && e.type === 'worker' && !e.order)
+    // Cycle Ember Disc into Trail Rush and play it on our own opening
+    // workers, in order in one authenticated packet with the build.
+    if (g.players[i].faction === 'husky') {
+      clients[i].send({kind:'cycle',slot:0,card:0})
+      clients[i].send({kind:'spell',slot:0,card:3,x:builder.x,y:builder.y})
+    }
     clients[i].send({ kind:'build', ids:[builder.id], type:buildings[i], x, y:y + (y < 40 ? 6 : -6) })
   }
 
@@ -121,6 +127,8 @@ test('six LAN seats replay a 3v3 team swap, production, host reconnect and allie
   }
   await catchUp(6, 220, 6)
   for (const [i,g] of games.entries()) {
+    assert.deepEqual(g.players[5].book.hand, [4,1,2])
+    assert.deepEqual(g.players[5].book.discard, [0,3])
     const building = entity(g, i, buildings[i])
     assert.equal(building.progress, 1)
     clients[i].send({ kind:'train', id:building.id, type:recruits[i] })

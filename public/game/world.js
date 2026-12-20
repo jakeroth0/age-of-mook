@@ -11,6 +11,9 @@ import { currency, drawResource, food } from './currency.js'
 
 import { ARMIES } from './colors.js'
 import { drawStandard } from './standards.js'
+import { CARDS } from './cards.js'
+import { spellTargets } from './spells.js'
+import { drawSpell, drawWard, spellColor } from './spell-fx.js'
 import { drawHaste } from './clanfx.js'
 import { drawBoon, drawCombat, drawRubble } from './combatfx.js'
 import { drawDucks } from './ducks.js'
@@ -612,7 +615,7 @@ function status(ctx,item,g,ui,selected,scale,pid) {
   const unit=TYPES[e.type].kind==='unit'
   if(e.hp>=e.maxHp&&!(e.progress<1)&&ui.hover!==e.id&&!selected.has(e.id)&&!e.queue?.length&&!e.stun)return
   const h=spriteSize(e).height
-  const w=(unit?25:e.type==='keep'?82:49)/Math.min(scale,1)
+  const w=(e.variant==='behemoth'?66:unit?25:e.type==='keep'?82:49)/Math.min(scale,1)
   const top=y-h-8/scale-(e.stun>0 ? 7 : 0)
   if(e.progress<1)bar(ctx,x,top,w,4/scale,e.progress,'#ffc957')
   else {
@@ -714,6 +717,23 @@ function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok,axis}) {
   }
   c.globalAlpha=ok ? .72 : .45
   drawSprite(c,{x,y,id:0,p:pid,type:ui.build,axis,progress:1,queue:[],hit:-100},colorOf(g,pid),time,false,g.tick)
+  c.restore()
+}
+function spellGhost(c,g,pid,{mouse,spell},mask,zoom,scene) {
+  const id=spell.card,card=CARDS[id],x=sx(mouse.x,mouse.y),y=sy(mouse.x,mouse.y)
+  const range=card.radius*Math.hypot(X,X)
+  const targets=spellTargets(g,g.players[pid],id,mouse.x,mouse.y)
+  const color=targets.length?spellColor(id):'#ff896f'
+  c.save()
+  oval(c,x,y,range,range*Y/X,color+'2b')
+  c.strokeStyle=color;c.lineWidth=2/zoom;c.setLineDash([9,4]);c.stroke()
+  c.setLineDash([])
+  for(const {e,x:u,y:v} of scene){
+    if(targets.includes(e))ring(c,u,v,spriteSize(e).radius+4,color,2.6/zoom)
+  }
+  const label=mask[cell(mouse.x,mouse.y)]!==2?'Scout this area':!targets.length?'No valid targets':
+    card.name+' · '+targets.length+' / '+card.limit
+  caption(c,label,x,y-32/zoom,zoom,color)
   c.restore()
 }
 function powerGhost(c,g,pid,mouse,mask,zoom) {
@@ -1037,7 +1057,7 @@ export function createWorld(canvas,mini) {
     // Use the same snapped point for its production radius and its ghost.
     const aiming=active&&ui.mouse&&inside(ui.mouse.x,ui.mouse.y)
     const preview=aiming&&ui.build?placementInfo(g,pid,ui,mask):null
-    const info=preview||(active&&!ui.build&&!ui.power&&selected.size===1?
+    const info=preview||(active&&!ui.build&&!ui.power&&!ui.spell&&selected.size===1?
       selectionInfo(g,pid,g.ids[ui.selected[0]],mask):null)
     if(info)coverage(c,info,zoom)
     const flags=orders(c,g,selected,pid,mask,now,zoom,position)
@@ -1056,21 +1076,30 @@ export function createWorld(canvas,mini) {
         c.imageSmoothingQuality='medium'
       }
       const recoil=g.tick+alpha-e.hit
-      if(e.type==='siege'&&recoil>=0&&recoil<3) {
+      if(e.type==='siege'&&e.variant!=='behemoth'&&recoil>=0&&recoil<3) {
         const kick=1-recoil/3
         c.translate((e.flip?1:-1)*4*kick*kick,0)
       }
-      const art=scene[i].art
+      let art=scene[i].art
+      // A lethal hit can trigger a new target or move order before the
+      // bellow finishes. Keep the head pointed along the recorded shot.
+      if(e.variant==='behemoth'&&recoil>=0&&recoil<6.25){
+        const shot=g.fx.find(f=>f.type==='faultfire'&&f.sourceId===e.id&&f.tick===e.hit)
+        if(shot)art={...art,flip:sx(shot.tx,shot.ty)<sx(shot.x,shot.y)}
+      }
       drawSprite(c,isFence(e.type)?{...art,axis:fenceAxis(barriers,e)}:art,color,time,e.moving,g.tick+alpha)
       if(e.ceremonyTick!=null||e.healedTick!=null)drawBoon(c,e,g.tick+alpha,spriteSize(e).height)
       if(e.type==='gold'||e.type==='food')emblem(c,g.players[pid].faction,e.type,zoom)
       if(e.progress===1)drawStandard(c,e,color,time)
-      if(e.hasteUntil>=g.tick)drawHaste(c,e,time)
+      if(e.hasteUntil>=g.tick||e.trailUntil>=g.tick)drawHaste(c,e,time)
+      if(e.shield>0&&e.shieldUntil>=g.tick)drawWard(c,e,time,spriteSize(e).height)
       c.restore()
     }
     for(const point of flags)rallyFlag(c,point,colorOf(g,pid),now,zoom)
     for(const fx of g.fx) {
-      const x=sx(fx.x,fx.y),y=sy(fx.x,fx.y)
+      const shooter=fx.type==='faultfire'&&g.ids[fx.sourceId]
+      const origin=shooter&&shooter.hp>0&&mask[cell(shooter.x,shooter.y)]===2?position(shooter):fx
+      const x=sx(origin.x,origin.y),y=sy(origin.x,origin.y)
       const tx=fx.tx??fx.x,ty=fx.ty??fx.y
       const visible=mask[cell(fx.x,fx.y)]===2
       const age=g.tick+alpha-fx.tick
@@ -1080,7 +1109,7 @@ export function createWorld(canvas,mini) {
         const target=g.ids[fx.targetId]
         let point=impacts.get(fx)
         if(!point){
-          const track=target&&mask[cell(tx,ty)]===2&&mask[cell(target.x,target.y)]===2
+          const track=fx.type!=='faultfire'&&target&&mask[cell(tx,ty)]===2&&mask[cell(target.x,target.y)]===2
           point=track?position(target):{x:tx,y:ty}
           if(age>=fx.flight)impacts.set(fx,point)
         }
@@ -1118,7 +1147,8 @@ export function createWorld(canvas,mini) {
         continue
       }
       c.save();c.translate(x,y)
-      drawEffect(c,fx,colorOf(g,fx.p),progress,sx(tx,ty)-x,sy(tx,ty)-y)
+      if(fx.type==='spell')drawSpell(c,fx.card,progress,fx.radius*Math.hypot(X,X),Y/X,zoom)
+      else drawEffect(c,fx,colorOf(g,fx.p),progress,sx(tx,ty)-x,sy(tx,ty)-y)
       c.restore()
     }
     for(const item of scene)status(c,item,g,ui,selected,zoom,active?pid:-1)
@@ -1129,7 +1159,8 @@ export function createWorld(canvas,mini) {
       for(const pt of preview.points){
         buildGhost(c,g,pid,ui,time,zoom,{...pt,axis:fenceAxis(barriers,pt)})
       }
-    }else if(aiming&&ui.power)powerGhost(c,g,pid,ui.mouse,mask,zoom)
+    }else if(aiming&&ui.spell)spellGhost(c,g,pid,ui,mask,zoom,scene)
+    else if(aiming&&ui.power)powerGhost(c,g,pid,ui.mouse,mask,zoom)
     c.restore()
     shade(c,w,h)
     if(info)drawPlacementCard(c,info,screen(info.point.x,info.point.y),w,h,zoom,

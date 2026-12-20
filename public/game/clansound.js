@@ -4,7 +4,8 @@ const mixers = new WeakMap()
 const rate = 32000, tau = Math.PI * 2, sin = Math.sin
 const melody = [392,493.88,587.33,739.99,659.26,587.33,493.88,440]
 const length = { mooks:1.03, burd:1.35, mooch:1.47, salmon:1.58, husky:.91,
-  josh:1.24, tony:.45, crag:1.13, note:.42, glasses:.95, pumpjack:1.05, charge:.58, cookie:.33 }
+  josh:1.24, tony:.45, crag:1.13, note:.42, glasses:.95, pumpjack:1.05, charge:.58, cookie:.33,
+  faultfire:1.52, emberRune:1.18, groveRune:1.18, frostRune:1.18 }
 
 function render(ctx, key, index) {
   const sound = ctx.createBuffer(1,Math.ceil(rate * length[key]),rate)
@@ -166,6 +167,27 @@ function render(ctx, key, index) {
       }
       horn(.055,220,.149,.039)
       horn(.225,329.63,.331,.051)
+      break
+    case 'faultfire': {
+      let p=0
+      voice(0,1.46,.103,(t,u)=>{
+        p+=tau*(45+92*Math.max(0,sin(3.8*u))+9*sin(39*t))/rate
+        return Math.tanh(sin(p)+.58*sin(2.08*p)+.44*sin(3.06*p))*(.8+.2*sin(63*t))
+      },.093,.47,.32)
+      burst(.23,1.23,.124,1950,110,1.4,.07)
+      tone(.32,1.18,.105,110,33,2)
+      break
+    }
+    case 'emberRune':
+      burst(0,.63,.1,2460,165,1.6,.05)
+      ;[659,494,330,165].forEach((hz,i)=>tone(i*.049,.93,.076,hz,hz*.97,3))
+      break
+    case 'groveRune':
+      [293.66,440,554.37,659.26].forEach((hz,i)=>piano(i*.087,hz,.067,.89))
+      break
+    case 'frostRune':
+      [880,1318.51,1760,1244.51].forEach((hz,i)=>tone(i*.061,.97,.056,hz,hz,3))
+      burst(0,.48,.055,520,3500,1.9,.015)
       break
     case 'cookie':
       for(const at of [0,.022,.055,.108,.143,.204]){

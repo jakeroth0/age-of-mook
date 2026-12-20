@@ -134,6 +134,10 @@ function validCommand(c: unknown) {
     case "rally": return id(c.id) && pos && (c.target === undefined || id(c.target));
     case "cancel": return id(c.id);
     case "power": return pos;
+    case "cycle": case "spell":
+      return typeof c.slot === "number" && Number.isInteger(c.slot) && c.slot >= 0 && c.slot < 3 &&
+        typeof c.card === "number" && Number.isInteger(c.card) && c.card >= 0 && c.card < 6 &&
+        (c.kind === "cycle" || pos);
     case "surrender": return true;
     case "unload": return id(c.id);
     case "build": {
@@ -148,7 +152,7 @@ function validCommand(c: unknown) {
       if (!id(c.id) || typeof c.type !== "string") return false;
       if (["age", "age3", "age4"].includes(c.type)) return c.branch === undefined || c.branch === 0 || c.branch === 1;
       return c.branch === undefined && (Object.hasOwn(RESEARCH,c.type) ||
-        ["worker", "scout", "spear", "archer", "rider", "siege", "monk", "trader", "tools", "guard", "crossbow", "ram"].includes(c.type));
+        ["worker", "scout", "spear", "archer", "rider", "siege", "monk", "trader", "tools", "guard", "crossbow", "ram", "behemoth"].includes(c.type));
     default: return false;
   }
 }

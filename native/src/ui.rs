@@ -11,6 +11,7 @@ mod clan_book;
 mod council;
 mod farms;
 mod field;
+mod grimoire;
 mod heraldry;
 mod trails;
 const AGES: [&str; 4] = ["I", "II", "III", "IV"];
@@ -157,6 +158,9 @@ fn sprite(p: usize, k: Kind) -> usize {
     }
 }
 fn specialist_sprite(player: usize, v: Variant) -> usize {
+    if v == Variant::Behemoth {
+        return 950;
+    }
     1400 + player * 15 + v as usize * 5
 }
 fn troop(k: Kind) -> bool {
@@ -217,6 +221,9 @@ enum Action {
     Army,
     Workers,
     Focus,
+    Grimoire,
+    Spell(usize, usize),
+    Cycle(usize, usize),
     Power,
     Stop,
     Attack,
@@ -362,7 +369,11 @@ impl App {
             let k = e.kind;
             if e.p == self.me && troop(k) {
                 if action == 0 && self.selected.len() == 1 {
-                    self.sound.salute(self.me, k);
+                    if e.variant == Some(Variant::Behemoth) {
+                        self.sound.monster();
+                    } else {
+                        self.sound.salute(self.me, k);
+                    }
                 }
                 self.sound.voice(k as usize, action)
             }
@@ -563,6 +574,14 @@ impl App {
                 ));
                 return;
             }
+            Grimoire | Spell(_, _) | Cycle(_, _) => {
+                self.book_action(a);
+                return;
+            }
+            Power if self.me == 4 && self.cursor != Some(Power) => {
+                self.arm_flash();
+                return;
+            }
             Build(_) | Attack | Power => {
                 self.until = 0.;
                 self.cursor = if self.cursor == Some(a) {
@@ -584,6 +603,9 @@ impl App {
         }
     }
     pub fn key(&mut self, key: usize) {
+        if self.page == Page::Play && self.spell_key(key) {
+            return;
+        }
         if self.page == Page::Play && self.activity_key(key) {
             return;
         }
@@ -707,6 +729,9 @@ impl App {
             self.until = 0.;
             return;
         }
+        if self.page == Page::Play && self.cursor == Some(Grimoire) && self.book_click() {
+            return;
+        }
         if self.page == Page::Play && self.activity_click(right) {
             return;
         }
@@ -771,7 +796,7 @@ impl App {
     fn command_at(&mut self, (x, y): (f32, f32), target: Option<u32>) {
         let mut color = PAPER;
         let a = self.cursor.take();
-        if matches!(a, Some(Build(_) | Power))
+        if matches!(a, Some(Build(_) | Power | Spell(_, _)))
             && (!(0.0..80.).contains(&x)
                 || !(0.0..80.).contains(&y)
                 || self.seen[y as usize * 80 + x as usize] < 2)
@@ -813,6 +838,7 @@ impl App {
             {
                 self.game.repair_tc(&self.selected)
             }
+            Some(Spell(slot, card)) => return self.cast_card(slot, card, x, y),
             Some(Power) => {
                 color = GOLD;
                 self.game.power(x, y)
@@ -963,7 +989,7 @@ impl App {
                 self.note(&format!("Age {} reached. {next}", AGES[age as usize - 1]));
                 self.sound.age(self.me, age);
             }
-            if self.game.tick % 4 == 0 {
+            if self.game.tick % 4 == 0 || matches!(self.cursor, Some(Spell(_, _))) {
                 self.discover()
             }
             self.selected.retain(|&i| {
@@ -1117,6 +1143,12 @@ impl App {
             Barracks => vec![Train(Spear), Recruit(Variant::Guard), Research(Barracks)],
             Range => vec![Train(Archer), Recruit(Variant::Crossbow), Research(Range)],
             Stable => vec![Train(Rider), Research(Stable)],
+            Workshop if self.me == 5 => vec![
+                Train(Siege),
+                Recruit(Variant::Ram),
+                Recruit(Variant::Behemoth),
+                Research(Workshop),
+            ],
             Workshop => vec![Train(Siege), Recruit(Variant::Ram), Research(Workshop)],
             Blacksmith | University => vec![Research(e.kind)],
             Monastery => vec![Train(Monk)],
@@ -1319,7 +1351,7 @@ impl App {
                 "Reel enemies in and stun the whole catch.",
                 "Tackle a crowd with a Chicago blitz.",
                 "Play a chord to rain down tortilla chips.",
-                "Pop the flash to blind troops and defenses.",
+                "K opens your hand. Flash costs 5 mana.",
                 "Clop coconuts to heal and speed up troops.",
             ][self.me],
             17,
@@ -1645,7 +1677,10 @@ impl App {
                         "T   /   Tech tree",
                         "Pick an age path or research at a finished building.",
                     ),
-                    ("R", "Aim your power and left-click a visible point."),
+                    (
+                        "R   /   K",
+                        "Aim your power. Husky opens the spellbook with K.",
+                    ),
                     (
                         "Army",
                         "Spears beat riders, riders beat bows, bows beat spears.",
@@ -1709,7 +1744,7 @@ impl App {
     fn group_summary(&self, c: &mut Canvas) {
         // A selection box contains only friendly troops. Show collective health
         // and the actual unit mix instead of the first member's condition.
-        let mut counts = [0; 11];
+        let mut counts = [0; 12];
         let (mut hp, mut full) = (0, 0);
         for &id in &self.selected {
             let e = &self.game.entities[id as usize];
@@ -1722,7 +1757,12 @@ impl App {
         let kinds = [Worker, Scout, Spear, Archer, Rider, Siege, Monk, Trader];
         let width = (183 / counts.iter().filter(|&&n| n > 0).count().max(1) as i32).min(45);
         let mut x = 219;
-        let specialists = [Variant::Guard, Variant::Crossbow, Variant::Ram];
+        let specialists = [
+            Variant::Guard,
+            Variant::Crossbow,
+            Variant::Ram,
+            Variant::Behemoth,
+        ];
         for (i, count) in counts.into_iter().enumerate() {
             if count == 0 {
                 continue;
@@ -1821,7 +1861,7 @@ impl App {
         let p = &self.game.players[me];
         let age = p.age;
         let cooldown = p.cooldown;
-        c.blit(1000 + me, (14, 7, 33, 45), false, 256);
+        c.blit(1060 + me, (14, 7, 33, 45), false, 256);
         c.border((13, 6, 35, 47), BRASS);
         c.rect((14, 48, 33, 4), c.player_color(me));
         c.text(58, 27, NAMES[me], fit(NAMES[me], 19, 111, 2), PAPER, 2);
@@ -1919,6 +1959,8 @@ impl App {
                 "Right-click with a trader".into()
             } else if e.p == 6 {
                 format!("{} remaining", e.hp)
+            } else if e.shield > 0 && e.shield_until >= self.game.tick {
+                format!("{} HP   +{} shield", e.hp, e.shield)
             } else {
                 format!("{}   /   {} HP", NAMES[e.p], e.hp)
             };
@@ -2092,7 +2134,8 @@ impl App {
                 Train(Monk | Trader | Siege) => 2,
                 _ => 1,
             };
-            let locked = min_age > age;
+            let occupied = a == Recruit(Variant::Behemoth) && self.game.has_behemoth(me);
+            let locked = occupied || min_age > age;
             let selected = self.cursor == Some(a);
             let over = inside(r, self.pos);
             tab(c, r, over, selected, false);
@@ -2134,7 +2177,9 @@ impl App {
                 if locked { SOFT } else { PAPER },
                 1,
             );
-            let desc = if locked {
+            let desc = if occupied {
+                "Limit 1".into()
+            } else if locked {
                 format!("Age {}", AGES[min_age as usize - 1])
             } else if school && matches!(a, Train(_)) {
                 "Free / repeat".into()
@@ -2197,6 +2242,7 @@ impl App {
                     BuildTab(3) => "Market, monastery, blacksmith and university.".into(),
                     Recruit(Variant::Guard) => "Armored frontline infantry. Vulnerable to crossbows.".into(),
                     Recruit(Variant::Crossbow) => "Cuts through armor. Keep riders away.".into(),
+                    Recruit(Variant::Behemoth) => "One per army. Burns clusters and buildings. Guard against riders and crossbows.".into(),
                     Recruit(Variant::Ram) => "Attacks buildings at close range. Resists arrows.".into(),
                     Train(_) if school => {
                         "Click the current unit to pause or resume training.".into()
@@ -2213,28 +2259,41 @@ impl App {
             }
             self.controls.push((r, a));
         }
-        self.button(
-            c,
-            (1038, 567, 224, 59),
-            Power,
-            POWER[self.me],
-            if cooldown == 0 { 2 } else { 0 },
-        );
-        c.center(
-            1150,
-            653,
-            &if cooldown == 0 {
-                "R    /    POWER READY".to_string()
-            } else {
-                format!("Ready in {}s", cooldown.div_ceil(10))
-            },
-            15,
-            GOLD,
-            1,
-        );
+        if self.me == 4 {
+            self.magic_bar(c);
+        } else {
+            self.button(
+                c,
+                (1038, 567, 224, 59),
+                Power,
+                POWER[self.me],
+                if cooldown == 0 { 2 } else { 0 },
+            );
+            c.center(
+                1150,
+                653,
+                &if cooldown == 0 {
+                    "R    /    POWER READY".to_string()
+                } else {
+                    format!("Ready in {}s", cooldown.div_ceil(10))
+                },
+                15,
+                GOLD,
+                1,
+            );
+        }
         self.button(c, (1038, 670, 106, 34), Army, "F   Army", 0);
         self.button(c, (1156, 670, 106, 34), Focus, "H   Home", 0);
         self.activity_hud(c);
+        if self.me == 4 && !self.game.players[4].dead && self.page == Page::Play {
+            if self.cursor == Some(Grimoire) {
+                self.draw_grimoire(c);
+                return;
+            }
+            if matches!(self.cursor, Some(Spell(_, _) | Power)) {
+                self.hint.clear();
+            }
+        }
         let instruction = if self.game.players[self.me].dead {
             "Spectating your allies".into()
         } else if self.until > self.elapsed
@@ -2260,6 +2319,7 @@ impl App {
                     "Place {} with a left click. Right-click to cancel.",
                     label(k)
                 ),
+                Spell(_, card) => self.aim_instruction(card),
                 Power => "Left-click to use your power. Right-click to cancel.".into(),
                 _ => "Left-click an attack destination. Right-click to cancel.".into(),
             }
@@ -2400,6 +2460,31 @@ mod integration {
         app.update(4.);
         assert!(app.game.entities[id as usize].hp > before);
         assert_eq!(app.game.entities[id as usize].garrison, 0);
+    }
+    #[test]
+    fn only_joshs_workshop_has_the_quakehorn_button() {
+        let mut app = App::new();
+        let mut c = Canvas::new();
+        for i in 0..6 {
+            app.me = i;
+            app.start();
+            let p = &mut app.game.players[i];
+            p.age = 3;
+            p.food = 500;
+            p.gold = 500;
+            let site = app.game.spawn(i, Workshop, 30., 30.);
+            app.selected = vec![site as u32];
+            let action = Recruit(Variant::Behemoth);
+            assert_eq!(app.context().contains(&action), i == 5);
+            if i == 5 {
+                assert_eq!(app.context()[2], action);
+                assert_eq!(specialist_sprite(i, Variant::Behemoth), 950);
+                click(&mut app, &mut c, action);
+                assert!(app.game.has_behemoth(i));
+                app.key(46);
+                assert!(!app.game.has_behemoth(i));
+            }
+        }
     }
     #[test]
     fn specialists_have_their_own_recruitment_buttons() {

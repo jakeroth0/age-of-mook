@@ -1,4 +1,4 @@
-AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.3
+AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.4
 
 START HERE
 
@@ -18,6 +18,19 @@ SKIRMISH   /   PLAY OFFLINE
 Pick a clan, map and match type, then click Start battle. All skirmish
 assets are included, so you can play against bots without a connection
 or any extra software. Try a clan power under View roster.
+
+QUAKEHORN AND THE SPELLBOOK
+
+Josh    Reach Age III and select a completed Workshop. Press Z or click
+        Quakehorn. Bring 300 Man Cakes and 200 Castar. It takes 40 seconds.
+        You can have one beast, including orders in all Workshop queues.
+        Guard it with spears. Riders and crossbows take it down quickly.
+
+Husky   Press K to open the spellbook. Pick 1, 2 or 3, then click a visible
+        target. Escape cancels. Cycle a card free every 20 seconds.
+        Regain one mana every 10 seconds. Cards and Camera Flash (R) share
+        mana and a 4-second recovery. Flash costs 5 mana and blinds troops
+        for 2 seconds or defenses for 6. Read CLANS.md for all six cards.
 
 CLAN DEEDS
 

@@ -5,6 +5,8 @@ import { scatterPosts, startTrade, runTrade } from './trade.js'
 import { gatherPercent } from './economy.js'
 import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, pickFarmer, starterHarvest, stationFor, takeHarvest, wildHarvest } from './harvest.js'
 import { normalizeTuning, counters as stockCounters } from './tuning.js'
+import { CARDS } from './cards.js'
+import { newBook, tickBook, cycleCard, castSpell, spendMana, botSpell } from './spells.js'
 import { award } from './deeds.js'
 import { resolveColors } from './colors.js'
 import { createOrders } from './orders.js'
@@ -148,12 +150,13 @@ export const TYPES = {
   guard:{name:'Guard',kind:'unit',base:'spear',minAge:2,food:75,gold:35,time:75,radius:.3,hp:140,sight:7,speed:2.3,range:.75,damage:13,delay:10,armor:3,plates:3},
   crossbow:{name:'Crossbow',kind:'unit',base:'archer',minAge:3,food:60,gold:30,time:85,radius:.3,hp:70,sight:8,speed:2.4,range:5.6,damage:12,delay:14},
   ram:{name:'Battering Ram',kind:'unit',base:'siege',minAge:2,wood:140,gold:30,time:110,radius:.6,hp:320,sight:8,speed:1.65,range:1,damage:50,delay:20,plates:6},
+  behemoth:{name:'Quakehorn',kind:'unit',base:'siege',minAge:3,food:300,gold:200,time:400,radius:.6,hp:500,sight:10,speed:1.35,range:5.5,damage:52,delay:40},
   keep:{name:'Town Center',kind:'building',radius:1.5,hp:1550,sight:14,range:6.5,damage:13,delay:10,trains:['worker','scout','age','monk','age3','age4']},
   house:{name:'House',kind:'building',wood:55,time:55,radius:.65,hp:340,sight:5,trains:[]},
   barracks:{name:'Barracks',kind:'building',wood:120,time:90,radius:1.5,hp:710,sight:6,trains:['spear','guard']},
   range:{name:'Archery Range',kind:'building',wood:120,time:90,radius:1.5,hp:650,sight:7,trains:['archer','crossbow']},
   stable:{name:'Stable',kind:'building',wood:120,time:90,radius:1.5,hp:710,sight:6,trains:['rider']},
-  workshop:{name:'Workshop',kind:'building',wood:125,gold:35,time:100,radius:1.5,hp:670,sight:6,trains:['siege','ram']},
+  workshop:{name:'Workshop',kind:'building',wood:125,gold:35,time:100,radius:1.5,hp:670,sight:6,trains:['siege','ram','behemoth']},
   tower:{name:'Watchtower',kind:'building',wood:95,gold:40,time:95,radius:.65,hp:580,sight:10,range:7,damage:15,delay:12,trains:[]},
   age:{name:'Age II',kind:'upgrade',food:200,gold:120,time:180,radius:0},
   food:{name:'Berry patch',kind:'resource',radius:.55},
@@ -170,7 +173,7 @@ export const POWERS = {
   burd:{name:'Fish Hook',desc:'Reel enemies into a cluster, dealing 32 damage and stunning them for 3 seconds.',passive:'Optimized fishing scripts boost all gathering by 15%.',cd:450,radius:5.5,damage:32,stun:30},
   mooch:{name:'Bear Blitz',desc:'Hurl a Chicago tackle for 72 damage in a tight area.',passive:'Troops steal up to 3 food per hit. Camels steal up to 6.',cd:550,radius:3.5,damage:72},
   salmon:{name:'Chip Chord',desc:'Shower enemies with tortilla chips for 43 damage in a wide area.',passive:'Collect your squad for 15% less food, wood and gold per unit.',cd:480,radius:5.5,damage:43},
-  husky:{name:'Camera Flash',desc:'Blind enemy troops and defenses for 6 seconds.',passive:'Archers and catapults fire peanuts for 25% more damage.',cd:500,radius:5,stun:60},
+  husky:{name:'Camera Flash',desc:'Blind troops for 2 seconds and defenses for 6 seconds.',passive:'Archers and catapults fire peanuts for 25% more damage.',cd:500,radius:5,stun:60},
   josh:{name:'Coconut Charge',desc:'Heal your units for 30 HP and grant 35% more movement speed for 8 seconds.',passive:'Villagers build 25% faster. Each house grows 1 food every 2 seconds.',cd:500,radius:6,heal:30,haste:35,duration:80}
 }
 // Shared stat records keep upgrades local to the owner, including when two
@@ -235,7 +238,7 @@ function describePower(key,s){
     case 'power.burd':return 'Pull enemies together for '+s.damage+' damage.'+stun
     case 'power.mooch':return 'Tackle enemies in a tight area for '+s.damage+' damage.'
     case 'power.salmon':return 'Shower enemies with chips for '+s.damage+' damage.'
-    case 'power.husky':return s.stun?'Blind enemy troops and defenses for '+s.stun/HZ+' s.':'Blind effect disabled.'
+    case 'power.husky':return s.stun?'Blind troops for '+Math.round(s.stun/3)/HZ+' s and defenses for '+s.stun/HZ+' s.':'Blind effect disabled.'
     case 'power.josh':return 'Heal your units for '+s.heal+' HP.'+
       (s.haste&&s.duration?' Gain '+s.haste+'% movement speed for '+s.duration/HZ+' s.':'')
   }
@@ -514,7 +517,7 @@ export function createGame({seed=1,map='valley',difficulty='standard',players,fo
     starts:seats.map(({slot})=>{const [x,y]=starts[players.length][slot];return {x:x+.5,y:y+.5}}),
     players:players.map(({name,faction,bot},id)=>({
       id,team:seats[id].team,name,faction,bot:!!bot,color:colors[id],food:160,wood:210,gold:80,pop:6,cap:14,age:1,
-      deeds:0,cooldown:0,dead:false,kills:0,buildings:0,stone:0,bank:{wood:0,gold:0,food:0,stone:0},reserved:0,
+      deeds:0,cooldown:0,...(faction==='husky'?{book:newBook()}:{}),dead:false,kills:0,buildings:0,stone:0,bank:{wood:0,gold:0,food:0,stone:0},reserved:0,
       relics:0,relicTicks:[],paths:{},research:{}
     }))
   }
@@ -707,6 +710,11 @@ function refreshCap(g,p){
 }
 function damage(g,p,e,amount) {
   if(!living(e)||e.p<0||ally(g,p.id,e.p)) return
+  if(e.shield>0&&g.tick<=e.shieldUntil){
+    const absorbed=Math.min(amount,e.shield)
+    e.shield-=absorbed
+    amount-=absorbed
+  }
   e.hp=Math.max(0,e.hp-amount)
   e.hurt=g.tick
   if(e.hp===0) {
@@ -723,6 +731,10 @@ function cast(g,p,c,castTick=g.tick) {
   const spec=powerFor(p)
   if(p.cooldown>0) return 'Power is recharging'
   if(g.masks[p.id][at(c)]!==2) return 'Scout this area first'
+  if(p.faction==='husky'){
+    const err=spendMana(p,5)
+    if(err)return err
+  }
   effect(g,p.faction,p.id,c,c,15,spec.radius)
   p.cooldown=spec.cd
   if(p.faction==='josh'){
@@ -759,16 +771,29 @@ function cast(g,p,c,castTick=g.tick) {
       case 'mooch': powerDamage(g,p,e,spec.damage); break
       case 'salmon': powerDamage(g,p,e,spec.damage); break
       case 'husky':
-        if(isUnit(e)||['tower','castle','keep'].includes(e.type))award(p,'flash')
-        e.stun=Math.max(e.stun,spec.stun); break
+        if(g.masks[p.id][at(e)]!==2)break
+        if(!isUnit(e)&&!['tower','castle','keep'].includes(e.type))break
+        award(p,'flash')
+        e.stun=Math.max(e.stun,isUnit(e)?Math.round(spec.stun/3):spec.stun)
+        break
     }
   }
   clean(g)
+}
+// Include jobs waiting behind other units at any surviving Workshop.
+// The same check covers bots, local orders and network commands.
+export function hasBehemoth(g,pid){
+  return g.entities.some(e=>e.p===pid&&e.hp>0&&
+    (e.variant==='behemoth'||e.queue?.some(job=>job.type==='behemoth')))
 }
 function train(g,p,b,type,branch) {
   if (!living(b) || b.p!==p.id || !isBuilding(b)) return 'Select your own building'
   if (b.progress<1) return 'Finish construction first'
   if (!TYPES[b.type].trains.includes(type)) return 'Cannot train that here'
+  if(type==='behemoth'){
+    if(p.faction!=='josh')return 'Only Josh can train Quakehorn'
+    if(hasBehemoth(g,p.id))return 'Quakehorn is already deployed or training'
+  }
   if(p.age<TYPES[type].minAge)return TYPES[type].minAge===3?'Advance to Age III first':'Advance to Age II first'
   if(ageFor[type]){
     if(branch===undefined)branch=0
@@ -823,11 +848,18 @@ export function command(g,pid,c) {
   const p=g.players[pid]
   if(!c || typeof c!=='object') return 'Invalid order'
   if(orders.handles(c))return orders.issue(g,pid,c)
-  if(['move','attackMove','build','power'].includes(c.kind) &&
+  if(['move','attackMove','build','power','spell'].includes(c.kind) &&
     (!Number.isFinite(c.x)||!Number.isFinite(c.y)||!inside(c.x,c.y))) return 'Choose a point on the map'
   if(c.kind==='surrender') {defeat(g,p);clean(g);return}
   if(c.kind==='unload')return unload(g,pid,c.id,order)
   if(c.kind==='power') return cast(g,p,c)
+  if(c.kind==='cycle')return cycleCard(p,c)
+  if(c.kind==='spell'){
+    const err=castSpell(g,p,c,damage)
+    if(err)return err
+    clean(g)
+    return
+  }
   if(c.kind==='train') return train(g,p,Number.isInteger(c.id)&&g.ids[c.id],c.type,c.branch)
   if (!Array.isArray(c.ids) || c.ids.length>POP_LIMIT) return 'Select units first'
   const units=Array.from(new Set(c.ids)).filter(Number.isInteger).map(id=>g.ids[id]).filter(e=>living(e)&&e.p===pid&&isUnit(e))
@@ -901,7 +933,8 @@ function contact(a,b,range) {
 function walk(g,u,to) {
   // Penny can cover over half a tile per tick. Carry unused movement
   // past intermediate tile centers without cutting a blocked corner.
-  let remaining=statsFor(u).speed/HZ*(g.tick<=u.hasteUntil ? 1+powerFor(u).haste/100 : 1)
+  const haste=Math.max(g.tick<=u.hasteUntil?powerFor(u).haste:0,g.tick<=u.trailUntil?CARDS[3].value:0)
+  let remaining=statsFor(u).speed/HZ*(1+haste/100)
   while(remaining>.0001){
     const wp=waypoint(g,u,to)
     const distance=wp && dist(u,wp)
@@ -1068,7 +1101,7 @@ function visibleFoe(g,e,b) {
   return living(b) && b.p>=0 && !ally(g,e.p,b.p) && canStrike(e,b) && g.masks[e.p][at(b)]===2
 }
 function counterTarget(e,b) {
-  if(e.variant==='crossbow')return b.variant==='guard'||b.type==='rider'
+  if(e.variant==='crossbow')return b.variant==='guard'||b.variant==='behemoth'||b.type==='rider'
   return !e.variant&&b.variant!=='guard'&&counters[e.type]===b.type
 }
 function acquire(g,space,e) {
@@ -1096,13 +1129,14 @@ function acquire(g,space,e) {
 }
 const archerShots={mooks:'pulse',burd:'round',mooch:'arrow',salmon:'note',husky:'disc'}
 const siegeShots={mooch:'cookie',husky:'boulder',josh:'crag'}
-function matchup(p,key){
+function matchup(p,key,base=stockCounters[key]){
   const pct=p.tuning?.['counter.'+key]
-  return pct===undefined?stockCounters[key]:stockCounters[key]*pct/100
+  return pct===undefined?base:base*pct/100
 }
 function fire(g,p,e,b,space){
   if(e.delay>0 || unarmed(e)||ally(g,e.p,b.p)||!canStrike(e,b))return
   const stat=statsFor(e), artillery=e.type==='siege'&&e.variant!=='ram', ranged=TYPES[e.variant||e.type].range>2
+  const behemoth=e.variant==='behemoth'
   // If an enemy soldier is crossing its own gate, melee must strike the
   // gate first. Arrows and siege fire can still hit the soldier directly.
   if(!ranged&&g.fences&&isUnit(b)){
@@ -1114,12 +1148,13 @@ function fire(g,p,e,b,space){
   e.hit=g.tick; e.delay=stat.delay
   let shot=ranged?'arrow':'hit'
   if(e.type==='archer')shot=archerShots[p.faction]||'arrow'
-  if(artillery)shot=(p.faction==='mooks' && p.age>=3)?'bagel':siegeShots[p.faction]||'stone'
+  if(behemoth)shot='faultfire'
+  else if(artillery)shot=(p.faction==='mooks' && p.age>=3)?'bagel':siegeShots[p.faction]||'stone'
   if(climb)shot='rope'
   // Visual timing only, in tenths of a second. Combat below remains instant.
   // Keep both endpoints even if this is a lethal hit or the shooter dies.
   const reach=dist(e,b)
-  const flight=artillery?clamp(1.75+reach*.29,2.2,4.8):ranged?clamp(1.2+reach*.32,1.7,3.5):.9
+  const flight=behemoth?4:artillery?clamp(1.75+reach*.29,2.2,4.8):ranged?clamp(1.2+reach*.32,1.7,3.5):.9
   const fx=effect(g,shot,e.p,e,b,artillery?16:ranged?7:5,artillery?2.1:0)
   Object.assign(fx,{flight,sourceId:e.id,targetId:b.id,targetType:b.type})
   if(charge)fx.charge=true
@@ -1142,7 +1177,7 @@ function fire(g,p,e,b,space){
   // before it reloads. Splash damage against the rest of the formation stays intact.
   if(e.type==='rider' && b.type==='siege')mult=matchup(p,'antiSiege')
   if(p.faction==='mooch' && e.type==='rider' && b.type==='rider')mult=1.5
-  if(isBuilding(b)) mult=artillery ? matchup(p,'siege') : climb ? 2 : ranged ? .6 : 1
+  if(isBuilding(b)) mult=artillery ? matchup(p,'siege',behemoth?2:stockCounters.siege) : climb ? 2 : ranged ? .6 : 1
   damage(g,p,b,armoredHit(b,Math.max(1,Math.round(power*mult))+bonus,ranged,TYPES[b.variant]))
   if(p.faction==='mooch' && isUnit(e)) {
     const stolen=Math.min(g.players[b.p].food,e.type==='rider'?6:3)
@@ -1164,7 +1199,15 @@ function fire(g,p,e,b,space){
     else if(e.type==='archer')award(p,'music')
     else if(e.type==='rider'&&p.age>=2)award(p,'king')
   }
-  if(artillery) {
+  if(behemoth){
+    // Rank by distance then id, independent of spatial bucket order.
+    const splash=[]
+    nearby(space,b,3,v=>{
+      if(v!==b&&living(v)&&!ally(g,v.p,e.p)&&d2(v,b)<=sq(2.1))splash.push(v)
+    })
+    splash.sort((l,r)=>d2(l,b)-d2(r,b)||l.id-r.id)
+    for(const v of splash.slice(0,4)) damage(g,p,v,armoredHit(v,Math.round(power*.5),true,TYPES[v.variant]))
+  }else if(artillery) {
     nearby(space,b,3,v=>{
       if(!ally(g,v.p,e.p) && v!==b && d2(v,b)<=sq(2.1)) damage(g,p,v,armoredHit(v,Math.round(power*.75),true,TYPES[v.variant]))
     })
@@ -1367,7 +1410,11 @@ function think(g,p,level) {
     march([scout],{kind:'move',x:point.x,y:point.y})
   }
   const learning=g.difficulty==='easy' && g.tick<level.first+level.wave
-  if(p.cooldown===0 && g.tick>=450 && !learning) {
+  if(p.faction==='husky' && g.tick>=450 && !learning){
+    const magic=botSpell(g,p,troops,known)
+    if(magic)command(g,p.id,magic)
+    if(g.winner!==null)return
+  }else if(p.cooldown===0 && g.tick>=450 && !learning) {
     const radius=powerFor(p).radius
     const support=p.faction==='josh'
     const candidates=support?all.filter(isUnit):known.filter(isUnit)
@@ -1453,10 +1500,13 @@ function think(g,p,level) {
   if(workshop&&!workshop.queue.length){
     const engines=troops.filter(t=>t.type==='siege')
     const spareWood=p.wood-(want?cost(p,want).wood:0)
-    // Keep a ranged engine as cover before committing a ram to a breach.
-    const type=!saving&&!threat&&engines.length&&!engines.some(t=>t.variant==='ram')&&
-      spareWood>=TYPES.ram.wood&&known.some(isBuilding)?'ram':'siege'
-    if(engines.length<2+p.age&&spareWood>=TYPES[type].wood&&
+    // Only spend surplus stores when an escort is already in the field.
+    const beast=p.faction==='josh'&&p.age>=3&&!saving&&!threat&&troops.length>=10&&
+      enough(p,'behemoth')&&!hasBehemoth(g,p.id)
+    const ram=!saving&&!threat&&engines.length&&!engines.some(t=>t.variant==='ram')&&
+      spareWood>=TYPES.ram.wood&&known.some(isBuilding)
+    const type=beast?'behemoth':ram?'ram':'siege'
+    if(engines.length<2+p.age&&spareWood>=(TYPES[type].wood||0)&&
       (!saving||p.gold>=(reservation.gold||0)+TYPES[type].gold))train(g,p,workshop,type)
   }
   // Prioritize a counter to the largest visible class. When no enemy is
@@ -1471,7 +1521,7 @@ function think(g,p,level) {
     let type=recruit(b)
     if(!saving&&p.age>=2){
       const special=type==='spear'&&known.some(e=>e.type==='archer'&&!e.variant)?'guard':
-        type==='archer'&&p.age>=3&&known.some(e=>e.type==='rider'||e.variant==='guard')?'crossbow':null
+        type==='archer'&&p.age>=3&&known.some(e=>e.type==='rider'||e.variant==='guard'||e.variant==='behemoth')?'crossbow':null
       if(special&&!troops.some(e=>e.variant===special)&&enough(p,special))type=special
     }
     if(saving&&(p.food<(reservation.food||0)+TYPES[type].food||
@@ -1509,6 +1559,7 @@ export function tick(g) {
   for(const p of g.players){
     if(p.dead)continue
     if(p.cooldown>0)p.cooldown--
+    if(p.book)tickBook(p)
     if(p.faction==='mooch' && (g.tick===1 || g.tick%10===0)){
       p.districtBonus=districtBonus(districtCount(g,p.id))
       p.productionBonus=p.districtBonus+(p.bonuses?.speed||0)
@@ -1525,6 +1576,7 @@ export function tick(g) {
   const total=g.entities.length
   for(let i=0;i<total;i++) {
     const e=g.entities[i]
+    if(e.shield>0&&e.shieldUntil<g.tick)e.shield=0
     if(e.p>=0 && living(e)) act(g,space,e)
   }
   for (const e of g.entities) if(e.p>=0&&isUnit(e)&&living(e)) separate(g,space,e)

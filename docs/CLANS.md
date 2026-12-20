@@ -62,6 +62,25 @@ A camera, climbing rope and a deck of spells share one backpack. At camp, Husky�
 - **Play.** Each mill adds eight population slots. Select the Town Center to check its defensive ring. Its reach grows from 6.5 tiles in Age I to 9.5 in Age IV. Blind defenders with Camera Flash, send a Crag Pike against the building and bring up a Trail Beast. Peanut Ammo strengthens the Camp Mage and Rockfall.
 - **Look and sound.** A glint in a diamond marks the Town Center. Look for the campsite, climbing line, spinning disc and tiny peanut ahead of the boulder. The shutter clicks before the magical shimmer.
 
+### The hand at the campfire
+
+Press **K** while playing Husky. Pick a card with **1**, **2** or **3**, or click it. Aim at a visible group, check the ring and click to cast. Right-click or press Escape to back out. The battle keeps running. An empty or unseen target costs no card or mana.
+
+You open with Ember Disc, Campfire and Ice Snare. Each cast replaces the card in its slot. Trail Rush, Fault Line and Stonebark are your next three draws. After that, the spent pile gets shuffled back in. **Cycle** trades one card for the next draw free every 20 seconds. Each Husky player has a separate deck.
+
+| Card | School | Mana | Effect |
+| --- | --- | --- | --- |
+| Ember Disc | Ember | 4 | Hit up to five enemy units for 24 damage each. |
+| Campfire | Grove | 3 | Restore 24 HP to each of up to five wounded friendlies. |
+| Ice Snare | Frost | 3 | Stun up to four enemy units for two seconds. |
+| Trail Rush | Grove | 2 | Give up to five friendlies 35% extra speed for six seconds. |
+| Fault Line | Ember | 4 | Deal 95 damage to one enemy siege unit, tower or castle. Quakehorn counts as siege. |
+| Stonebark | Frost | 3 | Give up to four friendlies 18 shield HP each for seven seconds. Shields do not stack. |
+
+Start with five mana. The cap rises by one each age, up to eight. Recover one mana every ten seconds below the cap. All casts share four seconds of recovery. **Camera Flash** on **R** costs five mana and has its own 50-second cooldown. It blinds troops for two seconds and defenses for six.
+
+**Try this opening.** Cycle Ember Disc into Trail Rush. Use it to send a teammate’s spears ahead of the archers. You’ll draw Fault Line and have three mana left. Ten seconds later you can hit an exposed siege unit. If you expect a fight under towers, bank five mana for Flash instead.
+
 ## Mook Josh
 
 **“Tony runs the job site”** · The golden terrier embroidered on Josh’s cloak.
@@ -70,6 +89,14 @@ A Hokie civil engineer with a Cavalier at home draws up hill forts on a gaming l
 
 - **Play.** Civil Engineering makes building 25% faster. Preview a Watchtower to see its 8.5-tile reach. Put houses behind the towers for steady Man Cakes. Scout with Tony, send in the Tony Pack and use Coconut Charge to heal and hasten your own units. The Engineer, Vale Guard, Glen Ranger and Crag Titan hold the line.
 - **Look and sound.** Rival school streamers flank a golden arch on the Town Center. Houses have gardens and the workshop has a laptop. Listen for Tony’s double yip over the coconut hoofbeats.
+
+### Quakehorn
+
+Tony signed the building permit. The hillside took that personally.
+
+Select a finished **Workshop** in **Age III** or later. Press **3** on native Windows or **Z** on desktop/LAN. Quakehorn costs **300 Man Cakes and 200 Castar** and takes **40 seconds** before bonuses. It has **500 HP** and uses one population slot. Only one can be queued or alive per player. Cancel to reclaim the cost. Losing the beast frees the slot.
+
+A gold surveyor’s divider marks its flank. The jaw flares before a jet of faultfire hits a target and splashes up to four nearby enemies for half damage. Its 5.5-tile reach and four-second reload leave openings for riders and crossbows. Screen it with Vale Guards. Keep your Crag Titans for long-range sieges and the Seismic survey deed.
 
 ## Clan deeds
 

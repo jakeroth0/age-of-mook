@@ -158,7 +158,17 @@ impl Game {
             }
         }
         if let Some(workshop) = siege {
-            if want_ram && self.ai_budget(p, Variant::Ram.cost(p), reserve) {
+            // Josh only spends surplus stores after assembling an escort.
+            // Never save up at the expense of housing or advancing an age.
+            if p == 5
+                && self.players[p].age >= 3
+                && threat.is_none()
+                && troops.len() >= 10
+                && self.ai_budget(p, Variant::Behemoth.cost(p), reserve)
+                && !self.has_behemoth(p)
+            {
+                let _ = self.specialist_for(p, workshop, Variant::Behemoth);
+            } else if want_ram && self.ai_budget(p, Variant::Ram.cost(p), reserve) {
                 let _ = self.specialist_for(p, workshop, Variant::Ram);
             } else if self.ai_affords(p, Siege, reserve) {
                 let _ = self.train_for(p, workshop, Siege);
@@ -559,7 +569,7 @@ impl Game {
             let (x, y) = threat.unwrap_or(target);
             let _ = self.order_for(p, &group, x, y, None, true);
         }
-        if self.players[p].cooldown > 0 || self.tick < 400 {
+        if (p != 4 && self.players[p].cooldown > 0) || self.tick < 400 {
             return;
         }
         // Cast only in contact, and aim Josh's support at wounded allies.
@@ -572,6 +582,10 @@ impl Game {
         for &id in troops {
             let u = &self.entities[id as usize];
             if let Some(&foe) = rivals.iter().find(|&&pt| distance2(pos(u), pt) <= 49.) {
+                if p == 4 {
+                    self.bot_spell(p, pos(u), foe);
+                    break;
+                }
                 if p == 5 && u.hp == u.max_hp {
                     continue;
                 }

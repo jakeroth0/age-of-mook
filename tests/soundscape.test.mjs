@@ -202,3 +202,23 @@ test('a massed volley triggers one effect per weapon family, and hidden or muted
   state.impact('stone')
   assert.equal(ctx.sources.length,7)
 })
+
+test('the three magic schools and Quakehorn use distinct, bounded clips on the clan bus',async()=>{
+  const {playClanSound}=await import('../public/game/clansound.js')
+  const ctx=context()
+  ctx.createWaveShaper=()=>({connect(){}})
+  ctx.createBuffer=(_,n,rate)=>{
+    assert.equal(rate,32000)
+    const data=new Float32Array(n)
+    return {data,getChannelData:()=>data}
+  }
+  for(const key of ['emberRune','groveRune','frostRune','faultfire','faultfire'])playClanSound(ctx,key)
+  const clips=ctx.sources.map(s=>s.buffer.data)
+  assert.equal(new Set(clips).size,4)
+  assert.equal(clips[3],clips[4])
+  for(const pcm of clips){
+    assert.ok(pcm.every(v=>Math.abs(v)<.7))
+    assert.ok(pcm.some(v=>Math.abs(v)>.03))
+    assert.equal(pcm.at(-1),0)
+  }
+})

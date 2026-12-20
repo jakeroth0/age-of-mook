@@ -109,7 +109,7 @@ impl App {
         panel(c, r, 0x1a3042, MIDNIGHT);
         c.border(r, BRASS);
         c.border((57, 40, 1166, 640), 0x4b4c41);
-        c.blit(1000 + self.me, (78, 55, 45, 61), false, 256);
+        c.blit(1060 + self.me, (78, 55, 45, 61), false, 256);
         c.border((77, 54, 47, 63), GOLD);
         c.rect((78, 110, 45, 6), c.player_color(self.me));
         c.text(139, 76, "CLAN TECHNOLOGIES", 14, GOLD, 1);

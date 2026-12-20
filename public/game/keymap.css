@@ -161,12 +161,14 @@ dialog:has(.key-editor){width:min(94vw,660px);max-height:94dvh;padding:26px 30px
   #victory-clock:is(.urgent,.leading) svg{display:none}
 }
 .book .specialists{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:5px}
+.book .specialists:has(>button:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}
 .book .specialists button{display:grid;grid-template-columns:35% minmax(0,1fr);text-align:start;align-items:center;justify-items:start;gap:0 6px;padding:3px}
 .book .specialists canvas{grid-row:1/3;width:100%;margin:0}
 .book .specialists span{align-self:end}
 .book .specialists small{align-self:start}
 .roster-paths small{font-size:.78rem;text-transform:none;letter-spacing:0;color:#b6cddc;font-weight:400;margin-top:4px}
 @media(max-width:520px){
+  .book .specialists:has(>button:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
   .book .specialists button{grid-template-columns:31% minmax(0,1fr);gap:0 2px}
 }
 #victory-clock em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

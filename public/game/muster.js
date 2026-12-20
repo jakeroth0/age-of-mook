@@ -1,6 +1,7 @@
 // Shared by the browser renderer and the offline Windows atlas compiler.
 // Frames are independently painted poses. Keep art time separate from sim time.
 import {frames} from './frames.js'
+import {paintVillager} from './villagers.js'
 
 const units = new Set(['worker','scout','spear','archer','rider','siege','monk','trader'])
 const neutral = new Set(['wood','post','gold','food'])
@@ -49,8 +50,8 @@ function dye(ctx,color) {
   }
   ctx.putImageData(im,0,0)
 }
-function tile(key,color) {
-  const id=key+color
+function tile(key,color,clan) {
+  const id=key+color+clan
   if(cache.has(id))return cache.get(id)
   const [x,y,w,h]=frames[key]
   const out=document.createElement('canvas')
@@ -58,6 +59,7 @@ function tile(key,color) {
   const c=out.getContext('2d')
   c.drawImage(sheet,x,y,w,h,0,0,w,h)
   if(color)dye(c,color)
+  if(clan)paintVillager(c,key,clan)
   cache.set(id,out)
   return out
 }
@@ -79,7 +81,7 @@ export function paintMuster(c,e,color,time,moving,tick) {
   const pose=e.artPose??(hit?(dt<2?3:4):moving?1+(Math.floor((time+(e.id||0)*.53)*5)%2):0)
   const key=frameFor(e,pose)
   if(!Object.hasOwn(frames,key))return false
-  const img=tile(key,neutral.has(t)?'':color)
+  const img=tile(key,neutral.has(t)?'':color,t==='worker' ? e.faction : '')
   const [,,sw,sh,ax,ay]=frames[key]
   const w=sw/3,h=sh/3
   const size=t==='wood'?(.89+((e.id||0)*13%9)*.028):1

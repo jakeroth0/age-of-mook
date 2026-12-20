@@ -7,13 +7,15 @@ import {currency,food,drawResource} from './currency.js'
 import {unitName,unitTip} from './lineups.js'
 import {cost,statsFor,TYPES,POWERS} from './sim.js'
 import {spriteSize,drawSprite,drawEffect} from './sprites.js'
+import {drawCombat} from './combatfx.js'
 
 const units=['worker','scout','spear','archer','rider','siege','monk','trader']
 const specialists=['guard','crossbow','ram']
+const quakeShot={type:'faultfire',eType:'siege',sourceId:1,targetId:5,tick:6,flight:4,duration:16,radius:2.1}
 const requiredAge=t=>TYPES[t].minAge||(['siege','monk','trader'].includes(t)?2:1)
-const school={guard:'Barracks · Age II',crossbow:'Archery Range · Age III',ram:'Workshop · Age II',worker:'Town Center',monk:'Monastery or TC · Age II',scout:'Town Center',spear:'Barracks',archer:'Archery Range',rider:'Stable',siege:'Workshop · Age II',trader:'Market · Age II'}
+const school={behemoth:'Workshop · Age III',guard:'Barracks · Age II',crossbow:'Archery Range · Age III',ram:'Workshop · Age II',worker:'Town Center',monk:'Monastery or TC · Age II',scout:'Town Center',spear:'Barracks',archer:'Archery Range',rider:'Stable',siege:'Workshop · Age II',trader:'Market · Age II'}
 const sampleShot={
-  josh:{siege:'crag'},mooks:{archer:'pulse'},burd:{archer:'round'},mooch:{siege:'cookie'},
+  josh:{siege:'crag',behemoth:'faultfire'},mooks:{archer:'pulse'},burd:{archer:'round'},mooch:{siege:'cookie'},
   salmon:{archer:'note'},husky:{spear:'rope',archer:'disc',siege:'boulder'}
 }
 export function cameo(el,type,faction,age=1,color=defaultColor(faction)){
@@ -29,11 +31,12 @@ export function cameo(el,type,faction,age=1,color=defaultColor(faction)){
 const detail=(n,v)=>'<div><small>'+n+'</small><b>'+v+'</b></div>'
 export function roster(f,close=hideModal,running=false,color=defaultColor(f),player=null,preview=null){
   const c=clans[f],power=POWERS[f]
+  const schoolUnits=f==='josh'?[...specialists,'behemoth']:specialists
   let unit=preview?.unit||c.featured,age=preview?.age||1
   const button=(t)=>'<button data-unit="'+t+'"><canvas width="180" height="138"></canvas><span></span><small>'+TYPES[t].name+'</small></button>'
   showModal('<div class="book"><div class="book-title">'+badge(f)+'<div><small>Clan roster</small><h2>'+c.name+'</h2></div><button id="roster-deeds" class="action outline">'+I('ShieldCheck')+'Clan deeds</button></div>'+
     (running?'<p class="alert">The online battle continues.</p>':'')+'<p class="story">'+c.bio+' <strong>'+c.economy+'</strong></p><div class="eras"><small>Unit preview</small><div class="tabs"><button data-era="1">Age I</button><button data-era="2">Age II</button><button data-era="3">Age III</button><button data-era="4">Age IV</button></div></div>'+
-    '<div class="squad">'+units.map(button).join('')+'</div><div class="squad specialists">'+specialists.map(button).join('')+'</div><div class="troop"><div class="sample"><canvas width="564" height="292" aria-label="Unit preview"></canvas></div><div id="kit" aria-live="polite"></div></div>'+
+    '<div class="squad">'+units.map(button).join('')+'</div><div class="squad specialists">'+schoolUnits.map(button).join('')+'</div><div class="troop"><div class="sample"><canvas width="564" height="292" aria-label="Unit preview"></canvas></div><div id="kit" aria-live="polite"></div></div>'+
     '<div class="age-rule"></div>'+
     '<div class="preview-power"><div><h3>'+I(c.icon)+' '+power.name+'</h3><p>'+power.desc+'</p></div><button id="try-power" class="action outline">'+I('Play')+'Try power</button></div></div>',close)
   $('#roster-deeds').onclick=()=>showDeeds(player||{faction:f,color},
@@ -46,10 +49,23 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f),pla
     const play=t=>{
       if(!cv.isConnected||sample.last!==start)return
       const dt=(t-start)/1000
-      const progress=dt/1.65
+      const quake=shot==='faultfire'&&!powerCast
+      const progress=dt/(quake?2.2:1.65)
       if(progress>=1){sample();return}
       ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,282,146)
-      const size=spriteSize(e),s=Math.min(2.24,106/size.height,114/size.width)
+      const size=spriteSize(e),s=quake?.92:Math.min(2.24,106/size.height,114/size.width)
+      if(quake){
+        // Show actual scale, timing and release pose against a foot soldier.
+        ctx.save();ctx.translate(76,100);ctx.scale(s,s)
+        drawSprite(ctx,e,color,dt,false,dt*10)
+        ctx.save();ctx.translate(140,0)
+        drawSprite(ctx,{type:'spear',flip:true,id:5,hit:-100},'#ed685c',dt,false,20)
+        ctx.restore()
+        drawCombat(ctx,quakeShot,dt*10-e.hit,140,0,12,true,true)
+        ctx.restore()
+        if(!matchMedia('(prefers-reduced-motion:reduce)').matches)requestAnimationFrame(play)
+        return
+      }
       if(unit==='worker'&&!powerCast){
         ctx.save();ctx.translate(196,108);ctx.scale(2,2)
         drawSprite(ctx,{type:'food',id:3},color,dt)
@@ -137,6 +153,7 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f),pla
     unit=b.dataset.unit
     age=Math.max(requiredAge(unit),age)
     if(f==='josh'&&['rider','scout'].includes(unit))clanSound('tony')
+    else if(f==='josh'&&unit==='behemoth')clanSound('faultfire')
     else if(f==='josh'&&unit==='siege')clanSound('crag')
     else if(unit==='archer'&&f==='salmon')clanSound('note')
     else if(unit==='siege'&&f==='mooch')clanSound('cookie')

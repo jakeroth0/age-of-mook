@@ -216,6 +216,76 @@ function explosion(c,x,y,z,fx,k,sparse){
   c.restore()
 }
 
+// First two poses draw heat into the throat. Frames 13/14 hold the open
+// jaw at (51,-52) as the jet lands and then pulls away from the mouth.
+function faultfire(c,fx,age,x,y,z,sourceSeen,targetSeen,sparse){
+  const left=fx.tx==null?x<0:fx.ty-fx.y>fx.tx-fx.x
+  const sign=left?-1:1,seed=fx.sourceId*.33+fx.tick*.91
+  if(sourceSeen&&targetSeen&&age<5.8){
+    const windup=age<2.5
+    const ax=sign*(windup?45:51),ay=windup?(age<1.25?-56:-57):-52
+    const heat=windup?.23+.77*age/2.5:clamp(5.2-age)
+    puff(c,'flame',ax,ay,22*heat,19*heat,.94)
+    glint(c,ax,ay,9*heat,white)
+    if(!windup){
+      const front=clamp((age-2.5)/(fx.flight-2.5)),rear=clamp((age-5)/.8)
+      const width=x-ax,height=y-z-ay,length=hypot(width,height)
+      c.save();c.translate(ax,ay);c.rotate(atan2(height,width))
+      const a=length*rear,b=length*front
+      line(c,'#ed380442',22,a,0,b,0)
+      line(c,'#ff6516cc',10,a,0,b,0)
+      for(let i=0;i<(sparse?10:22);i++){
+        const t=(age*.42+i*.618)%1
+        if(t<rear||t>front)continue
+        const phase=seed+i*2.4
+        const side=sin(phase)*(3+t*8),r=5+4*t+2*cos(phase)
+        puff(c,'flame',length*t,side,2*r,r,.75)
+        line(c,i%2?'#ffbe40':white,1.3,max(a,length*t-9),side*.73,length*t,side)
+      }
+      line(c,'#ffca47',6.2,a,0,b,0)
+      line(c,white,3.1,a,0,b,0)
+      puff(c,'flame',b,0,19,17,1)
+      c.restore()
+    }
+  }
+  if(!targetSeen||age<fx.flight)return
+  const k=(age-fx.flight)/(fx.duration-fx.flight),span=46.66*fx.radius
+  c.save();c.translate(x,y)
+  c.globalAlpha*=clamp(2.6*(1-k))
+  const wave=span*ease(k*1.6)
+  c.save();c.globalAlpha*=clamp(1.4-k*1.95)
+  c.beginPath();c.ellipse(0,0,wave,wave*.515,0,0,tau)
+  c.strokeStyle='#ff9c34b5';c.lineWidth=4;c.stroke()
+  c.strokeStyle='#ffecb2';c.lineWidth=1.2;c.stroke()
+  c.restore()
+  // The ground splits along fixed fault lines. Reuse each seed so the
+  // cracks spread outwards without crawling when the frame rate changes.
+  for(let i=0;i<(sparse?6:10);i++){
+    const a=seed+i*2.4,r=wave*(.65+.21*sin(i*3.7))
+    c.beginPath();c.moveTo(0,0)
+    for(let j=1;j<=4;j++){
+      const b=a+.15*sin(i*7+j*17)
+      c.lineTo(cos(b)*r*j/4,sin(b)*r*j/4*.515)
+    }
+    c.strokeStyle='#442215bc';c.lineWidth=3.6;c.stroke()
+    c.strokeStyle=k<.3?'#ffe677':'#ff8122';c.lineWidth=1.5;c.stroke()
+  }
+  dust(c,0,0,k,span,seed,sparse?4:12)
+  spray(c,0,-z,seed,k*1.28,64,sparse?8:20,true,amber)
+  spray(c,0,0,seed+2,k*1.15,52,sparse?4:10,false,amber)
+  for(let i=0;i<(sparse?6:16);i++){
+    const t=(k-i*.014)*1.34
+    if(t<0||t>1)continue
+    const a=seed+i*2.4,r=10+13*t,dx=cos(a)*(9+26*t),dy=-z*(1-t)-t*(45+29*sin(a))
+    puff(c,'ash',dx,dy,r,r*1.3,(1-t)*.83)
+    puff(c,'flame',dx,dy,r,r*1.45,1-t*1.65)
+  }
+  const flash=clamp(1-k*3)
+  puff(c,'flame',0,-z,44,40,flash)
+  glint(c,0,-z,24*flash,white)
+  c.restore()
+}
+
 // Called once with the origin at the shooter's feet. A hidden endpoint
 // suppresses the path and direction cues; local impacts can still be seen.
 export function drawCombat(c,fx,age,dx,dy,z,sourceSeen,targetSeen,sparse=false){
@@ -229,6 +299,11 @@ export function drawCombat(c,fx,age,dx,dy,z,sourceSeen,targetSeen,sparse=false){
   const ax=dir*min(Math.abs(dx)*.43,fort?0:heavy?14:6)
   const ay=fx.eType==='keep'?-72:fort?-55:fx.eType==='siege'?-24:-15
   c.save();c.lineCap='round';c.lineJoin='round'
+  if(fx.type==='faultfire'){
+    faultfire(c,fx,age,dx,dy,z,sourceSeen,targetSeen,sparse)
+    c.restore()
+    return
+  }
   if(sourceSeen&&targetSeen){
     if(melee)strike(c,fx,age,dx,dy,z,sparse)
     else{

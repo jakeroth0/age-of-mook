@@ -1,6 +1,8 @@
 // Native battle animation. Use fractional simulation ticks so all motion,
 // including drifting smoke, follows the speed control and freezes on pause.
 use super::*;
+#[path = "faultfire.rs"]
+mod faultfire;
 #[path = "munitions.rs"]
 mod munitions;
 use crate::sim::Strike;
@@ -450,6 +452,18 @@ impl App {
             return (0, 0, 0);
         }
         let age = self.game.tick.saturating_sub(e.hit);
+        if e.variant == Some(Variant::Behemoth) {
+            let t = (self.game.tick + e.id) as f32 + self.phase;
+            let age = age as f32 + self.phase;
+            let frame = if e.hit > 0 && age < 7.5 {
+                11 + (age * 0.8) as usize
+            } else if e.moving {
+                3 + (t * 0.8) as usize % 8
+            } else {
+                [0, 1, 2, 1][(t * 0.3) as usize % 4]
+            };
+            return (frame, 0, 0);
+        }
         if e.hit > 0 && age <= 4 {
             // Repeated gather/build ticks are not a continuous attack.
             if e.working() {
@@ -497,6 +511,21 @@ impl App {
         let z = self.zoom;
         let t = self.game.tick.saturating_sub(e.hit) as f32 + self.phase;
         let foot = point((x, y));
+        if e.variant == Some(Variant::Behemoth) && e.hp * 2 < e.max_hp {
+            let clock = (self.game.tick + e.id) as f32 + self.phase;
+            let facing = if e.flip { -1. } else { 1. };
+            for i in 0..5 {
+                let i = i as f32;
+                let life = (clock + i * 2.4) % 12. / 12.;
+                let dx = -24. + i * 6. + (clock * 0.5 + i).sin() * 3.;
+                let p = (
+                    foot.0 + z * facing * dx,
+                    foot.1 - z * (53. + life * 31. + i * 3.),
+                );
+                glow(c, p, z * 4., 0xff692b, 195. * (1. - life * life));
+                glow(c, p, z * 2., 0xffef90, 245. * (1. - life * life));
+            }
+        }
         if e.moving && matches!(e.kind, Rider | Scout | Siege | Trader) {
             let time = ((self.game.tick + e.id) % 8) as f32 + self.phase;
             let back = if e.flip { 1. } else { -1. };
@@ -557,6 +586,23 @@ impl App {
             let time = (self.game.tick - fx.tick) as f32 + self.phase;
             let from = point(self.project(fx.from.0, fx.from.1));
             let mut to = point(self.project(fx.to.0, fx.to.1));
+            if fx.variant == Some(Variant::Behemoth) {
+                // Follow a moving jaw only while the shooter remains visible.
+                // The impact stays at the original point of damage.
+                let from = self
+                    .game
+                    .entities
+                    .get(fx.shooter as usize)
+                    .filter(|e| e.hit == fx.tick && self.visible(e))
+                    .map_or(from, |e| {
+                        let (x, y) = self.world_position(e);
+                        point(self.project(x, y))
+                    });
+                if onscreen(to, 350. * z) || onscreen(from, 350. * z) {
+                    faultfire::draw(c, fx, from, to, time, z);
+                }
+                continue;
+            }
             to.1 -= z * match fx.victim {
                 Rider | Scout => 19.,
                 Keep => 61.,
@@ -825,6 +871,45 @@ mod tests {
         c.pixels.fill(INK);
         app.battle_fx(&mut c);
         assert!(c.pixels.iter().all(|&p| p == INK));
+    }
+
+    #[test]
+    fn quakehorn_pose_and_jet_share_the_open_jaw_and_obey_fog() {
+        let mut app = App::new();
+        let mut c = Canvas::new();
+        app.cam = (40., 40.);
+        app.zoom = 1.;
+        let id = app.game.spawn(5, Siege, 38., 42.);
+        let shot = Strike {
+            variant: Some(Variant::Behemoth),
+            ..sample(Siege, 5)
+        };
+        app.game.entities[id].variant = shot.variant;
+        app.game.entities[id].hit = shot.tick;
+        app.game.strikes.push_back(shot);
+        app.seen[tile(38., 42.)] = 2;
+        app.game.tick = shot.tick + 3;
+        app.phase = 0.5;
+        assert_eq!(app.battle_pose(&app.game.entities[id]), (13, 0, 0));
+        app.battle_fx(&mut c);
+        assert!(c.pixels.iter().all(|&p| p == INK));
+        app.seen[tile(42., 38.)] = 2;
+        app.battle_fx(&mut c);
+        let jaw = app.project(38., 42.);
+        assert_ne!(c.pixels[((jaw.1 - 52) * W + jaw.0 + 51) as usize], INK);
+        let mid_jet = c.pixels.clone();
+        c.pixels.fill(INK);
+        app.battle_fx(&mut c);
+        assert!(mid_jet == c.pixels);
+        app.game.tick += 1;
+        assert_eq!(app.battle_pose(&app.game.entities[id]), (14, 0, 0));
+        c.pixels.fill(INK);
+        app.battle_fx(&mut c);
+        let target = app.project(42., 38.);
+        assert_ne!(c.pixels[((target.1 - 12) * W + target.0) as usize], INK);
+        app.game.tick += 4;
+        app.game.entities[id].moving = true;
+        assert!((3..=10).contains(&app.battle_pose(&app.game.entities[id]).0));
     }
 
     #[test]

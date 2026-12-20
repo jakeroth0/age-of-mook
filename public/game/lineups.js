@@ -55,9 +55,9 @@ export const clans={
   },
   husky:{
     name:'Mook Husky',role:'The Warden',icon:'Camera',trait:'Peanut Ammo',sigil:'Bean',accent:ARMIES.husky,
-    bio:'A climbing rope, a camera and a deck of spells share one backpack. Around the campfire, the mages enchant spare CDs and trade peanuts with the creatures that guard the trail.',
+    bio:'Husky brings a deck of spells to every game night. His mages tuck enchanted CDs between the cards, pack a camera and a climbing rope, and deal the first hand by the fire.',
     economy:'Each mill also houses 8 people. Your Town Center gains a tile of attack range each time you advance.',
-    featured:'spear',highlight:'Crag Pikes deal double damage to buildings. Camp Mages enchant their arrows for 25% extra damage.',
+    featured:'archer',highlight:'Open the spellbook with K. Cast from a three-card hand or cycle a card to find an answer. Camera Flash shares your mana.',
     units:{
       spear:['Crag Pike','Mountain infantry trained to breach walls. Deals double damage to buildings.'],
       archer:['Camp Mage','A spell from Husky’s deck gives each arrow 25% extra damage.'],
@@ -70,7 +70,7 @@ export const clans={
     bio:'A Hokie civil engineer with a Cavalier at home, Josh designs hill forts on a gaming laptop. His black-and-gold fellowship eats organic, rides to the clop of coconut shells and takes orders from Tony, a tiny terrier.',
     economy:'Watchtowers reach 1.5 tiles farther. Build houses behind them for a steady supply of Man Cakes.',
     featured:'scout',highlight:'Tony hits for 10 instead of 6. The pack runs 15% faster than normal riders with 18 fewer HP. Each finished house grows 0.5 food per second.',
-    age:'Train a Crag Titan in the workshop. Its reinforced carriage adds 20 HP.',
+    age:'Train a Crag Titan in the Workshop. In Age III, awaken Quakehorn to burn through clustered armies.',
     units:{
       worker:['Engineer','Josh’s field plans help crews finish new structures 25% faster.'],
       scout:['Tony','Named for the terrier in command. Hits for 10 instead of the usual 6.'],
@@ -99,6 +99,7 @@ export const duties={
   rider:'Fast cavalry. Counters archers and exposed siege.',
   guard:'Heavy infantry with 3 melee and 3 ranged armor. Place guards in front of your archers.',
   crossbow:'Piercing bolts deal 10 extra damage against riders and guards.',
+  behemoth:'One per player. Faultfire hits up to five enemies and deals double damage to buildings. Protect against riders and crossbows.',
   ram:'Attacks buildings only, at close range. Starts with 6 ranged armor. Protect it from melee troops.',
   siege:'Hits structures hard and damages nearby enemies. Use spearmen to screen it from riders.'
 }

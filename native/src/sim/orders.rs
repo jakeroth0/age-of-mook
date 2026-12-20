@@ -186,6 +186,10 @@ impl Game {
     // Observe only currently visible enemy positions when a queued attack
     // becomes active, using the same tile distances as the field renderer.
     fn in_sight(&self, p: usize, target: &Entity) -> bool {
+        self.point_in_sight(p, target.x, target.y)
+    }
+
+    pub fn point_in_sight(&self, p: usize, x: f32, y: f32) -> bool {
         self.entities.iter().any(|e| {
             if e.p >= 6
                 || e.hp <= 0
@@ -195,8 +199,8 @@ impl Game {
                 return false;
             }
             let r = e.sight_radius(self.players[e.p].age);
-            let dx = e.x as i32 - target.x as i32;
-            let dy = e.y as i32 - target.y as i32;
+            let dx = e.x as i32 - x as i32;
+            let dy = e.y as i32 - y as i32;
             dx * dx + dy * dy <= r * r
         })
     }
