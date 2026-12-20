@@ -582,6 +582,7 @@ function caption(c,label,x,y,zoom,fill='#ffdc83'){
 function status(ctx,item,g,ui,selected,scale,pid) {
   const {e,x,y}=item
   if(e.p<0){
+    if(e.type==='relic'&&selected.has(e.id))caption(ctx,'Bud Light',x,y-16-15/scale,scale)
     if(selected.has(e.id)&&(e.type==='deer'||e.type==='stone')){
       caption(ctx,e.type==='deer'?(e.hunted?'Venison':'Hunt deer'):'Stone',x,y-36-15/scale,scale)
     }
@@ -996,6 +997,14 @@ export function createWorld(canvas,mini) {
       const dx=Math.abs(xx-x)
       const under=unit?5:radius*.39
       const dy=yy-y
+      if(e.type==='relic'){
+        // A small grounded object still needs a usable pointer target at
+        // tactical zoom. Prefer the can to overlapping neutral scenery.
+        const reach=Math.max(14,14/camera.zoom)
+        const score=(dx/reach)**2+((dy+7.5)/(reach+2))**2
+        if(score<=1&&score<cost){cost=score;best=e}
+        continue
+      }
       if(dx>width/2+pad||dy < -height-pad||dy>under+pad)continue
       const score=(dx/(width/2+pad))**2+((dy+height*.36)/(.64*height+pad))**2
       if(score>1.31 && dx>width*.31)continue

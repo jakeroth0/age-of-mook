@@ -132,7 +132,7 @@ pub struct Entity {
     pub shield: i32,
     pub shield_until: u32,
     site: Option<u32>,
-    stored: usize,
+    pub(crate) stored: usize,
     build_ticks: u32,
     completed_tick: u32,
 }

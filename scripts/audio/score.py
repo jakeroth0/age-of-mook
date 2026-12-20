@@ -154,9 +154,9 @@ chords=[
 (38,45,53,57,62,65),(36,43,52,55,60,64),(31,38,50,55,59,62),(38,45,53,57,62,65),
 (34,41,50,53,58,62),(29,36,48,53,57,60),(36,43,52,55,60,64),(33,40,49,52,57,61),
 (38,45,53,57,62,65),(36,43,52,55,60,64),(31,38,50,55,59,62),(33,40,49,52,57,61)]
-def score(battle):
+def peace():
     global rng
-    rng=np.random.default_rng(1419+int(battle))
+    rng=np.random.default_rng(1419)
     lute,harp,strings,bass,wind,horns,beats,shimmer=[np.zeros(SIZE) for _ in range(8)]
     for bar,chord in enumerate(chords):
         at=bar*4
@@ -166,81 +166,104 @@ def score(battle):
         # Two players weave short motives in the middle over the open fifth.
         pattern=[0,3,2,4,1,3,2,4] if bar%2==0 else [0,3,2,5,1,4,3,2]
         for j,key in enumerate(pattern):
-            if not battle and (bar+j)%7==4: continue
+            if (bar+j)%7==4: continue
             note=chord[key]+(12 if key<2 else 0)
-            time=at+.5*j+(.025 if j%2 and not battle else 0)
+            time=at+.5*j+(.025 if j%2 else 0)
             vel=(1,.55,.74,.82,.83,.61,.68,.68)[j]*rng.uniform(.94,1.05)
-            add(lute,time,pluck(note,'lute',.56 if battle else .93),.22*vel)
-            if battle and j in (0,3,6):
-                add(lute,time+.015,pluck(chord[3 if j==0 else 4],'lute',.31),.127)
-            if battle and j in (1,5):
-                add(lute,time+.25,pluck(chord[2],'lute',.118),.107)
+            add(lute,time,pluck(note,'lute',.93),.22*vel)
         for j,key in [(0,0),(1.5,1),(2.5,4),(3,3),(3.5,2)]:
-            if battle and key>1: continue
             note=chord[key] + (12 if key>1 else 0)
             add(harp,at+j,pluck(note,'harp',1.45 if key<2 else .84),.26 if key<2 else .084)
-        if not battle and bar in (3,7,11):
+        if bar in (3,7,11):
             for j,key in enumerate([2,3,4,5]):
                 add(harp,at+2.56+j*.17,pluck(chord[key]+12,'harp',.58),.10)
         # Held strings. Independent players and bow changes create motion.
         for k,mid in enumerate((root+12,third,a)):
             if bar in [7,11] and mid==49: mid=55
             for detune in (-.048,.044):
-                gain=(.057 if battle else .046)*(.84 if k==2 else 1)
+                gain=.046*(.84 if k==2 else 1)
                 add(strings,at-.022+k*.043,sustained(mid,'bow',2.46-.026*k,detune=detune),gain,.018)
-        if battle:
-            for j,key in enumerate([0,0,1,0,0,1,0,1]):
-                gain=[.31,.17,.18,.23,.24,.16,.23,.16][j]
-                add(bass,at+j*.5,sustained(chord[key],'chop',.245),gain)
-                if j in (0,3,6) or rise:
-                    add(strings,at+j*.5,sustained(chord[key]+12,'chop',.216,detune=.026),.113)
-            for j,key in [(0,0),(1.5,1),(3,0)]:
-                add(horns,at+j,sustained(chord[key]+12,'horn',.416 if j else .65),.104)
-        else: add(bass,at,sustained(root,'bow',2.41,attack=.159),.119)
+        add(bass,at,sustained(root,'bow',2.41,attack=.159),.119)
         for j,(start,note,d) in enumerate(theme[bar]):
             length=d*2/3
             vel=(.96 if start in [0,1,2,3] else .84)*rng.uniform(.955,1.025)
             if d<.3: vel*=.8
-            if not battle:
-                # A low recorder passes the phrase to the harp in the middle.
-                if bridge:
-                    add(harp,at+start,pluck(note,'harp',length+.26),.31*vel)
-                    add(wind,at+start+.007,sustained(note,'flute',length,.88),.12*vel)
-                else:
-                    add(wind,at+start,sustained(note,'flute',length,.88),.292*vel)
-                if rise and d>=.4:
-                    add(strings,at+start,sustained(note-12,'bow',length,attack=.051),.104*vel)
+            # A low recorder passes the phrase to the harp in the middle.
+            if bridge:
+                add(harp,at+start,pluck(note,'harp',length+.26),.31*vel)
+                add(wind,at+start+.007,sustained(note,'flute',length,.88),.12*vel)
             else:
-                # Shawm, horn and high flute alternate the tune rather than
-                # all sitting in unison for the entire loop.
-                add(wind,at+start,sustained(note,'reed',length,.82),.20*vel)
-                add(horns,at+start+.01,sustained(note-12,'horn',length,.9,attack=.039),.171*vel)
-                if rise or bridge:
-                    add(wind,at+start-.01,sustained(note+12,'flute',length,.7),(.075 if rise else .05)*vel)
-                if d>=.4: add(strings,at+start,sustained(note,'bow',length,attack=.046),.087*vel)
-        if not battle:
-            for start,kind,gain in [(0,'low',.23),(1.5,'rim',.053),(2,'frame',.116),(3.5,'frame',.066)]:
-                if bar!=3 or start<2: add(beats,at+start,drum(kind),gain)
-            for j in range(4):
-                add(shimmer,at+j+.52,drum('seed'),.036 if j%2 else .021)
-        else:
-            for start,kind,gain in [(0,'boom',.72),(.75,'frame',.16),(1,'frame',.33),
-                    (1.5,'low',.40),(2,'boom',.54),(2.5,'rim',.173),(3,'frame',.46),(3.5,'low',.25)]:
-                if bar in (3,7,11) and start>=3: continue
-                add(beats,at+start,drum(kind,gain),gain,.004)
-                if gain>=.40: add(beats,at+start+.025,drum('frame'),.198)
-            for j in range(8):
-                add(shimmer,at+.5*j,drum('tin' if j in (0,4) else 'seed'),.092 if j%2 else .049)
-            if bar in (3,7,11):
-                for n,kind in enumerate(['frame','rim','frame','low']):
-                    add(beats,at+3+n/4,drum(kind),.23+n*.071)
-            if bar in (0,4,8):
-                t=span(1.58)
-                hit=noise(t,(3300,8900))*np.exp(-t/.36)*fade(t,.007)
-                add(shimmer,at,hit,.099)
-                t=span(.72)
-                swell=noise(t,(850,4300))*np.exp((t-.72)*5.3)*fade(.72-t,.031)
-                add(shimmer,at-1.08,swell,.083)
+                add(wind,at+start,sustained(note,'flute',length,.88),.292*vel)
+            if rise and d>=.4:
+                add(strings,at+start,sustained(note-12,'bow',length,attack=.051),.104*vel)
+        for start,kind,gain in [(0,'low',.23),(1.5,'rim',.053),(2,'frame',.116),(3.5,'frame',.066)]:
+            if bar!=3 or start<2: add(beats,at+start,drum(kind),gain)
+        for j in range(4):
+            add(shimmer,at+j+.52,drum('seed'),.036 if j%2 else .021)
+    master(False,lute,harp,strings,bass,wind,horns,beats,shimmer)
+
+
+def battle():
+    # The same bar lines and harmony keep the menu crossfade in tune. A
+    # 135-bpm dotted march cuts against the 90-bpm pulse of the original.
+    global rng
+    rng=np.random.default_rng(4514)
+    lute,harp,strings,bass,wind,horns,beats,shimmer=[np.zeros(SIZE) for _ in range(8)]
+    calls=[
+        [(0,50,2.1),(2.5,57,.45),(3,62,.9)], [(0,60,1.4),(1.5,55,1.25)],
+        [(.5,55,.4),(1,55,.43),(1.5,62,1.52)], [(0,65,.94),(1,64,.43),(1.5,62,1.7)],
+        [(0,46,2.75)], [(1,53,.38),(1.5,60,1.55)],
+        [(0,55,.55),(1,60,.55),(2,64,1.52)], [(0,61,1.9),(2.5,57,.34),(3,57,.43)],
+        [(0,62,.78),(1,62,.41),(1.5,69,2.15)], [(0,67,1.32),(1.5,64,.43),(2,60,.96)],
+        [(0,55,.94),(1,62,.88),(2,67,1.7)], [(0,69,.89),(1,64,.46),(1.5,61,1.2),(3,57,.5)]]
+    for bar,chord in enumerate(chords):
+        at=4*bar
+        root,fifth,third=chord[:3]
+        lift=bar>=8
+        fill=(bar%4)==3
+        # Bow changes on the fifth and the root. Each desk has its own
+        # onset, bow pressure and intonation, including the answering viol.
+        for j,k in enumerate((0,0,1,0,0,1,0,0,2,1,0,1)):
+            time=at+j/3
+            if fill and j>=10: continue
+            accent=j in (0,4,6,10)
+            vol=.31 if accent else .175
+            add(bass,time,sustained(chord[k],'chop',.195),vol)
+            if j%2==0 or lift:
+                add(strings,time,sustained(chord[k]+12,'chop',.183,detune=.041),vol*.72)
+            if accent:
+                add(strings,time+.018,sustained(root+24,'chop',.21,detune=-.051),.099)
+        for j,m in enumerate([root,fifth,third]):
+            add(strings,at+j*.034,sustained(m+12,'bow',2.39,attack=.105),.079)
+        for start,note,d in calls[bar]:
+            for detune,delay,gain in [(-.055,.003,.174),(.042,.038,.135),(-12,.02,.119)]:
+                add(horns,at+start+delay,sustained(note,'horn',d*.63,.97,detune,.049),gain)
+            if lift or note>=60:
+                add(strings,at+start+.015,sustained(note+12,'bow',d*.63,attack=.052),.095)
+        # Two lines of frame drums and rope-tuned skins. Leave a short
+        # gap before the answering stroke, then close each phrase in rolls.
+        for j in range(12):
+            if fill and j>=9: continue
+            if j in (0,4,6,10) or (j==3 and bar%2):
+                power=1.02 if j==0 else .69 if j in (4,6) else .54
+                for k,kind in enumerate(('boom','low','frame')):
+                    add(beats,at+j/3+.023*k,drum(kind,power),power*(1,.53,.35)[k])
+            if j in (2,5,8,11) or lift and j%2:
+                add(beats,at+j/3,drum('frame'),.34 if j%2==0 else .207)
+                add(beats,at+j/3+.042,drum('rim'),.132)
+            add(shimmer,at+j/3,drum('seed'),.079 if j%2 else .031)
+        if fill:
+            for j,kind in enumerate(('low','frame','frame','rim','frame','low')):
+                add(beats,at+3+j/6,drum(kind),.22+.052*j)
+        if bar%4==0:
+            t=span(1.74)
+            add(shimmer,at,noise(t,(3400,9300))*np.exp(-t*3.2)*fade(t,.008),.103)
+            t=span(.66)
+            add(shimmer,at-.99,noise(t,(920,7200))*np.exp((t-.66)*5)*fade(.66-t,.043),.104)
+    master(True,lute,harp,strings,bass,wind,horns,beats,shimmer)
+
+
+def master(battle,lute,harp,strings,bass,wind,horns,beats,shimmer):
     # Each section sits in a different part of the hall. Circular filters
     # eliminate the silent buildup that would otherwise reveal the seam.
     def circular(fn,x): return fn(np.r_[x[-RATE:],x])[RATE:]
@@ -266,4 +289,5 @@ def score(battle):
 
 if __name__=='__main__':
     OUTPUT.mkdir(parents=True,exist_ok=True)
-    for battle in [True,False]: score(battle)
+    peace()
+    battle()

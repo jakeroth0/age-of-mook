@@ -1,4 +1,4 @@
-AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.4
+AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.5
 
 START HERE
 
@@ -18,6 +18,13 @@ SKIRMISH   /   PLAY OFFLINE
 Pick a clan, map and match type, then click Start battle. All skirmish
 assets are included, so you can play against bots without a connection
 or any extra software. Try a clan power under View roster.
+
+BATTLEFIELD CONTROLS
+
+Select a building to see its commands and training queue. Select a
+different building to check its orders. Select a worker to build.
+Look for a small blue can inside a gold ring. Send a monk to retrieve
+it for your Monastery. Each stored can brings in gold.
 
 QUAKEHORN AND THE SPELLBOOK
 

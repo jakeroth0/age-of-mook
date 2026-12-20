@@ -518,3 +518,16 @@ test('only Husky uses hand keys while the spellbook is open; groups survive cast
   b.press('K');b.press('K');b.press('1')
   assert.deepEqual(b.ids(),[1])
 })
+
+test('building badges name the active step and keep the canonical shortcut for direct buttons',async()=>{
+  const {buildBinding,plans}=await import('../public/game/controls.js')
+  for(const [menu,plan] of Object.entries(plans)){
+    for(const [key,type] of Object.entries(plan))assert.equal(buildBinding(type,menu,'G'),key)
+  }
+  assert.equal(buildBinding('house','','G'),'Q Q')
+  assert.equal(buildBinding('tower','','G'),'Q Z')
+  assert.equal(buildBinding('gate','','Ctrl+G'),'Ctrl+G W')
+  assert.equal(buildBinding('wall','','Unbound'),'')
+  assert.equal(buildBinding('house','e','G'),'')
+  assert.equal(buildBinding('worker','','G'),'')
+})

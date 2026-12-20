@@ -2,21 +2,18 @@
 // The runtime can recolor the cloth and enamel without affecting hot rock or brass.
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
-import { createCanvas } from '@napi-rs/canvas'
+import { fileURLToPath } from 'node:url'
+import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { ARMIES, PALETTE } from '../../public/game/colors.js'
-import { drawQuakehorn, QUAKE_FRAMES } from '../../public/game/quake-art.js'
+import { installQuakehorn, quakeTile, QUAKE_FRAMES, QUAKE_WIDTH as width, QUAKE_HEIGHT as height, QUAKE_X as ax, QUAKE_Y as ay } from '../../public/game/quake-art.js'
 
 const owner = PALETTE.indexOf(ARMIES.josh)
-const width = 328, height = 244, ax = 164, ay = 204
+installQuakehorn(await loadImage(fileURLToPath(new URL('../../public/quake.webp',import.meta.url))),createCanvas)
 const patchBytes = 2 + PALETTE.length * 3
 const records = []
 
 function paint(frame, dye) {
-  const c = createCanvas(width, height).getContext('2d')
-  c.translate(ax, ay)
-  c.scale(2, 2)
-  drawQuakehorn(c, dye, frame)
-  return c
+  return quakeTile(dye,frame).getContext('2d')
 }
 
 for (let frame = 0; frame < QUAKE_FRAMES; frame++) {

@@ -1,5 +1,6 @@
 import {specialistSize,drawSpecialist} from './specialist-art.js'
-import {drawQuakehorn} from './quake-art.js'
+import {drawCan,drawRelic} from './relic-art.js'
+import {quakeTile,quakePose,QUAKE_WIDTH,QUAKE_HEIGHT,QUAKE_X,QUAKE_Y} from './quake-art.js'
 import {landSizes,drawLand} from './land-art.js'
 import { farmIcon } from './farms.js'
 import { paintMuster, frameFor } from './muster.js'
@@ -20,7 +21,7 @@ const sizes = {
   worker: [24, 32, 14], spear: [27, 39, 15], archer: [28, 34, 15],
   rider: [43, 46, 22], scout: [42, 47, 22], siege: [52, 34, 28],
   wood: [44, 64, 23], food: [50, 25, 25], gold: [52, 26, 26],
-  monk: [34, 38, 15], relic: [44, 52, 22]
+  monk: [34, 38, 15], relic: [24, 16, 12]
 }
 for (const [key,[width,height,radius]] of Object.entries(sizes)) sizes[key] = { width, height, radius }
 // These dimensions fit the HUD portraits and pointer targets. Unit collision
@@ -1059,7 +1060,7 @@ function miningCamp(c,a){
   for(const x of [-6,10])wheel(c,x,3,4.5)
 }
 const structures={keep:castle,house,barracks,range,stable,school,tower:watch,workshop,market,monastery,mill,lumber,mine:miningCamp}
-const resources={wood:tree,food:berries,gold:mine,relic,post}
+const resources={wood:tree,food:berries,gold:mine,post}
 const images = new Map()
 function bake(type,color,pose,species,faction,evolved,carrying) {
   const resource=resources[type], building=structures[type]
@@ -1093,7 +1094,7 @@ function structureDetails(c,e,a,t) {
   }
   if(type==='monastery'&&e.relics){
     const n=Math.min(5,e.relics)
-    for(let j=0;j<n;j++)sacredCan(c,(j-(n-1)/2)*10,24,.39)
+    for(let j=0;j<n;j++)drawCan(c,(j-(n-1)/2)*6,24,7)
   }
   if(type==='market') flag(c,a,15,-76,.98,t)
   if(type==='house')flag(c,a,13,-57,.69,t)
@@ -1149,22 +1150,13 @@ function structureDetails(c,e,a,t) {
 // Quakehorn has its own gait and a six-frame bellow. Keep his jaw on the
 // same simulation clock as the fire, including fractional ticks and pauses.
 function quakeSprite(c,e,color,moving,tick){
-  const age=tick-e.hit, clock=tick+(e.id||0)
-  const pose=e.artPose??(e.hit>0&&age>=0&&age<7.5?11+Math.floor(age*.8):
-    moving?3+Math.floor(clock*.8)%8:[0,1,2,1][Math.floor(clock*.3)%4])
-  const key='behemoth'+color+':'+pose
-  let art=images.get(key)
-  if(!art){
-    art=document.createElement('canvas')
-    art.width=328;art.height=244
-    const ctx=art.getContext('2d')
-    ctx.setTransform(2,0,0,2,164,204)
-    drawQuakehorn(ctx,color,pose)
-    images.set(key,art)
-  }
+  const clock=tick+(e.id||0)
+  const art=quakeTile(color,quakePose(e,moving,tick))
+  // The regular siege miniature keeps a missing texture playable.
+  if(!art)return paintMuster(c,{...e,type:'siege'},color,0,moving,tick)
   c.save()
   if(e.flip)c.scale(-1,1)
-  c.drawImage(art,-82,-102,164,122)
+  c.drawImage(art,-QUAKE_X/2,-QUAKE_Y/2,QUAKE_WIDTH/2,QUAKE_HEIGHT/2)
   if(e.hp*2<e.maxHp){
     for(let i=0;i<5;i++){
       const u=(clock+i*2.4)%12/12
@@ -1179,6 +1171,7 @@ function quakeSprite(c,e,color,moving,tick){
   c.restore()
 }
 export function drawSprite(c,e,color=defaultColor(e.faction),time=0,moving=false,tick=0) {
+  if(e.type==='relic')return drawRelic(c)
   if((e.variant||e.type)==='behemoth')return quakeSprite(c,e,color,moving,tick)
   if(e.type==='farm'&&e.artPose==null)return farmIcon(c,color)
   if(drawSpecialist(c,e,color,time,moving,tick))return
@@ -1190,7 +1183,7 @@ export function drawSprite(c,e,color=defaultColor(e.faction),time=0,moving=false
   const t=time+id*.53
   let pose=0
   const species=type==='wood' && Object.hasOwn(broadleafColors,e.tree) ? e.tree : ''
-  if(resource) pose=type==='relic'||type==='post'?0:id%(species?6:type==='wood'?12:4)
+  if(resource) pose=type==='post'?0:id%(species?6:type==='wood'?12:4)
   else if(!building) {
     if(tick-e.hit<3) pose=3
     else if(moving) pose=Math.floor(t*7)%2+1
@@ -1224,15 +1217,6 @@ export function drawSprite(c,e,color=defaultColor(e.faction),time=0,moving=false
       line(c,dark,3,x,9,x*.44,y+8)
     }
     line(c,'#dcaa5e',2,-r,y+4,r,y+4)
-  } else if(type==='relic'){
-    oval(c,'#47351870',0,1,14,5)
-    oval(c,null,0,.5,15,5,'#ffe783',1.5)
-    c.translate(0,-1.5-1.3*sin(t*2.7))
-    c.drawImage(surface,-left,-top,w,h)
-    for(let i=0;i<4;i++){
-      const theta=i*1.63+t*.9
-      star(c,17*cos(theta),-25+18*sin(theta),2.5+1.9*sin(t*4+i*2))
-    }
   } else {
     c.drawImage(surface,-left,-top,w,h)
     if(building) structureDetails(c,e,colors(color),t)
@@ -2486,65 +2470,6 @@ function embers(c,t,pose) {
   c.restore()
 }
 
-// Hand-lettered paths keep the label sharp in the HUD and on tiny replicas.
-function relicLabel(c) {
-  // Hand-letter the item name in two lines of plain block capitals.
-  c.save(); c.translate(-7,-23)
-  const stroke=(...xy)=>line(c,'#f7fcff',1.2,...xy)
-  stroke(0,6,0,0,2.7,0,3.6,.9,3.6,2.1,2.6,3,0,3)
-  stroke(2.6,3,3.8,4,3.8,5,2.8,6,0,6)
-  stroke(5.6,0,5.6,5,6.6,6,8.3,6,9.2,5,9.2,0)
-  stroke(11,6,11,0,13,0,14.5,1.5,14.5,4.5,13,6,11,6)
-  c.translate(-2,8)
-  stroke(0,0,0,5,2.2,5)
-  stroke(3.7,0,3.7,5)
-  stroke(8.6,0,6.4,0,5.6,1,5.6,4,6.4,5,8.6,5,8.6,2.7,7.6,2.7)
-  stroke(10.6,0,10.6,5)
-  stroke(13.5,0,13.5,5)
-  stroke(10.6,2.4,13.5,2.4)
-  stroke(15,0,18,0)
-  stroke(16.5,0,16.5,5)
-  c.restore()
-}
-function sacredCan(c,x,y,s) {
-  c.save(); c.translate(x,y); c.scale(s,s)
-  const coat=c.createLinearGradient(-11,0,11,0)
-  for(const [stop,tint] of [[0,'#2178bf'],[.15,'#69cdff'],[.26,'#cef8ff'],[.42,'#7cd9ff'],[.75,'#359ce0'],[1,'#075196']])coat.addColorStop(stop,tint)
-  poly(c,coat,[-9,-35,-11,-31,-11,-5,-9,-1,-5,0,6,0,9,-1,11,-5,11,-31,9,-35],'#203866',1.6)
-  poly(c,'#154693',[-11,-25,-4,-24,11,-27,11,-10,6,-7,-3,-6,-11,-7])
-  poly(c,'#133577',[-11,-17,-1,-18,11,-23,11,-10,6,-7,-3,-6,-11,-7])
-  // A pair of frosted peaks on a cobalt band.
-  poly(c,ivory,[-10,-24,-5,-30,-2,-28,2,-32,9,-26,2,-29,0,-26,-3,-26,-5,-28])
-  line(c,'#e8fbff',1,-10,-24,0,-24,10,-26)
-  line(c,'#ecfbff',1.2,-10,-7,-3,-6,4,-7,10,-9)
-  relicLabel(c)
-  line(c,'#adc0d4',2,-10,-4,-7,-2,6,-2,10,-4)
-  line(c,'#f5faff',1.2,-9,-3,-4,-2,4,-2)
-  oval(c,'#b7ccdc',0,-35,10,2.6,'#1d3f5a',1.2)
-  oval(c,null,0,-35,9.7,2.15,'#f8ffff',1.1)
-  oval(c,'#435677',3.6,-35.2,2.9,1.1)
-  oval(c,'#a7c4d9',-.4,-35.15,3.1,1,'#f8ffff',.85)
-  c.restore()
-}
-function relic(c) {
-  const radiance=c.createRadialGradient(0,-23,7,0,-23,32)
-  radiance.addColorStop(0,'#fffdd8')
-  radiance.addColorStop(.44,'#ffdf59d9')
-  radiance.addColorStop(1,'#ffa00000')
-  rect(c,radiance,-32,-55,64,64)
-  c.save(); c.translate(0,-22)
-  for(let i=0;i<14;i++){
-    c.rotate(tau/14)
-    poly(c,i%2?'#ffed86c9':'#fffbd592',[-2.3,-10,0,i%2?-28:-23,2.3,-10])
-  }
-  c.restore()
-  sacredCan(c,0,-3,1)
-  oval(c,null,0,-46,12.5,3.15,'#d98209',4.2)
-  oval(c,null,0,-46,12.5,3.15,'#ffe458',3.15)
-  oval(c,null,0,-46.7,12.3,2.85,'#fffddc',1.4)
-  star(c,-10,-48,3.1,'#fff')
-  star(c,10,-30,3,'#fff')
-}
 function monk(c,a,pose,carrying) {
   const d=pose===1?2:pose===2?-2:0
   for(const s of [-1,1]) {
@@ -2589,13 +2514,7 @@ function monk(c,a,pose,carrying) {
   line(c,a[4],1,-7,-26,-5,-31,0,-33,4,-32)
   line(c,oldGold,1.1,-4,-23,-2,-29,2,-31,6,-28)
   if(carrying){
-    const light=c.createRadialGradient(-9,-17,3,-9,-17,12)
-    light.addColorStop(0,'#fff28bc9')
-    light.addColorStop(1,'#ffd84b00')
-    rect(c,light,-21,-29,24,24)
-    sacredCan(c,-9,-10,.405)
-    oval(c,null,-9,-27.5,5.2,1.55,saffron,1.7)
-    star(c,-13,-26,2)
+    drawCan(c,-9,-10,8)
     limb(c,'#985132',-6,-12,-3,-9,-7,-10)
     hand(c,-7,-11)
   } else {

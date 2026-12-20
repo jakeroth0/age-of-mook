@@ -35,18 +35,18 @@ Source of truth for the design team, reconstructed from Jake's original three me
 ## Josh · Mook Josh
 
 - Gamer on a laptop, civil engineer, loves The Lord of the Rings, Monty Python and the Holy Grail, Godzilla and the Pittsburgh Steelers. Virginia Tech for Josh, UVA for his wife. Organic food and nontoxic products. Tiny, ferocious dog named Tony. Jake thought Yorkie or Yorkie mix, so leave the breed open.
-- Tony runs the job site. Use tiny scouts and a quick pack, survey marks, black and gold trim on purple, two school streamers, gardens, a workshop laptop and coconut hoofbeats. The Crag Titan is our original moving mountain and seismic siege piece. Quakehorn is a separate giant creature. Its forward horns, molten seams and surveyor’s divider combine Josh’s love of monster films and civil engineering. Tony is still in charge.
+- Tony runs the job site. Use tiny scouts and a quick pack, survey marks, black and gold trim on purple, two school streamers, gardens, a workshop laptop and coconut hoofbeats. The Crag Titan is our original moving mountain and seismic siege piece. Quakehorn is a separate giant creature. Its swept horns, overlapping weathered scales, fire breath and surveyor’s divider combine Josh’s love of monster films and civil engineering. Tony is still in charge.
 - Purple, Man Cakes and Castar.
 
 ## Portrait continuity
 
-Use the approved roster order everywhere. These are likeness cues for our painted medieval characters. Keep the source photos, other people and social media details out of shipped assets.
+Use the approved roster order everywhere. Paint each leader with a steady gaze and a closed, unsmiling mouth across the lobby, roster, portraits and match HUD. These are likeness cues for our painted medieval characters. Keep the source photos, other people and social media details out of shipped assets.
 
 | Clan | Visual cues |
 | --- | --- |
-| Mook Heron | Light brown swept hair, full cheeks, broad smile, lime mantle |
+| Mook Heron | Light brown swept hair, full cheeks, firm mouth, lime mantle |
 | Burd | Short brown side part, dark brows, lean face, navy plate knight |
-| Mooch | Closely buzzed hair, high hairline, smile lines, orange paw shield |
+| Mooch | Closely buzzed hair, high hairline, defined cheekbones, orange paw shield |
 | Salmon | Dark wavy hair, glasses, fine mustache, teal archer |
 | Husky | Short sandy hair, mustache, pink cloak and spell cards |
 | Josh | Swept dark hair, strong brows, short stubble, purple builder’s apron |

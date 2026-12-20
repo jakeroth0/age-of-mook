@@ -4,6 +4,7 @@ import {createCanvas, loadImage} from '@napi-rs/canvas'
 import {readFileSync} from 'node:fs'
 import {createGame, command, tick} from '../public/game/sim.js'
 import {drawCombat, drawBoon} from '../public/game/combatfx.js'
+import {installQuakehorn,jaws} from '../public/game/quake-art.js'
 import {installMuster,paintMuster,frameFor} from '../public/game/muster.js'
 import {drawEffect,drawSprite,spriteSize} from '../public/game/sprites.js'
 
@@ -65,7 +66,8 @@ test('artillery leaves its muzzle, follows an arc, hits, smolders and then disap
   assert.deepEqual(render(6.45).pixels(),render(6.45).pixels())
 })
 
-test('Quakehorn shares its menu silhouette with the field and holds its jaw open during faultfire',()=>{
+test('Quakehorn shares its menu silhouette with the field and holds its jaw open during faultfire',async()=>{
+  installQuakehorn(await loadImage(readFileSync(new URL('../public/quake.webp',import.meta.url))))
   const unit={type:'siege',variant:'behemoth',faction:'josh',id:1,hit:10,hp:500,maxHp:500}
   const menu={type:'behemoth',faction:'josh',id:1,hit:-100}
   assert.deepEqual(spriteSize(unit),spriteSize(menu))
@@ -91,6 +93,28 @@ test('Quakehorn shares its menu silhouette with the field and holds its jaw open
   assert.equal(render(3.4,shot,false,true).all,0)
   assert.equal(render(4.4,shot,true,false).all,0)
   assert.deepEqual(render(7,shot).pixels(),render(7,shot).pixels())
+})
+
+test('faultfire starts at the open jaw and widens on either side, even in large battles',()=>{
+  const [x,y]=jaws[3],z=12
+  for(const sign of [-1,1])for(const sparse of [false,true]){
+    const c=createCanvas(520,200).getContext('2d')
+    c.translate(260,120)
+    drawCombat(c,{...base,type:'faultfire'},4.5,sign*220,y+z,z,true,true,sparse)
+    const opacity=(u,v)=>c.getImageData(260+sign*u,120+v,1,1).data[3]
+    assert.ok(opacity(x,y)>192)
+    assert.equal(opacity(-x,y),0)
+    // Compare cross-sections of the plume before the impact particles.
+    const section=u=>{
+      const data=c.getImageData(260+sign*u-5,120+y-32,10,64).data
+      let area=0
+      for(let i=3;i<data.length;i+=4)if(data[i]>80)area++
+      return area
+    }
+    const throat=section(x+20)
+    assert.ok(throat>25)
+    assert.ok(section(x+115)>1.5*throat)
+  }
 })
 
 test('an endpoint in fog never reveals a shot path or the concealed position',()=>{

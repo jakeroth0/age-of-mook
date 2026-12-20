@@ -54,7 +54,7 @@ fn seal(c: &mut Canvas, x: i32, y: i32, index: usize, earned: bool) {
 impl App {
     pub(super) fn deed_chip(&mut self, c: &mut Canvas) {
         let earned = self.game.players[self.me].deeds;
-        let rect = (275, 69, 133, 30);
+        let rect = DEED_BUTTON;
         if self.page == Page::Play {
             let fresh = earned & !self.book.shown;
             if fresh != 0 {
@@ -68,13 +68,13 @@ impl App {
         let accent = if new || earned == 7 { GOLD } else { SOFT };
         c.shade(rect, MIDNIGHT, 230);
         c.border(rect, if over { PAPER } else { PATINA });
-        c.center(290, 89, "L", 15, GOLD, 1);
-        c.rect((304, 75, 1, 18), PATINA);
+        c.center(rect.0 + 12, rect.1 + 18, "L", 14, GOLD, 1);
+        c.rect((rect.0 + 24, rect.1 + 5, 1, 16), PATINA);
         c.text(
-            313,
-            89,
-            &format!("Deeds   {}/3", earned.count_ones()),
-            15,
+            rect.0 + 30,
+            rect.1 + 18,
+            &format!("Deeds  {}/3", earned.count_ones()),
+            14,
             accent,
             1,
         );
@@ -87,7 +87,7 @@ impl App {
         }
         let goal = &STORIES[self.me].goals[self.book.latest];
         let lines = wrap(goal.quote, 14, 288);
-        let card = (689, 69, 316, 38 + 19 * lines.len() as i32);
+        let card = (689, 49, 316, 38 + 19 * lines.len() as i32);
         // This card never intercepts orders. Get it out of the way if a
         // player is pointing at a unit or a building underneath it.
         if inside(card, self.pos) {
@@ -95,10 +95,10 @@ impl App {
         }
         c.shade(card, INK, 238);
         c.border(card, BRASS);
-        c.rect((689, 69, 3, card.3), GOLD);
-        c.text(703, 92, goal.title, fit(goal.title, 17, 286, 1), GOLD, 1);
+        c.rect((689, 49, 3, card.3), GOLD);
+        c.text(703, 72, goal.title, fit(goal.title, 17, 286, 1), GOLD, 1);
         for (i, s) in lines.iter().enumerate() {
-            c.text(703, 113 + i as i32 * 19, s, 14, PAPER, 0);
+            c.text(703, 93 + i as i32 * 19, s, 14, PAPER, 0);
         }
     }
 
@@ -240,7 +240,7 @@ mod tests {
         let tick = a.game.tick;
         a.game.players[a.me].deeds = 7;
         a.render(&mut c);
-        a.mouse(300, 83);
+        a.mouse(DEED_BUTTON.0 + 44, DEED_BUTTON.1 + 13);
         a.down(false);
         a.up();
         assert_eq!(a.page, Page::Journal);

@@ -6,7 +6,7 @@ import { handler } from '../offline/server.mjs'
 import { createSoundscape, replyTo, fetchPCM } from '../public/game/soundscape.js'
 
 const files = {}
-for (const name of ['peace','battle','voices']) {
+for (const name of ['peace','battle','voices','war']) {
   files['/audio/'+name+'.pcm'] = await readFile(new URL('../public/audio/'+name+'.pcm',import.meta.url))
 }
 const nextTurn = () => new Promise(resolve=>setImmediate(resolve))
@@ -44,10 +44,10 @@ function context(){
   }
 }
 
-test('the three real PCM banks have the expected length and serve identical bytes offline and on LAN',async()=>{
+test('the four real PCM banks have the expected length and serve identical bytes offline and on LAN',async()=>{
   const serve=handler(fileURLToPath(new URL('../public',import.meta.url)))
   for(const [url,raw] of Object.entries(files)){
-    assert.equal(raw.length,(url.endsWith('voices.pcm')?48:32)*44100)
+    assert.equal(raw.length,(url.endsWith('voices.pcm')?48:url.endsWith('war.pcm')?21:32)*44100)
     const data='data:application/octet-stream;base64,'+raw.toString('base64')
     assert.deepEqual(Buffer.from(await fetchPCM(data)),raw)
     let status,headers,result
@@ -221,4 +221,25 @@ test('the three magic schools and Quakehorn use distinct, bounded clips on the c
     assert.ok(pcm.some(v=>Math.abs(v)>.03))
     assert.equal(pcm.at(-1),0)
   }
+})
+
+test('battlefield voices require a company, obey voice mute, and pan with the fighters',async()=>{
+  const state=bank(),ctx=context(),pans=[]
+  ctx.createStereoPanner=()=>{const p={pan:{},connect(){},disconnect(){}};pans.push(p);return p}
+  state.attach(ctx);state.start();await nextTurn()
+  state.impact('rider',-.7,1)
+  assert.equal(ctx.sources.length,4)
+  assert.equal(pans[0].pan.value,-.7)
+  state.impact('hit',-.6,2)
+  const choir=ctx.sources[4]
+  assert.deepEqual(choir.startArgs,[13,15,2])
+  assert.ok(Math.abs(pans[2].pan.value+.3)<1e-4)
+  state.adjust('voices',0)
+  assert.equal(choir.output.gain.value,0)
+  ctx.currentTime=17
+  state.impact('hit',.7,180)
+  assert.equal(ctx.sources.length,6)
+  assert.equal(ctx.sources.at(-1).startArgs[1],1)
+  assert.equal(pans.at(-1).pan.value,.7)
+  state.stop()
 })

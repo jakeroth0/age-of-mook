@@ -4,6 +4,8 @@ use crate::sim::{Game, Kind};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering::Relaxed};
 #[cfg(any(windows, test))]
 mod clan;
+#[cfg(any(windows, test))]
+mod war;
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,7 +136,11 @@ impl Sound {
     }
     // Shots live for many ticks. Only the firing tick gets a sound. Group
     // volleys into one cue per kind and never reveal an enemy through fog.
-    pub fn weapons(&self, game: &Game, me: usize) {
+    pub fn weapons_at(&self, game: &Game, me: usize, cam: (f32, f32), zoom: f32) {
+        use Kind::*;
+        let mut counts = [0u32; 5];
+        let mut mounted = 0;
+        let mut pans = [0f32; 5];
         let mut issued = 0u32;
         for shot in game
             .strikes
@@ -142,6 +148,33 @@ impl Sound {
             .rev()
             .take_while(|s| s.tick == game.tick)
         {
+            let (dx, dy) = (shot.from.0 - cam.0, shot.from.1 - cam.1);
+            let pan = (dx - dy) * 33. * zoom / 640.;
+            let sy = 310. + (dx + dy) * 17. * zoom;
+            // A visible destination never reveals a hidden archer's location.
+            if pan.abs() > 1.
+                || !(42.0..613.).contains(&sy)
+                || (shot.player != me && !game.point_in_sight(me, shot.from.0, shot.from.1))
+            {
+                continue;
+            }
+            let lane = match shot.weapon {
+                Siege if shot.variant == Some(crate::sim::Variant::Ram) => 0,
+                Siege => 3,
+                Archer if shot.player == 1 && shot.variant.is_none() => 2,
+                Archer | Keep | Tower | Castle => 1,
+                Rider | Scout if shot.player != 5 => 4,
+                _ => 0,
+            };
+            counts[lane] += 1;
+            pans[lane] += pan;
+            if lane == 4 && shot.weapon == Rider {
+                // Contact from the rider also strikes a shield. Count the
+                // attacking soldier only once toward the company response.
+                mounted += 1;
+                counts[0] += 1;
+                pans[0] += pan;
+            }
             if shot.player == me && shot.variant == Some(crate::sim::Variant::Behemoth) {
                 issued |= 1 << Cue::Faultfire as u8;
                 continue;
@@ -158,6 +191,16 @@ impl Sound {
                 _ => continue,
             };
             issued |= 1 << cue as u8;
+        }
+        #[cfg(not(any(windows, test)))]
+        let _ = (counts, mounted, pans);
+        #[cfg(any(windows, test))]
+        for (i, &count) in counts.iter().enumerate() {
+            if count > 0 {
+                let pan = (128. + 127. * pans[i] / count as f32).round() as u32;
+                let people = if i == 0 { count - mounted } else { count };
+                self.shared.weapons[i].store((people << 8) | pan, Relaxed);
+            }
         }
         if issued != 0 {
             self.signal_mask(issued);
@@ -195,6 +238,7 @@ struct Controls {
     reply: AtomicU8,
     cues: AtomicU8,
     signals: AtomicU32,
+    weapons: [AtomicU32; 5],
     #[cfg(windows)]
     stop: AtomicBool,
 }
@@ -210,6 +254,7 @@ impl Controls {
             reply: AtomicU8::new(0),
             cues: AtomicU8::new(0),
             signals: AtomicU32::new(0),
+            weapons: std::array::from_fn(|_| AtomicU32::new(0)),
             #[cfg(windows)]
             stop: AtomicBool::new(false),
         }
@@ -227,7 +272,7 @@ mod mix {
     const BATTLE: &[u8; LOOP * 2] = include_bytes!("../../public/audio/battle.pcm");
     const VOICES: &[u8; 48 * RATE * 2] = include_bytes!("../../public/audio/voices.pcm");
 
-    fn sample(data: &[u8], frame: usize) -> f32 {
+    pub(super) fn sample(data: &[u8], frame: usize) -> f32 {
         let i = frame * 2;
         i16::from_le_bytes([data[i], data[i + 1]]) as f32 / 32768.
     }
@@ -270,6 +315,7 @@ mod mix {
         next: [usize; 24],
         voice_gain: f32,
         clan: clan::Player,
+        field: super::war::Field,
         sounds: [Vec<f32>; 2],
         pos: [usize; 2],
         cooldown: [usize; 2],
@@ -290,15 +336,24 @@ mod mix {
                 sounds,
                 cooldown: [0; 2],
                 clan: clan::Player::new(),
+                field: Default::default(),
             }
         }
+        #[cfg(test)]
         pub fn render(&mut self, ctl: &Controls, out: &mut [i16]) {
+            self.render_block::<1>(ctl, out)
+        }
+        pub fn render_stereo(&mut self, ctl: &Controls, out: &mut [i16]) {
+            self.render_block::<2>(ctl, out)
+        }
+        fn render_block<const CHANNELS: usize>(&mut self, ctl: &Controls, out: &mut [i16]) {
             let music = ctl.music.load(Relaxed);
             let voices = ctl.voices.load(Relaxed);
             if !voices {
                 ctl.reply.store(0, Relaxed);
             }
-            let fighting = ctl.pulse.swap(false, Relaxed) || ctl.combat.load(Relaxed);
+            let field = self.field.begin(ctl, voices);
+            let fighting = ctl.pulse.swap(false, Relaxed) || ctl.combat.load(Relaxed) || field;
             let triggers = ctl.cues.swap(0, Relaxed);
             self.clan.trigger(ctl.signals.swap(0, Relaxed));
             for i in 0..self.sounds.len() {
@@ -310,7 +365,7 @@ mod mix {
             if fighting {
                 self.grace = GRACE;
             }
-            for dest in out {
+            for frame in out.chunks_exact_mut(CHANNELS) {
                 // Leave at most one response pending. Later orders supersede
                 // earlier unspoken ones. Alternate takes only on playback.
                 if self.current.is_none() && voices && ctl.reply.load(Relaxed) != 0 {
@@ -364,14 +419,18 @@ mod mix {
                     self.cooldown[i] = self.cooldown[i].saturating_sub(1);
                 }
                 x += self.clan.sample(self.current.is_some());
-                // Soft knee only on coincident peaks. Preserve headroom.
-                let excess = (x.abs() - 0.82).max(0.);
-                let signal = if excess > 0. {
-                    x.signum() * (0.82 + 0.17 * excess / (0.17 + excess))
-                } else {
-                    x
-                };
-                *dest = (signal * 32767.).round() as i16;
+                let fx = self.field.sample(voices, self.current.is_some());
+                for (i, dest) in frame.iter_mut().enumerate() {
+                    let x = x + fx[i];
+                    // Soft knee only on coincident peaks. Preserve headroom.
+                    let excess = (x.abs() - 0.82).max(0.);
+                    let signal = if excess > 0. {
+                        x.signum() * (0.82 + 0.17 * excess / (0.17 + excess))
+                    } else {
+                        x
+                    };
+                    *dest = (signal * 32767.).round() as i16;
+                }
             }
         }
     }
@@ -493,7 +552,7 @@ mod output {
     }
     struct Block {
         header: Header,
-        data: [i16; FRAMES],
+        data: [i16; FRAMES * 2],
     }
     const HEADER_SIZE: u32 = size_of::<Header>() as u32;
     #[cfg(target_pointer_width = "64")]
@@ -529,10 +588,10 @@ mod output {
     pub fn run(ctl: &Controls) {
         let format = Format {
             tag: 1,
-            channels: 1,
+            channels: 2,
             frequency: RATE as u32,
-            bytes_per_second: 2 * RATE as u32,
-            frame_bytes: 2,
+            bytes_per_second: 4 * RATE as u32,
+            frame_bytes: 4,
             bits: 16,
             extra: 0,
         };
@@ -561,7 +620,7 @@ mod output {
             let mut blocks: Box<[Block; COUNT]> = Box::new(std::array::from_fn(|_| Block {
                 header: Header {
                     samples: ptr::null_mut(),
-                    bytes: (2 * FRAMES) as u32,
+                    bytes: (4 * FRAMES) as u32,
                     recorded: 0,
                     user: 0,
                     flags: 0,
@@ -569,7 +628,7 @@ mod output {
                     next: ptr::null_mut(),
                     reserved: 0,
                 },
-                data: [0; FRAMES],
+                data: [0; FRAMES * 2],
             }));
             let base = blocks.as_mut_ptr();
             let mut prepared = 0;
@@ -582,7 +641,7 @@ mod output {
                     break;
                 }
                 prepared += 1;
-                mix.render(ctl, &mut (*block).data);
+                mix.render_stereo(ctl, &mut (*block).data);
                 if waveOutWrite(handle, header, HEADER_SIZE) != 0 {
                     break;
                 }
@@ -600,7 +659,7 @@ mod output {
                     }
                     continue;
                 }
-                mix.render(ctl, &mut (*block).data);
+                mix.render_stereo(ctl, &mut (*block).data);
                 if waveOutWrite(handle, header, HEADER_SIZE) != 0 {
                     break;
                 }

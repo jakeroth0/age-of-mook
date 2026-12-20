@@ -460,7 +460,7 @@ impl App {
             } else if e.moving {
                 3 + (t * 0.8) as usize % 8
             } else {
-                [0, 1, 2, 1][(t * 0.3) as usize % 4]
+                [0, 2, 16, 16, 2, 0, 1, 1][(t * 0.3) as usize % 8]
             };
             return (frame, 0, 0);
         }
@@ -547,16 +547,6 @@ impl App {
                 );
                 flare(c, at, z * 4., 0xffd03f, f);
             }
-        }
-        if e.carrying {
-            let wave = (self.game.tick % 20) as f32 + self.phase;
-            flare(
-                c,
-                (foot.0, foot.1 - 29. * z),
-                4. * z,
-                GOLD,
-                0.72 + 0.27 * (wave * PI / 10.).cos(),
-            );
         }
         if e.working() && e.hit != 0 && t < 1. {
             let cycle = (self.game.tick + e.id) % 10;
@@ -896,7 +886,9 @@ mod tests {
         app.seen[tile(42., 38.)] = 2;
         app.battle_fx(&mut c);
         let jaw = app.project(38., 42.);
-        assert_ne!(c.pixels[((jaw.1 - 52) * W + jaw.0 + 51) as usize], INK);
+        let (x, y) = faultfire::JAWS[2];
+        let origin = (jaw.1 + y as i32) * W + jaw.0 + x as i32;
+        assert_ne!(c.pixels[origin as usize], INK);
         let mid_jet = c.pixels.clone();
         c.pixels.fill(INK);
         app.battle_fx(&mut c);

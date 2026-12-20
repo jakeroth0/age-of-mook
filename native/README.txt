@@ -1,12 +1,19 @@
 AGE OF MOOK
-Windows skirmish preview 0.4.4  |  64-bit Windows 10 and 11
+Windows skirmish preview 0.4.5  |  64-bit Windows 10 and 11
 
 Extract the folder and open Age-of-Mook.exe. This is an unsigned preview.
 The game runs locally and has no installer or extra runtime to download.
 Choose a clan, choose the match type, then press Enter to begin.
 You control one seat. Bots take the other seats, including your allies.
 For a match with friends on your home network, use the separate
-Age-of-Mook-0.4.4-LAN.zip edition. The host needs Node.js 24.
+Age-of-Mook-0.4.5-LAN.zip edition. The host needs Node.js 24.
+
+BATTLEFIELD CONTROLS
+
+Select a building to see its commands and training queue. Select a
+different building to check its orders. Select a worker to build.
+Look for a small blue can inside a gold ring. Send a monk to retrieve
+it for your Monastery. Each stored can brings in gold.
 
 QUAKEHORN AND THE SPELLBOOK
 

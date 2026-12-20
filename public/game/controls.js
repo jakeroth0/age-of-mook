@@ -30,6 +30,18 @@ export const plans={
   e:{A:'workshop',S:'market',D:'monastery',Q:'blacksmith',W:'university'},
   g:{Q:'palisade',W:'gate',E:'wall',R:'stonegate',C:'castle',M:'monument'}
 }
+// A construction submenu consumes the next key, not its opening prefix.
+// Keep the labels derived from the same plan as the keyboard dispatcher.
+export function buildBinding(type,grid,defend){
+  const path=grid||(['house','tower','mill','lumber','mine','farm'].includes(type)?'q':
+    ['w','e','g'].find(name=>Object.values(plans[name]).includes(type)))
+  if(!path)return ''
+  const key=Object.keys(plans[path]).find(k=>plans[path][k]===type)
+  if(!key)return ''
+  if(grid)return key
+  const prefix=path==='g'?defend:path.toUpperCase()
+  return prefix==='Unbound'?'':prefix+' '+key
+}
 // Schools run independently. When their choices differ, synchronize to the
 // requested unit without pausing schools already training it or losing time.
 export function schoolChanges(schools,type){

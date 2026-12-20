@@ -215,7 +215,7 @@ impl App {
             return None;
         }
         if let Some(Build(k)) = self.cursor {
-            if !(60..550).contains(&self.pos.1) {
+            if !self.field_at(self.pos) {
                 return None;
             }
             let pt = self.unproject(self.pos);
@@ -254,8 +254,8 @@ fn ring(c: &mut Canvas, (cx, cy): Point, zoom: f32, radius: f32, color: u32) {
     let border = if color == WHEAT { 0xf1b54e } else { color };
     let fill = if color == WHEAT { 0xffc14b } else { color };
     let highlight = if color == WHEAT { 0xfff7d1 } else { 0xecfff6 };
-    let first = (cy - ry - 4.).max(60.) as i32;
-    let last = (cy + ry + 5.).min(550.) as i32;
+    let first = (cy - ry - 4.).max(TOP as f32) as i32;
+    let last = (cy + ry + 5.).min(H as f32) as i32;
     for y in first..last {
         let dy = (y as f32 + 0.5 - cy) / ry;
         let span = rx * (outer * outer - dy * dy).max(0.).sqrt();
@@ -577,7 +577,7 @@ impl App {
         let Preview { site, info } = preview;
         let (x, y) = self.project(site.at.0, site.at.1);
         if site.id.is_some() {
-            if (0..W).contains(&x) && (60..550).contains(&y) {
+            if (0..W).contains(&x) && (TOP..H).contains(&y) {
                 info.selected(c, x, y, (site.kind.radius() * 34. * self.zoom) as i32);
             }
             return;
@@ -626,7 +626,7 @@ impl Info {
             + 24;
         let h = 10 + self.rows.len() as i32 * 19;
         let left = (x - w / 2).clamp(8, W - 8 - w);
-        let top = if y + gap + h + 5 < 505 {
+        let top = if y + gap + h + 5 < 572 {
             y + gap + 5
         } else {
             (y - gap - h - 69).max(68)
@@ -656,7 +656,7 @@ impl Info {
         } else {
             (left - w).clamp(8, W - w - 8)
         };
-        let y = (cy - h + 10).clamp(68, 503 - h);
+        let y = (cy - h + 10).clamp(TOP + 6, 572 - h);
         c.shade((x - 3, y + 2, w + 6, h + 4), INK, 66);
         c.shade((x - 1, y, w + 2, h + 3), INK, 128);
         c.shade((x, y, w, h), 0x0c1b27, 249);

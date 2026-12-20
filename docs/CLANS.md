@@ -15,7 +15,7 @@ These are the characters in the game. The names, jokes and play styles below com
 
 **Mook Heron** is Carter’s bagel clan, called Mook for short. **Mooch** is the orange spaghetti clan. Keep them distinct. PL means Planet Labs, AXSM means Axsome Therapeutics and GME means GameStop. Man Cakes are protein pancakes.
 
-The names and icons change with the clan. All six economies use food, wood, gold and stone. A renewable farm costs 65 wood and supports one farmer. Each banked Bud Light brings in passive gold under the owner’s label. Army colors can change independently of clan, team and bonuses. Dye the fabric, pennants and shields. Keep the clan emblem recognizable under every color. Each profile opens with the lobby line and the native shield design. In Windows, select one soldier or field to see its clan shield and trait. Select your Town Center to see the seven shelter slots instead.
+The names and icons change with the clan. All six economies use food, wood, gold and stone. A renewable farm costs 65 wood and supports one farmer. Look for a small blue can in a thin gold ring. Send a monk to carry it back to a monastery. Each banked Bud Light brings in passive gold under the owner’s label. Army colors can change independently of clan, team and bonuses. Dye the fabric, pennants and shields. Keep the clan emblem recognizable under every color. Each profile opens with the lobby line and the native shield design. In Windows, select one soldier or field to see its clan shield and trait. Select your Town Center to see the seven shelter slots instead.
 
 ## Mook Heron
 
@@ -96,7 +96,7 @@ Tony signed the building permit. The hillside took that personally.
 
 Select a finished **Workshop** in **Age III** or later. Press **3** on native Windows or **Z** on desktop/LAN. Quakehorn costs **300 Man Cakes and 200 Castar** and takes **40 seconds** before bonuses. It has **500 HP** and uses one population slot. Only one can be queued or alive per player. Cancel to reclaim the cost. Losing the beast frees the slot.
 
-A gold surveyor’s divider marks its flank. The jaw flares before a jet of faultfire hits a target and splashes up to four nearby enemies for half damage. Its 5.5-tile reach and four-second reload leave openings for riders and crossbows. Screen it with Vale Guards. Keep your Crag Titans for long-range sieges and the Seismic survey deed.
+Look for the high shoulders, swept horns and overlapping dark scales. A gold surveyor’s divider marks its flank. The jaw flares before a jet of faultfire hits a target and splashes up to four nearby enemies for half damage. Its 5.5-tile reach and four-second reload leave openings for riders and crossbows. Screen it with Vale Guards. Keep your Crag Titans for long-range sieges and the Seismic survey deed.
 
 ## Clan deeds
 

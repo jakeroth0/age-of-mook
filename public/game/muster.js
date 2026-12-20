@@ -2,6 +2,7 @@
 // Frames are independently painted poses. Keep art time separate from sim time.
 import {frames} from './frames.js'
 import {paintVillager} from './villagers.js'
+import {drawCan,storedRelics} from './relic-art.js'
 
 const units = new Set(['worker','scout','spear','archer','rider','siege','monk','trader'])
 const neutral = new Set(['wood','post','gold','food'])
@@ -132,6 +133,8 @@ export function paintMuster(c,e,color,time,moving,tick) {
     c.stroke();c.restore()
     c.fillStyle='#bd8b55';c.fillRect(-w*.39,y,w*.78,2.3)
   } else blit()
+  if(t==='monk'&&e.carrying)drawCan(c,pose===3?6.5:-2.4,pose===3?-17:-8.5,7,e.flip)
+  if(t==='monastery'&&e.relics&&e.progress===1)storedRelics(c,e.relics)
   if(t==='worker') {
     c.save()
     c.translate(pose===3?-.4:pose===4?-.4:-.6,pose===3?-8.5:-10.5)

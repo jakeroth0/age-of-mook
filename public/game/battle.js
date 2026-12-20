@@ -3,7 +3,7 @@ import {spellTargets} from './spells.js'
 import {CARDS} from './cards.js'
 import {placementInfo} from './placement.js'
 import {battleActivity} from './activity.js'
-import {battleKeys,militaryGrid,plans,schoolChanges} from './controls.js'
+import {battleKeys,militaryGrid,plans,schoolChanges,buildBinding} from './controls.js'
 import {editKeys,binding} from './keymap.js'
 import {editMacros} from './macros.js'
 import {editBalance} from './lab.js'
@@ -135,7 +135,7 @@ function priceSavings(regular,paid,resource){
 }
 const write=(el,v)=>{if(el&&el.textContent!==String(v))el.textContent=v}
 const describeCount=(el,text)=>{if(el.getAttribute('aria-label')!==text)el.setAttribute('aria-label',text)}
-const infoButton=(id,icon,label,key,desc)=>'<button id="'+id+'" data-tip="'+esc(desc+(key?' ('+key+')':''))+'" aria-label="'+label+'">'+I(icon)+'<span>'+label+'</span>'+(key?'<kbd>'+key+'</kbd>':'')+'</button>'
+const infoButton=(id,icon,label,key,desc)=>'<button id="'+id+'" aria-label="'+esc(desc)+'" data-tip="'+esc(desc+(key?' ('+key+')':''))+'" aria-label="'+label+'">'+I(icon)+'<span>'+label+'</span>'+(key?'<kbd>'+key+'</kbd>':'')+'</button>'
 const button=(id,label,icon,css='outline')=>'<button id="'+id+'" class="action '+css+'">'+I(icon)+label+'</button>'
 
 export function battle(g,pid,session,exit,retry){
@@ -184,9 +184,13 @@ export function battle(g,pid,session,exit,retry){
       const key=dog?'tony':fx.charge?'charge':fx.type
       const powerCast=Object.hasOwn(clans,key)
       if(!powerCast&&!visible)continue
-      if(!powerCast&&!['cookie','note','charge','crag','tony','faultfire'].includes(key)){
-        soundtrack.impact(key)
-        continue
+      if(!powerCast){
+        const pan=2*world.screen(fx.x,fx.y).x/Math.max(1,map.clientWidth)-1
+        // Keep Josh's terriers light on their feet. Other mounted melee
+        // contributes both the hoof rhythm and the blade on contact.
+        const impact=dog?'hit':fx.type==='hit'&&['rider','scout'].includes(fx.eType)?fx.eType:key
+        soundtrack.impact(impact,pan,1)
+        if(!['cookie','note','charge','crag','tony','faultfire'].includes(key))continue
       }
       if(g.tick-(cueTimes[key]??-100)<(key==='note'?2:key==='tony'?24:9))continue
       cueTimes[key]=g.tick
@@ -225,11 +229,12 @@ export function battle(g,pid,session,exit,retry){
       const value=binding(keyName)
       const b=$('#'+id)
       const kbd=b.querySelector('kbd')
-      if(kbd)kbd.textContent=value==='Unbound'?'':value==='Ctrl+Shift+C'?'Ctrl+M':value
+      if(kbd)kbd.textContent=value==='Unbound'?'':id==='army'&&value==='Ctrl+Shift+C'?'Ctrl+M':value
       b.dataset.tip=desc+(value==='Unbound'?'':' ('+value+')')
     }
-    bar.querySelector('kbd').textContent=binding('power')
-    bar.dataset.tip=power.desc+(p.book?' · 5 mana · ':' ')+power.cd/10+'s cooldown. ('+binding('power')+')'
+    const powerKey=binding('power')==='Unbound'?'':binding('power')
+    bar.querySelector('kbd').textContent=powerKey
+    bar.dataset.tip=power.desc+(p.book?' · 5 mana · ':' ')+power.cd/10+'s cooldown.'+(powerKey?' ('+powerKey+')':'')
     $('#flag').dataset.tip='Go to your Town Center ('+binding('town')+')'
   }
   const at=()=>ui.selected.map(id=>g.ids[id]).filter(Boolean)
@@ -253,7 +258,7 @@ export function battle(g,pid,session,exit,retry){
     '<div class="fieldview"><canvas id="mapview" aria-label="Battlefield"></canvas><div id="rect" hidden></div>'+
     '<div class="shortcuts">'+shortcuts.map(a=>infoButton(...a)).join('')+'</div>'+
     (g.objectives?'<button id="victory-clock" data-tip="Open victory · Check relics, Monuments and active countdowns." aria-label="Open victory objectives"></button>':'')+
-    '<div id="roster"><button id="players" aria-label="Players">'+I('Crown')+'<span></span>'+I('ChevronDown')+'</button><div id="names"></div></div>'+
+    '<div id="roster" class="fold"><button id="players" aria-label="Players" aria-controls="names" aria-expanded="false">'+I('Crown')+'<span></span>'+I('ChevronDown')+'</button><div id="names"></div></div>'+
     '<div class="zoom">'+iconButton('zin','Plus','Zoom in')+iconButton('zout','Minus','Zoom out')+'</div>'+
     '<div id="instruction"></div><div id="hover" hidden></div></div>'+
     '<div class="bottombar"><div class="miniplate"><canvas id="mini" aria-label="Minimap"></canvas></div>'+
@@ -583,7 +588,7 @@ export function battle(g,pid,session,exit,retry){
   $('#tree').onclick=()=>showTree(null)
   $('#army').onclick=findArmy;$('#idle').onclick=findIdle;$('#scout').onclick=findScout
   $('#box').onclick=()=>setMode(box?'':'box')
-  $('#players').onclick=()=>$('#roster').classList.toggle('fold')
+  $('#players').onclick=()=>$('#players').setAttribute('aria-expanded',String(!$('#roster').classList.toggle('fold')))
   $('#zin').onclick=()=>zoom(1.25);$('#zout').onclick=()=>zoom(.8)
   if(!session){
     $('#tuned').hidden=!g.tuning
@@ -726,17 +731,12 @@ export function battle(g,pid,session,exit,retry){
     const [icon,label,desc,fallback]=actions[id]
     const key=({attackMove:'attack',stop:'stop',hold:'hold',patrol:'patrol',undo:'cancelTrain',defend:'defend',unload:'unload'})[id]
     const hotkey=key?binding(key):fallback
-    const marker=['economy','military','advanced','defend','unload'].includes(id)&&hotkey!=='Unbound'?'<kbd>'+esc(hotkey)+'</kbd>':''
-    return '<button class="cmd basic" data-act="'+id+'" aria-label="'+esc(label)+'" data-tip="'+esc(desc+(hotkey?' ('+hotkey+')':''))+'">'+I(icon)+marker+captionFor(id,label)+'</button>'
+    const marker=hotkey&&hotkey!=='Unbound'?'<kbd>'+esc(hotkey==='Delete'?'Del':hotkey)+'</kbd>':''
+    return '<button class="cmd basic" data-act="'+id+'" aria-label="'+esc(label)+'" data-tip="'+esc(label+' · '+desc+(marker?' ('+hotkey+')':''))+'">'+I(icon)+marker+captionFor(id,label)+'</button>'
   }
-  // Display canonical shortcuts even when a legacy sequence still works.
-  const buildKeys={house:'Q Q',tower:'Q Z',mill:'Q W',lumber:'Q E',mine:'Q R',farm:'Q F'}
-  for(const menu of ['w','e'])for(const [key,type] of Object.entries(plans[menu]))buildKeys[type]=menu.toUpperCase()+' '+key
   function option(type){
     const t=statsFor(p,type),troops=militaryGrid(at(),p.faction),free=troops?.automatic
-    const defenseKey=Object.keys(plans.g).find(k=>plans.g[k]===type)
-    const defensePrefix=binding('defend')
-    const key=troops?.keys[type]||buildKeys[type]||(defenseKey&&(defensePrefix==='Unbound'?defenseKey:defensePrefix+' '+defenseKey))||({worker:'Q',scout:'W',age:'E',age3:binding('age3'),age4:binding('age3'),monk:at()[0]?.type==='monastery'?'Q':'E',trader:'Q',tools:'Q'})[type]
+    const key=troops?.keys[type]||buildBinding(type,grid,binding('defend'))||({worker:'Q',scout:'W',age:'E',age3:binding('age3'),age4:binding('age3'),monk:at()[0]?.type==='monastery'?'Q':'E',trader:'Q',tools:'Q'})[type]
     const hotkey=!key||key==='Unbound'?'':'<kbd>'+esc(key)+'</kbd>'
     const productName=free&&type==='siege'?unitName(p.faction,type,3):myName(type)
     const n=type==='tools'?'Tools':t.kind==='upgrade'?'Advance':productName
@@ -780,7 +780,8 @@ export function battle(g,pid,session,exit,retry){
     if(gameOver())return '<p class="empty-state">Spectating the battlefield</p>'
     if(partner(e))return '<p class="empty-state">Send a trader here from your market.</p>'
     if(allied(e))return '<p class="empty-state">Ally · Team '+p.team+'</p>'
-    if(!e||e.p!==pid)return '<p class="empty-state">Select a villager to build or your Town Center to train units.</p>'
+    if(!e)return '<p class="empty-state">'+esc(instruction())+'</p>'
+    if(e.p!==pid)return '<p class="empty-state">'+esc(instruction(e)||'')+'</p>'
     if(building(e)){
       if(e.progress<1)return '<p class="empty-state">Send villagers to finish construction.</p>'
       const troops=militaryGrid(at(),p.faction)
@@ -809,9 +810,29 @@ export function battle(g,pid,session,exit,retry){
     return ['move','attackMove','stop','hold','patrol','clear'].map(cmdButton).join('')
   }
   function info(list,e){
-    if(!e)return '<div class="overview">'+badge(p.faction)+'<div><h3>'+c.name+'</h3><p>'+(g.objectives?'Conquest, relics or Monument':'Destroy every rival Town Center.')+'</p></div></div>'
+    if(!e)return ''
     const title=list.length>1?list.length+(list.every(building)?' buildings':list.every(unit)?' units':' selected'):label(e)
-    return miniature(e.variant||e.type)+'<div class="details"><h3>'+title+'</h3><div class="health"><i></i></div><p id="state"></p><p id="queue"></p></div>'
+    const queue=list.length===1&&e.p===pid&&building(e)?'<button id="site-jobs" hidden></button>':''
+    return miniature(e.variant||e.type)+'<div class="details"><h3>'+title+'</h3><div class="health"><i></i></div><p id="state"></p><p id="queue"></p>'+queue+'</div>'
+  }
+  // The six train slots are read-only. The queue panel provides the full
+  // overview, and Cancel last remains the sole action that removes a job.
+  function siteQueue(button,site){
+    const jobs=site.queue
+    button.hidden=!jobs.length
+    if(!jobs.length)return
+    const stamp=jobs.map(queueName).join(' → ')
+    if(button.dataset.jobs!==stamp){
+      button.dataset.jobs=stamp
+      button.dataset.tip='Production · '+stamp
+      button.setAttribute('aria-label','Show production queue · '+stamp)
+      button.innerHTML=jobs.map(j=>'<i>'+(TYPES[j.type].kind==='unit'?miniature(j.type):I('Anvil'))+'</i>').join('')+'<strong></strong>'
+      for(const cv of button.querySelectorAll('canvas'))sprite(cv,cv.dataset.sprite,p)
+      button.onclick=()=>updateActivity.toggle()
+    }
+    const head=jobs[0],seconds=Math.ceil(head.left/(10*(1+(p.productionBonus||0)/100)))
+    write(button.querySelector('strong'),site.stun>0?'Stunned':head.left?seconds+'s':p.pop>=p.cap?'Full':'Blocked')
+    button.style.setProperty('--done',100*(1-head.left/head.total)+'%')
   }
   function instruction(e){
     if(gameOver())return 'Battle report'
@@ -889,6 +910,9 @@ export function battle(g,pid,session,exit,retry){
     return verb+' to move or attack · Use attack-move to fight en route'
   }
   hint.onclick=()=>{if(gameOver())results();else if(mode)setMode();else help()}
+  selection.onclick=ev=>{
+    if(!ev.target.closest('button')&&hint.textContent)notice(hint.textContent)
+  }
   function refresh(){
     const fog=vision(g,pid)
     ui.selected=ui.selected.filter(id=>{
@@ -904,6 +928,7 @@ export function battle(g,pid,session,exit,retry){
     if(stamp!==newStamp){
       stamp=newStamp
       tip.hidden=true;tipSource=null
+      board.classList.toggle('unselected',!e&&!mode&&!gameOver())
       selection.innerHTML=info(list,e)
       orders.innerHTML=primaryAction(e)
       for(const cv of board.querySelectorAll('canvas[data-sprite]')){
@@ -915,6 +940,8 @@ export function battle(g,pid,session,exit,retry){
     }
     write(hint,instruction(e))
     hint.classList.toggle('important',!!mode||gameOver())
+    // Preserve the situational guidance without a permanent banner across the field.
+    if(e&&selection.dataset.tip!==hint.textContent)selection.dataset.tip=hint.textContent
     if(e){
       const total=list.reduce((v,x)=>v+x.maxHp,0),hp=list.reduce((v,x)=>v+x.hp,0)
       const value=e.p<0?e.amount:e.progress<1?e.progress*total:hp
@@ -979,9 +1006,15 @@ export function battle(g,pid,session,exit,retry){
       else if(e.order?.kind==='patrol')queue='Patrolling'
       else if(e.order?.kind==='hold')queue='Holding ground'
       if(e.pending?.length)queue+=' · +'+e.pending.length
-      if(e.shield>0&&e.shieldUntil>=g.tick)status+=' · +'+e.shield+' shield'
+      if(!queue&&e.p===pid&&building(e)){
+        queue=({barracks:'Infantry',range:'Ranged troops',stable:'Cavalry',workshop:'Siege',blacksmith:'Military research',university:'Advanced research',house:'Housing · +8',tower:'Defense',castle:'Defense'})[e.type]||''
+      }
       write($('#state'),status);write($('#queue'),queue)
+      const site=$('#site-jobs')
+      if(site)siteQueue(site,e)
     }
+    // Show production at its command rather than opening the global queue.
+    const jobs=building(e)&&e.p===pid?producers().flatMap(site=>site.queue):[]
     for(const b of orders.querySelectorAll('[data-type]')){
       const t=b.dataset.type
       if(b.dataset.auto){
@@ -995,6 +1028,12 @@ export function battle(g,pid,session,exit,retry){
         }
         continue
       }
+      const queued=jobs.filter(j=>j.type===t)
+      if(queued.length){
+        if(b.dataset.queued!==String(queued.length))b.dataset.queued=queued.length
+        const done=Math.max(...queued.map(job=>1-job.left/job.total))
+        b.style.setProperty('--trained',100*done+'%')
+      }else if(b.dataset.queued)delete b.dataset.queued
       const more=Object.entries(cost(p,t)).some(([k,v])=>p[k]<v)
       const limited=t==='school'&&schoolLimit()
       if(t==='school'&&limited!==b.classList.contains('limited')){
@@ -1018,11 +1057,17 @@ export function battle(g,pid,session,exit,retry){
     }
     if(p.relics<lastRelics)lastRelics=p.relics
     write($('#res-pop'),p.pop+'/'+p.cap)
+    $('#res-pop').classList.toggle('at-cap',p.pop+p.reserved>=p.cap)
     describeCount($('#res-pop').parentElement,'Population '+p.pop+' of '+p.cap)
     describeCount($('#relic-total'),p.relics+' Bud Light relics')
     write($('#age'),ageName(p.age)+(teams?' · Team '+p.team:''));write($('#time'),formatTime(g.tick))
-    write($('#idle span'),'Idle ('+idle().length+')')
-    $('#idle').classList.toggle('waiting',idle().length>0)
+    const countIdle=idle().length,btnIdle=$('#idle')
+    if(btnIdle.dataset.count!==String(countIdle)){
+      btnIdle.dataset.count=countIdle
+      write($('#idle span'),'Idle ('+countIdle+')')
+      describeCount(btnIdle,countIdle+' idle villagers')
+      btnIdle.classList.toggle('waiting',countIdle>0)
+    }
     const living=g.players.filter(u=>!u.dead)
     write($('#players span'),teams?'Team '+p.team+' · '+living.filter(u=>u.team===p.team).length+'/'+lineup.filter(u=>u.team===p.team).length+' TCs':living.length+(living.length===1?' TC':' TCs'))
     if($('#names').childElementCount!==g.players.length||alive!==living.length){
@@ -1181,7 +1226,6 @@ export function battle(g,pid,session,exit,retry){
     if(!paused)hoverInfo()
     anim=requestAnimationFrame(frame)
   }
-  if(innerWidth<760)$('#roster').classList.add('fold')
   ui.selected=keep()?[keep().id]:[]
   refresh()
   soundtrack.hide(document.hidden)

@@ -59,7 +59,7 @@ impl App {
                     break;
                 }
             }
-        } else if (60..550).contains(&self.pos.1) {
+        } else if self.pos.1 >= TOP && !inside(FRAME, self.pos) && self.pos.0 < BOOK_BUTTON.0 {
             // Clicking exposed terrain dismisses the book without ordering troops.
             self.action(Grimoire);
         } else {
@@ -145,7 +145,7 @@ impl App {
         let b = &p.book;
         let cap = 4 + p.age;
         let wait = p.cooldown.max(b.lock);
-        let r = (1038, 566, 224, 57);
+        let r = BOOK_BUTTON;
         let open = self.cursor == Some(Grimoire);
         tab(c, r, inside(r, self.pos), open, false);
         self.controls.push((r, Grimoire));
@@ -154,18 +154,18 @@ impl App {
         } else {
             "K   Spellbook"
         };
-        c.text(1050, 589, label, 17, PAPER, 1);
-        c.text(1194, 589, &format!("{} / {}", b.mana, cap), 16, MANA, 1);
-        let w = 204 / (cap as i32);
+        c.text(1089, 628, label, 15, PAPER, 1);
+        c.text(1218, 628, &format!("{} / {}", b.mana, cap), 16, MANA, 1);
+        let w = 177 / (cap as i32);
         for i in 0..cap {
-            let x = 1050 + i as i32 * w;
-            let r = (x, 600, w - 4, 10);
+            let x = 1089 + i as i32 * w;
+            let r = (x, 635, w - 3, 6);
             c.rect(r, INK);
             if i < b.mana {
                 panel(c, r, 0xe4d7ff, 0x8061d8);
             } else if i == b.mana {
                 c.rect(
-                    (x, 600, (w - 4) * b.regen.min(100) as i32 / 100, 10),
+                    (x, 635, (w - 3) * b.regen.min(100) as i32 / 100, 6),
                     0x6d60a4,
                 );
             }
@@ -179,12 +179,12 @@ impl App {
         let ready = wait == 0 && b.mana >= 5;
         self.button(
             c,
-            (1038, 630, 224, 33),
+            self.power_rect(),
             Power,
             &format!("R   Camera Flash    /    {status}"),
             if ready { 2 } else { 0 },
         );
-        if inside((1038, 630, 224, 33), self.pos) {
+        if inside(self.power_rect(), self.pos) {
             self.hint = "Blind troops for 2s and defenses for 6s. Shared recovery 4s.".into();
         } else if inside(r, self.pos) {
             self.hint =
@@ -689,7 +689,7 @@ mod tests {
         app.key(13);
         let mut c = Canvas::new();
         app.render(&mut c);
-        click(&mut app, 1150, 580);
+        click(&mut app, BOOK_BUTTON.0 + 35, BOOK_BUTTON.1 + 13);
         assert_eq!(app.cursor, Some(Grimoire));
         app.render(&mut c);
         let selected = app.selected.clone();

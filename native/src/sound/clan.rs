@@ -552,25 +552,41 @@ mod tests {
             catapult: false,
         };
         g.strikes.push_back(shot);
-        sound.weapons(&g, 5);
+        sound.weapons_at(&g, 3, (62., 61.), 1.);
+        assert_eq!(sound.shared.weapons[1].load(Relaxed), 0, "off camera");
         assert_eq!(sound.shared.signals.load(Relaxed), 0);
-        sound.weapons(&g, 3);
+        // At y=582 this shot falls in the strip exposed by the compact HUD.
+        sound.weapons_at(&g, 3, (4., 4.), 1.);
+        assert_ne!(sound.shared.weapons[1].swap(0, Relaxed), 0);
+        assert_eq!(sound.shared.signals.swap(0, Relaxed), 1 << Note as u8);
+        let cam = (12., 12.);
+        for e in &mut g.entities {
+            if e.p == 5 {
+                e.x = 62.;
+                e.y = 61.;
+            }
+        }
+        assert!(!g.point_in_sight(5, 12., 12.));
+        sound.weapons_at(&g, 5, cam, 1.);
+        assert_eq!(sound.shared.weapons[1].load(Relaxed), 0, "hidden shooter");
+        assert_eq!(sound.shared.signals.load(Relaxed), 0);
+        sound.weapons_at(&g, 3, cam, 1.);
         assert_eq!(sound.shared.signals.swap(0, Relaxed), 1 << Note as u8);
         g.tick += 1;
         shot.tick = g.tick;
         shot.variant = Some(Variant::Crossbow);
         g.strikes.push_back(shot);
-        sound.weapons(&g, 3);
+        sound.weapons_at(&g, 3, cam, 1.);
         assert_eq!(sound.shared.signals.load(Relaxed), 0);
         shot.variant = None;
         shot.player = 1;
         shot.weapon = Kind::Rider;
         g.strikes.push_back(shot);
-        sound.weapons(&g, 1);
+        sound.weapons_at(&g, 1, cam, 1.);
         assert_eq!(sound.shared.signals.load(Relaxed), 0);
         shot.charged = true;
         g.strikes.push_back(shot);
-        sound.weapons(&g, 1);
+        sound.weapons_at(&g, 1, cam, 1.);
         assert_eq!(sound.shared.signals.load(Relaxed), 1 << Charge as u8);
     }
 }

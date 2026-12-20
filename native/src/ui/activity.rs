@@ -3,9 +3,9 @@
 use super::*;
 use crate::paths::{PATHS, RESEARCH};
 
-const IDLE: Rect = (12, 69, 112, 30);
-const QUEUE: Rect = (130, 69, 139, 30);
-const ALERT: Rect = (414, 69, 264, 30);
+const IDLE: Rect = (12, 49, 88, 26);
+const QUEUE: Rect = (104, 49, 104, 26);
+const ALERT: Rect = (330, 49, 246, 26);
 const PAGE_ROWS: usize = 8;
 const LINGER: f32 = 8.0;
 const MERGE_RANGE: f32 = 7.0;
@@ -90,11 +90,11 @@ impl Activity {
     fn pulse(&self, c: &mut Canvas) {
         // Clip the pulse to the map, including attacks at the world edges.
         for r in &self.raids {
-            let x = 13 + (r.at.0 * 2.3) as i32;
-            let y = 566 + (r.at.1 * 1.725) as i32;
+            let (x, y) = map_point(r.at.0, r.at.1);
+            let (l, t, w, h) = MAP;
             let radius = 5 + (self.clock.fract() * 8.) as i32;
-            for py in (y - radius).max(566)..=(y + radius).min(703) {
-                for px in (x - radius).max(13)..=(x + radius).min(196) {
+            for py in (y - radius).max(t)..=(y + radius).min(t + h - 1) {
+                for px in (x - radius).max(l)..=(x + radius).min(l + w - 1) {
                     let d = (px - x).pow(2) + (py - y).pow(2);
                     if d <= 9 || ((radius - 2).pow(2)..=radius.pow(2)).contains(&d) {
                         c.rect((px, py, 1, 1), if d <= 2 { PAPER } else { 0xff5740 });
@@ -107,12 +107,11 @@ impl Activity {
 
 fn chip(c: &mut Canvas, r: Rect, over: bool, key: &str, text: &str, accent: u32) {
     let (x, y, w, _) = r;
-    panel(c, r, if over { 0x355366 } else { SLATE }, MIDNIGHT);
+    c.shade(r, if over { SLATE } else { MIDNIGHT }, 230);
     c.border(r, if over { PAPER } else { PATINA });
-    c.rect((x + 5, y + 5, 21, 20), INK);
-    c.border((x + 5, y + 5, 21, 20), BORDER);
-    c.center(x + 15, y + 20, key, 15, accent, 1);
-    c.text(x + 34, y + 20, text, fit(text, 15, w - 39, 1), accent, 1);
+    c.rect((x + 24, y + 5, 1, 16), PATINA);
+    c.center(x + 12, y + 18, key, 14, GOLD, 1);
+    c.text(x + 31, y + 18, text, fit(text, 14, w - 35, 1), accent, 1);
 }
 
 // One row per queued item. The second and later jobs in a building remain
@@ -219,6 +218,58 @@ impl App {
         }
     }
 
+    // Use the same source and blocked-state checks in the selection and the
+    // global production list. Each building has exactly six train queue slots.
+    pub(super) fn production_strip(&self, c: &mut Canvas, e: &Entity) {
+        let product = self.product(e, 0);
+        let school = e.kind == School;
+        let left = if school { e.auto_left } else { e.queue[0].left };
+        let time = product
+            .state
+            .map_or_else(|| format!("{}s", left.div_ceil(10)), str::to_owned);
+        let status = format!("{}   {time}", product.name);
+        c.text(184, 680, &status, fit(&status, 14, 194, 1), PAPER, 1);
+        for i in 0..if school { 1 } else { 6 } {
+            let x = 184 + 24 * i as i32;
+            let r = (x, 685, 22, 21);
+            c.rect(r, INK);
+            c.border(r, if i == 0 { GOLD } else { BORDER });
+            let icon = if school {
+                sprite(e.p, e.auto)
+            } else if let Some(j) = e.queue.get(i) {
+                if let Some(v) = j.variant {
+                    specialist_sprite(e.p, v)
+                } else if j.choice.is_some() {
+                    sprite(e.p, Keep)
+                } else if !j.kind.unit() {
+                    sprite(e.p, e.kind)
+                } else if j.kind == Siege && e.p == 0 && self.game.players[e.p].age < 3 {
+                    900
+                } else {
+                    sprite(e.p, j.kind)
+                }
+            } else {
+                continue;
+            };
+            specimen(c, icon, (x + 2, 687, 18, 17));
+        }
+        let start = if school { 214 } else { 333 };
+        let color = if product.state.is_some() { RED } else { SEA };
+        c.center(
+            (378 + start) / 2,
+            697,
+            &format!("{}%", product.progress),
+            12,
+            color,
+            1,
+        );
+        c.rect((start, 701, 378 - start, 4), BORDER);
+        c.rect(
+            (start, 701, (378 - start) * product.progress as i32 / 100, 4),
+            color,
+        );
+    }
+
     fn idle_workers(&self) -> impl Iterator<Item = &Entity> {
         self.game
             .entities
@@ -293,6 +344,10 @@ impl App {
         true
     }
 
+    pub(super) fn activity_at(&self, pos: (i32, i32)) -> bool {
+        self.activity.controls.iter().any(|(r, _)| inside(*r, pos))
+    }
+
     pub(super) fn activity_click(&mut self, right: bool) -> bool {
         if self.cursor.is_some() {
             return false;
@@ -326,22 +381,22 @@ impl App {
             .take(PAGE_ROWS)
             .map(|(e, slot)| self.product(e, slot))
             .collect();
-        let panel_box = (12, 105, 374, 42 + rows.len().max(1) as i32 * 40);
+        let panel_box = (12, 80, 374, 42 + rows.len().max(1) as i32 * 40);
         c.shade(panel_box, MIDNIGHT, 244);
         c.border(panel_box, PATINA);
         self.activity.controls.push((panel_box, Control::Frame));
-        c.text(24, 128, "PRODUCTION", 14, GOLD, 1);
+        c.text(24, 103, "PRODUCTION", 14, GOLD, 1);
         if pages > 1 {
-            c.center(301, 128, &format!("{} / {pages}", page + 1), 13, PAPER, 1);
+            c.center(301, 103, &format!("{} / {pages}", page + 1), 13, PAPER, 1);
             for (x, dir, to) in [
                 (229, "<", page.saturating_sub(1)),
                 (345, ">", (page + 1).min(pages - 1)),
             ] {
-                let r = (x, 111, 30, 22);
+                let r = (x, 86, 30, 22);
                 tab(c, r, inside(r, self.pos), false, false);
                 c.center(
                     x + 15,
-                    127,
+                    102,
                     dir,
                     15,
                     if to == page { BORDER } else { PAPER },
@@ -350,13 +405,13 @@ impl App {
                 self.activity.controls.push((r, Control::Page(to)))
             }
         } else {
-            c.text(232, 128, "Click a row to focus", 13, SOFT, 0);
+            c.text(232, 103, "Click a row to focus", 13, SOFT, 0);
         }
         if rows.is_empty() {
-            c.text(24, 160, "No training or research in progress.", 15, SOFT, 0);
+            c.text(24, 135, "No training or research in progress.", 15, SOFT, 0);
         }
         for (i, row) in rows.iter().enumerate() {
-            let y = 139 + 40 * i as i32;
+            let y = 114 + 40 * i as i32;
             let rect = (18, y, 362, 38);
             let over = inside(rect, self.pos);
             c.rect(rect, if over { 0x354c60 } else { PANEL });
@@ -394,6 +449,13 @@ impl App {
             return;
         }
         self.deed_chip(c);
+        if self.selected().is_some_and(|e| {
+            e.p == self.me && e.progress >= 1. && (e.kind == School || !e.queue.is_empty())
+        }) {
+            self.activity
+                .controls
+                .push(((178, 666, 206, 42), Control::Queue));
+        }
         let idle = self.idle_workers().count();
         let total = self
             .producers()
@@ -491,7 +553,7 @@ mod tests {
         a.key(190);
         assert_eq!(a.selected, vec![x as u32]);
         assert_eq!(a.cam, initial);
-        click(&mut a, &mut c, 50, 83);
+        click(&mut a, &mut c, IDLE.0 + 24, IDLE.1 + 13);
         assert_eq!(a.selected, vec![y as u32]);
         a.key(110);
         assert_eq!(a.selected, vec![x as u32]);
@@ -535,9 +597,8 @@ mod tests {
         assert_eq!(a.page, Page::Play);
         assert_eq!(a.cam, (61., 46.));
         assert_eq!(a.selected, selected);
-        let map_x = 13 + (61f32 * 2.3) as usize;
-        let map_y = 566 + (46f32 * 1.725) as usize;
-        assert_eq!(c.pixels[map_y * W as usize + map_x], PAPER);
+        let (map_x, map_y) = map_point(61., 46.);
+        assert_eq!(c.pixels[(map_y * W + map_x) as usize], PAPER);
         for _ in 0..81 {
             a.activity_before_step();
             a.activity_after_step();
@@ -599,7 +660,7 @@ mod tests {
         assert_eq!(a.selected, vec![barracks as u32]);
         assert_eq!(a.cam, (34., 42.));
         assert_eq!(a.activity.page, None);
-        click(&mut a, &mut c, 161, 81);
+        click(&mut a, &mut c, QUEUE.0 + 24, QUEUE.1 + 13);
         assert_eq!(a.activity.page, Some(0));
         a.key(27);
         assert_eq!(a.page, Page::Play);
@@ -614,7 +675,7 @@ mod tests {
             a.game.spawn(0, School, 20. + i as f32, 27.);
         }
         a.key(81);
-        click(&mut a, &mut c, 357, 120);
+        click(&mut a, &mut c, 357, 95);
         assert_eq!(a.activity.page, Some(1));
         a.render(&mut c);
         assert_eq!(
@@ -629,7 +690,7 @@ mod tests {
         a.render(&mut c);
         assert!(a.activity.controls.is_empty());
         assert_eq!(a.activity.page, None);
-        a.mouse(40, 82);
+        a.mouse(IDLE.0 + 30, IDLE.1 + 13);
         assert!(!a.activity_click(false));
         assert_eq!(a.cursor, Some(Build(Tower)));
     }

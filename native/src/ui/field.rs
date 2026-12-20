@@ -4,6 +4,21 @@ mod combat_fx;
 #[path = "placement.rs"]
 mod placement;
 
+// A common map symbol for loose relics and the monks bringing them home.
+fn relic_marker(c: &mut Canvas, x: i32, y: i32, owner: Option<u32>) {
+    for (r, color) in [(5i32, INK), (4, GOLD), (3, 0x4be5f5)] {
+        for row in -r..=r {
+            let half = (r - row.abs()).min(r - 1);
+            c.rect((x - half, y + row, 2 * half + 1, 1), color);
+        }
+    }
+    c.rect((x - 1, y - 2, 1, 2), PAPER);
+    if let Some(dye) = owner {
+        c.rect((x + 1, y + 1, 5, 5), INK);
+        c.rect((x + 2, y + 2, 3, 3), dye);
+    }
+}
+
 pub(super) struct Ground {
     tile: Vec<Texel>,
     soil: Vec<Texel>,
@@ -240,7 +255,7 @@ impl App {
                 Wall | Palisade => (21., 39.),
                 Castle | Monument => (85., 146.),
                 University => (75., 134.),
-                Relic => (19., 49.),
+                Relic => (14., 16.),
                 Tower => (28., 83.),
                 House | Mine | Lumber | Mill | Post => (31., 56.),
                 Rider | Scout => (23., 40.),
@@ -253,7 +268,13 @@ impl App {
             };
             let dx = (self.pos.0 - x) as f32 / self.zoom;
             let dy = (self.pos.1 - y) as f32 / self.zoom;
-            let score = (dx / w).powi(2) + ((dy + h * 0.4) / (h * 0.65)).powi(2);
+            let score = if e.kind == Relic {
+                // Keep a 28 px pointer target when the camera is pulled back.
+                let reach = (14. / self.zoom).max(w);
+                (dx / reach).powi(2) + ((dy + 7.5) / (reach + 2.)).powi(2)
+            } else {
+                (dx / w).powi(2) + ((dy + h * 0.4) / (h * 0.65)).powi(2)
+            };
             if score < best.0 {
                 best = (score, Some(e.id))
             }
@@ -263,7 +284,7 @@ impl App {
     fn grass(&mut self, c: &mut Canvas, clean: bool) {
         let (ox, oy) = self.project_f32(0., 0.);
         let key = Some((ox, oy, self.zoom, clean));
-        let rows = if clean { 0..H } else { 58..552 };
+        let rows = if clean { 0..H } else { TOP..H };
         let span = (rows.start * W) as usize..(rows.end * W) as usize;
         if self.terrain.view == key && self.terrain.visibility == self.seen {
             c.pixels[span].copy_from_slice(&self.terrain.background);
@@ -355,7 +376,7 @@ impl App {
                 .then_with(|| a.1.total_cmp(&b.1))
                 .then_with(|| a.2.cmp(&b.2))
         });
-        let hover = if !clean && self.page == Page::Play && (60..550).contains(&self.pos.1) {
+        let hover = if !clean && self.page == Page::Play && self.field_at(self.pos) {
             self.hit()
         } else {
             None
@@ -393,6 +414,8 @@ impl App {
             let giant = e.variant == Some(Variant::Behemoth);
             let radius = if giant {
                 38.
+            } else if e.kind == Relic {
+                12.
             } else if unit {
                 16.
             } else if matches!(
@@ -446,6 +469,8 @@ impl App {
             };
             let s = if let Some(v) = e.variant {
                 specialist_sprite(e.p, v) + f
+            } else if e.kind == Relic {
+                970
             } else if e.kind == Deer && e.hunted {
                 1366
             } else if e.kind == Deer && id % 3 == 0 {
@@ -466,6 +491,14 @@ impl App {
             };
             if unit {
                 c.sprite(s, x + dx, y + dy, z, flip, 256);
+                if e.kind == Monk && e.carrying {
+                    let (u, v) = if f == 3 { (6.5, -17.) } else { (-2.4, -8.5) };
+                    let held = (
+                        (x + dx) as f32 + if flip { -u } else { u } * z,
+                        (y + dy) as f32 + v * z,
+                    );
+                    c.scenery(971, held, z, 1., 256);
+                }
                 self.support_fx(c, e, x, y);
             } else {
                 let alpha = if !owned && self.seen[tile(e.x, e.y)] < 2 {
@@ -477,6 +510,14 @@ impl App {
                 // Mill workshops follow the owner, never the chosen team dye.
                 if owned && e.kind == Mill && e.progress >= 1. {
                     c.scenery(940 + e.p, at, z, 1., alpha);
+                }
+                if owned && e.kind == Monastery && e.stored > 0 {
+                    let count = e.stored.min(5);
+                    for n in 0..count {
+                        let offset = (n as f32 - (count - 1) as f32 * 0.5) * 5.1;
+                        let step = (at.0 + (24. + offset) * z, at.1 + (7. - offset * 0.29) * z);
+                        c.scenery(971, step, z, 1., alpha);
+                    }
                 }
                 if e.progress < 1. {
                     self.scaffold(c, x, y, level, rx);
@@ -554,7 +595,10 @@ impl App {
             if e.shield > 0 || e.trail_until > 0 {
                 self.spell_status(c, e, x, top);
             }
-            if e.stun > 0 || e.carrying || e.upgraded {
+            if e.carrying {
+                relic_marker(c, x, top - 9 - if e.stun > 0 { 11 } else { 0 }, None);
+            }
+            if e.stun > 0 || e.upgraded {
                 c.oval(
                     x,
                     top - 7,
@@ -586,7 +630,7 @@ impl App {
         if let Some(plan) = preview {
             self.plan_overlay(c, plan, vertical);
         } else if let Some(a) = self.cursor {
-            if (60..550).contains(&self.pos.1) {
+            if self.field_at(self.pos) {
                 match a {
                     Build(_) | Grimoire => {}
                     Spell(_, card) => self.spell_target(c, card),
@@ -625,8 +669,10 @@ impl App {
                     )
                 } else if e.kind == Stone {
                     format!("{} stone   /   Right-click with villagers to mine", e.hp)
-                } else if matches!(e.kind, Relic | Post) {
-                    "Right-click with a monk or trader".into()
+                } else if e.kind == Relic {
+                    "Right-click with a monk to recover this can".into()
+                } else if e.kind == Post {
+                    "Right-click with a trader".into()
                 } else {
                     format!("{} left", e.hp)
                 }
@@ -634,29 +680,36 @@ impl App {
         }
     }
     pub(super) fn mini(&self, c: &mut Canvas) {
-        c.rect((13, 566, 184, 138), 0x243946);
+        dock_frame(c, FRAME);
+        let (l, t, w, h) = MAP;
+        c.rect(MAP, 0x213441);
         for j in 0..80 {
             for i in 0..80 {
                 let state = self.seen[j * 80 + i];
                 if state != 0 {
                     c.rect(
                         (
-                            13 + (i * 184 / 80) as i32,
-                            566 + (j * 138 / 80) as i32,
-                            3,
-                            2,
+                            l + i as i32 * w / 80,
+                            t + j as i32 * h / 80,
+                            (i as i32 + 1) * w / 80 - i as i32 * w / 80,
+                            (j as i32 + 1) * h / 80 - j as i32 * h / 80,
                         ),
                         if state == 2 { 0x69804a } else { 0x415540 },
                     )
                 }
             }
         }
-        let point = |x: f32, y: f32| (13 + (x * 2.3) as i32, 566 + (y * 1.725) as i32);
+        let mut relics = Vec::with_capacity(5);
         for e in &self.game.entities {
             if !self.visible(e) {
                 continue;
             }
-            let (x, y) = point(e.x, e.y);
+            let (x, y) = map_point(e.x, e.y);
+            if e.kind == Relic || e.carrying {
+                let owner = (e.p < 6).then(|| c.player_color(e.p));
+                relics.push((x.clamp(l + 5, l + w - 6), y.clamp(t + 5, t + h - 6), owner));
+                continue;
+            }
             let r = if e.kind == Keep { 3 } else { 1 };
             let col = if e.p < 6 {
                 c.player_color(e.p)
@@ -682,14 +735,17 @@ impl App {
             }
             c.rect((x - r, y - r, 2 * r + 1, 2 * r + 1), col);
         }
-        let corners = [(0, 60), (1280, 60), (1280, 550), (0, 550)].map(|a| {
+        for (x, y, owner) in relics {
+            relic_marker(c, x, y, owner);
+        }
+        let corners = [(0, TOP), (W, TOP), (W, H), (0, H)].map(|a| {
             let (x, y) = self.unproject(a);
-            point(x.clamp(0., 80.), y.clamp(0., 80.))
+            map_point(x, y)
         });
         for i in 0..4 {
             c.line(corners[i], corners[(i + 1) % 4], PAPER)
         }
-        c.border((12, 565, 186, 140), GOLD);
+        c.border((l - 1, t - 1, w + 2, h + 2), BRASS);
     }
 }
 
@@ -746,5 +802,33 @@ impl App {
             place(Trader, 348, 275, 1.33);
             c.border((x, y, 401, 303), BORDER);
         }
+    }
+}
+
+#[cfg(test)]
+mod relic_tests {
+    use super::*;
+
+    #[test]
+    fn a_small_can_is_pickable_at_every_zoom_but_hidden_before_scouting() {
+        let mut app = App::new();
+        app.game.entities.clear();
+        app.cam = (40., 40.);
+        let id = app.game.spawn(6, Relic, 40., 40.) as u32;
+        for zoom in [0.62, 1., 2.] {
+            app.zoom = zoom;
+            let (x, y) = app.project(40., 40.);
+            app.pos = (x + 12, y - (zoom * 7.5).round() as i32);
+            for level in [0, 1, 2] {
+                app.seen[tile(40., 40.)] = level;
+                assert_eq!(app.hit(), (level > 0).then_some(id));
+            }
+            app.pos = (x, y - (zoom * 50.).round() as i32);
+            assert!(app.hit().is_none());
+        }
+        let canvas = Canvas::new();
+        assert_eq!(canvas.images[970].w, 48);
+        assert_eq!(canvas.images[971].h, 16);
+        assert_eq!(canvas.images[972].h, 80);
     }
 }

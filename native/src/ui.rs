@@ -5,6 +5,8 @@ use crate::{
 };
 use Kind::*;
 mod activity;
+mod battle_hud;
+use battle_hud::*;
 #[path = "ui/capture.rs"]
 mod capture;
 mod clan_book;
@@ -751,11 +753,8 @@ impl App {
         if self.page != Page::Play {
             return;
         }
-        if inside((13, 566, 184, 138), self.pos) {
-            let point = (
-                (self.pos.0 - 13) as f32 / 2.3,
-                (self.pos.1 - 566) as f32 / 1.725,
-            );
+        if inside(MAP, self.pos) {
+            let point = map_tile(self.pos);
             if !right {
                 self.cam = point
             } else {
@@ -763,7 +762,7 @@ impl App {
             }
             return;
         }
-        if !(60..550).contains(&self.pos.1) {
+        if !self.field_at(self.pos) {
             return;
         }
         if !right && matches!(self.cursor, Some(Build(Palisade | Wall))) {
@@ -899,7 +898,7 @@ impl App {
             return;
         }
         if let Some(Build(k @ (Palisade | Wall))) = self.cursor {
-            if !(60..550).contains(&self.pos.1) {
+            if !self.field_at(self.pos) {
                 self.note("Release the wall on the map.");
                 return;
             }
@@ -977,7 +976,8 @@ impl App {
             let old_age = self.game.players[self.me].age;
             self.activity_before_step();
             self.game.step();
-            self.sound.weapons(&self.game, self.me);
+            self.sound
+                .weapons_at(&self.game, self.me, self.cam, self.zoom);
             self.activity_after_step();
             let age = self.game.players[self.me].age;
             if age > old_age {
@@ -1019,9 +1019,6 @@ impl App {
                     combat = true;
                     break;
                 }
-            }
-            if combat {
-                self.sound.cue(1)
             }
             self.sound.battle(combat);
         }
@@ -1755,8 +1752,8 @@ impl App {
             }
         }
         let kinds = [Worker, Scout, Spear, Archer, Rider, Siege, Monk, Trader];
-        let width = (183 / counts.iter().filter(|&&n| n > 0).count().max(1) as i32).min(45);
-        let mut x = 219;
+        let width = (194 / counts.iter().filter(|&&n| n > 0).count().max(1) as i32).min(43);
+        let mut x = 184;
         let specialists = [
             Variant::Guard,
             Variant::Crossbow,
@@ -1774,10 +1771,32 @@ impl App {
             } else {
                 sprite(self.me, kinds[i])
             };
-            specimen(c, id, (x, 643, width - 2, 38));
+            if counts.iter().filter(|&&n| n > 0).count() == 1 {
+                specimen(c, id, (x, 655, 44, 48));
+                let e = self.selected().unwrap();
+                let name = e
+                    .variant
+                    .map_or(self.unit_label(self.me, e.kind), Variant::name);
+                let title = format!("{name}   x{count}");
+                c.text(x + 49, 676, &title, fit(&title, 15, 145, 1), PAPER, 1);
+                c.text(
+                    x + 49,
+                    696,
+                    if e.kind == Worker {
+                        "Gather or build"
+                    } else {
+                        "Right-click to order"
+                    },
+                    13,
+                    SOFT,
+                    0,
+                );
+                break;
+            }
+            specimen(c, id, (x, 656, width - 2, 32));
             c.center(
                 x + width / 2,
-                698,
+                703,
                 &count.to_string(),
                 fit(&count.to_string(), 14, width - 1, 1),
                 PAPER,
@@ -1786,17 +1805,26 @@ impl App {
             x += width;
         }
         c.text(
-            219,
-            589,
+            184,
+            636,
             &format!("{} units", self.selected.len()),
-            20,
+            16,
             GOLD,
             2,
         );
-        c.text(219, 617, &format!("{hp} / {full} HP"), 16, SOFT, 0);
-        c.rect((219, 630, 183, 5), BORDER);
+        let health = format!("{hp} / {full} HP");
+        let size = fit(&health, 13, 104, 1);
+        c.text(
+            378 - Canvas::width(&health, size, 1),
+            635,
+            &health,
+            size,
+            SOFT,
+            1,
+        );
+        c.rect((184, 644, 194, 4), BORDER);
         c.rect(
-            (219, 630, 183 * hp / full.max(1), 5),
+            (184, 644, 194 * hp / full.max(1), 4),
             c.player_color(self.me),
         );
     }
@@ -1814,8 +1842,7 @@ impl App {
             .map(|p| p.relics)
             .sum::<usize>();
         let timers = self.game.countdowns();
-        let x = W - 264;
-        let y = 69;
+        let (x, y, _, _) = self.objective_rect();
         let box_rect = (x, y, 252, 30 + 31 * timers.len() as i32);
         c.shade(box_rect, MIDNIGHT, 226);
         c.border(box_rect, PATINA);
@@ -1855,150 +1882,48 @@ impl App {
         }
     }
     fn hud(&mut self, c: &mut Canvas) {
-        panel(c, (0, 0, W, 60), 0x1c2d3d, MIDNIGHT);
-        c.rect((0, 59, W, 1), BRASS);
+        self.resource_bar(c);
         let me = self.me;
-        let p = &self.game.players[me];
-        let age = p.age;
-        let cooldown = p.cooldown;
-        c.blit(1060 + me, (14, 7, 33, 45), false, 256);
-        c.border((13, 6, 35, 47), BRASS);
-        c.rect((14, 48, 33, 4), c.player_color(me));
-        c.text(58, 27, NAMES[me], fit(NAMES[me], 19, 111, 2), PAPER, 2);
-        c.text(
-            58,
-            46,
-            &format!("AGE {}   /   T{}", AGES[age as usize - 1], p.team + 1),
-            12,
-            GOLD,
-            1,
-        );
-        for x in [169, 352, 434, 553, 643, 749, 825] {
-            c.rect((x, 14, 1, 31), 0x3c4b57);
-        }
-        for (i, (name, n)) in [
-            (FOODS[me], p.food.to_string()),
-            ("Wood", p.wood.to_string()),
-            (MONEY[me], p.gold.to_string()),
-            ("Stone", p.stone.to_string()),
-            ("Population", format!("{}/{}", p.pop, p.cap)),
-            ("Relics", p.relics.to_string()),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let x = match i {
-                0 => 221,
-                1 => 362,
-                2 => 484,
-                3 => 564,
-                4 => 652,
-                _ => 759,
-            };
-            if i == 0 || i == 2 {
-                c.blit(
-                    if i == 0 { 1020 + me } else { 1030 + me },
-                    (x - 42, 13, 36, 36),
-                    false,
-                    256,
-                )
-            }
-            c.text(
-                x,
-                22,
-                name,
-                fit(name, 14, if i == 0 { 125 } else { 86 }, 0),
-                SOFT,
-                0,
-            );
-            c.text(x, 46, n, 20, PAPER, 1)
-        }
-        let tick = self.game.tick;
-        c.text(
-            838,
-            37,
-            &format!("{:02}:{:02}", tick / 600, tick % 600 / 10),
-            19,
-            GOLD,
-            1,
-        );
-        self.button(c, (911, 11, 54, 37), Speed, &format!("{}x", self.rate), 0);
-        self.button(c, (974, 11, 106, 37), Tree, "T   Tech tree", 1);
-        self.button(
-            c,
-            (1089, 11, 91, 37),
-            Dev,
-            "Dev Mode",
-            if self.tuning == [100; 8] && self.game.units == [[100; 5]; 8] {
-                0
-            } else {
-                1
-            },
-        );
-        self.button(c, (1189, 11, 78, 37), Pause, "Pause", 0);
-        panel(c, (0, 550, W, 170), 0x182937, MIDNIGHT);
-        c.rect((0, 550, W, 1), BRASS);
-        c.rect((0, 553, W, 1), 0x393b39);
-        for x in [413, 1022] {
-            c.rect((x, 569, 1, 134), 0x3c4b57);
-        }
+        let age = self.game.players[me].age;
         self.mini(c);
         self.objective_hud(c);
-        if self.selected.len() > 1 {
+        let show = self.cursor != Some(Grimoire) && !self.game.players[me].dead;
+        if show && self.selected().is_some() {
+            dock_frame(c, SUMMARY);
+        }
+        if show && self.selected.len() > 1 {
             self.group_summary(c);
-        } else if let Some(e) = self.selected() {
+        } else if let Some(e) = self.selected().filter(|_| show) {
             let title = if let Some(v) = e.variant {
                 v.name().to_owned()
             } else {
                 self.unit_label(e.p, e.kind).to_string()
             };
-            c.text(219, 589, &title, fit(&title, 20, 183, 2), GOLD, 2);
+            c.text(184, 636, &title, fit(&title, 17, 170, 2), GOLD, 2);
+            if e.p < NAMES.len() {
+                heraldry::crest(c, e.p, 368, 631, 25, c.player_color(e.p));
+            }
             let status = if e.kind == Relic {
                 "Right-click with a monk".to_string()
             } else if e.kind == Post {
                 "Right-click with a trader".into()
             } else if e.p == 6 {
                 format!("{} remaining", e.hp)
+            } else if e.kind == Keep && e.p == me && !e.queue.is_empty() {
+                format!("{} HP    /    {} of 7 inside", e.hp, e.garrison)
             } else if e.shield > 0 && e.shield_until >= self.game.tick {
                 format!("{} HP   +{} shield", e.hp, e.shield)
             } else {
                 format!("{}   /   {} HP", NAMES[e.p], e.hp)
             };
-            c.text(219, 617, &status, fit(&status, 16, 183, 0), SOFT, 0);
-            c.rect((219, 630, 183, 5), BORDER);
+            c.text(184, 654, &status, fit(&status, 14, 194, 0), SOFT, 0);
+            c.rect((184, 660, 194, 4), BORDER);
             c.rect(
-                (219, 630, 183 * e.hp / e.max_hp.max(1), 5),
+                (184, 660, 194 * e.hp / e.max_hp.max(1), 4),
                 if e.p < 6 { c.player_color(e.p) } else { SEA },
             );
             let detail = if e.progress < 1. {
                 format!("Building   {}%", (e.progress * 100.) as i32)
-            } else if e.kind == School {
-                format!(
-                    "{}    {}",
-                    label(e.auto),
-                    if e.paused {
-                        "Paused".into()
-                    } else {
-                        format!("{}s", e.auto_left.div_ceil(10))
-                    }
-                )
-            } else if let Some(job) = e.queue.first() {
-                format!(
-                    "{}   {}s   (+{})",
-                    if let Some(i) = job.tech {
-                        crate::paths::RESEARCH[i].name
-                    } else if let Some(v) = job.variant {
-                        v.name()
-                    } else if let Some(side) = job.choice {
-                        crate::paths::PATHS[e.p][self.game.players[e.p].age as usize - 1][side].name
-                    } else if !troop(job.kind) {
-                        "Tools"
-                    } else {
-                        label(job.kind)
-                    },
-                    job.left.div_ceil(10),
-                    e.queue.len() - 1
-                )
             } else if e.kind == Deer {
                 if e.hunted {
                     "Harvest venison"
@@ -2026,6 +1951,8 @@ impl App {
                     "Right-click to shelter"
                 }
                 .into()
+            } else if e.kind.rallies() && e.p == me {
+                "Right-click to set rally".into()
             } else if e.upgraded {
                 "Tools upgraded".into()
             } else if e.carrying {
@@ -2039,47 +1966,37 @@ impl App {
             } else {
                 String::new()
             };
-            c.text(219, 665, &detail, fit(&detail, 15, 183, 1), PAPER, 1);
-            if e.kind == Keep && e.p == self.me {
-                for slot in 0..7 {
-                    let r = (219 + slot * 14, 690, 10, 10);
-                    c.rect(
-                        r,
-                        if slot < e.garrison as i32 {
-                            SEA
-                        } else {
-                            MIDNIGHT
-                        },
-                    );
-                    c.border(r, BORDER);
+            if e.p == me && e.progress >= 1. && (e.kind == School || !e.queue.is_empty()) {
+                self.production_strip(c, e);
+            } else {
+                c.text(184, 683, &detail, fit(&detail, 14, 194, 1), PAPER, 1);
+                if e.kind == Keep && e.p == self.me {
+                    for slot in 0..7 {
+                        let r = (184 + slot * 13, 693, 9, 9);
+                        c.rect(
+                            r,
+                            if slot < e.garrison as i32 {
+                                SEA
+                            } else {
+                                MIDNIGHT
+                            },
+                        );
+                        c.border(r, BORDER);
+                    }
+                    c.text(281, 702, &format!("{} / 7 inside", e.garrison), 13, SOFT, 1);
+                } else if e.p < NAMES.len() && e.queue.is_empty() {
+                    let tag = heraldry::TRAIT[e.p];
+                    c.text(184, 702, tag, fit(tag, 13, 194, 1), GOLD, 1);
                 }
-                c.text(321, 700, &format!("{} / 7 inside", e.garrison), 14, SOFT, 1);
-            } else if e.p < NAMES.len() {
-                // Identify a clan even if its player swapped colors in the lobby.
-                heraldry::crest(c, e.p, 233, 699, 30, c.player_color(e.p));
-                let tag = heraldry::TRAIT[e.p];
-                c.text(254, 704, tag, fit(tag, 14, 148, 1), GOLD, 1);
             }
-            if let Some(job) = e.queue.first() {
-                c.rect(
-                    (
-                        219,
-                        676,
-                        183 - 183 * job.left as i32 / job.total.max(1) as i32,
-                        4,
-                    ),
-                    GOLD,
-                )
-            }
-        } else {
-            c.text(219, 596, "Select a unit", 20, GOLD, 2);
-            c.text(219, 630, "V    Villagers", 16, SOFT, 0);
-            c.text(219, 656, "F    Army", 16, SOFT, 0);
-            c.text(219, 682, "H    Town Center", 16, SOFT, 0)
         }
         let school = self.selected().is_some_and(|e| e.kind == School);
-        for (i, a) in self.context().into_iter().enumerate() {
+        for (i, a) in self.actions_for_dock().into_iter().enumerate() {
             let text = match a {
+                Build(Lumber) => "Lumber".into(),
+                Build(Mine) => "Mine".into(),
+                Build(Range) => "Archery".into(),
+                Build(School) => "School".into(),
                 Build(k) => label(k).to_string(),
                 Train(k) => self.unit_label(me, k).to_string(),
                 Recruit(v) => v.name().to_string(),
@@ -2102,7 +2019,7 @@ impl App {
                 Workers => "All villagers".into(),
                 _ => String::new(),
             };
-            let r = (425 + i as i32 % 4 * 151, 567 + i as i32 / 4 * 68, 142, 59);
+            let r = self.command_rect(i);
             let cost = match a {
                 Build(k) | Train(k) => player_cost(me, k),
                 Recruit(v) => v.cost(me),
@@ -2142,16 +2059,21 @@ impl App {
             let preview = match a {
                 Build(k) | Train(k) => Some(k),
                 Recruit(v) => Some(v.base()),
-                Army => Some(Rider),
-                Workers => Some(Worker),
-                Focus => Some(Keep),
+
                 BuildTab(1) => Some(Barracks),
                 BuildTab(2) => Some(Castle),
                 BuildTab(3) => Some(Blacksmith),
                 Research(k) => Some(k),
                 _ => None,
             };
-            let inset = if let Some(k) = preview {
+            let mid = r.0 + r.2 / 2;
+            let current = self
+                .selected()
+                .is_some_and(|e| e.kind == School && !e.paused && a == Train(e.auto));
+            if current {
+                c.border(r, SEA);
+            }
+            if let Some(k) = preview {
                 let id = if let Recruit(v) = a {
                     specialist_sprite(me, v)
                 } else if k == Farm {
@@ -2161,19 +2083,35 @@ impl App {
                 } else {
                     sprite(me, k)
                 };
-                specimen(c, id, (r.0 + 4, r.1 + 8, 42, 45));
-                50
+                specimen(c, id, (mid - 24, r.1 + 6, 48, 43));
             } else {
-                25
-            };
-            c.rect((r.0 + 1, r.1 + 1, 16, 17), MIDNIGHT);
-            c.center(r.0 + 9, r.1 + 14, &(i + 1).to_string(), 12, GOLD, 1);
-            let available = r.2 - inset - 4;
-            c.text(
-                r.0 + inset,
-                r.1 + 24,
+                command_mark(c, a, mid, r.1 + 27, GOLD);
+            }
+            let queued = self.selected().map_or(0, |e| {
+                e.queue
+                    .iter()
+                    .filter(|job| match a {
+                        Train(k) => job.kind == k && job.variant.is_none(),
+                        Recruit(v) => job.variant == Some(v),
+                        _ => false,
+                    })
+                    .count()
+            });
+            if queued > 0 {
+                c.rect((r.0 + r.2 - 19, r.1 + 3, 16, 16), 0x0f3334);
+                c.center(r.0 + r.2 - 11, r.1 + 15, &queued.to_string(), 12, SEA, 1);
+            }
+            if locked {
+                c.shade((r.0 + 1, r.1 + 1, r.2 - 2, 51), INK, 118);
+            }
+            c.rect((r.0 + 3, r.1 + 3, 15, 16), MIDNIGHT);
+            c.center(r.0 + 10, r.1 + 15, &(i + 1).to_string(), 12, GOLD, 1);
+            let available = r.2 - 6;
+            c.center(
+                mid,
+                r.1 + 66,
                 &text,
-                fit(&text, 15, available, 1),
+                fit(&text, 14, available, 1),
                 if locked { SOFT } else { PAPER },
                 1,
             );
@@ -2181,6 +2119,8 @@ impl App {
                 "Limit 1".into()
             } else if locked {
                 format!("Age {}", AGES[min_age as usize - 1])
+            } else if current {
+                "Repeating".into()
             } else if school && matches!(a, Train(_)) {
                 "Free / repeat".into()
             } else if cost != [0; 3] || stone > 0 {
@@ -2190,7 +2130,7 @@ impl App {
                     .filter(|(v, _)| *v > 0)
                     .map(|(v, t)| format!("{}{}", v, t))
                     .collect::<Vec<_>>()
-                    .join("   ")
+                    .join("  ")
             } else {
                 match a {
                     BuildTab(0) => "Esc",
@@ -2207,22 +2147,26 @@ impl App {
                 }
                 .into()
             };
-            c.text(
-                r.0 + inset,
-                r.1 + 45,
-                &desc,
-                fit(&desc, 14, available, 0),
-                if savings.is_some() && !locked {
-                    SEA
-                } else {
-                    SOFT
-                },
-                0,
-            );
-            if savings.is_some() && !locked {
+            let owner = &self.game.players[me];
+            let short = !school
+                && (owner.food < cost[0]
+                    || owner.wood < cost[1]
+                    || owner.gold < cost[2]
+                    || owner.stone < stone);
+            let tint = if locked {
+                GOLD
+            } else if short {
+                RED
+            } else if current || savings.is_some() {
+                SEA
+            } else {
+                SOFT
+            };
+            c.center(mid, r.1 + 86, &desc, fit(&desc, 13, available, 1), tint, 1);
+            if savings.is_some() && !locked && queued == 0 {
                 let tag = if a == Build(Mill) { "-15W" } else { "-15%" };
-                c.rect((r.0 + 6, r.1 + 41, 40, 15), 0x0f3334);
-                c.center(r.0 + 26, r.1 + 53, tag, 12, SEA, 1);
+                c.rect((r.0 + r.2 - 38, r.1 + 3, 35, 15), 0x0f3334);
+                c.center(r.0 + r.2 - 21, r.1 + 15, tag, 12, SEA, 1);
             }
             if over {
                 self.hint = match a {
@@ -2259,31 +2203,7 @@ impl App {
             }
             self.controls.push((r, a));
         }
-        if self.me == 4 {
-            self.magic_bar(c);
-        } else {
-            self.button(
-                c,
-                (1038, 567, 224, 59),
-                Power,
-                POWER[self.me],
-                if cooldown == 0 { 2 } else { 0 },
-            );
-            c.center(
-                1150,
-                653,
-                &if cooldown == 0 {
-                    "R    /    POWER READY".to_string()
-                } else {
-                    format!("Ready in {}s", cooldown.div_ceil(10))
-                },
-                15,
-                GOLD,
-                1,
-            );
-        }
-        self.button(c, (1038, 670, 106, 34), Army, "F   Army", 0);
-        self.button(c, (1156, 670, 106, 34), Focus, "H   Home", 0);
+        self.quick_bar(c);
         self.activity_hud(c);
         if self.me == 4 && !self.game.players[4].dead && self.page == Page::Play {
             if self.cursor == Some(Grimoire) {
@@ -2325,21 +2245,19 @@ impl App {
             }
         } else if !self.hint.is_empty() {
             self.hint.clone()
-        } else if self
-            .selected()
-            .is_some_and(|e| e.p == me && e.kind.rallies() && e.progress >= 1.)
-        {
-            "Right-click to set a rally point     /     Q for production     /     J for raids"
-                .into()
-        } else if self.selected().is_some_and(|e| e.p == me && e.kind.unit()) {
-            "Right-click to order     /     Shift adds a waypoint     /     Period finds idle villagers".into()
         } else {
-            "Drag to select     /     Right-click to order     /     WASD to pan     /     F2 for controls".into()
+            // Idle hints belong in F2 help. Leave the battlefield unobstructed.
+            return;
         };
-        let size = fit(&instruction, 16, W - 60, 1);
-        let w = Canvas::width(&instruction, size, 1) + 38;
-        c.shade((640 - w / 2, 508, w, 33), INK, 219);
-        c.center(640, 530, &instruction, size, PAPER, 1);
+        let size = fit(&instruction, 15, 848, 1);
+        let w = Canvas::width(&instruction, size, 1) + 28;
+        let y = if (568..614).contains(&self.pos.1) && self.field_at(self.pos) {
+            86
+        } else {
+            576
+        };
+        c.shade((624 - w / 2, y, w, 28), INK, 220);
+        c.center(624, y + 19, &instruction, size, PAPER, 1);
     }
 }
 
@@ -2566,7 +2484,7 @@ mod integration {
         assert_eq!(c.player_color(0), 0x183b78);
         assert_eq!(c.player_color(1), 0xa3e635);
         // The player's swatch runs along the bottom of the commander portrait.
-        assert_eq!(c.pixels[(50 * W + 15) as usize], 0x183b78);
+        assert_eq!(c.pixels[(35 * W + 15) as usize], 0x183b78);
         assert_eq!(app.me, 0);
         assert_eq!(app.game.players[0].team, 0);
     }
@@ -2581,9 +2499,9 @@ mod integration {
         let wounded = &mut app.game.entities[app.selected[1] as usize];
         wounded.hp = 1;
         app.group_summary(&mut canvas);
-        let row = 632 * W as usize;
-        assert_eq!(canvas.pixels[row + 290], canvas.player_color(app.me));
-        assert_eq!(canvas.pixels[row + 380], BORDER);
+        let row = 646 * W as usize;
+        assert_eq!(canvas.pixels[row + 246], canvas.player_color(app.me));
+        assert_eq!(canvas.pixels[row + 365], BORDER);
     }
     #[test]
     fn mouse_keyboard_and_simulation() {

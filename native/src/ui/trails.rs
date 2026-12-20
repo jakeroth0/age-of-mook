@@ -29,7 +29,10 @@ fn path(c: &mut Canvas, a: Point, b: Point, tone: u32, queued: bool, phase: f32)
     }
     let (ux, uy) = (dx / len, dy / len);
     let (mut start, mut end) = (0f32, len - 4.);
-    for (pos, d, lo, hi) in [(a.0, ux, -8., W as f32 + 8.), (a.1, uy, 51., 559.)] {
+    for (pos, d, lo, hi) in [
+        (a.0, ux, -8., W as f32 + 8.),
+        (a.1, uy, TOP as f32 - 9., H as f32 + 9.),
+    ] {
         if d.abs() < 0.00001 {
             if pos < lo || pos > hi {
                 return;

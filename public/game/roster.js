@@ -1,4 +1,5 @@
 import {showDeeds} from './deed-ui.js'
+import {quakeReady} from './quake-art.js'
 import {musterReady} from './muster.js'
 import {PATHS,RESEARCH} from './paths.js'
 import {$,dialog,clans,showModal,hideModal,clanSound,sfx,I,badge} from './common.js'
@@ -20,7 +21,7 @@ const sampleShot={
 }
 export function cameo(el,type,faction,age=1,color=defaultColor(faction)){
   if(!el)return
-  if(!el.dataset?.painted && el.dataset){el.dataset.painted="1";musterReady.then(()=>{if(el.isConnected)cameo(el,type,faction,age,color)})}
+  if(!el.dataset?.painted && el.dataset){el.dataset.painted="1";(type==='behemoth'?quakeReady:musterReady).then(()=>{if(el.isConnected)cameo(el,type,faction,age,color)})}
   const ctx=el.getContext('2d'),e={p:0,type,id:1,faction,age,hit:-100,progress:1,queue:[]}
   const {width,height,radius}=spriteSize(e)
   const scale=Math.min(el.width/(width+9),el.height/(height+radius*.54+5))

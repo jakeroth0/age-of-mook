@@ -374,7 +374,13 @@ test('six simulated tabs use all six clans on campus, recover lost responses, re
     sessions[i].send({kind:'move',ids:[scout.id],x:40,y:40})
   }
   sessions[3].send({kind:'train',id:games[3].entities.find(e=>e.p===1&&e.type==='keep').id,type:'worker'})
-  await until(()=>games.every(g=>g.tick>=14))
+  // A slow tab may still be joining at tick 14. Wait for all six batches
+  // to commit and replay before checking the deliberately invalid command.
+  const batches=db.prepare('SELECT COUNT(*) AS n, MAX(tick) AS last FROM actions')
+  await until(()=>{
+    const {n,last}=batches.get()
+    return n>=6 && games.every(g=>g.tick>=14 && g.tick>last)
+  })
   assert.equal(dropped,1)
   assert.equal(errors.length,1)
   assert.equal(errors[0].i,3)

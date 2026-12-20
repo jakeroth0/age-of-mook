@@ -2,6 +2,7 @@
 // Time is fractional simulation ticks, so slow motion, LAN replays and pauses
 // use the same launch, contact and recovery phases. No game RNG or timers.
 import { drawPayload, drawHook } from './munitions.js'
+import { jaws } from './quake-art.js'
 const {sin,cos,PI,max,min,hypot,atan2}=Math
 const tau=2*PI
 const white='#fffbdc', gold='#ffca68', amber='#ff8938'
@@ -216,73 +217,130 @@ function explosion(c,x,y,z,fx,k,sparse){
   c.restore()
 }
 
-// First two poses draw heat into the throat. Frames 13/14 hold the open
-// jaw at (51,-52) as the jet lands and then pulls away from the mouth.
+// Quakehorn exhales a short, turbulent plume. Sample a repeatable noise
+// field in the frame of the travelling flame, with slower eddies at its
+// cooler edges. Time comes entirely from the shot's simulation timestamp.
+const coals=[
+  [104,69,44,0],[156,80,47,42],[202,71,22,99],[190,64,16,188],
+  [242,102,14,229],[255,156,23,243],[255,202,74,251],
+  [255,226,128,254],[255,243,182,255],[255,250,227,255]
+]
+const coalRamp=new Uint8ClampedArray(256*4)
+for(let i=0;i<256;i++){
+  const u=i/255*(coals.length-1),lo=Math.floor(u),k=u-lo
+  for(let j=0;j<4;j++)coalRamp[4*i+j]=(1-k)*coals[lo][j]+k*coals[Math.ceil(u)][j]
+}
+const smokeField=new Float32Array(4096)
+let ashSeed=37
+for(let i=0;i<smokeField.length;i++){
+  ashSeed=(Math.imul(ashSeed,1664525)+1013904223)>>>0
+  smokeField[i]=(ashSeed>>>16)/32768-1
+}
+function eddy(u,v){
+  const x=Math.floor(u),y=Math.floor(v),dx=u-x,dy=v-y
+  const fx=dx*dx*(3-2*dx),fy=dy*dy*(3-2*dy)
+  const a=(y&63)*64,b=((y+1)&63)*64,l=x&63,r=(x+1)&63
+  return (1-fy)*((1-fx)*smokeField[a+l]+fx*smokeField[a+r])+
+    fy*((1-fx)*smokeField[b+l]+fx*smokeField[b+r])
+}
+
+// Reuse one small texture for the visible portion of each breath. The
+// horizontal step grows for extreme modded weapon ranges, bounding work.
+let plume
+function breath(c,age,dx,dy,seed,sparse){
+  const length=hypot(dx,dy)
+  if(length<1)return
+  const front=clamp((age-2.5)/1.5),rear=clamp((age-5)/.8)
+  const a=rear*length,b=front*length
+  const spread=min(1,.43+length/140),lift=dx/length
+  const h=80,step=max(sparse?1.6:1,length/500)
+  const first=Math.floor((a-18)/step)*step,w=Math.ceil((b+22-first)/step)
+  if(!plume){
+    const sheet=document.createElement('canvas');sheet.width=560;sheet.height=h
+    const ctx=sheet.getContext('2d')
+    plume={sheet,ctx,data:ctx.createImageData(sheet.width,h)}
+  }
+  const {sheet,ctx,data}=plume,rgba=data.data
+  const phase=seed%61,flow=age*(14+min(length,200)*.06)
+  for(let j=0;j<w;j++){
+    const u=first+(j+.5)*step,t=clamp(u/length)
+    const radius=3.2+16*t*spread
+    const arc=-lift*19*t*(1-t)
+    const end=max(0,a-u,u-b)/radius
+    const center=arc+.23*radius*eddy((u-flow)*.047,phase)
+    const flicker=.26*eddy((u-flow)*.068,phase+9)
+    for(let row=0;row<h;row++){
+      const i=(row*sheet.width+j)*4
+      const v=row+.5-h/2,side=(v-center)/radius
+      if(Math.abs(side)>1.95||end>1.6){rgba[i+3]=0;continue}
+      const stream=u-flow*(1-.15*min(1,side*side))
+      const billow=eddy(stream*.056,v*.105+phase)
+      const detail=eddy((u-flow)*.175+phase,v*.24)
+      const fine=eddy((u-1.2*flow)*.26,v*.53+phase)
+      const edge=Math.abs(side)*.29
+      const heat=1.02-.37*t-(side*side+.88*end*end)*.71+
+        (.27+t*.65+edge)*(billow*.56+detail*.42+fine*.3+flicker)
+      if(heat<=0){rgba[i+3]=0;continue}
+      const n=min(255,Math.floor(heat*255))*4
+      rgba[i]=coalRamp[n];rgba[i+1]=coalRamp[n+1];rgba[i+2]=coalRamp[n+2];rgba[i+3]=coalRamp[n+3]
+    }
+  }
+  ctx.putImageData(data,0,0,0,0,w,h)
+  c.save();c.rotate(atan2(dy,dx))
+  c.drawImage(sheet,0,0,w,h,first,-h/2,w*step,h)
+  for(let i=0;i<(sparse?10:27);i++){
+    const t=(age*.39+i*.618)%1
+    if(t<rear||t>front)continue
+    const angle=seed+i*2.4,v=sin(angle)*(3+23*t*spread)-lift*19*t*(1-t)
+    const u=t*length
+    line(c,i%3?'#ffe397ce':'#ff8934cf',.8,max(a,u-3-3*cos(angle*7)),v*.94,u,v)
+  }
+  c.restore()
+}
 function faultfire(c,fx,age,x,y,z,sourceSeen,targetSeen,sparse){
   const left=fx.tx==null?x<0:fx.ty-fx.y>fx.tx-fx.x
   const sign=left?-1:1,seed=fx.sourceId*.33+fx.tick*.91
   if(sourceSeen&&targetSeen&&age<5.8){
     const windup=age<2.5
-    const ax=sign*(windup?45:51),ay=windup?(age<1.25?-56:-57):-52
-    const heat=windup?.23+.77*age/2.5:clamp(5.2-age)
-    puff(c,'flame',ax,ay,22*heat,19*heat,.94)
-    glint(c,ax,ay,9*heat,white)
+    const [offset,ay]=jaws[Math.floor(age*.8)],ax=sign*offset
+    const heat=windup?.23+.77*age/2.5:clamp(5.5-age)
+    puff(c,'flame',ax,ay,16*heat,14*heat,.8*heat)
+    puff(c,'flame',ax,ay,6*heat,5*heat,heat)
     if(!windup){
-      const front=clamp((age-2.5)/(fx.flight-2.5)),rear=clamp((age-5)/.8)
-      const width=x-ax,height=y-z-ay,length=hypot(width,height)
-      c.save();c.translate(ax,ay);c.rotate(atan2(height,width))
-      const a=length*rear,b=length*front
-      line(c,'#ed380442',22,a,0,b,0)
-      line(c,'#ff6516cc',10,a,0,b,0)
-      for(let i=0;i<(sparse?10:22);i++){
-        const t=(age*.42+i*.618)%1
-        if(t<rear||t>front)continue
-        const phase=seed+i*2.4
-        const side=sin(phase)*(3+t*8),r=5+4*t+2*cos(phase)
-        puff(c,'flame',length*t,side,2*r,r,.75)
-        line(c,i%2?'#ffbe40':white,1.3,max(a,length*t-9),side*.73,length*t,side)
-      }
-      line(c,'#ffca47',6.2,a,0,b,0)
-      line(c,white,3.1,a,0,b,0)
-      puff(c,'flame',b,0,19,17,1)
+      c.save();c.translate(ax,ay)
+      breath(c,age,x-ax,y-z-ay,seed,sparse)
       c.restore()
     }
   }
   if(!targetSeen||age<fx.flight)return
   const k=(age-fx.flight)/(fx.duration-fx.flight),span=46.66*fx.radius
   c.save();c.translate(x,y)
-  c.globalAlpha*=clamp(2.6*(1-k))
-  const wave=span*ease(k*1.6)
-  c.save();c.globalAlpha*=clamp(1.4-k*1.95)
-  c.beginPath();c.ellipse(0,0,wave,wave*.515,0,0,tau)
-  c.strokeStyle='#ff9c34b5';c.lineWidth=4;c.stroke()
-  c.strokeStyle='#ffecb2';c.lineWidth=1.2;c.stroke()
-  c.restore()
-  // The ground splits along fixed fault lines. Reuse each seed so the
-  // cracks spread outwards without crawling when the frame rate changes.
-  for(let i=0;i<(sparse?6:10);i++){
-    const a=seed+i*2.4,r=wave*(.65+.21*sin(i*3.7))
-    c.beginPath();c.moveTo(0,0)
-    for(let j=1;j<=4;j++){
-      const b=a+.15*sin(i*7+j*17)
-      c.lineTo(cos(b)*r*j/4,sin(b)*r*j/4*.515)
-    }
-    c.strokeStyle='#442215bc';c.lineWidth=3.6;c.stroke()
-    c.strokeStyle=k<.3?'#ffe677':'#ff8122';c.lineWidth=1.5;c.stroke()
+  // Three staggered plumes of embers, ash and loosened soil. Hot gases
+  // rise while the dust front follows the projection of the ground.
+  puff(c,'ash',0,0,41,15,(1-k)*.85)
+  dust(c,0,0,k,span*.76,seed,sparse?5:13)
+  spray(c,0,0,seed+2,k*1.57,48,sparse?5:11,false,amber)
+  for(let i=0;i<(sparse?9:25);i++){
+    const t=clamp((k-i*.007)*1.22),a=seed+i*2.4
+    if(!t||t>=1)continue
+    const r=(5+t*18)*(1+.31*cos(a*5))
+    const dx=cos(a)*(4+32*t)+10*t,dy=-z*(1-t)-t*(38+22*sin(a))
+    puff(c,'ash',dx,dy,r*1.15,r*1.35,(1-t)*.92)
+    puff(c,'mud',dx,dy-r*.32,r,r*.9,(1-t)*.28)
+    if(t<.38)puff(c,'flame',dx,dy,r*.6,r*1.8,.9-t*2.34)
   }
-  dust(c,0,0,k,span,seed,sparse?4:12)
-  spray(c,0,-z,seed,k*1.28,64,sparse?8:20,true,amber)
-  spray(c,0,0,seed+2,k*1.15,52,sparse?4:10,false,amber)
-  for(let i=0;i<(sparse?6:16);i++){
-    const t=(k-i*.014)*1.34
-    if(t<0||t>1)continue
-    const a=seed+i*2.4,r=10+13*t,dx=cos(a)*(9+26*t),dy=-z*(1-t)-t*(45+29*sin(a))
-    puff(c,'ash',dx,dy,r,r*1.3,(1-t)*.83)
-    puff(c,'flame',dx,dy,r,r*1.45,1-t*1.65)
+  for(let i=0;i<(sparse?6:18);i++){
+    const t=(k-(i%6)*.034)*1.46
+    if(t<0||t>=1)continue
+    const a=seed+i*2.4,d=span*(.53+.25*cos(a*3.7))*t*(2-t)
+    const dx=cos(a)*d,dy=sin(a)*d*.515
+    const u=dx+4*t,v=dy-4*t*(1-t)*(14+11*sin(a*7))
+    puff(c,'flame',u,v,5*(1-t),9*(1-t),.92-t)
+    line(c,i%2?'#ffb048ce':'#ffe493d1',.9,u-2*cos(a)*(1-t),v+3*(1-t),u,v)
   }
-  const flash=clamp(1-k*3)
-  puff(c,'flame',0,-z,44,40,flash)
-  glint(c,0,-z,24*flash,white)
+  const heat=clamp(1-k*3.75)
+  puff(c,'flame',0,-z,31,27,heat*.83)
+  puff(c,'flame',0,-z,12,10,heat)
   c.restore()
 }
 

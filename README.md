@@ -4,6 +4,24 @@ This snapshot contains two playable editions. The Windows game runs natively in
 Rust and includes skirmishes against computer opponents. For six human players
 on a local network, use the desktop ZIP edition and its Node.js host.
 
+## The battlefield · 0.4.5
+
+Select the Town Center, a Barracks and a Workshop in turn to see the
+available recruits and the progress of each building’s queue. Clear
+the selection to get more room for orders. On Windows the top bar is
+42 pixels high and the selection panel is 98 pixels high. Desktop/LAN
+gives the map 61 more pixels of height at 1280 × 720.
+
+All six leaders have new, serious portraits. Josh’s Quakehorn has
+layered scales and a fire plume that follows its jaws. A small blue
+can marks each relic. Monks can still target it inside the gold ring.
+The original music plays at peace. Combat brings in percussion, horns
+and spatial sounds from visible units.
+
+After changing the relic art, run `node native/tools/relic.mjs`.
+Regenerate the score and combat samples with `python3 scripts/audio/score.py`
+and `python3 scripts/audio/war.py`. Both editions use the same PCM files.
+
 ## Quakehorn and the spellbook · 0.4.4
 
 Josh can train **Quakehorn** from a completed Age III Workshop. Pick

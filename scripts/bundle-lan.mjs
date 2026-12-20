@@ -71,9 +71,12 @@ const client = buildSync({
   format:'iife', platform:'browser', target:'es2022', minify:true
 }).outputFiles[0].text
   .replaceAll('/muster.webp',embed('/muster.webp'))
+  .replaceAll('/quake.webp',embed('/quake.webp'))
   .replaceAll('/tony.webp',embed('/tony.webp'))
+  .replaceAll('/relic.webp',embed('/relic.webp'))
   .replaceAll('/audio/peace.pcm',embed('/audio/peace.pcm'))
   .replaceAll('/audio/battle.pcm',embed('/audio/battle.pcm'))
+  .replaceAll('/audio/war.pcm',embed('/audio/war.pcm'))
   .replaceAll('/audio/voices.pcm',embed('/audio/voices.pcm'))
   .replaceAll('/favicon.svg',embed('/favicon.svg'))
   .replaceAll('/game/macros.css',embed('/game/macros.css'))

@@ -3,6 +3,7 @@
 const files = {
   peace:'/audio/peace.pcm',
   battle:'/audio/battle.pcm',
+  war:'/audio/war.pcm',
   voices:'/audio/voices.pcm'
 }
 const rate = 22050
@@ -23,7 +24,7 @@ export async function fetchPCM(url) {
 }
 
 function decode(ctx,name,bytes) {
-  const frames = (name==='voices' ? 48 : 32) * rate
+  const frames = (name==='voices' ? 48 : name==='war' ? 21 : 32) * rate
   if (bytes.byteLength !== frames*2) throw Error('Invalid '+name+' audio length')
   const pcm = new DataView(bytes)
   const buffer = ctx.createBuffer(1,frames,rate)
@@ -32,28 +33,42 @@ function decode(ctx,name,bytes) {
   return buffer
 }
 
-// Short percussive cues are generated once, then shared by all units.
-// A fixed local noise stream keeps audio independent of simulation state.
-const weapons = {hit:'clash',arrow:'bow',round:'shot',stone:'boom',bagel:'boom',boulder:'boom'}
-const interval = {clash:.32,bow:.32,shot:.45,boom:.72}
-function synth(ctx,key) {
-  const duration = key==='boom' ? .56 : .23
-  const buffer = ctx.createBuffer(1,Math.round(duration*rate),rate)
-  const data = buffer.getChannelData(0)
-  let seed = 1251, low = 0
-  for (let i=0;i<data.length;i++) {
-    seed = (Math.imul(seed,1664525)+1013904223)>>>0
-    const t=i/rate, noise=seed/2147483648-1
-    const tone=hz=>Math.sin(2*Math.PI*t*hz)
-    low+=(noise-low)*.14
-    const transient=noise*Math.exp(-65*t)
-    const wave = key==='boom' ? (tone(99-59*t)+low*4)*Math.exp(-9*t)+transient
-      : key==='clash' ? (tone(1160)+.62*tone(1722)+.62*tone(3165))*Math.exp(-23*t)+transient*2
-      : key==='shot' ? (3*noise+tone(440-390*t))*Math.exp(-31*t)
-      : (tone(760+1900*t)+2*low)*Math.exp(-19*t)
-    data[i] = wave*(key==='boom'?.104:key==='bow'?.047:.069)*Math.min(1,t*500,(data.length-1-i)/180)
+// Three alternating takes per family in war.pcm. The response from the
+// whole company uses longer clips and the same mute as individual voices.
+// [offset in seconds, length, minimum gap in seconds, trim]
+export const warClips={
+  clash:[0,1,.31,.65],bow:[3,1,.42,.46],shot:[6,1,.5,.62],
+  boom:[9,1,.82,.53],hooves:[12,1,.76,.46],company:[15,2,3,.34]
+}
+const weapons={
+  hit:'clash',spear:'clash',ram:'clash',rope:'clash',guard:'clash',
+  arrow:'bow',archer:'bow',crossbow:'bow',disc:'bow',pulse:'bow',note:'bow',
+  round:'shot',stone:'boom',siege:'boom',bagel:'boom',boulder:'boom',
+  faultfire:'boom',crag:'boom',cookie:'boom',rider:'hooves',scout:'hooves',charge:'hooves'
+}
+
+// The capture tool and battle view use the same scheduling code. Only visible
+// events enter here. Timing uses the audio clock and never modifies game RNG.
+export function warDirector(){
+  let until=0,size=0
+  const next=new Map(), takes=new Map()
+  return (now,type,pan,count,emit)=>{
+    if(!Object.hasOwn(weapons,type))return
+    function play(key,position){
+      const [base,duration,delay,trim]=warClips[key]
+      if(now<(next.get(key)??0))return
+      const n=takes.get(key)||0
+      next.set(key,now+delay)
+      takes.set(key,(n+1)%3)
+      emit(key,base+duration*n,duration,trim,position)
+    }
+    const at=Math.min(.8,Math.max(-.8,pan))
+    play(weapons[type],at)
+    if(type==='rider'||type==='charge')play('clash',at*.82)
+    if(now>=until){size=0;until=now+.75}
+    size+=count
+    if(size>=3)play('company',at*.5)
   }
-  return buffer
 }
 
 // Only the unit actually responding to a group order should speak.
@@ -82,7 +97,7 @@ export function createSoundscape({read,save,load=fetchPCM}) {
   const buffers = {}, waiting = {}, hits = new Map()
   const variants = new Uint8Array(units.length*3)
   let ctx, active=false, hidden=false, battle=false, until=0
-  let tracks, voice, pending
+  let tracks, voice, pending, direct=warDirector()
 
   function stopVoice() {
     pending = null
@@ -94,11 +109,13 @@ export function createSoundscape({read,save,load=fetchPCM}) {
   }
   function endCues() {
     stopVoice()
-    for (const {source,gain} of hits.values()) {
+    for (const {source,gain,panner} of hits.values()) {
       source.stop()
       gain.disconnect()
+      panner?.disconnect()
     }
     hits.clear()
+    direct=warDirector()
   }
   function silence() {
     endCues()
@@ -115,13 +132,18 @@ export function createSoundscape({read,save,load=fetchPCM}) {
     tracks[0].gain.gain.setTargetAtTime(battle ? 0 : amount,ctx.currentTime,time)
     tracks[1].gain.gain.setTargetAtTime(battle ? amount : 0,ctx.currentTime,time)
   }
-  function channel(buffer,amount) {
+  function channel(buffer,amount,pan) {
     const source = ctx.createBufferSource(), gain = ctx.createGain()
     source.buffer = buffer
     gain.gain.value = amount
     source.connect(gain)
-    gain.connect(ctx.destination)
-    return {source,gain}
+    const panner=pan!==undefined&&ctx.createStereoPanner?.()
+    if(panner){
+      panner.pan.value=pan
+      gain.connect(panner)
+      panner.connect(ctx.destination)
+    }else gain.connect(ctx.destination)
+    return {source,gain,panner:panner||undefined}
   }
   function playReply() {
     if (!pending||voice||!ctx||!active||hidden||!buffers.voices||!volume.voices) return
@@ -164,6 +186,7 @@ export function createSoundscape({read,save,load=fetchPCM}) {
   }
   function prepare() {
     if (!ctx||!active||hidden) return
+    loadBank('war')
     if (volume.voices) loadBank('voices')
     if (volume.music) {loadBank('peace');loadBank('battle')}
     ready()
@@ -198,8 +221,11 @@ export function createSoundscape({read,save,load=fetchPCM}) {
       volume[key] = Math.round(Math.max(0,Math.min(100,n)))
       save(key,volume[key])
       if (key==='music') mix(.035)
-      else if (!volume.voices) stopVoice()
-      else if (voice) voice.gain.gain.setTargetAtTime(volume.voices/100,ctx.currentTime,.035)
+      else {
+        if(!volume.voices)stopVoice()
+        else if(voice)voice.gain.gain.setTargetAtTime(volume.voices/100,ctx.currentTime,.035)
+        hits.get('company')?.gain.gain.setTargetAtTime(warClips.company[3]*volume.voices/100,ctx.currentTime,.018)
+      }
       prepare()
     },
     update(tick,fighting) {
@@ -209,16 +235,27 @@ export function createSoundscape({read,save,load=fetchPCM}) {
       battle=tick<until
       mix(battle ? .52 : 1.1)
     },
-    impact(type) {
-      if (!ctx||!active||hidden||!Object.hasOwn(weapons,type)) return
-      const key=weapons[type], now=ctx.currentTime
-      if (now<(hits.get(key)?.next??0)) return
-      buffers[key]??=synth(ctx,key)
-      const cue=channel(buffers[key],1)
-      cue.next=now+interval[key]
-      hits.set(key,cue)
-      cue.source.onended=()=>cue.gain.disconnect()
-      cue.source.start()
+    impact(type,pan=0,count=0) {
+      if (!ctx||!active||hidden||!buffers.war) return
+      direct(ctx.currentTime,type,pan,count,(key,offset,seconds,trim,x)=>{
+        const level=key==='company'?trim*volume.voices/100:trim
+        if(!level)return
+        // Only one slot per family. Crossfade a ringing tail into the next
+        // strike instead of hard-stopping a waveform or spawning a new bus.
+        const old=hits.get(key)
+        if(old){
+          old.gain.gain.setTargetAtTime(0,ctx.currentTime,.006)
+          old.source.stop(ctx.currentTime+.035)
+        }
+        const cue=channel(buffers.war,level,x)
+        hits.set(key,cue)
+        cue.source.onended=()=>{
+          cue.gain.disconnect()
+          cue.panner?.disconnect()
+          if(hits.get(key)===cue)hits.delete(key)
+        }
+        cue.source.start(ctx.currentTime,offset,seconds)
+      })
     },
     say(type,action=0) {
       const unit=units.indexOf(type)
