@@ -1,5 +1,13 @@
 // This mixer is local to the player. It does not draw from the game RNG or
 // change simulation state, even when a track is unavailable.
+import {clips} from './audio-pack.js'
+
+// Never resolve an optional recording as a file path or network request.
+export function clipUrl(key) {
+  const url=clips[key]
+  return typeof url==='string'&&/^data:audio\/(?:mpeg|mp3);base64,/.test(url)?url:null
+}
+
 const files = {
   peace:'/audio/peace.pcm',
   battle:'/audio/battle.pcm',
@@ -146,13 +154,15 @@ export function createSoundscape({read,save,load=fetchPCM}) {
     return {source,gain,panner:panner||undefined}
   }
   function playReply() {
-    if (!pending||voice||!ctx||!active||hidden||!buffers.voices||!volume.voices) return
-    const {index,time} = pending
+    if (!pending||voice||!ctx||!active||hidden||!volume.voices) return
+    const {index,time,key} = pending
+    const custom=buffers[key]
+    if (waiting[key]||(!custom&&!buffers.voices)) return
     pending = null
     if (ctx.currentTime-time>1.25) return
     const offset = index*2 + variants[index]
     variants[index] ^= 1
-    const line = channel(buffers.voices, volume.voices/100)
+    const line = channel(custom||buffers.voices, volume.voices/100)
     voice = line
     line.source.onended = ()=>{
       line.gain.disconnect()
@@ -160,8 +170,10 @@ export function createSoundscape({read,save,load=fetchPCM}) {
       voice = null
       playReply()
     }
-    // One second per line. Limit the playback window to a single slot.
-    line.source.start(ctx.currentTime,offset,1)
+    // Only the bundled PCM bank has one-second slots. A recording is a
+    // standalone take, so allow it to finish before the next response.
+    if(custom)line.source.start(ctx.currentTime)
+    else line.source.start(ctx.currentTime,offset,1)
   }
   function ready() {
     if (!ctx||!active||hidden) return
@@ -176,19 +188,31 @@ export function createSoundscape({read,save,load=fetchPCM}) {
     }
     playReply()
   }
-  function loadBank(name) {
-    if (buffers[name]||waiting[name]) return
+  function loadBank(name,key=name) {
+    if (buffers[name]!==undefined||waiting[name]) return
+    const recording=clipUrl(key)
+    if(!recording&&!files[name])return
     const owner = ctx
-    waiting[name] = load(files[name]).then(bytes=>{
-      buffers[name] = decode(owner,name,bytes)
+    // Fall back independently. A bad peace track shouldn't discard a good
+    // battle track, and the ordinary voice and effect banks remain usable.
+    const fallback=async()=>files[name]?decode(owner,name,await load(files[name])):null
+    const request=recording?fetchPCM(recording).then(bytes=>owner.decodeAudioData(bytes)).catch(fallback):fallback()
+    waiting[name] = request.then(buffer=>{
+      buffers[name] = buffer
+    }).catch(()=>{}).finally(()=>{
+      delete waiting[name]
       ready()
-    }).catch(()=>{}).finally(()=>{delete waiting[name]})
+    })
   }
   function prepare() {
     if (!ctx||!active||hidden) return
     loadBank('war')
-    if (volume.voices) loadBank('voices')
-    if (volume.music) {loadBank('peace');loadBank('battle')}
+    for(const key of Object.keys(warClips))loadBank('effect-'+key)
+    if (volume.voices) {
+      loadBank('voices')
+      for(const unit of units)for(let n=0;n<3;n++)loadBank('unit-'+unit+'-'+n)
+    }
+    if (volume.music) {loadBank('peace','music-peace');loadBank('battle','music-battle')}
     ready()
   }
 
@@ -236,8 +260,10 @@ export function createSoundscape({read,save,load=fetchPCM}) {
       mix(battle ? .52 : 1.1)
     },
     impact(type,pan=0,count=0) {
-      if (!ctx||!active||hidden||!buffers.war) return
+      if (!ctx||!active||hidden) return
       direct(ctx.currentTime,type,pan,count,(key,offset,seconds,trim,x)=>{
+        const custom=buffers['effect-'+key]
+        if(!custom&&!buffers.war)return
         const level=key==='company'?trim*volume.voices/100:trim
         if(!level)return
         // Only one slot per family. Crossfade a ringing tail into the next
@@ -247,21 +273,22 @@ export function createSoundscape({read,save,load=fetchPCM}) {
           old.gain.gain.setTargetAtTime(0,ctx.currentTime,.006)
           old.source.stop(ctx.currentTime+.035)
         }
-        const cue=channel(buffers.war,level,x)
+        const cue=channel(custom||buffers.war,level,x)
         hits.set(key,cue)
         cue.source.onended=()=>{
           cue.gain.disconnect()
           cue.panner?.disconnect()
           if(hits.get(key)===cue)hits.delete(key)
         }
-        cue.source.start(ctx.currentTime,offset,seconds)
+        if(custom)cue.source.start(ctx.currentTime)
+        else cue.source.start(ctx.currentTime,offset,seconds)
       })
     },
     say(type,action=0) {
       const unit=units.indexOf(type)
       if (!active||hidden||!ctx||!volume.voices||unit<0||![0,1,2].includes(action)) return
       // Only retain the most recent acknowledgement during a burst of clicks.
-      pending={index:unit*3+action,time:ctx.currentTime}
+      pending={index:unit*3+action,time:ctx.currentTime,key:'unit-'+type+'-'+action}
       playReply()
     }
   }

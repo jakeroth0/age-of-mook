@@ -1,6 +1,7 @@
 // Build the downloadable edition with Node 24. No platform-specific archive tools.
-//   node scripts/bundle-lan.mjs [output.zip]
+//   node scripts/bundle-lan.mjs [output.zip] [--windows-runtime path/to/node-v24.24.0-win-x64]
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve, posix } from 'node:path'
 import { crc32, deflateRawSync } from 'node:zlib'
@@ -10,6 +11,8 @@ import { buildSync } from 'esbuild'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const out = process.argv[2] ? resolve(process.argv[2]) : resolve(root,'outputs/Age-of-Mook.zip')
 if (!out.toLowerCase().endsWith('.zip')) throw new Error('Choose a .zip output file.')
+const windows = process.argv[3] === '--windows-runtime'
+if (process.argv[3] && (!windows || !process.argv[4])) throw new Error('Expected --windows-runtime and an extracted Node directory.')
 const read = name => readFileSync(resolve(root,name))
 const files = new Map()
 // Keep personal source notes and development links in the private repository.
@@ -63,11 +66,12 @@ const embed = (path) => {
   if (!bytes || !type) throw new Error('Cannot embed '+path)
   return 'data:'+type+';base64,'+bytes.toString('base64')
 }
-const sheet = ['public/style.css','public/game/keymap.css','public/game/dev.css','public/game/sparring.css'].map(key=>files.get(key).toString())
+const sheet = ['public/style.css','public/game/keymap.css','public/game/dev.css','public/game/sparring.css','public/game/communications.css'].map(key=>files.get(key).toString())
   .concat(read('offline/desktop.css').toString()).join('\n')
   .replace(/url\(['"]?(\/[^'")]+)['"]?\)/g, (_,path)=>"url('"+embed(path)+"')")
 const client = buildSync({
   entryPoints:[resolve(root,'offline/desktop.js')], write:false, bundle:true,
+  define:{ AOM_WINDOWS: JSON.stringify(windows) },
   format:'iife', platform:'browser', target:'es2022', minify:true
 }).outputFiles[0].text
   .replaceAll('/muster.webp',embed('/muster.webp'))
@@ -90,6 +94,36 @@ const desktop = files.get('public/index.html').toString()
   .replace(/<script type="module">[\s\S]*?<\/script>/,()=>'<script>'+client+'</script>')
 if (/<(?:link|img|script)\b[^>]*(?:src|href)="\//.test(desktop)) throw new Error('Non-embedded desktop asset.')
 files.set('Age-of-Mook.html',Buffer.from(desktop))
+
+// The Windows pack contains a portable host. Keep its entire web root under
+// Game so it can't serve the runtime, the launchers or the local database.
+if (windows) {
+  const runtime = resolve(process.argv[4])
+  const executable = readFileSync(resolve(runtime,'node.exe'))
+  // Official win-x64/node.exe in https://nodejs.org/dist/v24.24.0/SHASUMS256.txt
+  if (createHash('sha256').update(executable).digest('hex') !==
+      '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e')
+    throw new Error('Use the official Node v24.24.0 Windows x64 archive.')
+  const license = readFileSync(resolve(runtime,'LICENSE'))
+  if (!license.length) throw new Error('Missing Node license')
+  const crlf = data => Buffer.from(data.toString().replace(/\r?\n/g,'\r\n'))
+  const bundled = new Map(files)
+  files.clear()
+  files.set('START HERE.txt', crlf(read('offline/windows/START HERE.txt')))
+  files.set('Host-Age-of-Mook.cmd', crlf(read('offline/windows/Host-Age-of-Mook.cmd')))
+  for (const name of ['Play-Age-of-Mook.cmd','Age-of-Mook.html']) files.set(name, bundled.get(name))
+  for (const [name,data] of bundled) {
+    if (name.startsWith('public/') || name.endsWith('.mjs')) files.set('Game/'+name, data)
+  }
+  files.set('Game/node.exe', executable)
+  files.set('Game/LICENSE.txt', license)
+  files.set('Game/CLANS.txt', crlf(bundled.get('CLANS.md')))
+  const guide = bundled.get('README.txt').toString()
+    .replace(/START HERE[\s\S]*?\nMOOK DAVIS/, 'See START HERE.txt in the game folder for Windows setup.\n\nMOOK DAVIS')
+    .replace(/ONLINE   \/[\s\S]*?\nYOUR FIRST BATTLE/, 'YOUR FIRST BATTLE')
+    .replaceAll('CLANS.md','CLANS.txt')
+  files.set('Game/Guide.txt', crlf(guide))
+}
 
 // ZIP32 using Node's DEFLATE and CRC32. Set the Unix mode explicitly so
 // the Mac launcher remains executable even on a Windows build machine.

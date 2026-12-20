@@ -33,6 +33,9 @@ const pages = {
     ['stone','Cycle stone miners','Ctrl+J']
   ],
   View: [
+    ['ping','Mark a location for your team','Alt+G'],
+    ['personalPing','Mark a location for yourself','Alt+H'],
+    ['lastPing','Go to the latest ping','Alt+J'],
     ['deeds','Clan deeds','L'],
     ['spellbook','Husky’s spellbook','K'],
     ['production','Global production queue','Alt+P'],
@@ -52,6 +55,12 @@ const pages = {
   ]
 }
 const fixed = [
+  ['Messages',[
+    ['Team chat / all chat','Enter / Shift + Enter'],
+    ['Taunt','Enter, then a slash and number, e.g. /112'],
+    ['Ping / personal ping','Alt + click / Alt + Shift + click'],
+    ['Choose a ping','Alt + drag on the battlefield or minimap']
+  ]],
   ['Production grid',[
     ['Town Center','Q villager · W scout · E advance to Age II, then train monks'],
     ['Military','W then Q barracks · W then W archery range · W then E stable'],

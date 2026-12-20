@@ -7,12 +7,12 @@ import { roomAddress } from './address.mjs'
 
 function multiplayer(){
   showModal(`<h2>Multiplayer</h2>
-    <div class="tabs" id="play-options"><button id="web-play" aria-selected="true">Online</button>
+    <div class="tabs" id="play-options"><button id="lan-host" aria-selected="true">Host LAN</button>
     <button id="lan-join" aria-selected="false">Join LAN</button>
-    <button id="lan-host" aria-selected="false">Host LAN</button></div>
-    <section id="internet">
+    <button id="web-play" aria-selected="false">Online</button></div>
+    <section id="internet" hidden>
       <h3>Play from different homes</h3>
-      <p>Online opens the separate public edition. For Harvest &amp; Siege, choose Skirmish or start a LAN match.</p>
+      <p>Online opens the separate public edition. For all seven clans in version 0.5.0, use Host LAN or Join LAN on the same home network or private VPN.</p>
       <div class="internet-actions">
         <button id="open-online" class="action gold">${I('UsersRound')} Host online</button>
         <form id="web-connect">
@@ -24,7 +24,7 @@ function multiplayer(){
       </div>
     </section>
     <form id="lan-connect" hidden>
-      <p>Join a friend on the same trusted network. Paste their invite link or enter their address and room code.</p>
+      <p>Connect to the same home network or private VPN. Paste your friend's invite link or enter their address and room code.</p>
       <label>Host address or invite link
         <input id="lan-address" type="text" maxlength="96" autocomplete="off" placeholder="192.168.1.20" required>
       </label>
@@ -33,10 +33,12 @@ function multiplayer(){
       </label>
       <button class="action gold">${I('UsersRound')} Open room</button>
     </form>
-    <section id="lan-setup" hidden>
+    <section id="lan-setup">
       <h3>Start the host on this computer</h3>
-      <p>With Node.js 24 or newer installed, open the game folder and double-click <b>Host-Age-of-Mook.command</b> on Mac or <b>Host-Age-of-Mook.cmd</b> on Windows.</p>
-      <p>The host opens a new window. Choose a clan and match type, then click <b>Create room</b>. Share your invite link with up to five friends on the same private network.</p>
+      <p>${typeof AOM_WINDOWS !== 'undefined' && AOM_WINDOWS
+        ? 'Double-click <b>Host-Age-of-Mook.cmd</b> in the extracted folder. The host software is included. If prompted, choose the network you share with your friends.'
+        : 'With Node.js 24 or newer installed, open the game folder and double-click <b>Host-Age-of-Mook.command</b> on Mac or <b>Host-Age-of-Mook.cmd</b> on Windows.'}</p>
+      <p>Choose a clan in the new window and click <b>Create room</b>. Click <b>Copy message</b> to send the link and instructions to up to five friends. Anyone with this ZIP can host their own game.</p>
       <p>Leave the host terminal open throughout the match.</p>
     </section>`, hideModal)
   const join=$('#lan-join'), host=$('#lan-host'), form=$('#lan-connect'), setup=$('#lan-setup')

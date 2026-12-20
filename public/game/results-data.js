@@ -1,0 +1,157 @@
+import { ARMIES, PALETTE } from './colors.js'
+// Reports are derived locally on every replay, including reconnects. Keep them
+// separate from game state, orders, fog, and the simulation's random sequence.
+const logs = new WeakMap()
+const history = new WeakMap()
+const civilian = new Set(['worker','trader','monk'])
+export function counters(p) {
+  if (!logs.has(p)) logs.set(p, {
+    food:0,wood:0,gold:0,stone:0,trade:0,bonus:0,stolen:0,
+    units:0,troops:0,lost:0,razed:0,completed:0,damage:0,powers:0,spells:0,
+    deposits:0,upgrades:0,peak:p.pop,ages:[null,0,null,null,null],
+    firsts:new Set(),events:[]
+  })
+  return logs.get(p)
+}
+
+// Record only the first of each unit, building and research type. This bounds
+// long games even when replacing the same wall or training hundreds of troops.
+export function milestone(g,p,kind,type) {
+  const log=counters(p)
+  if (kind==='age') log.ages[p.age]=g.tick
+  if (kind==='tech') log.upgrades++
+  if (kind==='built') log.completed++
+  if (kind==='trained') {
+    log.units++
+    if (!civilian.has(type)) log.troops++
+    log.peak=Math.max(log.peak,p.pop)
+  }
+  const key=kind+':'+type
+  if (!log.firsts.has(key)) {
+    log.firsts.add(key)
+    log.events.push({tick:g.tick,kind,type})
+  }
+}
+
+function snapshot(g) {
+  const rows=g.players.map(p=>{
+    const r=counters(p)
+    const gathered=r.food+r.wood+r.gold+r.stone
+    return {
+      pop:p.pop,workers:0,army:0,structures:0,age:p.age,
+      kills:p.kills,lost:r.lost,razed:p.buildings,relics:p.relics,
+      gathered,earned:gathered+r.trade+r.bonus+r.stolen,
+      stock:p.food+p.wood+p.gold+p.stone,
+      food:r.food,wood:r.wood,gold:r.gold,stone:r.stone,trade:r.trade,upgrades:r.upgrades
+    }
+  })
+  for (const e of g.entities) {
+    if (e.p<0 || e.hp<=0 || e.sheltered) continue
+    const row=rows[e.p]
+    if (e.queue) {
+      if (e.progress===1) row.structures++
+    } else if (e.type==='worker') row.workers++
+    else if (!civilian.has(e.type)) row.army++
+  }
+  // Sheltered villagers are still alive and consuming population slots.
+  for (const e of Object.values(g.sheltered)) rows[e.p].workers++
+  return {tick:g.tick,rows}
+}
+
+export function sampleReport(g) {
+  if (!history.has(g)) history.set(g,{step:50,points:[]})
+  const h=history.get(g)
+  if (g.tick%h.step) return
+  h.points.push(snapshot(g))
+  if (h.points.length>360) {
+    h.points=h.points.filter((_,i)=>i%2===0)
+    h.step*=2
+  }
+}
+
+// A surrender or power can finish the battle between normal tick samples.
+// Always compute the current point without mutating the stored timeline.
+export function timeline(g) {
+  const points=(history.get(g)?.points || []).filter(s=>s.tick<g.tick)
+  points.push(snapshot(g))
+  return points
+}
+
+// During live play nobody can inspect a rival’s current economy via the
+// post-elimination dialog. The final shared report unlocks at victory.
+export function reportPlayers(g,player,lineup) {
+  return g.winner===null ? [player] : lineup
+}
+
+// Persist only the finished report. Never serialize a game, room, chat,
+// connection, command or session object. Numeric vectors keep 5 games small.
+const storageKey='aom.reports.v1'
+const saved=new WeakSet()
+const stats=['pop','workers','army','structures','age','kills','lost','razed','relics',
+  'gathered','earned','stock','food','wood','gold','stone','trade','upgrades']
+const totals=['units','troops','lost','razed','completed','damage','powers','spells','deposits','peak','bonus','stolen']
+const pack=(row,keys)=>keys.map(key=>row[key])
+function unpack(values,keys){
+  if(!Array.isArray(values)||values.length!==keys.length||!values.every(valid))throw Error('Invalid stats')
+  return Object.fromEntries(keys.map((key,i)=>[key,values[i]]))
+}
+const valid=n=>Number.isFinite(n)&&n>=0&&n<=Number.MAX_SAFE_INTEGER
+const index=(n,limit)=>Number.isInteger(n)&&n>=0&&n<limit
+const word=s=>typeof s==='string'&&/^[A-Za-z0-9]+$/.test(s)&&s.length<=60
+function decode({date,map,format,winner,local,online,players,points}){
+  if(!valid(date)||date>8.64e15||!word(map)||!['ffa','2v2','3v3','2v2v2','4v2'].includes(format)||
+    !Array.isArray(players)||players.length<2||players.length>6||!index(local,players.length)||
+    !(winner===-1||index(winner,players.length))||!Array.isArray(points)||!points.length||points.length>361)return
+  let prev=-1
+  const series=points.map(([tick,...rows])=>{
+    if(!valid(tick)||tick<=prev||rows.length!==players.length)throw Error('Invalid time')
+    prev=tick
+    return {tick,rows:rows.map(row=>unpack(row,stats))}
+  })
+  const rows=players.map(({name,faction,color,team,bot,deeds,paths,ages,events,counts},id)=>{
+    if(typeof name!=='string'||name.length>80||!word(faction)||!Object.hasOwn(ARMIES,faction)||
+      !PALETTE.includes(color)||!index(team,7)||!index(deeds,8)||
+      !Array.isArray(paths)||paths.length!==3||!paths.every(n=>n===null||index(n,2))||
+      !Array.isArray(ages)||ages.length!==5||!ages.every(n=>n===null||valid(n))||
+      !Array.isArray(events)||events.length>256||!events.every(e=>valid(e.tick)&&word(e.kind)&&word(e.type)))
+      throw Error('Invalid player')
+    const last=series.at(-1).rows[id]
+    const player={name,faction,color,team,bot:!!bot,deeds,id,age:last.age,buildings:last.razed,
+      paths:{2:paths[0],3:paths[1],4:paths[2]}}
+    return {player,u:{...last,...unpack(counts,totals),ages,events}}
+  })
+  const p=rows[local].player,teams=format!=='ffa',winningTeam=rows[winner]?.player.team
+  if(teams)rows.sort((a,b)=>a.player.team-b.player.team)
+  return {g:{map,format,winner,tick:prev},p,teams,rows,points:series,date,online:!!online,
+    won:player=>winner>=0&&(teams?player.team===winningTeam:player.id===winner)}
+}
+function readList(){
+  try{
+    const items=JSON.parse(localStorage.getItem(storageKey))
+    return Array.isArray(items)?items.slice(0,5):[]
+  }catch{return []}
+}
+export function readReports(){
+  return readList().flatMap(item=>{
+    try{const report=decode(item);return report?[report]:[]}catch{return []}
+  })
+}
+export function clearReports(){
+  try{localStorage.removeItem(storageKey);return true}catch{return false}
+}
+export function saveReport(g,p,online,points){
+  if(g.winner===null||saved.has(g))return
+  const item={date:Date.now(),map:g.map,format:g.format,winner:g.winner,local:p.id,online:!!online,
+    players:g.players.map(player=>{
+      const {name,faction,color,team,bot,deeds,paths}=player,r=counters(player)
+      return {name,faction,color,team,bot,deeds,paths:[paths[2],paths[3],paths[4]],ages:r.ages,
+        events:r.events.map(({tick,kind,type})=>({tick,kind,type})),counts:pack(r,totals)}
+    }),
+    points:points.map(s=>[s.tick,...s.rows.map(row=>pack(row,stats))])}
+  const list=[item,...readList().slice(0,4)]
+  while(list.length){
+    try{localStorage.setItem(storageKey,JSON.stringify(list));saved.add(g);return true}
+    catch{list.pop()}
+  }
+  return false
+}

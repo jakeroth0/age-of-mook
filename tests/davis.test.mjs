@@ -1,105 +1,137 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {clans,unitName} from '../public/game/lineups.js'
-import {food,currency} from '../public/game/currency.js'
-import {DEEDS} from '../public/game/deeds.js'
-import {PATHS} from '../public/game/paths.js'
-import {command,createGame,statsFor,tick,TYPES,powerFor,applyTuning} from '../public/game/sim.js'
+import {davisRank,davisTaxes,davisBuildRate,davisTrainingRate,davisDefense,davisSiege} from '../public/game/davis.js'
+import {finishUpgrade,hasPath,researchError,missingPathBuilding} from '../public/game/progression.js'
+import {landmarkError} from '../public/game/landmarks.js'
+import {PATHS,RESEARCH} from '../public/game/paths.js'
+import {createGame,command,place,statsFor,tick,TYPES} from '../public/game/sim.js'
+import {counters} from '../public/game/results-data.js'
 
-function match(factions=['davis','davis'],format='ffa'){
-  const g=createGame({seed:42,format,players:factions.map(faction=>({faction}))})
-  const p=g.players[0]
-  const get=(type,pid=0)=>g.entities.find(e=>e.p===pid&&(e.variant||e.type)===type)
+const cadet=()=>({id:0,faction:'davis',age:1,paths:{},twins:{},research:{}})
+const field=()=>({landmarks:true,tick:30,entities:[]})
+const rates=p=>[davisBuildRate(p),davisTrainingRate(p),davisDefense(p),davisSiege(p)]
+const finish=(g,p,type,branch,second=false)=>finishUpgrade(g,p,{type,branch},null,second)
+
+test('Davis pairs finished out of order unlock research and cumulative ranks without advancing twice',()=>{
+  const g=field(),p=cadet(),twins=p.twins
+  assert.deepEqual(rates(p),[1.25,1,1,1])
+  finish(g,p,'age',1)
+  finish(g,p,'age3',0)
+  finish(g,p,'age4',1)
+  const other=PATHS.davis[2][0].unlock
+  assert.match(researchError(g,p,other),/path/)
+  assert.equal(davisRank(p),0)
+  g.tick=500
+  finish(g,p,'age3',1,true)
+  assert.deepEqual(rates(p),[1.25,1.2,1,1])
+  finish(g,p,'age',0,true)
+  assert.deepEqual(rates(p),[1.25,1.2,1.25,1])
+  assert.equal(p.age,4)
+  assert.equal(p.ageTick,30)
+  assert.equal(p.paths[2],1)
+  assert.equal(p.twins,twins)
+  assert.equal(hasPath(p,2,0),true)
+  assert.equal(hasPath(p,2,1),true)
+  assert.equal(researchError(g,p,other),undefined)
+  assert.equal(missingPathBuilding(p,t=>t!==RESEARCH[other].building),RESEARCH[other].building)
+  assert.equal(p.bonuses.speed,PATHS.davis[2][0].value)
+  assert.equal(p.bonuses.food,PATHS.davis[2][1].value)
+  finish(g,p,'age4',0,true)
+  assert.equal(davisRank(p),3)
+  assert.deepEqual(rates(p),[1.25,1.2,1.25,1.2])
+})
+
+test('same branch, missing primary and repeated secondary cannot grant promotions or bonuses',()=>{
+  const g=field(),p=cadet()
+  finish(g,p,'age',0,true)
+  assert.equal(p.bonuses,undefined)
+  finish(g,p,'age',0)
+  const initial=p.bonuses
+  finish(g,p,'age',0,true)
+  assert.equal(p.bonuses,initial)
+  assert.equal(davisRank(p),0)
+  assert.match(landmarkError(g,p,'landmark2a'),/completed/)
+  assert.equal(landmarkError(g,p,'landmark2b'),undefined)
+  finish(g,p,'age',1,true)
+  const paired=p.bonuses
+  finish(g,p,'age',1,true)
+  assert.equal(p.bonuses,paired)
+  assert.equal(davisRank(p),1)
+  assert.match(landmarkError(g,p,'landmark2b'),/completed/)
+})
+
+test('Quartermaster counts nearby finished military sites once and caps payments at four',()=>{
+  const g=field(),p=cadet()
+  function add(type,x,extra={}){
+    const e={type,p:p.id,x,y:10,hp:20,progress:1,...extra}
+    g.entities.push(e)
+    return e
+  }
+  add('keep',10)
+  add('barracks',18)
+  add('range',18.01)
+  add('house',12)
+  add('range',12,{p:1})
+  add('stable',14,{hp:0})
+  add('workshop',16,{progress:.5})
+  assert.equal(davisTaxes(g,p),1)
+  const center=add('landmark2a',22)
+  assert.equal(davisTaxes(g,p),2)
+  center.hp=0
+  assert.equal(davisTaxes(g,p),1)
+  add('landmark3b',22,{p:1})
+  add('landmark4a',22,{progress:.9})
+  assert.equal(davisTaxes(g,p),1)
+  for(const type of ['stable','workshop','range','barracks','range'])add(type,7)
+  assert.equal(davisTaxes(g,p),4)
+  assert.equal(davisTaxes({...g,landmarks:false},p),0)
+  assert.equal(davisTaxes(g,{...p,dead:true}),0)
+})
+
+test('other clans and legacy Davis replays retain the one-path rules and ordinary rates',()=>{
+  for(const p of [{...cadet(),faction:'burd'},{...cadet(),twins:undefined}]){
+    const g=field()
+    finish(g,p,'age',0)
+    const normal=p.bonuses
+    finish(g,p,'age',1,true)
+    assert.equal(p.bonuses,normal)
+    assert.deepEqual(rates(p),[1,1,1,1])
+    assert.match(landmarkError(g,p,'landmark2b'),/chosen/)
+  }
+})
+
+test('a live academy pays once per ten seconds and newly promoted Cadets train faster',()=>{
+  const g=createGame({seed:42,landmarks:true,players:[{faction:'davis'},{faction:'davis'}]})
+  const [p,other]=g.players
+  const own=t=>g.entities.filter(e=>e.p===p.id&&e.type===t)
+  const keep=own('keep')[0]
   const step=n=>{for(let i=0;i<n;i++)tick(g)}
-  const issue=c=>assert.equal(command(g,0,c),undefined,JSON.stringify(c))
-  return {g,p,get,step,issue}
-}
-
-test('Davis is a seventh clan pick in an ordinary six-player game',()=>{
-  const {p,g}=match(['davis','mooks','mooch','burd','salmon','husky'],'3v3')
-  assert.equal(g.players.length,6)
-  assert.equal(p.color,'#dc3545')
-  assert.equal(food(p.faction).name,'MREs')
-  assert.equal(currency(p.faction).ticker,'Medals')
-  assert.equal(clans.davis.trait,'Range Cards')
-  const units=['worker','scout','spear','archer','rider','siege','monk','trader']
-  assert.deepEqual(units.map(t=>unitName('davis',t)),
-    ['Cadet','Range Scout','Honor Guard','Iron Archer','Fairway Rider','Long Drive','Chaplain','Quartermaster'])
-  for(const age of [1,2,3,4]){
-    const owner={age,faction:'davis'}
-    assert.equal(statsFor(owner,'archer').range,TYPES.archer.range+1)
-    assert.equal(statsFor(owner,'crossbow').range,TYPES.crossbow.range)
-    assert.equal(statsFor(owner,'siege').range,TYPES.siege.range)
-  }
-})
-
-test('Fore! needs a hit for Birdie, spares allies and applies the ordinary villager reduction',()=>{
-  const {p,g,get,issue}=match(['davis','davis','josh','burd'],'2v2')
-  const cast={kind:'power',x:g.starts[0].x,y:g.starts[0].y}
-  issue(cast)
-  assert.equal(p.deeds,0)
-  assert.equal(p.cooldown,480)
-  assert.match(command(g,p.id,cast),/recharging/)
-  p.cooldown=0
-  const targets=[get('scout',1),get('worker',1),get('scout',2),get('scout',3)]
-  const distances=[5.5,3,2,5.6]
-  targets.forEach((e,i)=>Object.assign(e,{x:cast.x+distances[i],y:cast.y}))
-  const before=targets.map(e=>e.hp)
-  issue(cast)
-  assert.deepEqual(targets.map((e,i)=>before[i]-e.hp),[43,24,0,0])
-  assert.equal(g.fx.at(-1).type,'davis')
-  assert.equal(g.fx.at(-1).radius,5.5)
-  assert.equal(p.deeds,2)
-  assert.equal(g.players[1].deeds,0)
-})
-
-test('Davis training and research use real queues, and Long Drive earns its deed on firing',()=>{
-  const {p,g,get,step,issue}=match()
-  Object.assign(p,{food:5000,wood:5000,gold:5000})
-  const ids=g.entities.filter(e=>e.p===0&&e.type==='worker').map(e=>e.id)
-  function build(type,x,y){
-    issue({kind:'build',type,x,y,ids})
-    const b=get(type)
-    for(let i=0;i<200&&b.progress<1;i++)tick(g)
-    assert.equal(b.progress,1)
-    return b
-  }
-  const train=(b,type,branch)=>issue({kind:'train',id:b.id,type,branch})
-  const range=build('range',19.5,13.5)
-  train(range,'archer')
-  step(TYPES.archer.time-1)
-  assert.equal(p.deeds,0)
-  tick(g)
-  assert.equal(p.deeds,1)
-  for(const type of ['age','age3']){
-    train(get('keep'),type,0)
-    step(TYPES[type].time)
-  }
-  const id=PATHS.davis[3][0].unlock
-  const archer=get('archer'),damage=statsFor(archer).damage
-  train(range,id)
-  step(TYPES[id].time)
-  assert.equal(statsFor(archer).damage,damage+2)
-  assert.equal(statsFor(archer).range,6.6)
-  const shop=build('workshop',10.5,21.5)
-  train(shop,'siege')
-  step(TYPES.siege.time)
-  assert.equal(p.deeds,1)
-  const gun=get('siege'),target=get('keep',1)
-  Object.assign(gun,{x:target.x-5,y:target.y,stun:3})
-  step(3)
-  issue({kind:'target',ids:[gun.id],target:target.id})
-  tick(g)
-  assert.ok(g.fx.some(f=>f.p===0&&f.type==='golf'))
-  assert.deepEqual(DEEDS.davis.goals.filter((d,i)=>p.deeds&(1<<i)).map(d=>d.id),['practice','drive'])
-  assert.equal(g.players[1].deeds,0)
-})
-
-test('DEV changes to Fore! do not change Chip Chord',()=>{
-  const {p,g}=match(['davis','salmon'])
-  applyTuning(g,{'power.davis.damage':200,'power.davis.cd':50,'power.davis.radius':150})
-  const pick=owner=>{const {damage,cd,radius}=powerFor(owner);return [damage,cd,radius]}
-  assert.deepEqual(pick(p),[86,240,8.25])
-  assert.match(powerFor(p).desc,/86 damage/)
-  assert.deepEqual(pick(g.players[1]),[43,480,5.5])
+  assert.equal(command(g,p.id,{kind:'stop',ids:own('worker').map(e=>e.id)}),undefined)
+  const initial=p.gold
+  const site=place(g,'barracks',p.id,keep.x+5,keep.y)
+  assert.equal(statsFor(site).time,Math.ceil(TYPES.barracks.time/1.25))
+  step(99)
+  assert.equal(p.gold,initial)
+  step(1)
+  assert.equal(p.gold,initial+1)
+  assert.equal(counters(p).bonus,1)
+  site.hp=0
+  step(100)
+  assert.equal(p.gold,initial+1)
+  finish(g,p,'age',1)
+  finish(g,p,'age',0,true)
+  assert.equal(command(g,p.id,{kind:'train',id:keep.id,type:'worker'}),undefined)
+  const job=keep.queue[0],start=job.left
+  step(10)
+  // Drill Field grants 16%, Corporal adds another 20%.
+  assert.equal(start-job.left,13)
+  assert.equal(davisRank(other),0)
+  finish(g,p,'age3',0)
+  finish(g,p,'age3',1,true)
+  assert.equal(statsFor(keep).damage,TYPES.keep.damage*1.25)
+  assert.equal(statsFor(other,'keep').damage,TYPES.keep.damage)
+  finish(g,p,'age4',0)
+  const siege=statsFor(p,'siege').damage
+  finish(g,p,'age4',1,true)
+  assert.equal(statsFor(p,'siege').damage,siege*1.2)
 })

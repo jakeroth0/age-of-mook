@@ -1,0 +1,100 @@
+AGE OF MOOK    /    0.5.0    /    WINDOWS x64
+Seven clans. Up to six people, including the host.
+
+Right-click the ZIP, choose Extract All, then open the Age-of-Mook folder.
+Keep the Game folder next to the launchers. Use current Edge or Chrome.
+
+PLAY 0.5.0 WITH FRIENDS
+
+1. Connect to the same home network. If you live apart, connect to a
+   shared private VPN first. See the instructions below.
+2. One person double-clicks Host-Age-of-Mook.cmd. The host software is
+   included. If several networks appear, choose the one everyone shares.
+   If the game window stays closed, open the address in the host window.
+3. Pick a clan and match type, then click Create room. For four friends
+   on the same side, choose 4v2 against computers. Try 3v3 for six people.
+4. Click Copy message for an invitation with instructions, or Copy invite
+   link for just the link. Paste it into your private group chat. If the
+   text appears selected, press Ctrl+C to copy it.
+5. Each friend opens that link in Edge or Chrome, picks a clan and clicks
+   Join room. Guests can play directly from the link without the ZIP.
+   The host checks teams and clicks Start battle once everyone is there.
+
+Leave the host window open and keep the PC awake. If you refresh during
+a match, choose Multiplayer and Rejoin in the same tab. To stop hosting,
+press Ctrl+C in the host window. Rooms are saved under .age-of-mook in
+your Windows user folder. Start a new room when switching versions.
+
+CHAT, TAUNTS AND PINGS
+
+Enter opens chat. The lobby defaults to All. In a team match, Enter
+defaults to Team and Shift+Enter opens All. Check the audience before
+sending. Only me is private. Type /112 and press Enter to send the
+tutorial joke. The book lets you preview all 148 taunts. Try /135 through
+/148 for the clan jokes.
+Use the sliders button to mute a player, adjust volume or silence taunts.
+
+Alt+click the battlefield or minimap to mark a location for your team.
+Alt+drag to choose Look here, Attack, Defend or Gather here. Add Shift
+to mark the location just for yourself. You can also click Ping next
+to Chat. Click a message with a ping to jump to it, or press Alt+J for
+the latest one. Skirmish and free-for-all pings are always private.
+
+ADVANCING TO THE NEXT AGE
+
+Select villagers and open the Tech Tree with B. Choose a path for the
+next age and place its landmark on clear ground. If you have no villagers
+selected, up to three are chosen for you. More villagers build faster.
+The new age begins when they finish. Select an unfinished landmark and
+press Delete to cancel it and reclaim the cost.
+
+Davis can build both landmarks for each age. Each completed pair earns
+a promotion. Keep military production near your Town Center or a landmark
+to earn extra Medals. Open B to see the current income.
+
+AFTER THE BATTLE
+
+Compare military and economy totals, check Progression for age timings,
+or use Charts to compare 18 measures. Move the pointer along the graph
+to read the values. Click player names to toggle their lines. The clock
+on the main menu opens History for the last five finished matches on
+this browser at the same game address, if local storage is available.
+Chat and pings stay out of saved reports.
+
+DIFFERENT HOMES
+
+For 0.5.0, use a trusted private network that lets each friend reach the
+host's private IPv4 address. For example, if you use Tailscale, share the
+host PC with each friend, have them accept, then choose the Tailscale
+adapter when hosting. Device sharing can allow access to other services
+on that PC. Check permissions and revoke sharing after play.
+https://tailscale.com/docs/features/sharing
+
+For an internet game without VPN setup, everyone can use the separate
+public edition. It may have fewer clans or different rules. Start at
+https://age-of-mook.dampgrass5.chatgpt.site/#multiplayer
+Choose Create room and share its invite. That room code only works there.
+
+IF A FRIEND CANNOT JOIN
+
+Check that the host window is still open and the invite uses the right
+network. Guest Wi-Fi may block devices from reaching each other. Use a
+trusted private network and check whether the host firewall allows the
+game on TCP 8080 on that network. Keep the firewall on. Never forward
+this port on your router. Restart the host if the network changes.
+
+SOLO PLAY AND CONTROLS
+
+Double-click Play-Age-of-Mook.cmd, or open Age-of-Mook.html directly.
+Choose Single Player, then Edit AI players to choose each computer's clan
+and difficulty. Try a free-for-all with one Easy and one Hard opponent,
+or choose a team format and give yourself a computer ally. Click Start battle.
+
+Sandbox starts frozen with the same clans. Place squads for either side.
+Hold Shift to place several groups. Turn on AI if you want computer orders.
+Click Run or +1s to advance. Use Sandbox to change ages, grant resources,
+restore health or clear spawned pieces. Exit through the menu.
+
+Dev Mode lets you tune rules, compare a matchup, review changes or load
+and share preset codes. Dev settings and sandbox tools stay out of LAN play.
+See How to play in the game, Game\Guide.txt and Game\CLANS.txt.

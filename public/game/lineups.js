@@ -83,9 +83,9 @@ export const clans={
   davis:{
     name:'Mook Davis',role:'The Captain',icon:'Flag',trait:'Range Cards',sigil:'Target',accent:ARMIES.davis,
     bio:'Davis leads Army ROTC drills at dawn and sinks a long putt on the golf course by noon. His cadets pack MREs, a compass and a spare nine iron. On his range cards every hill has a yardage and every bunker has a flag.',
-    economy:'Gather MREs and Medals. Choose the Mess Hall in Age II to feed a larger formation.',
+    economy:'Cadets build 25% faster in landmark games. Put military production within 8 tiles of your Town Center or a landmark to earn up to 4 Medals every 10 seconds.',
     featured:'archer',highlight:'Range Cards give Iron Archers one extra tile of reach. Put Honor Guards in front to keep riders at bay.',
-    age:'Build a Workshop to train a Long Drive. Keep a Range Scout ahead to spot targets for Fore!',
+    age:'Complete both landmarks of an age to earn a promotion. Three pairs boost training, building attacks and siege in turn. Train a Long Drive at the Workshop.',
     units:{
       worker:['Cadet','Packs MREs for the march and raises the camp.'],
       scout:['Range Scout','Checks the wind and marks targets for the battery.'],

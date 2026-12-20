@@ -5,6 +5,7 @@ import {currency,food} from './currency.js'
 import {wallTiles,isFence,isGate} from './defenses.js'
 import {stationFor,pickFarmer} from './harvest.js'
 import {GATHER_RADIUS,gatherPercent} from './economy.js'
+import {landmarkInfo} from './landmarks.js'
 
 const inside=(x,y)=>x>=0&&y>=0&&x<80&&y<80
 const cell=(x,y)=>Math.floor(x)+80*Math.floor(y)
@@ -42,7 +43,7 @@ function siteReason(g,p,type,{x,y,ring},mask) {
       return 'Needs your '+TYPES[base].name.toLowerCase()+' or clear ground'
     }
     if(stationFor(e.type)===type&&cell(x,y)===cell(e.x,e.y))return 'No clear site beside this resource'
-    return 'Blocked by '+TYPES[e.type].name
+    return 'Blocked by '+(landmarkInfo(e.faction,e.type)?.name||TYPES[e.type].name)
   }
   return 'Choose open ground'
 }
@@ -105,6 +106,8 @@ export function placementInfo(g,pid,ui,mask) {
     return {...(site||attempt),type,p:pid,reason,ok:!reason}
   })
   const point=points.at(-1)
+  const landmark=landmarkInfo(p.faction,type)
+  if(landmark)point.name=landmark.name
   const blocked=points.find(pt=>!pt.ok)
   const price=Object.entries(cost(p,type)).filter(([,v])=>v>0)
     .map(([k,v])=>({name:label(p,k),total:v*points.length,need:Math.max(0,Math.ceil(v*points.length-p[k]))}))

@@ -92,6 +92,7 @@ export function battleKeys(api){
   const gather=type=>()=>cycle(civilians().filter(e=>e.order?.resource===type),'No villagers gathering '+type+'.')
   const buildings=(...types)=>()=>all(mine().filter(e=>types.includes(e.type)&&e.progress===1).sort((a,b)=>types.indexOf(a.type)-types.indexOf(b.type)),'No matching buildings.')
   const actions={
+    ping:()=>api.ping?.(false),personalPing:()=>api.ping?.(true),lastPing:()=>api.lastPing?.(),
     town:findKeep, idle:findIdle, allIdle:()=>all(idle(),'All villagers are busy.'), scout:findScout,
     monk:()=>cycle(mine().filter(e=>e.type==='monk'),'Train a monk at a monastery or Town Center in Age II.'),
     trader:()=>cycle(mine().filter(e=>e.type==='trader').sort((a,b)=>Number(!!a.order)-Number(!!b.order)),'Train a trader at a market in Age II.'),
@@ -215,7 +216,7 @@ export function battleKeys(api){
     let action=actionFor(e)
     if(!shift&&ctrl&&!alt)action=code==='KeyH'?'town':code==='KeyM'?'army':action
     if(!action&&!ctrl&&!shift&&!alt&&code==='KeyI'&&binding('idle')==='.')action='idle'
-    if(macro&&['hotkeys','pause','atlas','players','follow','tree','production','raid','deeds','spellbook'].includes(action))return
+    if(macro&&['hotkeys','pause','atlas','players','follow','tree','production','raid','deeds','spellbook','ping','personalPing','lastPing'].includes(action))return
     if(action&&Object.hasOwn(actions,action))fire(actions[action])
   }
   return e=>handle(e)

@@ -63,6 +63,7 @@ function fixture(){
     product:(type,batch)=>products.push([type,batch]),clearMode,mode:()=>mode,
     spellbook:()=>{mode=mode==='book'?'':'book'},armCard:i=>{mode='spell';calls.push(i)},
     setGrid:v=>{grid=v},grid:()=>grid,latest:()=>last,
+    ping:only=>calls.push(only?'self-pin':'pin'),lastPing:()=>calls.push('jump'),
     ...Object.fromEntries(['fieldMap','powerMode','menu','help','startView','resume','editBindings','cancelTrain','follow','raid','production','deeds']
       .map(name=>[name,()=>calls.push(name)]))
   })
@@ -82,9 +83,22 @@ test('all default bindings use exact modifiers, physical keys and the Meta equiv
     assert.equal(actionFor(key(label,{key:'other'})),id)
     assert.equal(actionFor(key(label.replace('Ctrl','Meta'))),id)
     assert.equal(actionFor(key(label,{repeat:true})),null)
-    assert.equal(actionFor(key(label,{altKey:true})),id==='patrol'?'production':null)
+    assert.equal(actionFor(key(label,{altKey:true})),({patrol:'production',town:'personalPing',defend:'ping'})[id]??null)
   }
   for(const label of ['Escape','Tab','Enter','ArrowLeft','Q','Shift+W','E','Alt+1'])assert.equal(actionFor(key(label)),null)
+})
+
+test('team, self and jump shortcuts leave the selection intact',()=>{
+  const b=fixture()
+  b.choose(1)
+  for(const [id,label] of Object.entries({ping:'Alt+G',personalPing:'Alt+H',lastPing:'Alt+J'})){
+    assert.equal(binding(id),label)
+    assert.equal(actionFor(key(label)),id)
+    assert.equal(actionFor(key(label,{repeat:true})),null)
+    assert.ok(b.press(label))
+  }
+  assert.deepEqual(b.calls,['pin','self-pin','jump'])
+  assert.deepEqual(b.ids(),[1])
 })
 
 test('selection shortcuts filter by ownership, activity, visibility, resource and construction progress',()=>{

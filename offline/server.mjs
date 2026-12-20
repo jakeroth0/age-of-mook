@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { mkdir, readFile, realpath } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { spawn } from 'node:child_process'
+import { createInterface } from 'node:readline/promises'
 import { privateAddress } from './address.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
@@ -130,6 +131,36 @@ function addresses() {
     .map(ip => 'http://' + ip.address + ':' + port))]
 }
 
+// A Windows host can have Wi-Fi, Ethernet and a private VPN at once. Use
+// the chosen interface for both the HTTP listener and every room invite.
+export function privateNetworks(interfaces = networkInterfaces()) {
+  const available = new Map()
+  for (const [name, addresses] of Object.entries(interfaces)) {
+    for (const ip of addresses ?? []) {
+      if (!ip.internal && ip.family === 'IPv4' && privateAddress(ip.address)) {
+        available.set(ip.address,{name:name.replace(/[\x00-\x1F\x7F]/g,''), address:ip.address})
+      }
+    }
+  }
+  return [...available.values()]
+}
+
+async function chooseNetwork() {
+  const choices = privateNetworks()
+  if (!choices.length) throw new Error('Connect to your home network or private VPN and try again.')
+  if (choices.length === 1) return choices[0]
+  console.log('\nChoose the trusted network you share with your friends.')
+  choices.forEach(({name,address},i)=>console.log('  '+(i+1)+'. '+name+'   '+address))
+  const input = createInterface({input:process.stdin,output:process.stdout})
+  try {
+    while (true) {
+      const answer = (await input.question('Network number (or Q to quit): ')).trim()
+      if (/^q$/i.test(answer)) return null
+      if (/^[1-9]\d*$/.test(answer) && choices[Number(answer)-1]) return choices[Number(answer)-1]
+    }
+  } finally { input.close() }
+}
+
 // Called only from the host launchers after listening successfully. The
 // destination is built from a local network interface, never terminal input.
 function openGame(url) {
@@ -155,6 +186,9 @@ function openGame(url) {
   } else manual()
 }
 async function main() {
+  const restricted = process.argv.includes('--private')
+  const selected = restricted ? await chooseNetwork() : null
+  if (restricted && !selected) return
   const { relay } = await import('./relay.mjs')
   const publicRoot = await realpath(join(root, 'public'))
   const current = join(homedir(), '.age-of-mook')
@@ -168,8 +202,16 @@ async function main() {
     console.error(err.code === 'EADDRINUSE' ? 'Port 8080 is busy. Close any other Age of Mook host and retry.' : err.message)
     process.exitCode = 1
   })
-  server.listen(port, '0.0.0.0', () => {
+  server.listen(port, selected?.address || '0.0.0.0', () => {
     console.log('\nAGE OF MOOK   |   Local game host\n')
+    if (selected) {
+      const url = 'http://' + selected.address + ':' + port + '/?host'
+      console.log('Hosting on ' + selected.name + '   |   ' + url)
+      console.log('\nChoose Create room, then Copy invite link. Send that link to your friends.')
+      console.log('Keep this window open while playing. Press Ctrl+C to stop hosting.\n')
+      if (process.argv.includes('--open')) openGame(url)
+      return
+    }
     const links = addresses()
     if (links.length) {
       console.log('For a group match, open the same address on every device, including this one.')

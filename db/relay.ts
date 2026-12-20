@@ -3,6 +3,7 @@
 import { PALETTE, colorName, resolveColors } from "../public/game/colors.js";
 
 import { RESEARCH } from "../public/game/paths.js";
+import { isTaunt } from "../public/game/taunts.js";
 
 const botNames: Record<string, string> = {
   mooks: "Heron", burd: "Burd", mooch: "Mooch", salmon: "Salmon", husky: "Husky", josh: "Josh", davis: "Davis",
@@ -19,10 +20,10 @@ const missing = "Your seat is no longer in this room.";
 const clock = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
 const page = 100;
 type Data = Record<string, unknown>;
-const formats = { ffa: [], "2v2": [1, 2], "3v3": [1, 2], "2v2v2": [1, 2, 3] };
+const formats = { ffa: [], "2v2": [1, 2], "3v3": [1, 2], "2v2v2": [1, 2, 3], "4v2": [1, 2] };
 type Format = keyof typeof formats;
 type Human = { name: string; autoName?: boolean; faction: string; token: string; ref: string; team?: number; color?: string };
-type Lobby = { format?: Format; objectives?: boolean; members: Human[]; bots: number; pool?: string[]; map: string; difficulty: string; seed: number };
+type Lobby = { format?: Format; objectives?: boolean; landmarks?: boolean; members: Human[]; bots: number; pool?: string[]; map: string; difficulty: string; seed: number };
 type Room = { code: string; revision: number; started: number | null; lobby: string };
 
 class Issue extends Error {
@@ -63,8 +64,14 @@ function member(data: Data, token: string, humans: Human[] = []): Human {
 // populated side without changing the team (or seat order) of existing players.
 function teams(lobby: Lobby): number[] { return formats[lobby.format ?? "ffa"]; }
 function sideSize(lobby: Lobby) { return lobby.format === "3v3" ? 3 : 2; }
-function capacity(lobby: Lobby) { return teams(lobby).length * sideSize(lobby) || 6; }
+function capacity(lobby: Lobby) { return lobby.format === "2v2" ? 4 : 6; }
+function humanLimit(lobby: Lobby) { return lobby.format === "4v2" ? 4 : capacity(lobby); }
 function chooseSide(lobby: Lobby, seats: {team?: number}[], requested?: unknown) {
+  if (lobby.format === "4v2") {
+    if (requested !== undefined && requested !== 1) throw new Issue("Friends play on Team 1 in 4v2 co-op.");
+    // Human joins stop at four. Then fill any gaps before the two AI opponents.
+    return seats.length < 4 ? 1 : 2;
+  }
   const sides = teams(lobby);
   if (!sides.length) {
     if (requested !== undefined) throw new Issue("Free-for-all has no teams.");
@@ -79,6 +86,7 @@ function chooseSide(lobby: Lobby, seats: {team?: number}[], requested?: unknown)
   return sides.reduce((best, side) => count(side) < count(best) ? side : best);
 }
 function changeSide(lobby: Lobby, pid: number, data: Data) {
+  if (lobby.format === "4v2") throw new Issue("Teams are fixed in 4v2 co-op.");
   if (!teams(lobby).length || typeof data.team !== "number" || !teams(lobby).includes(data.team)) {
     throw new Issue("Choose a valid team.");
   }
@@ -113,7 +121,10 @@ function info(code: string, lobby: Lobby, pid: number, started: boolean) {
   }
   const colors = resolveColors(players);
   const roster = players.map((p, i) => ({ ...p, color: colors[i], manualColor: !!p.color }));
-  return { code, objectives: lobby.objectives === true, players: roster, format: lobby.format ?? "ffa", bots: count, map: lobby.map, difficulty: lobby.difficulty,
+  // Preserve pre-landmark rooms exactly. A reload must reproduce the same
+  // advancement rules used when the host generated the match seed.
+  return { code, ...(lobby.landmarks === true ? { landmarks:true } : {}),
+    objectives: lobby.objectives === true, players: roster, format: lobby.format ?? "ffa", bots: count, map: lobby.map, difficulty: lobby.difficulty,
     seed: lobby.seed, started, pid, host: pid === 0 };
 }
 
@@ -145,7 +156,8 @@ function validCommand(c: unknown) {
       if (line && (!(c.type === "wall" || c.type === "palisade") || !coord(c.x2) || !coord(c.y2))) return false;
       return units && pos && typeof c.type === "string" && [
         "house", "barracks", "range", "stable", "tower", "workshop", "market", "monastery", "mill",
-        "lumber", "mine", "school", "farm", "gate", "palisade", "wall", "stonegate", "castle", "blacksmith", "university", "monument"
+        "lumber", "mine", "school", "farm", "gate", "palisade", "wall", "stonegate", "castle", "blacksmith", "university", "monument",
+        "landmark2a", "landmark2b", "landmark3a", "landmark3b", "landmark4a", "landmark4b"
       ].includes(c.type);
     }
     case "train":
@@ -155,6 +167,94 @@ function validCommand(c: unknown) {
         ["worker", "scout", "spear", "archer", "rider", "siege", "monk", "trader", "tools", "guard", "crossbow", "ram", "behemoth"].includes(c.type));
     default: return false;
   }
+}
+
+// LAN messages never enter the command log or SQLite. Each local host owns a
+// bounded, short-lived queue. A roster ref survives seat renumbering, unlike a
+// player index, and changes when someone leaves and rejoins with the same name.
+type Signal = {
+  nonce: string; sender: string; recipients: string[]; team?: number;
+  at: number; seq: number; event: Data
+};
+const mailboxes = new WeakMap<D1Database, Map<string, Signal[]>>();
+const lifetime = 30_000;
+function cursor(value: unknown) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+function pendingSignals(db: D1Database, code: string, after: unknown) {
+  const queue = mailboxes.get(db)?.get(code);
+  if (!queue?.length || after === undefined) return;
+  if (queue[queue.length - 1].at + lifetime <= Date.now()) {
+    mailboxes.get(db)?.delete(code);
+    return;
+  }
+  if (queue[queue.length - 1].seq > cursor(after)) return queue;
+}
+function visibleSignals(queue: Signal[], lobby: Lobby, pid: number, after: unknown) {
+  const member = lobby.members[pid];
+  const now = Date.now();
+  const signals = [];
+  for (const item of queue) {
+    if (item.seq <= cursor(after) || !item.recipients.includes(member.ref)) continue;
+    if (item.team !== undefined && item.team !== member.team) continue;
+    const author = lobby.members.findIndex(m => m.ref === item.sender);
+    if (author < 0) continue;
+    const age = now - item.at;
+    if (age >= (item.event.kind === "ping" ? 5000 : item.event.kind === "taunt" ? 8000 : lifetime)) continue;
+    signals.push({ ...item.event, pid:author, seq:item.seq });
+  }
+  return { signals, signalCursor: queue[queue.length - 1].seq };
+}
+
+async function sendSignal(db: D1Database, code: string, token: string, data: Data) {
+  const { signal, nonce } = data;
+  if (!validUUID(nonce) || !validObject(signal)) throw new Issue("Invalid message.");
+  const row = await db.prepare("SELECT started, lobby FROM rooms WHERE code=? AND expires>?")
+    .bind(code, Date.now()).first<Room>();
+  if (!row) throw new Issue(expired, 410);
+  const lobby: Lobby = JSON.parse(row.lobby);
+  const pid = lobby.members.findIndex(m => m.token === token);
+  if (pid < 0) throw new Issue(missing, 403);
+  const me = lobby.members[pid];
+  const now = Date.now();
+  let boxes = mailboxes.get(db);
+  if (!boxes) { boxes = new Map(); mailboxes.set(db, boxes); }
+  const queue = (boxes.get(code) ?? []).filter(item => now - item.at < lifetime);
+  const own = queue.filter(item => item.sender === me.ref);
+  // A lost POST reply can be retried with the original nonce, even if the
+  // sender has since moved teams or run into the burst limit.
+  if (own.some(item => item.nonce === nonce)) return reply({ok:true});
+  if (own.filter(item => now - item.at < 4000).length >= 5) throw new Issue("Wait a moment before sending another message.", 429);
+  const { kind, scope } = signal;
+  if (scope !== "team" && scope !== "all") throw new Issue("Choose team or all chat.");
+  if (scope === "team" && (!teams(lobby).length || !me.team)) throw new Issue("Use a personal ping in a free-for-all.");
+  if (scope === "team" && data.team !== undefined && data.team !== me.team) throw new Issue("Your team changed. Send again.", 409);
+  // Reconstruct the event. No client-supplied nickname, seat or recipients
+  // are accepted and no private tokens or deduplication keys go on the wire.
+  const event: Data = { name:me.autoName ? "Mook " + botNames[me.faction] : me.name, kind, scope };
+  if (kind === "chat") {
+    const text = typeof signal.text === "string"
+      ? signal.text.replace(/[\u0000-\u001f\u007f-\u009f\u200b\u2028-\u202e\u2066-\u2069]/g, " ").trim() : "";
+    if (!text || Array.from(text).length > 180) throw new Issue("Enter a message of up to 180 characters.");
+    event.text = text;
+  } else if (kind === "taunt") {
+    if (!isTaunt(signal.id)) throw new Issue("Unknown taunt number.");
+    event.id = signal.id;
+  } else if (kind === "ping") {
+    const coord = (v: unknown) => typeof v === "number" && v >= 0 && v < 80;
+    if (row.started === null || scope !== "team" || !coord(signal.x) || !coord(signal.y) ||
+        typeof signal.type !== "string" || !["attention","attack","defend","gather"].includes(signal.type))
+      throw new Issue("Choose a team ping on the battlefield.");
+    Object.assign(event, { type:signal.type, x:signal.x, y:signal.y });
+  } else throw new Issue("Unknown message type.");
+  const team = scope === "team" ? me.team : undefined;
+  const recipients = lobby.members.filter(m => team === undefined || m.team === team).map(m => m.ref);
+  const seq = Math.max(now, (queue[queue.length - 1]?.seq ?? 0) + 1);
+  queue.push({ nonce, sender:me.ref, recipients, team, at:now, seq, event });
+  boxes.delete(code);
+  if (boxes.size >= 128) boxes.delete(boxes.keys().next().value!);
+  boxes.set(code, queue.slice(-256));
+  return reply({ok:true});
 }
 
 async function sync(db: D1Database, code: string, token: string, data: Data, lead: 1 | 3) {
@@ -178,14 +278,17 @@ async function sync(db: D1Database, code: string, token: string, data: Data, lea
   }
   // One SQL snapshot carries both the input stream and its time horizon.
   // A disconnected browser can never run beyond the last confirmed tick.
-  statements.push(db.prepare(`SELECT ${clock}-r.started AS ms, a.seq, a.tick, a.seat, a.body
+  const queue = lead === 1 && pendingSignals(db, code, data.signalAfter);
+  statements.push(db.prepare(`SELECT ${clock}-r.started AS ms, a.seq, a.tick, a.seat, a.body${queue ? ", r.lobby" : ""}
     FROM rooms r LEFT JOIN actions a ON a.code=r.code AND a.seq>?
     WHERE r.code=? AND r.started IS NOT NULL AND r.expires>${clock} AND ${seat} IS NOT NULL
     ORDER BY a.seq LIMIT ${page}`).bind(data.since, code, token));
-  const sets = await db.batch<{ ms: number; seq: number | null; tick: number; seat: number; body: string }>(statements);
+  const sets = await db.batch<{ ms: number; seq: number | null; tick: number; seat: number; body: string; lobby:string }>(statements);
   const rows = sets[sets.length - 1].results;
   if (!rows.length) throw new Issue(expired, 410);
+  const lobby: Lobby | undefined = queue ? JSON.parse(rows[0].lobby) : undefined;
   return reply({
+    ...(queue && lobby ? visibleSignals(queue, lobby, lobby.members.findIndex(m => m.token === token), data.signalAfter) : {}),
     ms: rows[0].ms, lead,
     more: rows.length === page,
     events: rows.filter(row => row.seq !== null).map(row => ({
@@ -207,7 +310,7 @@ async function create(db: D1Database, token: string, data: Data) {
   const offset = seed % clans.length;
   const pool = clans.slice(offset).concat(clans.slice(0, offset));
   const lobby: Lobby = {
-    objectives: data.objectives === true, format: format as Format, members: [member(data, token)], bots: data.bots, pool, map: data.map, difficulty: data.difficulty, seed,
+    landmarks: true, objectives: data.objectives === true, format: format as Format, members: [member(data, token)], bots: data.bots, pool, map: data.map, difficulty: data.difficulty, seed,
   };
   lobby.members[0].team = chooseSide(lobby, [], data.team);
   // Expired rooms are inaccessible immediately. Reclaim a small number
@@ -223,7 +326,7 @@ async function create(db: D1Database, token: string, data: Data) {
   throw new Issue("Please try creating a room again.", 409);
 }
 
-async function lobbyRequest(db: D1Database, token: string, code: string, data: Data) {
+async function lobbyRequest(db: D1Database, token: string, code: string, data: Data, lan: boolean) {
   for (let attempt = 0; attempt < 8; attempt++) {
     const row = await db.prepare("SELECT code, revision, started, lobby FROM rooms WHERE code=? AND expires>?")
       .bind(code, Date.now()).first<Room>();
@@ -233,8 +336,8 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
     let started = row.started;
     if (data.op === "join" && pid === -1) {
       if (started !== null) throw new Issue("This match is already underway.", 409);
-      if (lobby.members.length >= capacity(lobby)) {
-        throw new Issue(capacity(lobby) === 4 ? "All four seats are taken." : "All six seats are taken.", 409);
+      if (lobby.members.length >= humanLimit(lobby)) {
+        throw new Issue(humanLimit(lobby) === 4 ? "All four seats are taken." : "All six seats are taken.", 409);
       }
       const guest = member(data, token, lobby.members);
       if (!(lobby.pool ?? originalClans).includes(guest.faction)) {
@@ -245,7 +348,13 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
     } else if (pid === -1) {
       throw new Issue(missing, 403);
     } else if (data.op === "join" || data.op === "lobby") {
-      return reply(info(code, lobby, pid, started !== null));
+      const queue = lan && pendingSignals(db, code, data.signalAfter);
+      const room = info(code, lobby, pid, started !== null);
+      if (!queue) return reply(room);
+      // A tab rejoining a running game starts at the live edge. The command
+      // replay can span hours but old chats and sounds should never replay.
+      if (data.signalAfter === "latest") return reply({ ...room, signalCursor:queue[queue.length - 1].seq });
+      return reply({ ...room, ...visibleSignals(queue, lobby, pid, data.signalAfter) });
     } else if (data.op === "start" && pid === 0 && started !== null) {
       return reply(info(code, lobby, pid, true));
     } else if (started !== null) {
@@ -303,7 +412,8 @@ export async function relay(db: D1Database | undefined, request: Request, transp
     if (data.op === "create") return await create(db, data.token, data);
     if (typeof data.code !== "string" || !/^[A-Z0-9]{6}$/.test(data.code)) throw new Issue("Enter the six-character room code.");
     if (data.op === "sync") return await sync(db, data.code, data.token, data, transport === "lan" ? 1 : 3);
-    return await lobbyRequest(db, data.token, data.code, data);
+    if (data.op === "signal" && transport === "lan") return await sendSignal(db, data.code, data.token, data);
+    return await lobbyRequest(db, data.token, data.code, data, transport === "lan");
   } catch (e) {
     if (e instanceof Issue) return reply({ error: e.message }, e.status);
     if (e instanceof SyntaxError) return reply({ error: "Invalid room request." }, 400);

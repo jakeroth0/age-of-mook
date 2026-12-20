@@ -1,4 +1,5 @@
 import {drawRealm} from './realms.js'
+import {drawLandmark,landmarkSizes} from './landmark-art.js'
 import {specialistSize,drawSpecialist} from './specialist-art.js'
 import {drawCan,drawRelic} from './relic-art.js'
 import {quakeTile,quakePose,QUAKE_WIDTH,QUAKE_HEIGHT,QUAKE_X,QUAKE_Y} from './quake-art.js'
@@ -13,6 +14,7 @@ import { lightSprite } from './sunlight.js'
 import { drawClanEffect } from './clanfx.js'
 const sizes = {
   ...landSizes,
+  ...landmarkSizes,
   farm:[132,36,60],
   keep: [146, 134, 76], barracks: [142, 90, 72], workshop: [135, 86, 70],
   range: [142, 82, 72], stable: [142, 90, 72], school: [144, 101, 73],
@@ -1172,6 +1174,7 @@ function quakeSprite(c,e,color,moving,tick){
   c.restore()
 }
 export function drawSprite(c,e,color=defaultColor(e.faction),time=0,moving=false,tick=0) {
+  if(Object.hasOwn(landmarkSizes,e.type))return drawLandmark(c,e,color,time,drawSprite)
   if(e.type==='relic')return drawRelic(c)
   if((e.variant||e.type)==='behemoth')return quakeSprite(c,e,color,moving,tick)
   if(e.type==='farm'&&e.artPose==null)return farmIcon(c,color)

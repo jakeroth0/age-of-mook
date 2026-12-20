@@ -10,7 +10,11 @@ import {editBalance} from './lab.js'
 import {TYPES,hasBehemoth,powerFor,applyTuning,statsFor,command,tick,cost,vision,schoolTime} from './sim.js'
 import {unitName,skin,unitTip,duties} from './lineups.js'
 import {roster} from './roster.js'
-import {showDeeds,deedTracker,deedCount} from './deed-ui.js'
+import {showDeeds,deedTracker} from './deed-ui.js'
+import {showReport} from './results.js'
+import {communications} from './communications.js'
+import {isSandbox} from './sandbox.js'
+import {sandboxTools} from './sandbox-ui.js'
 import {openTree} from './tree-ui.js'
 import {PATHS} from './paths.js'
 import {wallTiles,capacity} from './defenses.js'
@@ -18,6 +22,8 @@ import {farmer} from './harvest.js'
 import {monumentError} from './objectives.js'
 import {victoryText,victoryTracker} from './victory-ui.js'
 import {ageFor as ageTarget} from './progression.js'
+import {isLandmark,landmarkInfo,landmarkError} from './landmarks.js'
+import {davisRank,davisRanks,davisTaxes} from './davis.js'
 import {fieldGuide} from './atlas.js'
 import {createWorld} from './world.js'
 import {currency,currencyIcon,food,foodIcon} from './currency.js'
@@ -96,6 +102,8 @@ const actions={
   advanced:['Anvil','Advanced','Build a workshop, market, monastery, blacksmith or university.','E'],
   back:['RotateCcw','Back','Return to building choices.','Esc'],
   undo:['X','Cancel last','Remove the last production order and refund its cost.','Delete'],
+  landmark:['Castle','Age up','Choose an age landmark for your villagers to build.','B'],
+  abandon:['X','Cancel build','Abandon this foundation and refund the cost.','Delete'],
   clear:['X','Deselect','Clear selection.','Esc'],
   move:['Navigation','Move','Move to a point without fighting.',''],
   cancel:['X','Cancel','Cancel the current command.','Esc']
@@ -139,6 +147,11 @@ const infoButton=(id,icon,label,key,desc)=>'<button id="'+id+'" aria-label="'+es
 const button=(id,label,icon,css='outline')=>'<button id="'+id+'" class="action '+css+'">'+I(icon)+label+'</button>'
 
 export function battle(g,pid,session,exit,retry){
+  const practice=!session&&isSandbox(g)
+  const aiLabel=()=>{
+    const bots=g.players.filter(u=>u.bot).map(u=>u.difficulty??g.difficulty)
+    return new Set(bots).size>1?'Mixed AI':levels[bots[0]??g.difficulty]+' AI'
+  }
   const p=g.players[pid],c=clans[p.faction],home=g.starts[pid]
   let power=powerFor(p)
   const teams=!!g.format&&g.format!=='ffa'
@@ -163,7 +176,7 @@ export function battle(g,pid,session,exit,retry){
     const role=e.type[0].toUpperCase()+e.type.slice(1)
     return p.research['elite'+role]?'Elite ':p.research['veteran'+role]?'Veteran ':''
   }
-  const label=e=>e.type==='deer'&&e.hunted?'Venison':e.solid?'Blocking oak':e.type==='gold'?money.ticker+' mine':e.type==='food'?meal.name:rank(e)+unitName(e.faction,e.variant||e.type,e.age)
+  const label=e=>isLandmark(e.type)?landmarkInfo(e.faction,e.type)?.name||TYPES[e.type].name:e.type==='deer'&&e.hunted?'Venison':e.solid?'Blocking oak':e.type==='gold'?money.ticker+' mine':e.type==='food'?meal.name:rank(e)+unitName(e.faction,e.variant||e.type,e.age)
   const ageDetail=c.age||tips.age
   const completed=new Set(Object.keys(p.research))
   const cueTimes=Object.create(null),heard=new WeakSet()
@@ -276,6 +289,11 @@ export function battle(g,pid,session,exit,retry){
     selection:()=>ui.selected.join(',')
   })
   const mapPos=(ev,node=map)=>{const r=node.getBoundingClientRect();return {x:ev.clientX-r.left,y:ev.clientY-r.top}}
+  const comms=communications({session,g,pid,map,mini,world,center,reset:()=>{
+    edge=null;keys.clear();clearDrag();ui.append=false;tip.hidden=hover.hidden=true
+  }})
+  const tools=practice?sandboxTools({g,map,world,listen,interrupt,resume,dev,focus:center,
+    refresh:()=>{stamp='';refresh()},reset:()=>{clearDrag();setMode();edge=null;keys.clear()}}):null
   function center(a,b){
     following=false
     cam.x=clamp(a,.4,79.6);cam.y=clamp(b,.4,79.6)
@@ -560,7 +578,7 @@ export function battle(g,pid,session,exit,retry){
   }
   function useOrder(action){
     if(action==='cancel'){setMode();return}
-    if(action==='tree'){showTree(null);return}
+    if(action==='tree'||action==='landmark'){showTree(null);return}
     if(action==='research'){showTree(at()[0]);return}
     if(action==='unload'){
       const b=at()[0]
@@ -572,7 +590,7 @@ export function battle(g,pid,session,exit,retry){
       setGrid(({economy:'q',military:'w',advanced:'e',defend:'g',back:''})[action]);sfx();return
     }
     if(action==='clear'){select([]);return}
-    if(action==='undo'){cancelTrain();return}
+    if(action==='undo'||action==='abandon'){cancelTrain();return}
     if(action==='rally'){setMode('rally');return}
     if(!ownUnits().length){notice('Select units first.');return}
     if(action==='hold'){issue({kind:'hold',ids:ownUnits().map(e=>e.id)},null,'tap');return}
@@ -603,6 +621,8 @@ export function battle(g,pid,session,exit,retry){
     if(b.dataset.type)product(b.dataset.type,ev.shiftKey)
   }
   function cancelTrain(){
+    const site=at().find(e=>e.p===pid&&isLandmark(e.type)&&e.progress<1)
+    if(site){issue({kind:'cancel',id:site.id},null,'cancel');return}
     const b=producers().find(b=>b.queue.length)
     if(!b){notice('Nothing in the training queue.');return}
     issue({kind:'cancel',id:b.id},null,'cancel')
@@ -656,6 +676,7 @@ export function battle(g,pid,session,exit,retry){
     }
   }
   const bindKey=battleKeys({g,pid,keys,cam,at,select,mine,cycle,inView,unit,building,focus,center,findIdle,findScout,findArmy,
+    ping:comms.arm,lastPing:comms.jump,
     idle,army,findKeep,useOrder,fieldMap,powerMode,menu,help,zoom,startView,resume,product,clearMode:()=>setMode(),
     spellbook:toggleBook,armCard,mode:()=>mode,editBindings:()=>showBindings(resume),cancelTrain,setGrid,grid:()=>grid,
     follow:()=>{if(!ownUnits().length){notice('Select a unit to follow.');return}following=!following;notice(following?'Following selection':'Camera unlocked',1400)},
@@ -771,7 +792,7 @@ export function battle(g,pid,session,exit,retry){
       }
     }
     if(t.base)text=t.hp+' HP · '+Math.round(t.damage)+' attack · '+t.range+' range. '+text
-    if(ageTarget[type])text='Pick one of two clan paths. '+text
+    if(ageTarget[type])text=(g.landmarks?'Choose a path and place its landmark. Villagers must finish construction. ':'Pick one of two clan paths. ')+text
     const title=[hotkey&&key,productName+kind,locked&&(locked==='Limit 1'?'Only one per player':'Requires '+locked),priceText,text].filter(Boolean).join(' · ')
     return '<button class="cmd" data-type="'+type+'"'+extra+' aria-label="'+esc((ageTarget[type]?'Advance to ':'')+productName+kind)+'" aria-description="'+esc(title)+'" data-tip="'+esc(title)+'">'+miniature(type)+hotkey+captionFor(type,n)+'<small>'+caption+'</small></button>'
   }
@@ -783,6 +804,7 @@ export function battle(g,pid,session,exit,retry){
     if(!e)return '<p class="empty-state">'+esc(instruction())+'</p>'
     if(e.p!==pid)return '<p class="empty-state">'+esc(instruction(e)||'')+'</p>'
     if(building(e)){
+      if(isLandmark(e.type))return e.progress<1?cmdButton('abandon')+cmdButton('landmark'):cmdButton('landmark')
       if(e.progress<1)return '<p class="empty-state">Send villagers to finish construction.</p>'
       const troops=militaryGrid(at(),p.faction)
       const opts=(troops?.units||TYPES[e.type].trains).filter(t=>{
@@ -803,7 +825,7 @@ export function battle(g,pid,session,exit,retry){
         const plansHere=grid==='q'?['mill','lumber','mine','farm']:Object.values(plans[grid])
         return plansHere.filter(type=>(type!=='school'||p.faction==='mooks')&&(type!=='monument'||g.objectives)).map(option).join('')+cmdButton('back')
       }
-      return ['house','tower'].map(option).join('')+['economy','military','advanced','defend','stop'].map(cmdButton).join('')
+      return ['house','tower'].map(option).join('')+['economy','military','advanced','defend',...(g.landmarks&&(p.age<4||p.faction==='davis')?['landmark']:[]),'stop'].map(cmdButton).join('')
     }
     if(ownUnits().every(u=>u.type==='trader'))return ['trade','move','stop','clear'].map(cmdButton).join('')
     if(ownUnits().every(u=>u.type==='monk'))return ['move','stop','clear'].map(cmdButton).join('')
@@ -845,6 +867,7 @@ export function battle(g,pid,session,exit,retry){
     if(mode==='rally')return 'Choose a rally point or resource for new units'
     if(mode==='patrol')return 'Select the far end of your patrol route'
     if(mode==='box')return 'Drag over your units to select them'
+    if(mode==='build'&&isLandmark(ui.build))return 'Place '+landmarkInfo(p.faction,ui.build).name+' · '+ownUnits().length+' selected · Esc cancels'
     if(mode==='build'&&ui.build==='farm')return touch()?'Tap open ground or your mill to plant a farm':'Click open ground or your mill · Shift-click to queue more plots'
     if(mode==='build'&&gatheringSites[ui.build]){
       const target={mill:'food or deer',mine:'gold or stone',lumber:'a tree'}[ui.build]
@@ -881,6 +904,10 @@ export function battle(g,pid,session,exit,retry){
     if(e.solid)return 'Harvest this oak with a villager to open a route'
     if(e.p!==pid)return e.p<0?tips[e.type]:'Select your troops to attack.'
     if(building(e)) {
+      if(isLandmark(e.type)){
+        const plan=landmarkInfo(p.faction,e.type)
+        return e.progress<1?'Right-click with villagers to finish '+plan.name:plan.name+' · '+plan.desc
+      }
       if(e.type==='farm'&&e.progress<1)return 'One villager plants the field and stays to grow food'
       if(e.progress<1)return touch()?'Tap with villagers selected to build faster':'Right-click with villagers to build faster'
       if(e.type==='tower'||e.type==='castle')return e.hp<e.maxHp?'Right-click with villagers to repair damage':'Select a villager to extend your defenses'
@@ -890,6 +917,12 @@ export function battle(g,pid,session,exit,retry){
       if(e.type==='keep'&&p.age<4&&!e.queue.some(q=>ageTarget[q.type])&&!mine().some(b=>['barracks','range','stable','school'].includes(b.type)))return 'Choose Military with a villager selected · Advance here to choose your clan path'
       if(e.type==='monastery')return 'Rally to a Bud Light can · Train a monk to bring it home'
       if(e.type==='market')return 'Rally to '+destination+' · New traders follow this route'
+      if(e.type==='keep'&&g.landmarks){
+        const site=mine().find(b=>isLandmark(b.type)&&b.progress<1)
+        if(site)return label(site)+' · '+Math.floor(100*site.progress)+'% · Send villagers to finish'
+        if(p.faction==='davis')return davisRanks[davisRank(p)].name+' · '+davisTaxes(g,p)+' Medals / 10s · B for landmarks'
+        if(p.age<4)return 'Choose Advance and place a landmark for villagers to build'
+      }
       if(e.type==='keep'&&p.age<4&&!e.queue.some(q=>ageTarget[q.type]))return 'Advance to '+ageName(p.age+1)+' to choose your next clan path'
       if(e.type==='keep'&&e.queue.some(q=>ageTarget[q.type]))return 'Advancing to '+ageName(p.age+1)+' · '+queueName(e.queue.find(q=>ageTarget[q.type]))
       if(e.type==='keep'&&p.faction==='mooch')return p.productionBonus?'Production and research speed +'+p.productionBonus+'%':'Build 3 structures within 12 tiles for +10% production and research speed'
@@ -1112,12 +1145,28 @@ export function battle(g,pid,session,exit,retry){
     hideModal();updateHints();paused=false;keys.clear();last=performance.now()
   }
   function interrupt(){
+    comms.close()
+    tools?.cancel()
     paused=!session;edge=null;keys.clear();clearDrag();tip.hidden=hover.hidden=true
+  }
+  function placeLandmark(type){
+    if(!isLandmark(type))return
+    const error=landmarkError(g,p,type)
+    if(error)return notice(error)
+    let crew=ownUnits().filter(u=>u.type==='worker')
+    if(!crew.length){
+      const score=u=>!u.order?0:u.order.kind==='gather'?1:2
+      crew=mine().filter(u=>u.type==='worker'&&u.hp>0).sort((a,b)=>score(a)-score(b)||a.id-b.id).slice(0,3)
+    }
+    if(!crew.length)return notice('Train a villager or release one from shelter first.')
+    select(crew)
+    setMode('build',type)
+    notice('Click clear ground to build '+landmarkInfo(p.faction,type).name+'.')
   }
   function showTree(site){
     if(gameOver())return
     setMode();interrupt()
-    openTree({g,pid,building:site,online:!!session,send:cmd=>issue(cmd,null,'train'),close:resume})
+    openTree({g,pid,building:site,placeLandmark,online:!!session,send:cmd=>issue(cmd,null,'train'),close:resume})
   }
   function fieldDeeds(){
     interrupt()
@@ -1143,9 +1192,9 @@ export function battle(g,pid,session,exit,retry){
   function menu(){
     if(gameOver()){results();return}
     interrupt()
-    showModal('<h2>'+(session?'Battle menu':'Game paused')+'</h2><div class="summary">'+maps[g.map]+' · '+(session?'Online · Battle continues':levels[g.difficulty]+' bots')+' · '+formatTime(g.tick)+'</div>'+
+    showModal('<h2>'+(session?'Battle menu':'Game paused')+'</h2><div class="summary">'+maps[g.map]+' · '+(session?'Online · Battle continues':practice?'Sandbox':aiLabel())+' · '+formatTime(g.tick)+'</div>'+
     '<div class="pause-options">'+button('continue','Resume','Play','gold')+button('how','How to play','BookOpen')+button('menu-tree','Tech Tree','BookOpenText')+button('roster-guide','Clan roster','Shield')+button('review-deeds','Clan deeds','ShieldCheck')+button('binds','Hotkeys','Settings')+button('macros','Macros','List')+
-    (!session?button('speed','Speed ×'+scale,'Timer')+button('balance',g.tuning?'Dev Mode · On':'Dev Mode','SlidersHorizontal'):'')+button('concede',session?'Surrender':'End skirmish','Flag')+'</div>'+audioSettings()+'<div class="row">'+soundControl('menu-sound')+fullControl('menu-full')+'</div>',resume)
+    (!session?button('speed','Speed ×'+scale,'Timer')+button('balance',g.tuning?'Dev Mode · On':'Dev Mode','SlidersHorizontal'):'')+button('concede',session?'Surrender':practice?'Exit sandbox':'End skirmish','Flag')+'</div>'+audioSettings()+'<div class="row">'+soundControl('menu-sound')+fullControl('menu-full')+'</div>',resume)
     bindAudioSettings()
     $('#continue').onclick=resume
     if(!session)$('#balance').onclick=dev
@@ -1157,8 +1206,20 @@ export function battle(g,pid,session,exit,retry){
     $('#review-deeds').onclick=()=>showDeeds(p,menu,'Menu',!!session)
     if($('#speed'))$('#speed').onclick=ev=>{scale=scale===1?1.5:scale===1.5?2:1;ev.currentTarget.innerHTML=I('Timer')+'Speed ×'+scale}
     $('#concede').onclick=()=>{
+      if(practice){
+        showModal('<h2>Exit sandbox?</h2><p class="summary">Your practice field will be discarded. A sandbox never creates a match report.</p><div class="row">'+button('back','Cancel','X')+button('confirm','Exit sandbox','LogOut','gold')+'</div>',menu)
+        $('#back').onclick=menu
+        $('#confirm').onclick=leave
+        return
+      }
       showModal('<h2>'+(session?'Surrender your Town Center?':'End this skirmish?')+'</h2><p class="summary">'+(session?'Your army will fall and the remaining clans will keep playing.':'Your current battle will end.')+'</p><div class="row">'+button('back','Cancel','X')+button('confirm','Leave battle','LogOut','gold')+'</div>',menu)
-      $('#back').onclick=menu;$('#confirm').onclick=leave
+      $('#back').onclick=menu
+      $('#confirm').textContent='Surrender and see results'
+      $('#confirm').onclick=()=>{
+        if(session)session.send({kind:'surrender'})
+        else command(g,pid,{kind:'surrender'})
+        resume()
+      }
     }
   }
   async function leave(){
@@ -1175,21 +1236,14 @@ export function battle(g,pid,session,exit,retry){
     else if(end)subtitle=winner?'Your Town Center is the last one standing.':'Last Town Center standing · '+esc(g.players[g.winner].name)
     subtitle=victoryText(g,p)||subtitle
     const watch=!end||session
-    showModal('<div class="finish">'+I(winner?'Trophy':'Flag')+'<h2>'+title+'</h2><p>'+subtitle+'</p><div class="summary">'+maps[g.map]+' · '+formatTime(g.tick)+'</div></div>'+
-      '<div class="scores"><strong>Clan</strong><strong>Units slain</strong><strong>Buildings razed</strong>'+lineup.map(u=>'<div class="score-clan" style="--player:'+u.color+'">'+(teams?'T'+u.team+' · ':'')+esc(u.name)+(won(u)?' ★':'')+'</div><div>'+u.kills+'</div><div>'+u.buildings+'</div>').join('')+'</div>'+
-      '<div class="result-deeds">'+button('final-deeds','Clan deeds · '+deedCount(p)+'/3','ShieldCheck')+'</div>'+
-      '<div class="row">'+button('exit','Main menu','LogOut')+(!session?button('again','Play again','RotateCcw',watch?'outline':'gold'):'')+(watch?button('spectate',end?'View map':'Spectate','Eye','gold'):'')+'</div>',resume,true)
-    $('#final-deeds').onclick=()=>showDeeds(p,results,'Results',!!session&&!end)
-    $('#exit').onclick=leave
-    if($('#again'))$('#again').onclick=retry
-    if($('#spectate'))$('#spectate').onclick=()=>{resume()}
+    showReport({g,p,lineup,won,teams,title,subtitle,watch,session,button,resume,retry,leave,results,formatTime})
   }
   function frame(now){
     if(stopped)return
     const dt=clamp(now-last,0,250)
     last=now
     if(session)ui.alpha=session.advance()
-    else if(!paused&&g.winner===null){
+    else if(!paused&&!tools?.frozen()&&g.winner===null){
       elapsed+=dt*scale
       while(elapsed>=100&&g.winner===null){tick(g);elapsed-=100}
       ui.alpha=elapsed/100
@@ -1205,7 +1259,7 @@ export function battle(g,pid,session,exit,retry){
       // Track the poses visible this frame instead of jumping a full tick at a time.
       if(units.length){focus(units.map(world.interpolate(g,ui.alpha)));following=true}else following=false
     }
-    if(edge&&!dialog.open&&!drag&&!mode&&!keys.size){
+    if(edge&&!dialog.open&&!drag&&!mode&&!keys.size&&!comms.busy()){
       const d=Math.min(dt,40)*.44
       const x=edge.x<5?-1:edge.x>map.clientWidth-5?1:0,y=edge.y<4?-1:edge.y>map.clientHeight-4?1:0
       if(x||y)pan(x*d,y*d)
@@ -1223,6 +1277,7 @@ export function battle(g,pid,session,exit,retry){
     if(!mode)map.style.cursor=target?'pointer':'default'
     ui.hover=target?.id??null
     if(!paused||!updated||gameOver()&&!dialog.open)world.draw(g,pid,ui)
+    comms.draw(now)
     if(!paused)hoverInfo()
     anim=requestAnimationFrame(frame)
   }
@@ -1230,6 +1285,7 @@ export function battle(g,pid,session,exit,retry){
   refresh()
   soundtrack.hide(document.hidden)
   soundtrack.start()
+  tools?.panel()
   anim=requestAnimationFrame(frame)
-  return ()=>{stopped=true;soundtrack.stop();cancelAnimationFrame(anim);controls.abort();notice('');hideModal()}
+  return ()=>{stopped=true;comms.dispose();soundtrack.stop();cancelAnimationFrame(anim);controls.abort();notice('');hideModal()}
 }

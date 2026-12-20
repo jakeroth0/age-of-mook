@@ -1,6 +1,7 @@
 import {dialog, showModal, esc, I, badge, clans} from './common.js'
 import {cameo} from './roster.js'
 import {sections, normalizeTuning, readPresets, savePreset, deletePreset} from './balance.js'
+import {examples, encodePreset, decodePreset} from './dev-codes.js'
 
 const tabs=['Units','Powers','Counters','Economy']
 const inTab=tab=>sections.filter(s=>s.tab===tab)
@@ -31,11 +32,24 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
       </header>
       <div class="dev-body">
         <section id="dev-presets" aria-labelledby="dev-presets-title" hidden>
-          <h3 id="dev-presets-title">Saved on this device</h3>
+          <h3 id="dev-presets-title">Try a starting point</h3>
+          <div class="dev-examples">${examples.map((p,i)=>`<button data-example="${i}">
+            ${esc(p.name)}<small>${esc(p.hint)}</small></button>`).join('')}</div>
+          <h3>Share a draft</h3>
+          <div class="dev-share">
+            <input type="text" data-code aria-label="Preset code" placeholder="Paste a preset code" autocomplete="off" spellcheck="false">
+            <button data-load-code>Load code</button>
+            <button data-copy-code>Copy draft</button>
+          </div>
+          <p data-message role="status"></p>
+          <h3>Saved on this device</h3>
           <form><input type="text" aria-label="Preset name" placeholder="Preset name" maxlength="32" required autocomplete="off">
             <button type="submit">Save preset</button></form>
           <div data-saved></div>
-          <p data-message role="status"></p>
+        </section>
+        <section id="dev-review" aria-label="Changed settings" hidden>
+          <h3>Choose a setting to edit it</h3>
+          <div data-edits></div>
         </section>
         <div class="tabs" role="tablist" aria-label="Balance settings">
           ${tabs.map(tab=>`<button role="tab" id="dev-tab-${tab}" aria-controls="dev-panel">${tab}<span></span></button>`).join('')}
@@ -51,7 +65,7 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
         </div>
       </div>
       <footer>
-        <div class="dev-summary"><span data-count></span><button data-reset>Reset all</button></div>
+        <div class="dev-summary"><button data-count aria-controls="dev-review" aria-expanded="false"></button><button data-reset>Reset all</button></div>
         ${onCompare?`<button data-compare class="action outline">${I('Swords')}Test matchup</button>`:''}
         <button data-back>Cancel</button>
         <button data-apply class="action gold">${I('Check')}Apply changes</button>
@@ -61,11 +75,14 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
     const find=selector=>root.querySelector(selector)
     const tabButtons=Array.from(root.querySelectorAll('[role=tab]'))
     const picker=find('select'),presets=find('#dev-presets'),showPresets=find('[data-presets]')
-    const name=find('input[type=text]'),body=find('.dev-body'),message=find('[data-message]')
+    const name=find('form input'),body=find('.dev-body'),message=find('[data-message]'),code=find('[data-code]')
+    const review=find('#dev-review'),countButton=find('[data-count]')
     root.onkeydown=e=>e.stopPropagation()
     function tally(){
       const n=Object.keys(draft).length
-      find('[data-count]').textContent=n?countLabel(n):'Standard rules'
+      countButton.textContent=n?'Review '+countLabel(n):'Standard rules'
+      countButton.disabled=n===0
+      if(!review.hidden)toggleReview(false)
       find('[data-reset]').disabled=n===0
       find('[data-reset-section]').disabled=!edited(section)
       tabs.forEach((tab,i)=>{
@@ -107,6 +124,7 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
       }
       function update(v,typing=false){
         const n=Number.isFinite(v)?Math.min(f.max,Math.max(f.min,Math.round(v))):percent(f)
+        if(n!==percent(f))message.textContent=''
         if(n===100)delete draft[f.id]
         else draft[f.id]=n
         paint(typing)
@@ -124,6 +142,7 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
     }
     function refresh(){for(const paint of rows)paint();tally()}
     function display(next){
+      toggleReview(false)
       section=next
       const {tab,id}=section
       remembered[tab]=section
@@ -165,11 +184,74 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
         if(target!=null){e.preventDefault();choose(target)}
       }
     })
+    function toggleReview(show){
+      review.hidden=!show
+      countButton.setAttribute('aria-expanded',String(show))
+      if(!show)return
+      togglePresets(false)
+      const list=find('[data-edits]')
+      list.replaceChildren()
+      for(const s of sections)for(const [i,f] of s.fields.entries()){
+        if(!Object.hasOwn(draft,f.id))continue
+        const button=document.createElement('button')
+        button.innerHTML=`<span>${esc(s.label)} · ${esc(f.label)}</span>
+          <span>${esc(valueOf(f,100))} → <b>${esc(valueOf(f,percent(f)))}</b> (${percent(f)}%)</span>`
+        button.onclick=()=>{
+          display(s)
+          const slider=find('#dev-field-'+i)
+          slider.focus({preventScroll:true})
+          slider.scrollIntoView({block:'nearest'})
+        }
+        list.append(button)
+      }
+      list.firstElementChild?.focus({preventScroll:true})
+    }
+    countButton.onclick=()=>toggleReview(review.hidden)
     function togglePresets(show){
       presets.hidden=!show
       showPresets.setAttribute('aria-expanded',String(show))
       body.scrollTop=0
-      if(show){list();name.focus({preventScroll:true})}
+      if(show){toggleReview(false);list();find('[data-example]').focus({preventScroll:true})}
+    }
+    function loadDraft(values,title=''){
+      const previous=draft,previousName=name.value,previousSection=section
+      draft=normalizeTuning(values)
+      name.value=title
+      // Start the editor and matchup tester on the most affected section.
+      display(sections.reduce((best,s)=>edited(s)>edited(best)?s:best,section))
+      message.textContent='Loaded '+(title?'“'+title+'”':'code')+'. Apply changes when ready.'
+      const undo=document.createElement('button')
+      undo.textContent='Undo'
+      undo.onclick=()=>{
+        draft=previous
+        name.value=previousName
+        display(previousSection)
+        message.textContent='Previous draft restored.'
+      }
+      message.append(undo)
+      message.scrollIntoView({block:'nearest'})
+    }
+    for(const button of root.querySelectorAll('[data-example]')){
+      const example=examples[button.dataset.example]
+      button.onclick=()=>loadDraft(example.values,example.name)
+    }
+    find('[data-copy-code]').onclick=async()=>{
+      const text=encodePreset(draft)
+      code.value=text
+      code.select()
+      const fallback=document.createTextNode('Code selected. Press Ctrl+C to copy.')
+      message.replaceChildren(fallback)
+      try{
+        await navigator.clipboard.writeText(text)
+        if(message.contains(fallback))message.textContent='Draft code copied.'
+      }catch{/* Local files and insecure LAN origins may require manual copy. */}
+    }
+    code.oninput=()=>{message.textContent=''}
+    find('[data-load-code]').onclick=()=>{
+      let values
+      try{values=decodePreset(code.value)}
+      catch(error){message.textContent=error.message;code.select();return}
+      loadDraft(values)
     }
     function list(info=''){
       message.textContent=info
@@ -183,12 +265,7 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
           <button aria-label="Load ${esc(preset.name)}">Load</button>
           <button aria-label="Delete ${esc(preset.name)}">Delete</button>`
         const [load,remove]=row.querySelectorAll('button')
-        load.onclick=()=>{
-          draft=normalizeTuning(preset.values)
-          name.value=preset.name
-          refresh()
-          message.textContent='Loaded “'+preset.name+'”. Apply changes when ready.'
-        }
+        load.onclick=()=>loadDraft(preset.values,preset.name)
         remove.onclick=()=>confirmAction('Delete “'+preset.name+'”?','Delete',()=>{
           const error=deletePreset(preset.name)
           if(!error&&name.value===preset.name)name.value=''
@@ -224,9 +301,10 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
     showPresets.onclick=()=>togglePresets(presets.hidden)
     find('[data-reset-section]').onclick=()=>{
       for(const f of section.fields)delete draft[f.id]
+      message.textContent=''
       refresh()
     }
-    find('[data-reset]').onclick=()=>{draft={};refresh()}
+    find('[data-reset]').onclick=()=>{draft={};message.textContent='';refresh()}
     find('[data-back]').onclick=()=>onBack()
     find('[data-apply]').onclick=()=>onApply(normalizeTuning(draft))
     if(onCompare)find('[data-compare]').onclick=()=>onCompare(normalizeTuning(draft),open,remembered.Units?.id)

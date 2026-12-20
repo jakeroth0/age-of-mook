@@ -3,8 +3,10 @@
 import {showModal,dialog,I,clans,badge,esc} from './common.js'
 import {PATHS,RESEARCH} from './paths.js'
 import {TYPES,cost} from './sim.js'
-import {researchError} from './progression.js'
+import {researchError,hasPath} from './progression.js'
 import {cameo} from './roster.js'
+import {isLandmark,landmarkType,landmarkChoices} from './landmarks.js'
+import {davisRank,davisRanks,davisTaxes} from './davis.js'
 
 const roman=['','I','II','III','IV']
 const next=[null,null,'age','age3','age4']
@@ -28,27 +30,54 @@ const price=(p,key)=>full(p,key).map(([r,v])=>'<span title="'+r+'" class="'+(p[r
 const reason=(p,key)=>'Need '+full(p,key).filter(([r,v])=>p[r]<v).map(([r,v])=>(v-p[r])+' '+r).join(' and ')
 const tab=(id,label,active)=>'<button type="button" data-page="'+id+'" aria-pressed="'+active+'">'+label+'</button>'
 
-export function openTree({g,pid,building,send,close,online}){
+export function openTree({g,pid,building,send,close,online,placeLandmark}){
   const p=g.players[pid]
   const owned=type=>g.entities.filter(b=>b.type===type&&b.p===pid&&b.hp>0&&b.progress===1)
   const selectedSite=type=>owned(type).sort((a,b)=>Number(a.queue.length>=6)-Number(b.queue.length>=6)||Number(b===building)-Number(a===building)||a.queue.length-b.queue.length||a.id-b.id)[0]
   const sites=new Set(schools)
   let school=sites.has(building?.type)?building.type:'barracks'
   let page=sites.has(building?.type)?'research':'ages'
-  const schoolTech=k=>Object.entries(RESEARCH).filter(([,spec])=>spec.building===k&&(!spec.faction||(spec.faction===p.faction&&p.paths[spec.age]===spec.branch)))
+  const schoolTech=k=>Object.entries(RESEARCH).filter(([,spec])=>spec.building===k&&(!spec.faction||(spec.faction===p.faction&&hasPath(p,spec.age,spec.branch))))
   let timer
   function finish(){clearInterval(timer);close()}
   showModal('<div class="tt-tree"><div class="book-title">'+badge(p.faction)+'<div><small>'+esc(clans[p.faction].name)+' &nbsp; / &nbsp; Age '+roman[p.age]+'</small><h2>Clan council</h2></div></div><div class="tt-money"></div><div class="tt-nav"></div><div class="tt-content"></div><div class="tt-foot">'+(online?'Live match · The battle continues while you choose.':'Paused · Queue an order or close to resume.')+'</div></div>',finish)
   const root=dialog.querySelector('.tt-tree')
   const content=root.querySelector('.tt-content')
   const nav=root.querySelector('.tt-nav')
+  function landmarkPanel(){
+    const davis=p.faction==='davis',rank=davis?davisRank(p):0
+    const options=landmarkChoices(g,p)
+    const builders=g.entities.some(e=>e.p===pid&&e.type==='worker'&&e.hp>0)
+    const projects=g.entities.filter(b=>b.p===pid&&isLandmark(b.type)&&b.progress<1&&b.hp>0)
+    const intro=davis?'<p class="tt-hint"><b>'+esc(davisRanks[rank].name)+'</b> · '+davisTaxes(g,p)+' Medals / 10s · '+
+      (rank<3?'Next pair earns '+esc(davisRanks[rank+1].name)+' · '+esc(davisRanks[rank+1].bonus):'All three pairs complete')+'</p>':''
+    return intro+'<div class="tt-ages">'+[2,3,4].map(n=>{
+      const due=p.age===n-1,done=p.age>=n
+      const available=[0,1].some(i=>options.includes(landmarkType(n,i)))
+      const busy=projects.find(b=>[0,1].some(i=>b.type===landmarkType(n,i)))
+      const status=busy?'Building · '+Math.floor(busy.progress*100)+'%':done?(available?'Pair available':'Established'):due?'Choose a landmark':'Requires Age '+roman[n-1]
+      return '<section class="tt-era '+(due?'tt-focus':'')+'"><div class="tt-era-head"><small>'+status+'</small><h3>Age '+roman[n]+'</h3></div><div class="tt-price">'+
+        (busy?I('Hammer')+' Paid':done&&!available?I('Check')+' Complete':price(p,landmarkType(n,0)))+'</div>'+PATHS[p.faction][n].map((opt,i)=>{
+          const key=landmarkType(n,i),extra=RESEARCH[opt.unlock]
+          const placed=busy?.type===key,chosen=done&&hasPath(p,n,i)
+          const valid=options.includes(key)&&builders&&affordable(p,key)
+          const message=placed?'Under construction':chosen?'Completed':!options.includes(key)?(busy?'Building other path':done?'Closed':'Locked'):
+            !builders?'Train a villager':!affordable(p,key)?reason(p,key):done?'Place second landmark':'Place landmark'
+          return (i?'<div class="tt-or">'+(davis&&done?'and':'or')+'</div>':'')+
+            '<button class="tt-choice '+(chosen||placed?'tt-picked':'')+'" data-landmark="'+key+'" '+(valid?'':'disabled')+' title="'+esc(extra.name+' · '+extra.desc)+'">'+
+            '<b>'+I(icons[opt.effect])+esc(opt.name)+'</b><span>'+esc(opt.desc)+'</span><span class="tt-unlock">'+I('Plus')+esc(extra.name)+' · '+TYPES[extra.building].name+'</span><small>'+message+'</small></button>'
+        }).join('')+'<p>'+unlocks[n]+'</p></section>'
+    }).join('')+'</div><p class="tt-hint">Choose a path and click clear ground. Selected villagers build it, or up to three are chosen for you. Finish construction to advance. '+(davis?'Build both paths of an age to earn a promotion.':'The other path closes once you advance.')+'</p>'
+  }
   function paint(){
     if(!root.isConnected)return clearInterval(timer)
     const scroll=dialog.scrollTop
     const money=root.querySelector('.tt-money')
     money.innerHTML=['food','wood','gold','stone'].map(k=>'<span title="'+k+'">'+I(icons[k])+Math.floor(p[k])+'</span>').join('')
     nav.innerHTML=tab('ages','Age choices',page==='ages')+tab('research','Research',page==='research')+tab('buildings','Buildings',page==='buildings')
-    if(page==='ages'){
+    if(page==='ages'&&g.landmarks){
+      content.innerHTML=landmarkPanel()
+    }else if(page==='ages'){
       const tc=selectedSite('keep')
       const project=tc?.queue.find(q=>next.includes(q.type))
       content.innerHTML='<div class="tt-ages">'+[2,3,4].map(n=>{
@@ -90,7 +119,11 @@ export function openTree({g,pid,building,send,close,online}){
     const target=ev.target.closest('button')
     if(!target||target.disabled)return
     const {page:which,school:place,t,branch}=target.dataset
-    if(which||place){
+    if(target.dataset.landmark&&g.landmarks&&placeLandmark){
+      const key=target.dataset.landmark
+      finish()
+      placeLandmark(key)
+    }else if(which||place){
       page=which||'research';if(place)school=place
       paint()
       if(which)dialog.scrollTop=0

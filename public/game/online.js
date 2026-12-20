@@ -80,7 +80,8 @@ export async function connect({
   try {
     first = await post({
       op: previous ? 'lobby' : joined ? 'join' : 'create',
-      token, name, autoName, faction, color, map, difficulty, bots, code, format, team, objectives
+      token, name, autoName, faction, color, map, difficulty, bots, code, format, team, objectives,
+      signalAfter:'latest'
     })
   } catch (error) {
     if ([400, 403, 404, 409, 410].includes(error.status)) finishJoin(code, token)
@@ -96,13 +97,61 @@ export async function connect({
   let since = 0, pending = null, more = false, failures = 0
   let serverTime = -1000, readAt = 0, lead = 3, status = ''
   const outbox = [], events = []
-  const session = { code, pid:first.pid, advance, send, start, kick, changeTeam, changeColor, changeClan, leave, close }
+  const playerRef = pid => (room || first).players[pid]?.ref
+  const session = { code, pid:first.pid, advance, send, signal, onSignal, playerRef, start, kick, changeTeam, changeColor, changeClan, leave, close }
+  // Notifications have their own cursor. A retry, rejoin, chat flood or
+  // muted taunt must not affect the ordered stream of simulation actions.
+  let signalAfter = first.signalCursor || 0, localSeq = 0
+  delete first.signalCursor
+  const listeners = new Set(), waiting = []
+  function notify(listener, event) {
+    try { listener(event) }
+    catch (error) { console.error('Could not display a room message.', error) }
+  }
+  function deliver(event) {
+    if (listeners.size) for (const listener of listeners) notify(listener, event)
+    else {
+      // The battlefield module may still be loading after the lobby closes.
+      waiting.push(event)
+      if (waiting.length > 64) waiting.shift()
+    }
+  }
+  function onSignal(listener) {
+    listeners.add(listener)
+    for (const event of waiting.splice(0)) notify(listener, event)
+    return () => listeners.delete(listener)
+  }
+  function receive(signals, cursor) {
+    if (!Number.isSafeInteger(cursor) || cursor <= signalAfter) return
+    for (const event of signals || []) if (event.seq > signalAfter) deliver(event)
+    signalAfter = cursor
+  }
+  async function signal(event) {
+    if (stopped) throw new Error('This room is closed.')
+    const me = (room || first).players[session.pid]
+    if (event.scope === 'self' || (event.scope === 'team' && !me.team)) {
+      deliver({ ...event, scope:'self', pid:session.pid, name:me.name, seq:--localSeq })
+      return
+    }
+    const details = { signal:event, nonce:nonce(), team:me.team }
+    try {
+      await request('signal', details)
+    } catch (error) {
+      if (stopped || error.status) throw error
+      // Same nonce on a lost response. Await the server echo on the regular
+      // poll so concurrent submissions are shown once and in the same order.
+      await request('signal', details)
+    }
+    if (!busy && !stopped) schedule(0)
+  }
   function message(next) {
     if (!stopped && next !== status) { status = next; onStatus(next) }
   }
   function close() {
     stopped = true
     clearTimeout(timer)
+    listeners.clear()
+    waiting.length = 0
     forget(token)
   }
   function schedule(ms) {
@@ -180,18 +229,20 @@ export async function connect({
     const began = performance.now(), version = generation
     try {
       if (!game) {
-        const data = await request('lobby')
+        const { signals, signalCursor, ...data } = await request('lobby', {signalAfter})
         if (version !== generation || stopped) return
         update(data)
+        receive(signals, signalCursor)
       } else {
         // Only clear the batch after confirmation. Its nonce makes retries
         // idempotent if the first response was lost on the way back.
         if (!pending && outbox.length) {
           pending = { nonce:nonce(), commands:outbox.splice(0, 8) }
         }
-        const data = await request('sync', { since, ...pending })
+        const data = await request('sync', { since, signalAfter, ...pending })
         if (stopped) return
         pending = null
+        receive(data.signals, data.signalCursor)
         for (const event of data.events) {
           events.push(event)
           since = event.seq

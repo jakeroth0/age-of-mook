@@ -3,7 +3,8 @@
 import { isCampus, campusTile, campusResources } from './campus.js'
 import { scatterPosts, startTrade, runTrade } from './trade.js'
 import { gatherPercent } from './economy.js'
-import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, pickFarmer, starterHarvest, stationFor, takeHarvest, wildHarvest } from './harvest.js'
+import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, pickFarmer, starterHarvest, stationFor, takeHarvest, wildHarvest, yields } from './harvest.js'
+import { counters as report, milestone, sampleReport } from './results-data.js'
 import { normalizeTuning, counters as stockCounters } from './tuning.js'
 import { CARDS } from './cards.js'
 import { newBook, tickBook, cycleCard, castSpell, spendMana, botSpell } from './spells.js'
@@ -15,6 +16,8 @@ import { defenses, isFence, isGate, gateUpgrade, refreshPassage, movementGrid, c
   seekShelter, enterShelter, unload, fallOfTown, protectWorkers, guardApproach } from './defenses.js'
 import { ageFor, advanceError, registerResearch, researchError, upgradedStats, armoredHit,
   finishUpgrade, grantIncome, chooseBranch, missingPathBuilding, chooseResearch } from './progression.js'
+import { isLandmark, landmarkInfo, landmarkType, landmarkError, registerLandmarks } from './landmarks.js'
+import { davisBuildRate, davisTrainingRate, davisDefense, davisSiege, davisTaxes } from './davis.js'
 
 export const POP_LIMIT = 200
 // Hundredths per simulation tick, before station upgrades and clan bonuses.
@@ -166,6 +169,7 @@ export const TYPES = {
   deer:{name:'Deer',kind:'resource',radius:.48},
   relic:{name:'Bud Light',kind:'resource',radius:.48,hp:1}
 }
+registerLandmarks(TYPES)
 registerResearch(TYPES)
 const orders=createOrders({TYPES,order,canBuild,cost,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire})
 export const POWERS = {
@@ -207,6 +211,7 @@ for(const type of buildable){
 }
 joshStats.tower.range+=1.5
 const eliteStats=new WeakMap()
+const academyStats=new WeakMap()
 // Only the local skirmish editor invokes applyTuning. The network command and
 // match options have no tuning path. Records are shared per immutable snapshot,
 // keyed by the base record *after* clan and age bonuses, never by unit ID.
@@ -257,6 +262,18 @@ export function statsFor(owner,type=owner.variant||owner.type) {
     base=eliteStats.get(base)
   }
   if(owner.bonuses)base=upgradedStats(base,base.base||type,owner.bonuses)
+  if(owner.twins&&(base.kind==='building'||type==='siege'||base.base==='siege')){
+    const rate=base.kind==='building'?davisDefense(owner):davisSiege(owner)
+    let cache=academyStats.get(base)
+    if(!cache)academyStats.set(base,cache=new Map())
+    if(!cache.has(rate)){
+      const record={...base}
+      if(base.kind==='building'&&base.time)record.time=Math.ceil(base.time/davisBuildRate(owner))
+      if(base.damage)record.damage=base.damage*rate
+      cache.set(rate,record)
+    }
+    base=cache.get(rate)
+  }
   return owner.tuning&&base.kind==='unit'?tunedRecord(owner.tuning,base,base.base||type,unitFields):base
 }
 
@@ -360,13 +377,14 @@ function pay(p,type) {
   for (const r of resources) p[r]-=price[r]??0
 }
 
-function place(g,type,p,x,y,amount=0,progress=1,id=g.next++) {
+export function place(g,type,p,x,y,amount=0,progress=1,id=g.next++) {
   const stat=p<0 ? TYPES[type] : statsFor(g.players[p],type)
   const e={id,type,p,x,y,hp:stat.hp||amount,maxHp:stat.hp||amount}
   if(stat.base){e.type=stat.base;e.variant=type}
   if (p<0) e.amount=amount
   else {
     const {faction,age}=g.players[p]
+    if(g.players[p].twins)Object.assign(e,{twins:g.players[p].twins,paths:g.players[p].paths})
     if(g.players[p].bonuses)e.bonuses=g.players[p].bonuses
     if(g.tuning)e.tuning=g.tuning
     Object.assign(e,{faction,age,flip:false,moving:false,hit:-100,stun:0,delay:0})
@@ -405,6 +423,10 @@ const starts = {
   5:[[12,12],[67,67],[39,12],[12,67],[67,12]],
   6:[[12,12],[67,67],[39,12],[39,67],[67,12],[12,67]]
 }
+// Keep all four allies north of the river. On The Isles, stagger the
+// middle towns so their stone and deer stay clear of both channels.
+const coopStarts=[[11,12],[30,12],[49,12],[68,12],[20,67],[59,67]]
+const coopIsles=[[12,14],[34,9],[45,18],[67,14],[12,67],[67,67]]
 // Physical seat order, clockwise from the northwest. With five or six seats
 // the center starts have two close neighbors while corner starts have one.
 const perimeter={5:[0,2,4,1,3],6:[0,2,4,1,3,5]}
@@ -504,6 +526,14 @@ function scatterRelics(g){
 // Seat IDs follow the lobby even when allies change sides. Each side gets
 // a contiguous stretch of the map. Shared masks preserve allied exploration.
 function layout(format,players){
+  if(format==='4v2'){
+    if(players.length!==6)throw Error('Invalid team sizes')
+    return players.map((p,slot)=>{
+      const team=slot<4?1:2
+      if((p.team??team)!==team||(team===2&&!p.bot))throw Error('Invalid co-op teams')
+      return {team,slot}
+    })
+  }
   const rows={'2v2':[[0,3],[2,1]],'3v3':[[0,2,4],[5,3,1]],'2v2v2':[[0,2],[4,1],[3,5]]}
   const groups=Object.hasOwn(rows,format)?rows[format]:null
   if(!groups)return players.map((_,i)=>({team:i+1,slot:i}))
@@ -511,19 +541,27 @@ function layout(format,players){
   if(players.length!==groups.flat().length || groups.some((row,i)=>teams.filter(t=>t===i+1).length!==row.length))throw Error('Invalid team sizes')
   return teams.map(team=>({team,slot:groups[team-1].shift()}))
 }
-export function createGame({seed=1,map='valley',difficulty='standard',players,format='ffa',objectives=false}) {
+export function createGame({seed=1,map='valley',difficulty='standard',players,format='ffa',objectives=false,landmarks=false}) {
   const seats=layout(format,players),colors=resolveColors(players)
+  const positions=format==='4v2'?(map==='isles'?coopIsles:coopStarts):starts[players.length]
   const masks=new Map()
   for(const {team} of seats)if(!masks.has(team))masks.set(team,new Uint8Array(CELLS))
   const g={
     format,seed,map,difficulty,objectives:objectives===true,rng:seed>>>0,tick:0,winner:null,tiles:[],entities:[],ids:{},next:1,fx:[],
     blocked:new Uint8Array(CELLS),masks:seats.map(seat=>masks.get(seat.team)),sheltered:{},
-    starts:seats.map(({slot})=>{const [x,y]=starts[players.length][slot];return {x:x+.5,y:y+.5}}),
-    players:players.map(({name,faction,bot},id)=>({
+    starts:seats.map(({slot})=>{const [x,y]=positions[slot];return {x:x+.5,y:y+.5}}),
+    players:players.map(({name,faction,bot,difficulty:override},id)=>({
       id,team:seats[id].team,name,faction,bot:!!bot,color:colors[id],food:160,wood:210,gold:80,pop:6,cap:14,age:1,
+      // Only solo setups supply a per-seat difficulty. Keep the original LAN state shape.
+      ...(bot && Object.hasOwn(levels,override)?{difficulty:override}:{}),
       deeds:0,cooldown:0,...(faction==='husky'?{book:newBook()}:{}),dead:false,kills:0,buildings:0,stone:0,bank:{wood:0,gold:0,food:0,stone:0},reserved:0,
       relics:0,relicTicks:[],paths:{},research:{}
     }))
+  }
+  // Older rooms have no rules flag and must replay the original age jobs.
+  if(landmarks===true){
+    g.landmarks=true
+    for(const p of g.players)if(p.faction==='davis')p.twins={}
   }
   geography(g)
   for(const p of g.players) startTown(g,p)
@@ -547,13 +585,14 @@ export function createGame({seed=1,map='valley',difficulty='standard',players,fo
   scatterRelics(g)
   scatterPosts(g,place,field)
   updateSight(g)
+  sampleReport(g)
   return g
 }
 
 // Fog remembers terrain, but only current sight reveals enemies. Drawing a
 // circle as cached horizontal spans also keeps six-seat replay inexpensive.
 const spans=new Map()
-function updateSight(g) {
+export function updateSight(g) {
   for (const mask of new Set(g.masks)) {
     for(let i=0;i<CELLS;i++) if (mask[i]===2) mask[i]=1
   }
@@ -568,6 +607,7 @@ function updateSight(g) {
       mask.fill(2,j*N+Math.max(0,x-w),j*N+Math.min(N,x+w+1))
     }
   }
+  if(g.sandbox?.reveal)g.masks[0].fill(2)
 }
 export const vision=(g,pid)=>g.masks[pid]
 
@@ -575,6 +615,7 @@ export const vision=(g,pid)=>g.masks[pid]
 // None of these checks explore map cells or inspect opponents.
 export function buildRequirement(g,p,type) {
   if(!p || p.dead || !buildable.includes(type))return 'Cannot build here'
+  if(isLandmark(type))return landmarkError(g,p,type)
   if(type==='monument')return monumentError(g,p)
   if(type==='school'){
     if(p.faction!=='mooks')return 'Only Heron can build Military Schools'
@@ -662,10 +703,11 @@ function effect(g,type,p,source,target,duration,radius=0) {
   return fx
 }
 function defeat(g,p) {
+  if(!p.dead)milestone(g,p,'out','keep')
   p.dead=true
   for(const e of g.entities) if(e.p===p.id) e.hp=0
 }
-function clean(g,endOfTick=false) {
+export function clean(g,endOfTick=false) {
   for(const e of g.entities) if(e.type==='keep' && !living(e)) defeat(g,g.players[e.p])
   const dropped=[]
   g.entities=g.entities.filter(e=>{
@@ -703,6 +745,7 @@ function clean(g,endOfTick=false) {
     e.carrying=false
     e.relicId=null
   }
+  if(g.sandbox)return
   const alive=g.players.filter(p=>!p.dead)
   if(alive.every(p=>p.team===alive[0].team)){
     if(g.objectives)g.races=[]
@@ -710,20 +753,28 @@ function clean(g,endOfTick=false) {
   }else if(g.objectives)updateObjectives(g,endOfTick)
 }
 function refreshCap(g,p){
+  if(g.sandbox){p.cap=POP_LIMIT;return}
   p.cap=Math.min(POP_LIMIT,14+8*g.entities.filter(e=>e.p===p.id&&housing(e)&&e.progress===1&&living(e)).length)
 }
 function damage(g,p,e,amount) {
   if(!living(e)||e.p<0||ally(g,p.id,e.p)) return
+  if(g.sandbox&&e.type==='keep')return
   if(e.shield>0&&g.tick<=e.shieldUntil){
     const absorbed=Math.min(amount,e.shield)
     e.shield-=absorbed
     amount-=absorbed
   }
+  report(p).damage+=Math.min(amount,e.hp)
   e.hp=Math.max(0,e.hp-amount)
   e.hurt=g.tick
   if(e.hp===0) {
-    if(isUnit(e)) p.kills++
-    else p.buildings++
+    if(isUnit(e)) {
+      p.kills++
+      report(g.players[e.p]).lost++
+    } else {
+      p.buildings++
+      report(g.players[e.p]).razed++
+    }
   }
 }
 // With stock settings a healthy worker survives any single power.
@@ -740,6 +791,8 @@ function cast(g,p,c,castTick=g.tick) {
     if(err)return err
   }
   effect(g,p.faction,p.id,c,c,15,spec.radius)
+  report(p).powers++
+  milestone(g,p,'power',p.faction)
   p.cooldown=spec.cd
   if(p.faction==='josh'){
     for(const e of g.entities){
@@ -804,6 +857,7 @@ function train(g,p,b,type,branch) {
   }
   if(p.age<TYPES[type].minAge)return TYPES[type].minAge===3?'Advance to Age III first':'Advance to Age II first'
   if(ageFor[type]){
+    if(g.landmarks)return 'Select villagers to build an age landmark'
     if(branch===undefined)branch=0
     const error=advanceError(p,b,type,branch)
     if(error)return error
@@ -855,16 +909,35 @@ export function command(g,pid,c) {
   if(!Number.isInteger(pid) || !g.players[pid] || g.players[pid].dead || g.winner!==null) return 'Match over'
   const p=g.players[pid]
   if(!c || typeof c!=='object') return 'Invalid order'
+  if(g.landmarks&&c.kind==='cancel'&&Number.isInteger(c.id)){
+    const site=g.ids[c.id]
+    if(site?.p===pid&&living(site)&&isLandmark(site.type)&&site.progress<1){
+      const price=cost(p,site.type)
+      for(const key of resources)p[key]+=price[key]||0
+      site.hp=0
+      for(const u of g.entities){
+        if(u.p!==pid||u.type!=='worker')continue
+        if(u.order?.target===site.id)order(u,null)
+        if(u.pending?.length)u.pending=u.pending.filter(job=>job.target!==site.id)
+      }
+      clean(g)
+      return
+    }
+  }
   if(orders.handles(c))return orders.issue(g,pid,c)
   if(['move','attackMove','build','power','spell'].includes(c.kind) &&
     (!Number.isFinite(c.x)||!Number.isFinite(c.y)||!inside(c.x,c.y))) return 'Choose a point on the map'
-  if(c.kind==='surrender') {defeat(g,p);clean(g);return}
+  if(c.kind==='surrender') {
+    if(g.sandbox)return 'Leave sandbox from menu'
+    defeat(g,p);clean(g);return
+  }
   if(c.kind==='unload')return unload(g,pid,c.id,order)
   if(c.kind==='power') return cast(g,p,c)
   if(c.kind==='cycle')return cycleCard(p,c)
   if(c.kind==='spell'){
     const err=castSpell(g,p,c,damage)
     if(err)return err
+    report(p).spells++
     clean(g)
     return
   }
@@ -989,6 +1062,8 @@ function carryRelic(g,p,u,o){
     order(u,{kind:'deposit',target:home.id})
   }else{
     p.relics++
+    report(p).deposits++
+    milestone(g,p,'relic','relic')
     p.relicTicks.push(g.tick)
     target.relics++
     target.stored.push({id:u.relicId,tick:g.tick})
@@ -1030,7 +1105,9 @@ function workOn(g,p,u,orderInfo) {
     const rate=farming?17:b.type==='deer'?25:GATHER_RATES[b.type]
     // Integer subunits avoid fractional rounding drift between clients.
     const work=rate*(gatherPercent(g,p,b)+(p.faction==='burd'?15:0))
+    const resource=yields(b.type),before=p[resource]
     takeHarvest(p,b,work)
+    if(p[resource]!==before)report(p)[resource]+=p[resource]-before
   } else if (b.progress<1) {
     const before=b.progress, time=statsFor(b).time
     b.progress=Math.min(1,(Math.round(before*time)+1)/time)
@@ -1041,6 +1118,16 @@ function workOn(g,p,u,orderInfo) {
     b.hp=Math.min(b.maxHp,b.hp+gain)
     if (b.progress===1) {
       b.completedTick=g.tick
+      milestone(g,p,'built',b.type)
+      if(g.landmarks&&isLandmark(b.type)){
+        const {age,branch,job}=landmarkInfo(p.faction,b.type)
+        const twin=age<=p.age
+        finishUpgrade(g,p,{type:job,branch},statsFor,twin)
+        if(!twin){
+          if(age===2){award(p,'oil');award(p,'glasses')}
+          milestone(g,p,'age',job)
+        }
+      }
       if(isGate(b.type))footprint(g,b,true)
       effect(g,'build',p.id,b,b,10,rad(b))
       if(housing(b))refreshCap(g,p)
@@ -1190,6 +1277,7 @@ function fire(g,p,e,b,space){
   if(p.faction==='mooch' && isUnit(e)) {
     const stolen=Math.min(g.players[b.p].food,e.type==='rider'?6:3)
     p.food+=stolen; g.players[b.p].food-=stolen
+    report(p).stolen+=stolen
     if(stolen>0&&e.type==='rider')award(p,'heist')
   }
   // Only the named troop qualifies. A specialist sharing its base
@@ -1225,7 +1313,10 @@ function fire(g,p,e,b,space){
 function act(g,space,e) {
   const p=g.players[e.p], stats=statsFor(e), fixed=isBuilding(e)
   e.moving=false
-  if(e.type==='house' && p.faction==='josh' && e.progress===1 && g.tick>e.completedTick && (g.tick-e.completedTick)%20===0)p.food++
+  if(e.type==='house' && p.faction==='josh' && e.progress===1 && g.tick>e.completedTick && (g.tick-e.completedTick)%20===0){
+    p.food++
+    report(p).bonus++
+  }
   if(e.delay>0)e.delay--
   if(e.stun>0){e.stun--;return}
   if(fixed){
@@ -1262,7 +1353,11 @@ function act(g,space,e) {
     e.breach=0
   }
   if(e.type==='trader' && o?.kind!=='move'){
-    if(o?.kind==='trade')runTrade(g,p,e,order,walk,contact)
+    if(o?.kind==='trade'){
+      const before=p.gold
+      runTrade(g,p,e,order,walk,contact)
+      if(p.gold>before)report(p).trade+=p.gold-before
+    }
     else if(o)order(e,null)
     return
   }
@@ -1310,8 +1405,9 @@ function produce(g,p,b) {
   const q=b.queue[0]
   if(q.left>0){
     q.left--
-    if(p.productionBonus){
-      q.bonus=(q.bonus||0)+p.productionBonus
+    const extra=p.twins&&TYPES[q.type].kind==='unit'?Math.round((davisTrainingRate(p)-1)*100):0
+    if(p.productionBonus||extra){
+      q.bonus=(q.bonus||0)+(p.productionBonus||0)+extra
       if(q.bonus>=100){q.bonus-=100;q.left=Math.max(0,q.left-1)}
     }
   }
@@ -1328,6 +1424,7 @@ function produce(g,p,b) {
     if(!spawnUnit(g,p,b,q.type))return
     p.reserved--
   }
+  if(TYPES[q.type].kind==='upgrade')milestone(g,p,ageFor[q.type]?'age':'tech',q.type)
   b.queue.shift()
 }
 
@@ -1360,6 +1457,7 @@ function spawnUnit(g,p,b,type){
   if(type==='archer')award(p,'practice')
   orders.rally(g,b,recruit)
   p.pop++
+  milestone(g,p,'trained',type)
   return true
 }
 
@@ -1416,10 +1514,10 @@ function think(g,p,level) {
   const target=(g.objectives&&objectiveTarget(g,p,enemies,known))||raidTarget(g,p,keep,enemies)
   if(!target)return
   if(scout && !scout.order) {
-    const point=g.tick<(g.difficulty==='easy'?level.first:450) ? {x:38,y:34} : target
+    const point=g.tick<(level===levels.easy?level.first:450) ? {x:38,y:34} : target
     march([scout],{kind:'move',x:point.x,y:point.y})
   }
-  const learning=g.difficulty==='easy' && g.tick<level.first+level.wave
+  const learning=level===levels.easy && g.tick<level.first+level.wave
   if(p.faction==='husky' && g.tick>=450 && !learning){
     const magic=botSpell(g,p,troops,known)
     if(magic)command(g,p.id,magic)
@@ -1452,6 +1550,10 @@ function think(g,p,level) {
   const pending=all.find(e=>isBuilding(e)&&e.progress<1)
   const builder=workers.find(e=>e.order?.kind==='build')
   const candidate=closest(keep,workers,e=>!e.order&&!e.pending.length)||closest(keep,workers,e=>e.order?.kind==='gather')
+  const threat=closest(keep,known,e=>isUnit(e)&&e.type!=='scout',sq(13))
+  const advance=p.age===1&&g.tick>level.age?'age':
+    p.age===2&&g.tick>level.second+500?'age3':
+    p.age===3&&g.tick>level.second+2300?'age4':null
   let want=''
   if(!has('barracks'))want='barracks'
   else if(p.cap<POP_LIMIT && p.pop+p.reserved>=p.cap-3) want='house'
@@ -1466,10 +1568,21 @@ function think(g,p,level) {
     (troops.length>=5||enough(p,'monument')))want='monument'
   else if(p.age>=4&&!has('university'))want='university'
   else if(p.age>=3&&p.stone>=200&&!has('castle'))want='castle'
-  else if(g.difficulty==='hard'&&g.tick>1600&&!all.find(e=>e.type==='tower'))want='tower'
+  else if(level===levels.hard&&g.tick>1600&&!all.find(e=>e.type==='tower'))want='tower'
   else if(has('mill')&&workers.length>=6&&all.filter(e=>e.type==='farm').length<
     (p.food<150?Math.floor(workers.length/3):1))want='farm'
   else want=missingPathBuilding(p,has)
+  if(g.landmarks&&!pending){
+    if(advance&&enough(p,advance))want=landmarkType(p.age+1,chooseBranch(g,p,threat))
+    else if(p.twins&&!threat&&!advance){
+      for(let age=2;age<=p.age;age++){
+        if(p.twins[age]!=null)continue
+        const other=landmarkType(age,1-p.paths[age])
+        if(other&&enough(p,other))want=other
+        break
+      }
+    }
+  }
   if(candidate&&!builder) {
     const need=pending||all.find(e=>isBuilding(e)&&e.hp<e.maxHp && !known.some(k=>d2(e,k)<64))
     if(need) order(candidate,{kind:'build',target:need.id})
@@ -1479,23 +1592,19 @@ function think(g,p,level) {
     } else if(!want)guardApproach(g,p,keep,candidate,command,canBuild)
   }
   assignGatherers(g,p,workers,keep,order,closest)
-  const threat=closest(keep,known,e=>isUnit(e)&&e.type!=='scout',sq(13))
   protectWorkers(g,p,keep,workers,threat,command)
-  const advance=p.age===1&&g.tick>level.age?'age':
-    p.age===2&&g.tick>level.second+500?'age3':
-    p.age===3&&g.tick>level.second+2300?'age4':null
   const workforce=workers.length+keep.garrison.length
-  const growth=g.difficulty==='easy'?3:5
+  const growth=level===levels.easy?3:5
   const workerLimit=level.workers+Math.min(2,p.age-1)*growth
   if(!keep.queue.length && workforce<workerLimit && (!threat||workforce<8||p.food>=120))
     train(g,p,keep,'worker')
-  if(advance&&!keep.queue.some(q=>q.type===advance))
+  if(!g.landmarks&&advance&&!keep.queue.some(q=>q.type===advance))
     train(g,p,keep,advance,chooseBranch(g,p,threat))
   // Let an established army cover the next age. Under pressure, spend
   // the reserves on reinforcements instead of abandoning the home front.
   const reservation=want==='monument'&&!threat?monument:TYPES[advance]
   const saving=reservation===monument||
-    (advance&&!keep.queue.some(q=>q.type===advance)&&troops.length>=(threat?9:p.age===1?4:3))
+    (advance&&!isLandmark(pending?.type)&&!keep.queue.some(q=>q.type===advance)&&troops.length>=(threat?9:p.age===1?4:3))
   if(p.age>=2){
     if(!saving&&troops.length>=3)chooseResearch(g,p,all,troops,train)
     const monk=all.find(e=>e.type==='monk')
@@ -1565,7 +1674,6 @@ export function tick(g) {
   if(g.winner!==null)return
   g.tick++
   g.fx=g.fx.filter(fx=>g.tick-fx.tick<fx.duration)
-  const level=levels[g.difficulty]||levels.standard
   for(const p of g.players){
     if(p.dead)continue
     if(p.cooldown>0)p.cooldown--
@@ -1574,12 +1682,21 @@ export function tick(g) {
       p.districtBonus=districtBonus(districtCount(g,p.id))
       p.productionBonus=p.districtBonus+(p.bonuses?.speed||0)
     }
-    if(g.tick%100===0)grantIncome(p)
+    const before=p.food+p.wood+p.gold+p.stone
+    if(g.tick%100===0){
+      grantIncome(p)
+      if(p.twins)p.gold+=davisTaxes(g,p)
+    }
     for(const deposit of p.relicTicks)if((g.tick-deposit)%10===0)p.gold++
     // Pay whole food in alternating batches of one and two per second.
     if(p.faction==='mooks' && g.tick%10===0)p.food += g.tick%20===0 ? 2 : 1
     if(p.faction==='burd' && p.age>=2 && (g.tick-p.ageTick)%50===0)p.gold++
-    if(p.bot && (g.tick+7*p.id)%level.think===1)think(g,p,level)
+    const gained=p.food+p.wood+p.gold+p.stone-before
+    if(gained)report(p).bonus+=gained
+    if(p.bot){
+      const level=levels[p.difficulty??g.difficulty]||levels.standard
+      if((g.tick+7*p.id)%level.think===1)think(g,p,level)
+    }
     if(g.winner!==null)return
   }
   const space=buckets(g)
@@ -1592,4 +1709,5 @@ export function tick(g) {
   for (const e of g.entities) if(e.p>=0&&isUnit(e)&&living(e)) separate(g,space,e)
   clean(g,true)
   if(g.tick%3===0)updateSight(g)
+  if(g.tick%50===0)sampleReport(g)
 }

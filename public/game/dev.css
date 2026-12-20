@@ -65,10 +65,24 @@ dialog:has(.dev) #close{top:14px;right:14px;z-index:2}
 .dev footer{padding:13px var(--pad);background:#101e2b;border-top:1px solid var(--line);flex-wrap:wrap;justify-content:flex-end;gap:8px}
 .dev-summary{margin-right:auto;gap:8px;font-size:.88rem;line-height:1.25;color:var(--gold)}
 .dev .dev-summary button{font-size:.84rem}
+.dev .dev-summary [data-count]{color:var(--gold);opacity:1}
+.dev .dev-summary [data-count]:enabled{border:1px solid #e6c07f70}
+.dev .dev-summary [data-count][aria-expanded=true]{background:#ffe19e15}
 .dev footer .action{min-height:44px;padding:10px 14px;letter-spacing:0}
 .dev footer .outline{font-family:inherit}
-.dev #dev-presets{padding:14px 0;border-bottom:1px solid var(--line)}
-#dev-presets h3{font-size:.95rem;margin-bottom:8px}
+.dev #dev-presets,.dev #dev-review{padding:14px 0;border-bottom:1px solid var(--line)}
+#dev-presets h3,#dev-review h3{font-size:.95rem;margin-bottom:8px}
+#dev-presets h3:not(:first-child){margin-top:15px}
+.dev-examples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dev .dev-examples button{display:block;text-align:left;color:var(--gold);background:#213446;border:1px solid #9db5cd45;padding:9px 11px}
+.dev-examples small{display:block;color:#beccda;font-size:.82rem;font-weight:400;letter-spacing:0;text-transform:none;margin-top:4px}
+.dev-share{display:flex;align-items:center;gap:8px}
+.dev-share input{flex:1;font-family:monospace;font-size:.9rem}
+.dev .dev-share [data-copy-code]{color:var(--gold);border:1px solid #e6c07f70}
+#dev-review button{display:flex;width:100%;gap:4px 12px;justify-content:space-between;flex-wrap:wrap;text-align:left;border-top:1px solid #9db5cd45}
+#dev-review button span:last-child{font-weight:400;color:#beccda;font-size:.86rem}
+#dev-review b{color:var(--gold)}
+.dev-row:focus-within{background:#ffde9d0a}
 #dev-presets form,#dev-presets [data-saved]>div,#dev-presets [data-message]{display:flex;align-items:center;gap:8px}
 #dev-presets form input,#dev-presets strong,#dev-presets [data-message] span{flex:1;min-width:0;font-size:1rem;overflow-wrap:anywhere}
 #dev-presets [data-saved]{margin-top:8px;color:var(--muted);font-size:.88rem}
@@ -87,6 +101,10 @@ dialog:has(.dev) #close{top:14px;right:14px;z-index:2}
   .dev .dev-hint{font-size:.84rem}
 }
 @media(max-width:510px){
+  .dev-examples{grid-template-columns:1fr;gap:4px}
+  .dev .dev-examples button{padding:6px 8px}
+  .dev-share{flex-wrap:wrap;gap:4px}
+  .dev-share input{flex-basis:100%}
   dialog:has(.dev) #close{right:7px;top:9px}
   .dev header{padding:11px 45px 11px var(--pad);gap:5px}
   .dev-title>span,.dev footer .action svg,.dev [data-presets] svg,.dev [data-reset-section] svg,#dev-presets [data-saved] span{display:none}

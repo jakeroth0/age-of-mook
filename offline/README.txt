@@ -1,4 +1,4 @@
-AGE OF MOOK   /   SEVEN CLANS, FOUR AGES   /   0.4.8
+AGE OF MOOK   /   SEVEN CLANS, FOUR AGES   /   0.5.0
 
 START HERE
 
@@ -18,6 +18,34 @@ MOOK DAVIS
 Choose from seven clans in matches of up to six players. Davis starts
 in scarlet. Collect MREs and Medals, use the extra reach of Iron Archers
 and aim Fore! at a group of enemies. His Long Drive fires golf balls.
+Davis builds 25% faster. Place Barracks, Archery Ranges, Stables and
+Workshops within eight tiles of the Town Center or a finished landmark
+for up to four Medals per ten seconds. Complete both paths of an age
+to earn a promotion. Open the Tech Tree to check your rank.
+
+AGE LANDMARKS
+
+Select villagers and press B, or choose Advance at the Town Center.
+Choose a path, then click clear ground to place its landmark. If no
+villagers are selected the game picks up to three. Send more villagers
+by right-clicking a foundation. The new age begins only when it is built.
+Select an unfinished landmark and press Delete to cancel for a refund.
+Completed age bonuses survive destruction. Keep your Town Center safe.
+
+TEAM PLAY AND RESULTS
+
+Press Enter for chat and Shift+Enter for everyone. Check the audience,
+type /112 and press Enter to send a taunt. Use the book to search or
+preview all 148 calls and the sliders to control volume and mutes.
+
+Alt+click the map or minimap to ping your team. Alt+drag to choose a
+signal. Hold Shift as well for a private ping. Alt+J jumps to the most
+recent ping. In a free-for-all or solo battle all pings are private.
+
+After the match, explore Military, Economy, Progression and Charts.
+Select a measure, move along the graph and toggle individual players.
+Open History from the main menu for your five most recent completed
+reports in this browser at the same game address, when storage permits.
 
 CLAN ARCHITECTURE
 
@@ -26,11 +54,25 @@ your walls and gates. Your chosen army color appears on the banners.
 Look for the eagle, fish, bear paw, musical notes, lens, arch or crossed irons
 on the Town Center. See CLANS.md for each clan’s skyline.
 
-SKIRMISH   /   PLAY OFFLINE
+SINGLE PLAYER   /   PLAY OFFLINE
 
 Pick a clan, map and match type, then click Start battle. All skirmish
 assets are included, so you can play against bots without a connection
 or any extra software. Try a clan power under View roster.
+Choose one to five AI players, then Edit AI players to mix Easy,
+Standard and Hard opponents or pick their clans. In team games you
+can customize allies too. The Difficulty menu sets all seats together.
+
+SANDBOX
+
+Choose Single Player, then Sandbox to test the same map and clans.
+The clock starts frozen. The map is revealed and computer orders
+are off. Select a player and a squad or building, press Place on map
+and click open ground. Hold Shift to repeat, or press Esc to cancel.
+Click Run to watch, Freeze to stop time, or +1s to step through a fight.
+Open Sandbox again for clan paths, ages, resources, healing, AI and fog.
+Clear spawns removes placed pieces on all sides. Town Centers are
+protected. Exit sandbox through the pause menu. No report is saved.
 
 BUILDING ON THE MAP
 
@@ -111,7 +153,7 @@ These settings are saved on this device for each version you play.
 
 HOW TO USE DEV MODE
 
-Choose Dev Mode in Skirmish setup or pause a skirmish and select
+Choose Dev Mode in Single Player setup or pause a skirmish and select
 Dev Mode. Sliders show percentages of the default value. For example,
 120% speed makes a unit move 20% faster. A shorter attack interval
 means faster attacks.
@@ -125,14 +167,16 @@ side. Compare Original with Your settings. Swap sides to run the duel
 from the opposite direction. Siege unlocks from Age II. The duel
 uses no active powers, so try those in a skirmish.
 
-Use Presets to save up to eight named setups on this device. Select
+Use Presets to save up to eight named setups on this device. Try a
+sample, share a code or paste one into the draft. Review the changed
+settings and select a row to jump to that setting. Choose
 Apply changes to use the draft for every player and bot in the skirmish.
 Online and LAN multiplayer always use the standard rules.
 
 ONLINE   /   SEPARATE PUBLIC VERSION
 
 The online button opens the public game, which may run an older edition.
-To use the features in this preview, choose Skirmish or host a new LAN room.
+For this release's features, choose Single Player or host a new LAN room.
 Finish existing matches on the version that started them.
 
 Choose Multiplayer, then Online. One player picks Host online, chooses
@@ -147,7 +191,8 @@ Multiplayer and Rejoin in the same window to recover your seat.
 
 LAN   /   PLAY ON ONE TRUSTED NETWORK
 
-Only the LAN host needs Node.js 24 or newer from https://nodejs.org.
+The Windows x64 release includes Node.js. For a generic desktop ZIP,
+only the host needs Node.js 24 or newer from https://nodejs.org.
 One person runs the host launcher for their computer.
 
   Windows    Host-Age-of-Mook.cmd
@@ -159,7 +204,8 @@ same private Wi-Fi or wired network. The host serves the game on port
 
 The host's game window should open automatically. If it doesn't, open
 the private address shown in the terminal and choose Multiplayer.
-Choose a match type and Create room. Share the invite link, or give
+Choose a match type and Create room. Click Copy message for a complete
+invitation, Copy invite link for just the link, or give
 everyone the host's IP address and the six-character room code.
 
 Friends open their Play launcher, choose Multiplayer and Join LAN, then
@@ -204,7 +250,7 @@ Age I    Right-click food, deer, trees, stone or gold with villagers. Each
          Barracks train spearmen, Archery Ranges train archers, and
          Stables train riders. Build multiple copies to train in
          parallel. Spearmen beat riders, riders beat archers and
-         archers beat spearmen. Advance at your Town Center.
+         archers beat spearmen. Build a landmark to advance.
 
          Press B to open the Tech Tree. Choose one of two clan paths
          on each advance. Each grants a permanent bonus and opens a

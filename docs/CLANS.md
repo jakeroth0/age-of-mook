@@ -108,6 +108,17 @@ Davis gets the whole Army ROTC company onto the practice green before breakfast.
 - **Play.** Send a Range Scout ahead. With Range Cards, regular Iron Archers can reach an extra tile. Screen them with the Honor Guard, then send a Fairway Rider around the flank. Aim **Fore!** at a cluster of enemies for a 43-damage shower of golf balls. Follow up with a Long Drive from the Workshop. Your Chaplain can hunt down the relic while the other side looks for cover.
 - **Look and sound.** Follow the scarlet standards back to Fort Fairway. The brick academy has olive roofs, brass trim and a golden golf ball on the monument. Listen for the strike of a club.
 
+**Fort Fairway in landmark games.** Cadets build 25% faster. The Quartermaster awards one Medal every 10 seconds per finished Barracks, Archery Range, Stable or Workshop within eight tiles of your Town Center or a completed landmark. Each building counts once, up to four Medals per payment. Losing a supervising building can reduce future payments.
+
+Finish either landmark to advance. Davis can later pay the same age cost to build its partner, even after reaching Age IV. This grants the other path bonus and opens its research without advancing again. Complete pairs in any order. Each promotion lasts for the rest of the match and keeps earlier benefits.
+
+| Completed pairs | Rank | New benefit |
+| --- | --- | --- |
+| 0 | Cadet | 25% faster construction |
+| 1 | Corporal | 20% faster unit training |
+| 2 | Sergeant | 25% more damage from armed buildings |
+| 3 | Captain | 20% more siege damage |
+
 ## Clan deeds
 
 Press **L** during a match to see three optional deeds. Each time you earn one, the army has something to say. Complete them in any order. Every player keeps a separate record, even if two players pick the same clan. A new match clears the record. LAN battles keep running while you read.
@@ -126,9 +137,9 @@ The jokes are only for fun. The deeds give no combat or resource bonuses. Use th
 
 ## Four ages, three choices
 
-Start in Age I. At each advance, choose one path at the Town Center. Completing it gives a permanent bonus and unlocks one optional project. Each arrow pairs the path with its project and the building where you buy it. The other project stays locked. Press **T** in Windows or **B** in the desktop/LAN edition for the full tree.
+Start in Age I. In desktop and LAN landmark games, send villagers to build one of two landmarks for each age. Earlier games and the separate native edition use the Town Center. Completing a path gives a permanent bonus and unlocks one optional project. Each arrow pairs the path with its project and the building where you buy it. Only Davis can build the second landmark to unlock the other project. Press **T** in the native edition or **B** in the desktop/LAN edition for the full tree.
 
-| Advance | Town Center cost | Optional project cost |
+| Advance | Age cost | Optional project cost |
 | --- | --- | --- |
 | Age II | 200 food + 120 gold | 65 food + 65 gold |
 | Age III | 400 food + 250 gold | 110 food + 110 gold |

@@ -3,7 +3,7 @@
 <p align="center">
   <strong>Seven friends. One relic.</strong><br>
   <a href="https://age-of-mook.dampgrass5.chatgpt.site/"><strong>Play in your browser</strong></a> ·
-  <a href="#play-on-windows">Windows setup</a> ·
+  <a href="https://github.com/jakeroth0/age-of-mook/releases/download/v0.5.0/Age-of-Mook-0.5.0-Windows-x64.zip"><strong>Download for Windows</strong></a> ·
   <a href="#host-a-lan-game">LAN night</a> ·
   <a href="docs/CLANS.md">Meet the clans</a>
 </p>
@@ -16,22 +16,20 @@ Build a town, raise an army and send a monk to steal a Bud Light. Age of Mook is
 | --- | --- |
 | Play with friends over the internet | [Create or join a room](#play-online) in your browser. No install. |
 | Practice against bots on Windows | [Launch the Windows game](#play-on-windows). It runs offline. |
-| Play with friends on the same Wi-Fi | One person [hosts the LAN game](#host-a-lan-game). Everyone else opens the invite link. |
+| Play with friends on the same Wi-Fi or private VPN | One person [hosts the LAN game](#host-a-lan-game). Everyone else opens the invite link. |
 
-**Looking for Davis?** The Windows and LAN editions have all seven clans in v0.4.8. The online game currently has the original six.
+**Playing as a group of four?** In the desktop and LAN release, **4v2 co-op** puts up to four people together against two computers. The separately hosted online game has different features and clans.
 
 ## Play on Windows
 
-**64-bit Windows 10 or 11 · Solo against bots · No installer**
+**Windows x64 · Single Player, Sandbox and local multiplayer**
 
-1. Download **`Age-of-Mook-0.4.8-Windows.zip`** from the organizer. If you’re using [GitHub Releases](https://github.com/jakeroth0/age-of-mook/releases), look under **Assets** for **`-Windows.zip`**. If no release is listed, ask for the ZIP or [play online](https://age-of-mook.dampgrass5.chatgpt.site/).
-2. Open **File Explorer → Downloads**. Right-click the ZIP, choose **Extract All**, then click **Extract**.
-3. Open the extracted **Age-of-Mook** folder. Double-click **Age-of-Mook.exe**. If Windows hides extensions, look for **Age-of-Mook** with the type **Application**.
-4. Pick a clan, choose **Duel** for a first game and press **Enter**. Press **1** to train a villager or **F2** for the field guide.
+1. [Download Age of Mook 0.5.0 for Windows](https://github.com/jakeroth0/age-of-mook/releases/download/v0.5.0/Age-of-Mook-0.5.0-Windows-x64.zip) or find the **Windows-x64.zip** under [Release assets](https://github.com/jakeroth0/age-of-mook/releases/tag/v0.5.0).
+2. Right-click the ZIP in File Explorer and choose **Extract All**. Keep the **Game** folder beside the launchers.
+3. Run **Host-Age-of-Mook.cmd** to [host a room](#host-a-lan-game). For solo play, run **Play-Age-of-Mook.cmd** or open **Age-of-Mook.html**.
+4. In **Single Player**, use **Edit AI players** to choose a clan and difficulty for each computer. **Start battle** plays a normal game. **Sandbox** lets you set up both armies and step forward one second at a time.
 
-**Can’t find the game?** GitHub’s **Code → Download ZIP** and **Source code** links give you the developer files. If you see `native` and `package.json`, get the Windows ZIP from step 1.
-
-**Windows warning?** This preview is unsigned. If you’re unsure of the file’s origin, stop and check with the host or play online.
+**Can’t find the game?** GitHub’s **Code → Download ZIP** and **Source code** links contain developer files. The playable Windows build is under **Assets**.
 
 ## Play online
 
@@ -42,16 +40,27 @@ Open [Age of Mook](https://age-of-mook.dampgrass5.chatgpt.site/) and choose **Mu
 
 ## Host a LAN game
 
-**Joining a friend?** Open their invite link in a browser, choose a clan and click **Join room**. Only the host needs the ZIP and Node.js.
+**Joining a friend?** Open the invitation in Edge or Chrome, pick a clan and click **Join room**. Guests can play without downloading anything. Anyone with the Windows ZIP can host.
 
-1. Connect everyone to the same home network. Install [Node.js 24 or newer](https://nodejs.org/en/download) on the host PC.
-2. Get **`Age-of-Mook-0.4.8-LAN.zip`** from the organizer or [Releases](https://github.com/jakeroth0/age-of-mook/releases) when available. **Extract All** and open the **Age-of-Mook** folder.
-3. Double-click **Host-Age-of-Mook.cmd** to start the server. Leave that window open. If a browser doesn’t open, paste the network address printed in the window into your browser.
-4. Choose **Multiplayer → Host a game** if needed. Pick your settings, click **Create room**, then **Copy invite link**. Share the link with up to five friends and click **Start battle** when they’re ready.
+1. Connect to the same home network or trusted private VPN.
+2. In the extracted folder, double-click **Host-Age-of-Mook.cmd**. The ZIP includes the runtime. Choose the network everyone shares if prompted.
+3. Pick a clan and match type, then click **Create room**. Click **Copy message** for an invitation with instructions or **Copy invite link** for the URL.
+4. Send the invitation privately, check teams and click **Start battle**. Keep the host PC awake. Press **Ctrl+C** in the host window when done.
 
-**Opened a solo game?** Use **Host-Age-of-Mook.cmd** for a room. **Play-Age-of-Mook.cmd** opens the desktop game.
+If the game doesn’t open automatically, open the private address in the host window. Some guest networks block connections between devices. See [network help](offline/windows/START%20HERE.txt).
 
-**Can’t connect?** Check that the link uses the host’s network address. `localhost` only works on the host PC. Keep the host awake during the game. Press **Ctrl+C** in the host window when you’re done.
+## Playing together
+
+| Action | Controls |
+| --- | --- |
+| Send a message | Enter opens chat. Team matches default to Team. Shift+Enter opens All. |
+| Try a taunt | Enter, type `/112`, then Enter. Try `/135` through `/148` for the seven clan jokes and replies. |
+| Ping a location | Alt+click the battlefield or minimap. Alt+drag to pick a signal. Add Shift for a private marker. |
+| Find the last ping | Alt+J or click the ping in chat. |
+| Age up | Press B, choose a path, and click clear ground. Villagers build your landmark. Davis can build both to earn a promotion. |
+| Review a battle | Compare totals, inspect milestones and scrub 18 chart metrics. History stores up to five finished reports in this browser. |
+
+[Features and shortcuts](docs/FEATURES.md) · [Taunt book](docs/TAUNTS.md) · [Ideas for game night](docs/GAME-NIGHT.md)
 
 ## Your first battle
 
@@ -63,7 +72,7 @@ Your villagers start gathering immediately. Select one and right-click a tree fo
 
 See a blue can in a gold ring? Send a monk to bring it back to your Monastery for steady income. In a standard match, destroy the enemy Town Centers and protect yours.
 
-[Windows controls](native/README.txt) · [Desktop and LAN guide](offline/README.txt) · [Clan powers and research](docs/CLANS.md) · [Game notes](docs/GAME-NOTES.md)
+[Native Rust controls](native/README.txt) · [Desktop and LAN guide](offline/README.txt) · [Clan powers and research](docs/CLANS.md) · [Game notes](docs/GAME-NOTES.md)
 
 ## Working on the game
 

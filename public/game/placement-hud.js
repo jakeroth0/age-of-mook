@@ -60,7 +60,7 @@ export function drawPlacementCard(c,info,at,w,h,zoom,cursor) {
   const rows=lines(info),selected=!price
   if(!rows.length&&selected)return
   const compact=w<700||h<355
-  const title=TYPES[point.type].name
+  const title=point.name||TYPES[point.type].name
   const px=compact?12:14,step=compact?17:21
   const typeface=(weight=700,n=px)=>weight+' '+n+'px "DM Sans",sans-serif'
   const heading='600 '+(compact?14:17)+'px Cinzel,serif'
