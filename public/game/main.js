@@ -5,7 +5,7 @@ import {activeRules,editBalance} from './lab.js'
 import {roster,cameo} from './roster.js'
 import {unitName} from './lineups.js'
 import {pickMap,mapControl} from './atlas.js'
-import {connect,resumeCode} from './online.js'
+import {appOnline,connect,inviteText,resumeCode} from './online.js'
 import {communications} from './communications.js'
 import {createSandbox} from './sandbox.js'
 import {currency,currencyIcon,food,foodIcon,resourcesReady} from './currency.js'
@@ -22,7 +22,7 @@ let soloPreset='easy'
 let format='ffa',team=1,objectives=true
 let lobbyChat
 let invite=(new URL(location.href).searchParams.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)
-let online=!!(invite||resumeCode()||location.hash==='#multiplayer'), current=read('clan','mooks'),map='campus',difficulty='easy',bots=1,onlineBots=0,name=read('name',''),mode=invite?'join':'host',room,session,stopGame,busy=false
+let online=!!(appOnline||invite||resumeCode()||location.hash==='#multiplayer'), current=read('clan','mooks'),map='campus',difficulty='easy',bots=1,onlineBots=0,name=read('name',''),mode=invite?'join':'host',room,session,stopGame,busy=false
 if(!factions.includes(current))current='mooks'
 const linkedColor='#'+new URLSearchParams(location.hash.slice(1)).get('color')
 let manualColor=PALETTE.includes(linkedColor)?linkedColor:undefined
@@ -38,7 +38,7 @@ const character={
   davis:'ROTC at dawn. Golf by noon.'
 }
 const desktopAction=desktop&&(
-  location.protocol==='http:'?{command:'home',button:iconButton('desktop-quit','House','Back to main menu (F8)','aria-keyshortcuts="F8"')}:
+  (location.protocol==='http:'||appOnline)?{command:'home',button:iconButton('desktop-quit','House','Back to main menu (F8)','aria-keyshortcuts="F8"')}:
   location.protocol==='file:'?{command:'quit',button:iconButton('desktop-quit','LogOut','Exit game')}:null
 )
 function header(lobby=false){
@@ -229,13 +229,15 @@ async function skirmish(sandbox=false){
 async function enter(code){
   if(busy)return
   disable(true);sfx()
+  if(appOnline)$('#connection').textContent=code?'Joining '+code+'…':'Creating an online room…'
   try{
     session=await connect({name:name.trim()||clans[current].name,autoName:!name.trim(),faction:current,color:manualColor,code,map,difficulty,bots:onlineBots,format,objectives,team:!code&&format!=='ffa'?team:undefined,
       onLobby:showRoom,onStart:launch,onError:(message,fatal)=>{if(fatal)makeMain();notice(message)},
       onStatus:msg=>$('#connection').textContent=msg})
     invite=''
     history.replaceState(null,'',location.pathname)
-  }catch(e){disable(false);settings();notice(e.message)}
+  }catch(e){disable(false);settings();notice(e.message,5000)}
+  finally{if(appOnline)$('#connection').textContent=''}
 }
 async function leaveLobby(){
   try{await session.leave();makeMain();sfx('cancel')}catch(e){notice(e.message)}
@@ -304,7 +306,8 @@ function showRoom(data){
   const tip=type==='4v2'
     ? '<p class="team-tip">Everyone joins Team 1 against two bots. '+(humanCount<4?'Friends replace AI allies as they join.':'All four friends are here.')+'</p>'
     : teamGame?'<p class="team-tip">'+(room.host?'Use the team menus to move or swap players.':'Use your team menu to switch sides. The host can swap players.')+(room.bots?' Friends replace bots as they join.':'')+'</p>':''
-  app.innerHTML='<div class="hall">'+header(true)+'<section class="lobby"><h1><i></i>Battle room<i></i></h1><div class="invite"><div><small>Room code</small><b>'+esc(data.code)+'</b></div>'+'<div class="invite-actions">'+action('copy','Copy invite link','Link','gold')+action('copy-message','Copy message','UsersRound','outline')+'</div>'+'</div><div class="link-area"></div>'+(me.color?roomPicker(data):'')+'<div class="seats'+(teamGame?' team-seats '+(type==='3v3'?'triples':'pairs'):'')+'">'+rows+'</div><div class="lobby-summary"><p>'+summary+'</p>'+tip+'</div><div class="row">'+action('leave',room.host?'Close room':'Leave room','LogOut','outline')+(room.host?action('begin','Start battle','Swords'):'<span>Waiting for the host…</span>')+'</div></section></div>'
+  const copyAction=appOnline?action('copy','Copy code','Copy'):action('copy','Copy invite link','Link')
+  app.innerHTML='<div class="hall">'+header(true)+'<section class="lobby"><h1><i></i>'+(appOnline?'Online room':'Battle room')+'<i></i></h1><div class="invite"><div><small>Room code</small><b>'+esc(data.code)+'</b></div>'+'<div class="invite-actions">'+copyAction+action('copy-message','Copy message','UsersRound','outline')+'</div>'+'</div><div class="link-area"></div>'+(me.color?roomPicker(data):'')+'<div class="seats'+(teamGame?' team-seats '+(type==='3v3'?'triples':'pairs'):'')+'">'+rows+'</div><div class="lobby-summary"><p>'+summary+'</p>'+tip+'</div><div class="row">'+action('leave',room.host?'Close room':'Leave room','LogOut','outline')+(room.host?action('begin','Start battle','Swords'):'<span>Waiting for the host…</span>')+'</div></section></div>'
   const clanMenu=$('#room-clan')
   if(!lobbyChat)lobbyChat=communications({session,room:data})
   else lobbyChat.updateRoom(data)
@@ -328,12 +331,11 @@ function showRoom(data){
   $('#copy').onclick=()=>copyInvite(false)
   $('#copy-message').onclick=()=>copyInvite(true)
   async function copyInvite(message){
-    let url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('room',room.code)
-    const privateHost=location.protocol==='http:'&&location.port==='8080'
-    const text=message?'Join my Age of Mook game! '+(privateHost?'Connect to our Wi-Fi or shared private VPN. ':'')+'Open this link in Edge or Chrome, pick a clan and click Join room. No install needed. '+url.href:url.href
-    const copiedText=message?'Invitation copied. Paste it into your group chat.':'Invite link copied.'
+    const text=inviteText(room.code,message)
+    const label=appOnline?'Room code':'Invite link'
+    const copiedText=message?'Invitation copied. Paste it into your group chat.':label+' copied.'
     const area=$('.link-area')
-    area.innerHTML=message?'<textarea rows="2" aria-label="Invite message" readonly></textarea>':'<input aria-label="Invite link" readonly>'
+    area.innerHTML=message?'<textarea rows="2" aria-label="Invite message" readonly></textarea>':'<input aria-label="'+label+'" readonly>'
     const inviteInput=area.firstElementChild
     inviteInput.value=text
     if(message)inviteInput.style.height=inviteInput.scrollHeight+2+'px'

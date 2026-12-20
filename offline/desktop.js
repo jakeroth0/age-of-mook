@@ -1,8 +1,8 @@
-// A file-based skirmish needs no HTTP service. Join a trusted LAN host by
-// navigating directly to its version of the game, keeping all room traffic
-// same-origin and every player on exactly the same simulation build.
+// Skirmishes stay offline. Windows online rooms load the local game at its
+// WebView2 origin. LAN players use the host's copy of the game.
 import '../public/game/main.js'
 import { $, I, desktop, showModal, hideModal, notice, clans } from '../public/game/common.js'
+import { desktopRooms } from '../public/game/online.js'
 import { privateAddress, roomAddress } from './address.mjs'
 
 function selectionHash(){
@@ -75,22 +75,26 @@ function bindHost(){
 
 function multiplayer(){
   let unbind
+  const tabs=desktop
+    ? [['web-play','Online'],['lan-host','Host LAN'],['lan-join','Join LAN']]
+    : [['lan-host','Host LAN'],['lan-join','Join LAN'],['web-play','Online']]
   showModal(`<h2>Multiplayer</h2>
-    <div class="tabs" id="play-options"><button id="lan-host" aria-selected="true">Host LAN</button>
-    <button id="lan-join" aria-selected="false">Join LAN</button>
-    <button id="web-play" aria-selected="false">Online</button></div>
-    <section id="internet" hidden>
+    <div class="tabs" id="play-options">${tabs.map(([id,label],i)=>`<button id="${id}" aria-selected="${i===0}">${label}</button>`).join('')}</div>
+    <section id="internet" ${desktop?'':'hidden'}>
       <h3>Play from different homes</h3>
-      <p>Online opens the separate public edition. For all seven clans in version 0.6.1, use Host LAN or Join LAN on the same home network or private VPN.</p>
+      ${desktop
+        ? '<p>Choose a clan and create a room, then share its six-character code. Friends can join from anywhere in the Windows game.</p>'
+        : '<p>Online opens the separate public edition. To play all seven clans here, use Host LAN or Join LAN on the same home network or private VPN.</p>'}
       <div class="internet-actions">
         <button id="open-online" class="action gold">${I('UsersRound')} Host online</button>
         <form id="web-connect">
           <label>Room code
-            <input id="web-code" type="text" maxlength="6" autocomplete="off" placeholder="A3K2XF" required>
+            <input id="web-code" type="text" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="A3K2XF" required>
           </label>
-          <button class="action outline">Join online</button>
+          <button class="action outline">${desktop?'Join by code':'Join online'}</button>
         </form>
       </div>
+      ${desktop?'<p class="rejoin-tip">Disconnected? Enter the same code to reclaim your seat.</p>':''}
     </section>
     <form id="lan-connect" hidden>
       <p>Connect to the same home network or private VPN. Paste your friend's invite link or enter their address and room code.</p>
@@ -102,7 +106,7 @@ function multiplayer(){
       </label>
       <button class="action gold">${I('UsersRound')} Open room</button>
     </form>
-    <section id="lan-setup">
+    <section id="lan-setup" ${desktop?'hidden':''}>
       <h3>Start the host on this computer</h3>
       ${desktop?`<p>Use the home network or private VPN you share with your friends.</p>
       <p>Once the lobby opens, choose your clan and click <b>Create room</b>. Use <b>Copy message</b> to invite up to five friends. Keep the game open while you host.</p>
@@ -122,7 +126,12 @@ function multiplayer(){
   const join=$('#lan-join'), host=$('#lan-host'), form=$('#lan-connect'), setup=$('#lan-setup')
   const address=$('#lan-address'), code=$('#lan-code')
   const web=$('#web-play'), internet=$('#internet')
-  const service='https://age-of-mook.dampgrass5.chatgpt.site/'
+  function openRoom(room){
+    const page=desktop
+      ? desktopRooms+'/index.html?'+(room?'room='+room:'host')+selectionHash()
+      : 'https://age-of-mook.dampgrass5.chatgpt.site/'+(room?'?room='+room:'#multiplayer')
+    location.assign(page)
+  }
   for (const [tab, panel] of [[web,internet],[join,form],[host,setup]]){
     tab.onclick=()=>{
       for (const button of [web,join,host]) button.setAttribute('aria-selected',String(button===tab))
@@ -130,12 +139,16 @@ function multiplayer(){
       if (tab===join) address.focus()
     }
   }
-  $('#open-online').onclick=()=>location.assign(service+'#multiplayer')
+  $('#open-online').onclick=()=>openRoom()
   $('#web-connect').onsubmit=event=>{
     event.preventDefault()
-    const room=$('#web-code').value.trim().toUpperCase()
-    if (!/^[A-Z0-9]{6}$/.test(room)) return notice('Enter the six-character room code from the host.')
-    location.assign(service+'?room='+room)
+    const input=$('#web-code')
+    const room=input.value.toUpperCase().replace(/[\s-]/g,'')
+    if (!/^[A-Z0-9]{6}$/.test(room)){
+      input.focus()
+      return notice('Enter the six-character room code from the host.')
+    }
+    openRoom(room)
   }
   form.onsubmit=event=>{
     event.preventDefault()

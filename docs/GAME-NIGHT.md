@@ -1,11 +1,11 @@
 # What would make game night better?
 
-[Download Age of Mook for Windows 0.6.1](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.1/Age-of-Mook-0.6.1-Windows-x64.exe). One person runs the installer, which creates a desktop shortcut and opens the game in fullscreen. Anyone with the game can host next time.
+[Download Age of Mook for Windows 0.6.2](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.2/Age-of-Mook-0.6.2-Windows-x64.exe). Each player runs the installer and opens the game from the desktop shortcut.
 
-1. Connect to the same home network or private VPN. In **Multiplayer → Host LAN**, select the private network you share.
+1. On the host PC, choose **Multiplayer → Host online**.
 2. For a group of four, choose **4v2 co-op**, then **Create room**. You’ll be on one team against two AI opponents.
-3. Click **Copy message** and share the invitation privately. Guests open the link in Edge or Chrome, pick a clan and click **Join room**.
-4. Check everyone’s seat before you click **Start battle**. Once the match starts, players can only reclaim existing seats. Keep the host’s game open and PC awake.
+3. Choose **Copy code** and share the six characters privately. Each friend opens **Multiplayer** in the Windows app, enters the code, clicks **Join by code**, chooses a clan and clicks **Join room**.
+4. Check everyone’s seat before you click **Start battle**. Once the match starts, players can only reclaim existing seats. After a disconnect, enter the same code on the original PC.
 
 For a competitive second game, try 2v2 on Split River with Open victory enabled. See [Windows requirements and controls](../README.md#play-on-windows) and the [optional browser ZIP](../README.md#other-ways-to-play).
 
@@ -16,7 +16,7 @@ This comparison uses the [Windows feature inventory](FEATURES.md) and prioritize
 - All four friends can share vision, team chat, pings and objectives. Share the invitation with **Copy message** and try the 14 [clan taunts](TAUNTS.md#friends). These tools cover the common [ping actions](https://news.xbox.com/en-us/2021/10/22/age-of-empires-iv-hotkeys-revealed/) and give every player a private marker too.
 - Villagers build the landmarks that advance your age. Davis can pair them, improve his rank and earn Medals by grouping military buildings around his base. His [reference civilization](https://www.ageofempires.com/games/age-of-empires-iv/civilizations/chinese/) emphasizes city planning and dynasties.
 - Check scores and ages with the crown, then open the post-game charts to link a battle or age-up to the changes around it. History keeps up to five reports here. Turn on Coach for local resource and age-up suggestions.
-- Set each computer’s strength and clan in Single Player. In LAN games, all bots share one difficulty. Sandbox and Dev Mode stay local.
+- Set each computer’s strength and clan in Single Player. In multiplayer games, all bots share one difficulty. Sandbox and Dev Mode stay local.
 
 ## Recommended next additions
 

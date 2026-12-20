@@ -119,7 +119,11 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
   }
   let capture
   const document={
-    querySelector:s=>['#view-units canvas','#nickname','#team'].includes(s) ? null : element(s),
+    querySelector(s){
+      if(['#view-units canvas','#team'].includes(s))return null
+      if(['#nickname','#create'].includes(s)&&!element('#setup-controls').innerHTML.includes('id="'+s.slice(1)+'"'))return null
+      return element(s)
+    },
     addEventListener(type,listener,option){if(type==='click'&&option===true)capture=listener}
   }
   const location={href:'file:///Age-of-Mook.html', hash:'', assign(url){this.href=url}}
@@ -185,6 +189,19 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
   capture({target:{closest:id=>id==='#multi'},stopImmediatePropagation(){}})
   assert.doesNotMatch(element('#dialog').innerHTML,/Host-Age-of-Mook\.cmd/)
   assert.match(element('#dialog').innerHTML,/id="lan-start"/)
+  assert.match(element('#dialog').innerHTML,/id="web-play" aria-selected="true">Online/)
+  assert.match(element('#dialog').innerHTML,/id="lan-setup" hidden/)
+  assert.match(element('#dialog').innerHTML,/Join by code/)
+  assert.doesNotMatch(element('#dialog').innerHTML,/separate public edition/)
+  element('#open-online').onclick()
+  const host='https://rooms.mook.invalid/index.html?host#clan=davis&color=a3e635'
+  assert.equal(location.href,host)
+  element('#web-code').value=' h33-p4y '
+  element('#web-connect').onsubmit({preventDefault(){}})
+  const guest='https://rooms.mook.invalid/index.html?room=H33P4Y#clan=davis&color=a3e635'
+  assert.equal(location.href,guest)
+  assert.deepEqual(sent,['fullscreen','quit'],'Online must never start the LAN server')
+  element('#lan-host').onclick()
   element('#lan-picker').hidden=true
   const start=element('#lan-start'), network=element('#lan-network')
   network.replaceChildren=(...options)=>{network.options=options}
@@ -225,4 +242,15 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
   assert.doesNotMatch(element('#app').innerHTML,/Exit game/)
   element('#desktop-quit').onclick()
   assert.equal(sent.at(-1),'home')
+  // The mapped HTTPS page loads the same game at a local WebView2 origin.
+  // It must recognize the invite without reaching the network on page load.
+  for (const href of [host,guest]) {
+    elements.clear()
+    client.runInNewContext({document,location:new URL(href),URL,URLSearchParams,requestAnimationFrame(){},window})
+    assert.match(element('#app').innerHTML,/Back to main menu \(F8\)/)
+    assert.match(element('#setup-controls').innerHTML,href===host?/Create room/:/value="H33P4Y"/)
+    if(href===guest)assert.match(element('#setup-controls').innerHTML,/Join room/)
+    element('#desktop-quit').onclick()
+    assert.equal(sent.at(-1),'home')
+  }
 })

@@ -2,8 +2,8 @@
 
 <p align="center">
   <strong>Seven clans. Three Sacred Sites.</strong><br>
-  <a href="https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.1/Age-of-Mook-0.6.1-Windows-x64.exe"><strong>Download for Windows · 0.6.1</strong></a> ·
-  <a href="#host-a-lan-game">Play with friends</a> ·
+  <a href="https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.2/Age-of-Mook-0.6.2-Windows-x64.exe"><strong>Download for Windows · 0.6.2</strong></a> ·
+  <a href="#play-online">Play with friends</a> ·
   <a href="docs/CLANS.md">Meet the clans</a>
 </p>
 
@@ -18,15 +18,27 @@ Build a town, raise an army and send a monk to steal a Bud Light. Age of Mook is
 
 ## Play on Windows
 
-1. [Download Age-of-Mook-0.6.1-Windows-x64.exe](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.1/Age-of-Mook-0.6.1-Windows-x64.exe) and run it. The installer puts the game in your Windows account’s `%LOCALAPPDATA%` folder, adds a desktop shortcut and starts the game in fullscreen.
+1. [Download Age-of-Mook-0.6.2-Windows-x64.exe](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.2/Age-of-Mook-0.6.2-Windows-x64.exe) and run it. The installer puts the game in your Windows account’s `%LOCALAPPDATA%` folder, adds a desktop shortcut and starts the game in fullscreen.
 2. Choose **Single Player** to practice offline. **Edit AI players** lets you set each computer’s clan and difficulty. Choose **Start battle** for a match or **Sandbox** to experiment with both armies.
-3. To [host friends](#host-a-lan-game), choose **Multiplayer → Host LAN**. If a friend is already hosting, open their invitation in Edge or Chrome.
+3. To [play with friends](#play-online), everyone opens the Windows app and selects **Multiplayer → Online**.
 
 Use **F11** or the fullscreen button to switch between fullscreen and windowed play. **Alt+F4** closes the app. Next time, open **Age of Mook** from your desktop.
 
 **Requirements** · Windows 10 or 11 x64, .NET Framework 4.8 and Microsoft Edge WebView2 Runtime.
 
 **First game?** Turn on **Coach** with the lightbulb. Click the crown to see scores and ages. Press **F9** to change shortcuts.
+
+## Play online
+
+Install **Windows 0.6.2** on each PC. Everyone can play from home over the internet with the desktop app. No separate browser, VPN, port forwarding or account is needed.
+
+1. **Host** — Open **Multiplayer → Host online**, pick your clan and match type, then choose **Create room**. Use **Copy code** or **Copy message** and share it privately with up to five friends.
+2. **Friends** — In **Multiplayer → Online**, paste the six-character code. Choose **Join by code**, pick your clan and select **Join room**.
+3. **Host** — Check the roster and press **Start battle**. For four friends against the computer, try **4v2 co-op**.
+
+If the connection drops, reopen the app on the same PC and enter the same code to reclaim your seat. Press **F8** to return to the local menu. Anyone with the code can join an open lobby. New players cannot enter after the battle starts.
+
+Online play sends player names, match settings, orders and messages to the game service. Waiting rooms expire after an hour of inactivity and battles expire after three hours. Expired rooms become inaccessible and are cleaned up on later requests. Team messages and pings stay separate from replays.
 
 ## Host a LAN game
 
@@ -42,16 +54,13 @@ If a guest can’t connect, check that you selected the same network. Some guest
 
 ## Other ways to play
 
-**Windows browser fallback.** [Download the optional 0.6.1 ZIP](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.1/Age-of-Mook-0.6.1-Windows-x64.zip), choose **Extract All** and keep the **Game** folder beside the launchers. Double-click **Play-Age-of-Mook.cmd** for solo play or **Host-Age-of-Mook.cmd** for LAN. Leave the host window open during play. GitHub’s **Code → Download ZIP** contains source files. The playable downloads are under [Release assets](https://github.com/jakeroth0/age-of-mook/releases/tag/v0.6.1).
+**Windows browser fallback.** [Download the optional 0.6.2 ZIP](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.2/Age-of-Mook-0.6.2-Windows-x64.zip), choose **Extract All** and keep the **Game** folder beside the launchers. Double-click **Play-Age-of-Mook.cmd** for solo play or **Host-Age-of-Mook.cmd** for LAN. Leave the host window open during play. GitHub’s **Code → Download ZIP** contains source files. The playable downloads are under [Release assets](https://github.com/jakeroth0/age-of-mook/releases/tag/v0.6.2).
 
 The Windows downloads include original music and recorded voices and sound effects by [elevenlabs.io](https://elevenlabs.io/) for noncommercial play. Builds from source use the fallback audio by default.
 
-## Play online
+## Browser edition
 
-For internet play without a shared network, open the separate [hosted edition](https://age-of-mook.dampgrass5.chatgpt.site/) and choose **Multiplayer**. That edition has different clans and features.
-
-- **Hosting?** Pick **Host a game**, choose your clan and match settings, then click **Create room**. Send your friends the room code. Start the battle once everyone is in.
-- **Joining?** Pick **Join a game**, choose a clan, enter the six-character code and click **Join room**.
+The [hosted browser game](https://age-of-mook.dampgrass5.chatgpt.site/) uses its own clans, rules and rooms. Use the same edition as your friends. Windows Online codes work only in the installed app.
 
 ## Playing together
 
@@ -86,6 +95,6 @@ See a blue can in a gold ring? Send a monk to bring it back to your Monastery fo
 
 ## Working on the game
 
-Windows 0.6.1 runs the web game inside a C# shell using WebView2. The JavaScript simulation is shared with the browser ZIP. The separate Rust solo edition is unchanged.
+Windows 0.6.2 runs the web game inside a C# shell using WebView2. The JavaScript simulation is shared with the browser ZIP. The separate Rust solo edition is unchanged.
 
 Start with [CONTRIBUTING.md](CONTRIBUTING.md) for build commands and [AGENTS.md](AGENTS.md) for the code map, shared rules and tests. If you find a bug, include your edition, version, clan and the steps that reproduce it.

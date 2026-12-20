@@ -20,9 +20,18 @@ The ZIP supplies the game and the host. A normal source build uses fallback audi
 
 The installer runs without elevation in the current account. It adds desktop and Start menu shortcuts, launches the game and registers an uninstall entry under **Settings → Apps**. Use the installer’s `/S` switch for an unattended install without automatic launch. Uninstall leaves the local player profile and room database intact.
 
+## Online rooms
+
+WebView2 maps `https://rooms.mook.invalid` to the installed `Game/public` folder. It loads the simulation, art and recordings from disk. The mapped page sends HTTPS requests to the desktop endpoint defined in `public/game/online.js`. The file-based menu alone can start a LAN host. Internet play never starts the LAN listener.
+
+The public game service routes `/api/desktop/v1/rooms` to `desktopRequest(env.DB, request)` from `db/desktop.ts`. Bundle that module with esbuild as browser ESM. The D1 migration in `db/desktop.sql` creates separate tables for the desktop protocol. Apply it once on a new service. For a simulation-breaking release, use a fresh protocol version and isolate the new rooms before shipping the client. The browser edition continues to use its own relay and data.
+
+For a local integration check, set `AOM_WEBVIEW2_SDK` to the extracted SDK directory, then run `node --test tests/windows-*.test.mjs tests/desktop*.test.mjs`. Tests use a local database and do not need live player sessions.
+
 ## Check a release
 
 1. Run setup as a standard user. Check the shortcuts, title and fullscreen launch. Test F11 and the on-screen button.
 2. Start an offline battle, check F10, return to the menu and quit. Relaunch with the desktop shortcut.
 3. Choose **Multiplayer → Host LAN → Start hosting**. Choose a private adapter if prompted. Create a room and join it from another device on that network. F8 returns to the local menu. Verify the listener closes when hosting stops.
-4. Verify the uploaded installer and ZIP match the expected SHA-256 digests.
+4. From two PCs on different networks, open **Multiplayer → Online**, host on one PC and join by code on the other. Test Copy code, chat, a team ping and reconnecting from the original PC.
+5. Verify the uploaded installer and ZIP match the expected SHA-256 digests.

@@ -1,4 +1,4 @@
-AGE OF MOOK   /   SEVEN CLANS, FOUR AGES   /   0.6.1
+AGE OF MOOK   /   SEVEN CLANS, FOUR AGES   /   0.6.2
 
 START HERE
 
@@ -179,7 +179,12 @@ Online and LAN multiplayer always use the standard rules.
 
 ONLINE   /   SEPARATE PUBLIC VERSION
 
-The online button opens the public game, which may run an older edition.
+For Windows rooms across different homes, install the .exe on every PC
+from https://github.com/jakeroth0/age-of-mook/releases/latest and choose
+Multiplayer. One player hosts online and shares the six-character code.
+Friends enter it in the app and choose Join by code, then Join room.
+
+The Online button in this ZIP opens a separate public browser edition.
 For this release's features, choose Single Player or host a new LAN room.
 Finish existing matches on the version that started them.
 

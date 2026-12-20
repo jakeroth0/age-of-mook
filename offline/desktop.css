@@ -12,8 +12,9 @@
 #lan-status:empty{display:none}
 
 #internet p{margin:.7rem 0 1.3rem}
+#internet .rejoin-tip{margin:1rem 0 0;font-size:.91rem;color:var(--muted)}
 #open-online{width:100%}
-#web-connect{display:grid;grid-template-columns:1fr auto;gap:1rem;align-items:end}
+#web-connect{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1rem;align-items:end}
 #web-connect button{height:48px}
 @media(max-width:500px){
   #play-options button{font-size:.88rem;padding:8px 4px}

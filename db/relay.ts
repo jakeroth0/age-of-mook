@@ -20,6 +20,7 @@ const missing = "Your seat is no longer in this room.";
 const clock = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
 const page = 100;
 type Data = Record<string, unknown>;
+type Transport = "internet" | "lan" | "desktop";
 const formats = { ffa: [], "2v2": [1, 2], "3v3": [1, 2], "2v2v2": [1, 2, 3], "4v2": [1, 2] };
 type Format = keyof typeof formats;
 type Human = { name: string; autoName?: boolean; faction: string; token: string; ref: string; team?: number; color?: string };
@@ -190,7 +191,7 @@ function pendingSignals(db: D1Database, code: string, after: unknown) {
   }
   if (queue[queue.length - 1].seq > cursor(after)) return queue;
 }
-function visibleSignals(queue: Signal[], lobby: Lobby, pid: number, after: unknown) {
+function visibleSignals(queue: Omit<Signal, "nonce">[], lobby: Lobby, pid: number, after: unknown) {
   const member = lobby.members[pid];
   const now = Date.now();
   const signals = [];
@@ -206,10 +207,51 @@ function visibleSignals(queue: Signal[], lobby: Lobby, pid: number, after: unkno
   return { signals, signalCursor: queue[queue.length - 1].seq };
 }
 
-async function sendSignal(db: D1Database, code: string, token: string, data: Data) {
+// An internet match may use a different worker on every poll. Read the
+// short-lived mailbox in the same D1 batch as the roster or command log,
+// never mixing messages from one roster with permissions from another.
+type Mail = { seq: number; sent: number; sender: string; body: string; lobby: string };
+function inbox(db: D1Database, code: string, after: unknown) {
+  return db.prepare(`SELECT s.seq, s.sent, s.sender, s.body, r.lobby
+    FROM desktop_signals s JOIN rooms r ON r.code=s.code
+    WHERE s.code=? AND s.seq>? AND s.sent>?
+    ORDER BY s.seq DESC LIMIT ?`).bind(code, cursor(after), Date.now() - lifetime, after === "latest" ? 1 : 256);
+}
+function desktopQueue(rows: Mail[]) {
+  if (!rows.length) return;
+  return rows.reverse().map(({ seq, sent, sender, body }) => ({
+    seq, at: sent, sender, ...JSON.parse(body) as Pick<Signal, "event" | "team" | "recipients">
+  }));
+}
+function pruneMail(db: D1Database, now: number) {
+  return db.prepare(`DELETE FROM desktop_signals WHERE seq IN
+    (SELECT seq FROM desktop_signals WHERE sent<=? ORDER BY sent LIMIT 64)`).bind(now - lifetime);
+}
+async function storeSignal(db: D1Database, code: string, revision: number, item: Omit<Signal, "seq">) {
+  const { sender, nonce, at, ...message } = item;
+  // Check the roster revision AND the burst limit at insert time. A kick,
+  // team move or concurrent send cannot race ahead of a stale permission check.
+  const insert = db.prepare(`INSERT INTO desktop_signals(code, sender, nonce, sent, body)
+    SELECT r.code, ?, ?, ?, ? FROM rooms r
+    WHERE r.code=? AND r.revision=? AND r.expires>?
+      AND (SELECT COUNT(*) FROM desktop_signals WHERE code=r.code AND sender=? AND sent>?) < 5
+    ON CONFLICT(code,sender,nonce) DO NOTHING`)
+    .bind(sender, nonce, at, JSON.stringify(message), code, revision, at, sender, at - 4000);
+  // Read back by nonce for a lost POST response or a concurrent retry.
+  const check = db.prepare(`SELECT r.revision, s.seq FROM rooms r LEFT JOIN desktop_signals s
+    ON r.code=s.code AND s.sender=? AND s.nonce=? WHERE r.code=?`).bind(sender, nonce, code);
+  const [, , accepted] = await db.batch<{revision:number; seq:number | null}>([pruneMail(db, at), insert, check]);
+  const row = accepted.results[0];
+  if (!row) throw new Issue(expired, 410);
+  if (row.seq !== null) return reply({ok:true});
+  if (row.revision !== revision) throw new Issue("The team changed. Send again.", 409);
+  throw new Issue("Wait a moment before sending another message.", 429);
+}
+
+async function sendSignal(db: D1Database, code: string, token: string, data: Data, desktop: boolean) {
   const { signal, nonce } = data;
   if (!validUUID(nonce) || !validObject(signal)) throw new Issue("Invalid message.");
-  const row = await db.prepare("SELECT started, lobby FROM rooms WHERE code=? AND expires>?")
+  const row = await db.prepare("SELECT revision, started, lobby FROM rooms WHERE code=? AND expires>?")
     .bind(code, Date.now()).first<Room>();
   if (!row) throw new Issue(expired, 410);
   const lobby: Lobby = JSON.parse(row.lobby);
@@ -217,9 +259,7 @@ async function sendSignal(db: D1Database, code: string, token: string, data: Dat
   if (pid < 0) throw new Issue(missing, 403);
   const me = lobby.members[pid];
   const now = Date.now();
-  let boxes = mailboxes.get(db);
-  if (!boxes) { boxes = new Map(); mailboxes.set(db, boxes); }
-  const queue = (boxes.get(code) ?? []).filter(item => now - item.at < lifetime);
+  const queue = desktop ? [] : (mailboxes.get(db)?.get(code) ?? []).filter(item => now - item.at < lifetime);
   const own = queue.filter(item => item.sender === me.ref);
   // A lost POST reply can be retried with the original nonce, even if the
   // sender has since moved teams or run into the burst limit.
@@ -249,6 +289,9 @@ async function sendSignal(db: D1Database, code: string, token: string, data: Dat
   } else throw new Issue("Unknown message type.");
   const team = scope === "team" ? me.team : undefined;
   const recipients = lobby.members.filter(m => team === undefined || m.team === team).map(m => m.ref);
+  if (desktop) return storeSignal(db, code, row.revision, { nonce, sender:me.ref, recipients, team, at:now, event });
+  let boxes = mailboxes.get(db);
+  if (!boxes) { boxes = new Map(); mailboxes.set(db, boxes); }
   const seq = Math.max(now, (queue[queue.length - 1]?.seq ?? 0) + 1);
   queue.push({ nonce, sender:me.ref, recipients, team, at:now, seq, event });
   boxes.delete(code);
@@ -257,7 +300,8 @@ async function sendSignal(db: D1Database, code: string, token: string, data: Dat
   return reply({ok:true});
 }
 
-async function sync(db: D1Database, code: string, token: string, data: Data, lead: 1 | 3) {
+async function sync(db: D1Database, code: string, token: string, data: Data, transport: Transport) {
+  const lead = transport === "lan" ? 1 : 3;
   if (typeof data.since !== "number" || !Number.isSafeInteger(data.since) || data.since < 0) {
     throw new Issue("Invalid replay position.");
   }
@@ -278,15 +322,19 @@ async function sync(db: D1Database, code: string, token: string, data: Data, lea
   }
   // One SQL snapshot carries both the input stream and its time horizon.
   // A disconnected browser can never run beyond the last confirmed tick.
-  const queue = lead === 1 && pendingSignals(db, code, data.signalAfter);
-  statements.push(db.prepare(`SELECT ${clock}-r.started AS ms, a.seq, a.tick, a.seat, a.body${queue ? ", r.lobby" : ""}
+  const local = transport === "lan" && pendingSignals(db, code, data.signalAfter);
+  const remote = transport === "desktop" && data.signalAfter !== undefined;
+  if (remote) statements.push(inbox(db, code, data.signalAfter));
+  statements.push(db.prepare(`SELECT ${clock}-r.started AS ms, a.seq, a.tick, a.seat, a.body${local ? ", r.lobby" : ""}
     FROM rooms r LEFT JOIN actions a ON a.code=r.code AND a.seq>?
     WHERE r.code=? AND r.started IS NOT NULL AND r.expires>${clock} AND ${seat} IS NOT NULL
     ORDER BY a.seq LIMIT ${page}`).bind(data.since, code, token));
-  const sets = await db.batch<{ ms: number; seq: number | null; tick: number; seat: number; body: string; lobby:string }>(statements);
-  const rows = sets[sets.length - 1].results;
+  const sets = await db.batch<{ ms: number; seq: number | null; tick: number; seat: number; body: string; lobby:string } | Mail>(statements);
+  const rows = sets[sets.length - 1].results as { ms: number; seq: number | null; tick: number; seat: number; body: string; lobby:string }[];
   if (!rows.length) throw new Issue(expired, 410);
-  const lobby: Lobby | undefined = queue ? JSON.parse(rows[0].lobby) : undefined;
+  const mail = remote ? sets[sets.length - 2].results as Mail[] : [];
+  const queue = local || desktopQueue(mail);
+  const lobby: Lobby | undefined = queue ? JSON.parse(local ? rows[0].lobby : mail[0].lobby) : undefined;
   return reply({
     ...(queue && lobby ? visibleSignals(queue, lobby, lobby.members.findIndex(m => m.token === token), data.signalAfter) : {}),
     ms: rows[0].ms, lead,
@@ -297,7 +345,7 @@ async function sync(db: D1Database, code: string, token: string, data: Data, lea
   });
 }
 
-async function create(db: D1Database, token: string, data: Data) {
+async function create(db: D1Database, token: string, data: Data, desktop: boolean) {
   if (typeof data.map !== "string" || !maps.includes(data.map)) throw new Issue("Choose a battlefield.");
   if (typeof data.difficulty !== "string" || !levels.includes(data.difficulty)) throw new Issue("Choose a difficulty.");
   if (typeof data.bots !== "number" || !Number.isInteger(data.bots) || data.bots < 0 || data.bots > 5) throw new Issue("Choose up to five bots.");
@@ -317,6 +365,7 @@ async function create(db: D1Database, token: string, data: Data) {
   // on new room creation, including the associated commands by cascade.
   await db.prepare("DELETE FROM rooms WHERE code IN (SELECT code FROM rooms WHERE expires<? ORDER BY expires LIMIT 4)")
     .bind(Date.now()).run();
+  if (desktop) await pruneMail(db, Date.now()).run();
   for (let i = 0; i < 5; i++) {
     const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => alphabet[b % alphabet.length]).join("");
     const result = await db.prepare("INSERT OR IGNORE INTO rooms(code,expires,lobby) VALUES(?,?,?)")
@@ -326,10 +375,13 @@ async function create(db: D1Database, token: string, data: Data) {
   throw new Issue("Please try creating a room again.", 409);
 }
 
-async function lobbyRequest(db: D1Database, token: string, code: string, data: Data, lan: boolean) {
+async function lobbyRequest(db: D1Database, token: string, code: string, data: Data, transport: Transport) {
   for (let attempt = 0; attempt < 8; attempt++) {
-    const row = await db.prepare("SELECT code, revision, started, lobby FROM rooms WHERE code=? AND expires>?")
-      .bind(code, Date.now()).first<Room>();
+    const read = db.prepare("SELECT code, revision, started, lobby FROM rooms WHERE code=? AND expires>?")
+      .bind(code, Date.now());
+    const remote = transport === "desktop" && data.signalAfter !== undefined && (data.op === "join" || data.op === "lobby");
+    const batch = remote ? await db.batch<Room | Mail>([read, inbox(db, code, data.signalAfter)]) : undefined;
+    const row = batch ? batch[0].results[0] as Room | undefined : await read.first<Room>();
     if (!row) throw new Issue(data.op === "join" ? "Room not found. Check the code." : expired, 404);
     const lobby: Lobby = JSON.parse(row.lobby);
     let pid = lobby.members.findIndex(m => m.token === token);
@@ -348,7 +400,8 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
     } else if (pid === -1) {
       throw new Issue(missing, 403);
     } else if (data.op === "join" || data.op === "lobby") {
-      const queue = lan && pendingSignals(db, code, data.signalAfter);
+      const queue = batch ? desktopQueue(batch[1].results as Mail[]) :
+        transport === "lan" && pendingSignals(db, code, data.signalAfter);
       const room = info(code, lobby, pid, started !== null);
       if (!queue) return reply(room);
       // A tab rejoining a running game starts at the live edge. The command
@@ -400,7 +453,7 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
   throw new Issue("The lobby changed. Please try again.", 409);
 }
 
-export async function relay(db: D1Database | undefined, request: Request, transport: "internet" | "lan" = "internet") {
+export async function relay(db: D1Database | undefined, request: Request, transport: Transport = "internet") {
   try {
     if (!db) throw new Issue("Online rooms are unavailable.", 503);
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new Issue("Expected JSON.");
@@ -408,12 +461,15 @@ export async function relay(db: D1Database | undefined, request: Request, transp
     const text = await request.text();
     if (text.length > 16384) throw new Issue("Request too large.", 413);
     const data: unknown = JSON.parse(text);
+    if (transport === "desktop" && (!validObject(data) || data.protocol !== 1)) {
+      throw new Issue("Update Age of Mook for Windows to the latest version, then try again.", 426);
+    }
     if (!validObject(data) || !validUUID(data.token)) throw new Issue("Invalid player session.");
-    if (data.op === "create") return await create(db, data.token, data);
+    if (data.op === "create") return await create(db, data.token, data, transport === "desktop");
     if (typeof data.code !== "string" || !/^[A-Z0-9]{6}$/.test(data.code)) throw new Issue("Enter the six-character room code.");
-    if (data.op === "sync") return await sync(db, data.code, data.token, data, transport === "lan" ? 1 : 3);
-    if (data.op === "signal" && transport === "lan") return await sendSignal(db, data.code, data.token, data);
-    return await lobbyRequest(db, data.token, data.code, data, transport === "lan");
+    if (data.op === "sync") return await sync(db, data.code, data.token, data, transport);
+    if (data.op === "signal" && transport !== "internet") return await sendSignal(db, data.code, data.token, data, transport === "desktop");
+    return await lobbyRequest(db, data.token, data.code, data, transport);
   } catch (e) {
     if (e instanceof Issue) return reply({ error: e.message }, e.status);
     if (e instanceof SyntaxError) return reply({ error: "Invalid room request." }, 400);

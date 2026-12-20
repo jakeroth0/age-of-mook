@@ -2,14 +2,40 @@
 // computer. Every seat runs the same simulation, even after a page reload.
 import { createGame, command, tick } from './sim.js'
 
-const key = 'aom.room.v1'
+// WebView2 maps this origin to the bundled game files. Only that origin
+// contacts the desktop service. LAN and browser games stay same-origin.
+export const desktopRooms = 'https://rooms.mook.invalid'
+export const appOnline = globalThis.location?.origin === desktopRooms
+const endpoint = appOnline
+  ? 'https://age-of-mook.dampgrass5.chatgpt.site/api/desktop/v1/rooms'
+  : '/api/rooms'
+
+export function inviteText(code, message) {
+  // The mapped origin is local to WebView2, so it is never an invite URL.
+  if (appOnline) return message
+    ? 'Join my Age of Mook game! In the Windows game, open Multiplayer → Online. Enter '+code+' and choose Join by code. Pick your clan and click Join room.'
+    : code
+  const url = new URL(location.href)
+  url.search = url.hash = ''
+  url.searchParams.set('room',code)
+  const privateHost = url.protocol === 'http:' && url.port === '8080'
+  return message ? 'Join my Age of Mook game! '+(privateHost?'Connect to our Wi-Fi or shared private VPN. ':'')+
+    'Open this link in Edge or Chrome, pick a clan and click Join room. No install needed. '+url.href : url.href
+}
+
+// A Windows restart should not cost a player their seat. Keep just the
+// confirmed seat between launches, isolated from LAN and browser tokens.
+const key = appOnline ? 'aom.desktop.room.v1' : 'aom.room.v1'
 const legacyKey = 'mookwars.room.v1'
+const roomStorage = suffix => appOnline && !suffix ? localStorage : sessionStorage
 function readSession(suffix = '') {
-  return sessionStorage.getItem(key + suffix) ?? sessionStorage.getItem(legacyKey + suffix)
+  const store = roomStorage(suffix)
+  return store.getItem(key + suffix) ?? (appOnline ? null : store.getItem(legacyKey + suffix))
 }
 function clearSession(suffix = '') {
-  sessionStorage.removeItem(key + suffix)
-  sessionStorage.removeItem(legacyKey + suffix)
+  const store = roomStorage(suffix)
+  store.removeItem(key + suffix)
+  if (!appOnline) store.removeItem(legacyKey + suffix)
 }
 const zero = () => {}
 function nonce() {
@@ -38,7 +64,7 @@ function joinToken(code) {
   try { token ||= readSession(suffix) } catch {}
   token ||= nonce()
   joining.set(code, token)
-  try { sessionStorage.setItem(key + suffix, token) } catch {}
+  try { roomStorage(suffix).setItem(key + suffix, token) } catch {}
   return token
 }
 function finishJoin(code, token) {
@@ -52,16 +78,19 @@ async function post(payload) {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 6500)
   try {
-    response = await fetch('/api/rooms', {
+    response = await fetch(endpoint, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      cache: 'no-store', body: JSON.stringify(payload), signal: controller.signal
+      ...(appOnline ? { credentials:'omit', redirect:'error', referrerPolicy:'no-referrer' } : {}),
+      cache: 'no-store', body: JSON.stringify(appOnline ? { ...payload, protocol:1 } : payload), signal: controller.signal
     })
     data = await response.json()
   } catch {
+    if (appOnline) throw new Error('Cannot reach online rooms. Check your internet connection and try again.')
     throw new Error('Cannot reach the game server. Check your connection and try again.')
   } finally { clearTimeout(timeout) }
   if (!response.ok) {
-    const error = new Error(data.error || 'Room unavailable. Please try again.')
+    const error = new Error(data?.error || (response.status === 426
+      ? 'Update Age of Mook from GitHub to play online.' : 'Room unavailable. Please try again.'))
     error.status = response.status
     throw error
   }
@@ -84,13 +113,13 @@ export async function connect({
       signalAfter:'latest'
     })
   } catch (error) {
-    if ([400, 403, 404, 409, 410].includes(error.status)) finishJoin(code, token)
+    if ([400, 403, 404, 409, 410, 426].includes(error.status)) finishJoin(code, token)
     if ([403, 404, 410].includes(error.status)) forget(token)
     throw error
   }
   code = first.code
   finishJoin(code, token)
-  try { sessionStorage.setItem(key, JSON.stringify({ code, token })) } catch {}
+  try { roomStorage().setItem(key, JSON.stringify({ code, token })) } catch {}
   const request = (op, details) => post({ op, token, code, ...details })
 
   let room, game, lastLobby, timer, stopped = false, busy = false, generation = 0
@@ -268,7 +297,7 @@ export async function connect({
       if (game && pending && [400, 413].includes(error.status)) {
         pending = null
         onError(error.message)
-      } else if ([400, 403, 404, 410].includes(error.status)) {
+      } else if ([400, 403, 404, 410, 426].includes(error.status)) {
         close()
         onError(error.message, true)
       } else {

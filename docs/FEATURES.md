@@ -1,6 +1,6 @@
-# Age of Mook · Windows 0.6.1 feature guide
+# Age of Mook · Windows 0.6.2 feature guide
 
-[Download the Windows installer](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.1/Age-of-Mook-0.6.1-Windows-x64.exe). Run it on Windows 10 or 11 x64 with .NET Framework 4.8 and Microsoft Edge WebView2 Runtime. It installs in your account’s `%LOCALAPPDATA%` folder, creates a desktop shortcut and launches the game in fullscreen.
+[Download the Windows installer](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.2/Age-of-Mook-0.6.2-Windows-x64.exe). Run it on Windows 10 or 11 x64 with .NET Framework 4.8 and Microsoft Edge WebView2 Runtime. It installs in your account’s `%LOCALAPPDATA%` folder, creates a desktop shortcut and launches the game in fullscreen.
 
 Use **F11** or the fullscreen button to toggle fullscreen in the app, or **Alt+F4** to exit.
 
@@ -9,13 +9,15 @@ Use **F11** or the fullscreen button to toggle fullscreen in the app, or **Alt+F
 | Beginner coach | Click the lightbulb or open the battle menu. Coach suggests resource assignments, housing and age-ups. Its button can select a villager or show a choice. You give all orders. Click X to dismiss a suggestion for one minute. |
 | Live standings | Click the crown. Player colors and ages match the end report. The setting saves locally. Each resource earned adds 0.1 point, rounded down across all income. Population adds 5 per slot, kills and completed buildings 10 each, technologies 15, enemy buildings destroyed 30, age advances 50. Score does not decide victory. |
 
-The Windows app embeds the web game in a C# shell using WebView2. The [optional browser ZIP](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.1/Age-of-Mook-0.6.1-Windows-x64.zip) uses the same JavaScript simulation. The separate Rust solo game is unchanged. The hosted online edition has its own features. This guide uses Age of Empires IV as a reference for common strategy game features and quality-of-life tools.
+The Windows app embeds the web game in a C# shell using WebView2. The [optional browser ZIP](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.2/Age-of-Mook-0.6.2-Windows-x64.zip) uses the same JavaScript simulation. The separate Rust solo game is unchanged. The hosted online edition has its own features. This guide uses Age of Empires IV as a reference for common strategy game features and quality-of-life tools.
 
 **Included** means you can use the feature in this edition. **Partial** means there are limits or different rules. **Unavailable** means the feature is absent from this release. All keys below are Age of Mook defaults.
 
 ## Get everyone into a game
 
-Choose **Multiplayer → Host LAN** and select the private network shared with your friends. Pick a clan and match type, then click **Create room** and **Copy message**. Send the invitation privately. Guests on the same network or private VPN open the link in Edge or Chrome, choose a clan and click **Join room**. Check teams and click **Start battle**. Keep the host app open and the PC awake.
+In the Windows app, choose **Multiplayer → Host online**, then **Create room**. Share the six characters using **Copy code**. Friends open **Multiplayer** in the same Windows version, enter the code, press **Join by code** and pick **Join room**. Check teams and press **Start battle**. You can all play from different networks.
+
+For a LAN game, choose **Multiplayer → Host LAN** and select the private network shared with your friends. Pick a clan and match type, then click **Create room** and **Copy message**. Send the invitation privately. Guests on the same network or private VPN open the link in Edge or Chrome, choose a clan and click **Join room**. Check teams and click **Start battle**. Keep the host app open and the PC awake.
 
 Using the optional ZIP? Extract it first, then run `Host-Age-of-Mook.cmd` and leave the host window open. See the [ZIP launcher and network instructions](../offline/README.txt).
 
@@ -23,12 +25,12 @@ Using the optional ZIP? Extract it first, then run `Host-Age-of-Mook.cmd` and le
 | --- | --- | --- |
 | Single Player | Included | Play offline from the desktop shortcut. Choose one to five bots. **Edit AI players** lets you choose a clan and Easy, Standard or Hard separately for each opponent or teammate. |
 | Sandbox | Included | Pick a map and clans in Single Player. **Sandbox** starts frozen with AI off and the map revealed. Place either side’s units or buildings, give resources, advance ages, heal armies or toggle AI and fog. Use **Run**, **Freeze** or **+1s**. Town Centers are protected and practice stays out of History. |
-| Invitations | Included | Any Windows player with the app or ZIP can host. **Copy message** includes joining instructions. **Copy invite link** gives the room URL alone. Guests can join in a browser without installing the game. |
+| Invitations | Included | Windows Online uses **Copy code** or **Copy message**. LAN hosts can share a link to open in a browser on the same network. |
 | Custom games and co-op | Included | Play a duel, free-for-all, 2v2, 3v3, three teams of two or **4v2 co-op**. In 4v2 up to four friends play together against two computer rivals. Computers fill any remaining team seats. The host picks the bot count in free-for-all. |
 | Lobby and teams | Included | Choose a name, clan, army color and team. The host can swap or remove players before starting. |
 | Player count and connectivity | Partial | Up to six players including the host. No 4v4, console cross-play, public server browser or automatic matchmaking. |
 | Maps | Included | Pick Drillfield, Duck Pond, Stadium Woods, Green Valley, Split River or The Isles. Each uses an 80 × 80 grid. |
-| Rejoining and pausing | Partial | Refresh the original tab and choose **Rejoin** to recover a seat. No new players mid-match. Solo menus pause play. LAN games continue through menus and disconnects. Leaving via the menu surrenders. |
+| Rejoining and pausing | Partial | Enter the same Windows code on the original PC after a disconnect. On LAN, refresh the original tab and choose **Rejoin**. No new players mid-match. Solo menus pause play. Multiplayer games continue through menus and disconnects. Leaving via the menu surrenders. |
 | Learning and challenges | Partial | Use **How to play**, **View roster**, the tech tree and three deeds per clan. No historical campaigns, scripted tutorial missions or medal challenges. |
 | Additional modes | Unavailable | No Nomad, Empire Wars or ranked seasons. |
 | Online competition | Unavailable | No account parties, map vetoes, skill ratings or leaderboards. |
@@ -117,6 +119,6 @@ Press `F9` in battle or choose **How to play → Controls → Hotkeys** before s
 | Key remapping | Included | Change named actions, training and construction grid slots, team and all chat, pings, and last event. Numbered control groups, camera bookmarks, panning and escape controls keep their fixed combinations. See the [key list](../public/game/keymap.js). |
 | Input and visual cues | Included | Mouse, keyboard and touch controls, fullscreen, selectable army colors, labeled ping icons and chart lines with different dash patterns. |
 | Audio and reading support | Partial | Sound, music, unit voices, ping sounds and taunt controls. No dedicated menu narration, general chat reader, high-contrast mode or configurable interface text size. |
-| Editing and mods | Partial | **Dev Mode** tunes balance in skirmishes and Sandbox. Compare matchups, try examples, review edits, save named presets or exchange codes. LAN matches always use standard rules. No map editor, custom multiplayer rules editor or mod marketplace. |
+| Editing and mods | Partial | **Dev Mode** tunes balance in skirmishes and Sandbox. Compare matchups, try examples, review edits, save named presets or exchange codes. Multiplayer matches always use standard rules. No map editor, custom multiplayer rules editor or mod marketplace. |
 
 AoE IV documents [remappable keys](https://support.ageofempires.com/hc/en-us/articles/7473968190356-Fully-Remappable-Keys), [accessibility options](https://www.ageofempires.com/age-iv-accessibility/) and [mod types and the Content Editor](https://support.ageofempires.com/hc/en-us/articles/4417116886932-Introduction-to-Age-of-Empires-IV-Mods).

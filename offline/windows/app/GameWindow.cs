@@ -14,7 +14,9 @@ using Microsoft.Web.WebView2.WinForms;
 namespace AgeOfMook {
     sealed class GameWindow : Form {
         const string Product = "Age of Mook";
-        const string OnlineSite = "https://age-of-mook.dampgrass5.chatgpt.site/";
+        const string OnlineHost = "rooms.mook.invalid";
+        const string OnlineOrigin = "https://" + OnlineHost;
+        const string OnlinePage = OnlineOrigin + "/index.html";
         static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
         static readonly string Home = new Uri(Path.Combine(Root, "Age-of-Mook.html")).AbsoluteUri;
         static readonly string Profile = Path.Combine(Environment.GetFolderPath(
@@ -87,7 +89,12 @@ namespace AgeOfMook {
                 web.Settings.IsPasswordAutosaveEnabled = false;
                 web.Settings.IsGeneralAutofillEnabled = false;
                 web.Settings.IsBuiltInErrorPageEnabled = false;
+                // Online games use the installed client. Only room data goes
+                // to the internet relay. Never map the host runtime or profile.
+                web.SetVirtualHostNameToFolderMapping(OnlineHost, Path.Combine(Root, "Game", "public"),
+                    CoreWebView2HostResourceAccessKind.Deny);
                 web.NewWindowRequested += (s,a) => a.Handled = true;
+                web.FrameNavigationStarting += (s,a) => a.Cancel = true;
                 web.DownloadStarting += (s,a) => a.Cancel = true;
                 web.PermissionRequested += (s,a) => a.State = CoreWebView2PermissionState.Deny;
                 web.NavigationStarting += Navigation;
@@ -105,7 +112,7 @@ namespace AgeOfMook {
                         window.addEventListener('keydown', e => {
                             const key = e.code && e.code !== 'Unidentified' ? e.code : e.key;
                             const toggle = key === 'F11' || (e.altKey && e.key === 'Enter');
-                            const home = key === 'F8' && location.protocol === 'http:';
+                            const home = key === 'F8' && (location.protocol === 'http:' || location.protocol === 'https:');
                             if (!toggle && !home) return;
                             e.preventDefault();
                             e.stopImmediatePropagation();
@@ -200,23 +207,34 @@ namespace AgeOfMook {
                 (a[0] == 100 && a[1] >= 64 && a[1] <= 127);
         }
 
-        // The only privileged page is our own embedded menu. A LAN host may
-        // serve its game, but may never start a process, browse files, or
-        // forward the player to a second network origin.
+        internal static bool CanOpenOnline(string address, bool fromMenu, string currentRoom) {
+            // A room drops its query and hash after joining. A refresh there
+            // is valid, but starting online from a LAN page is never valid.
+            if (currentRoom == OnlineOrigin) {
+                if (address == OnlinePage) return true;
+            } else if (!fromMenu || currentRoom != null) return false;
+            return address.StartsWith(OnlinePage + "?", StringComparison.Ordinal) &&
+                Regex.IsMatch(address.Substring(OnlinePage.Length),
+                    @"^\?(?:host|room=[A-Z0-9]{6})(?:#clan=[a-z]{1,32}(?:&color=[0-9a-fA-F]{6})?)?\z");
+        }
+
+        // Only the embedded menu may start a LAN process. Neither kind of
+        // room may forward players to an arbitrary site or open local files.
         void Navigation(object sender, CoreWebView2NavigationStartingEventArgs e) {
             Uri uri;
+            if (e.IsRedirected) { e.Cancel = true; return; }
             if (e.Uri == Home && (roomOrigin == null || navigatingHome)) {
                 navigatingHome = false;
                 roomOrigin = null;
                 return;
             }
             e.Cancel = true;
-            if (e.IsRedirected || !Uri.TryCreate(e.Uri,UriKind.Absolute,out uri)) return;
+            if (!Uri.TryCreate(e.Uri,UriKind.Absolute,out uri)) return;
             bool menu = web.Source == Home && roomOrigin == null;
-            if (menu && (e.Uri == OnlineSite+"#multiplayer" ||
-                (e.Uri.StartsWith(OnlineSite+"?room=",StringComparison.Ordinal) &&
-                 Regex.IsMatch(uri.Query,@"^\?room=[A-Z0-9]{6}$") && uri.Fragment == ""))) {
-                Later(() => Browse(uri.AbsoluteUri));
+            if (CanOpenOnline(e.Uri,menu,roomOrigin)) {
+                if (menu) StopHost();
+                roomOrigin = OnlineOrigin;
+                e.Cancel = false;
                 return;
             }
             if (!IsPrivateRoom(uri)) return;
@@ -232,11 +250,13 @@ namespace AgeOfMook {
 
         void Loaded(object sender, CoreWebView2NavigationCompletedEventArgs e) {
             if (closing || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
-            if (!e.IsSuccess) {
+            if (!e.IsSuccess || e.HttpStatusCode >= 400) {
                 Later(() => {
                     if (roomOrigin == null) Failure("Could not load Age-of-Mook.html. Please reinstall the game.");
                     else {
-                        MessageBox.Show(this,"Could not reach the room. Check the invite, shared network and host.",Product);
+                        MessageBox.Show(this,roomOrigin == OnlineOrigin
+                            ? "Could not load the installed multiplayer files. Please reinstall Age of Mook."
+                            : "Could not reach the room. Check the invite, shared network and host.",Product);
                         GoHome(false);
                     }
                 });
@@ -290,6 +310,7 @@ namespace AgeOfMook {
 
         async void HostOutput(string line) {
             if (closing) return;
+            var owner = server;
             if (line == null) { HostError("The LAN host closed. Try starting it again."); return; }
             try {
                 var response = json.Deserialize<HostResponse>(line);
@@ -301,7 +322,6 @@ namespace AgeOfMook {
                     var url = new Uri(response.url);
                     if (!IsPrivateRoom(url) || url.Query != "?host")
                         throw new InvalidDataException("Unexpected host address.");
-                    var owner = server;
                     string selection = json.Deserialize<string>(await web.ExecuteScriptAsync(
                         "typeof window.mookHostSelection === 'function' ? window.mookHostSelection() : ''"));
                     if (closing || owner != server || web.Source != Home) return;
@@ -311,7 +331,7 @@ namespace AgeOfMook {
                     web.Navigate(url.AbsoluteUri + selection);
                 }
             } catch (Exception ex) {
-                if (!closing) HostError("Could not start hosting. " + ex.Message);
+                if (!closing && owner == server) HostError("Could not start hosting. " + ex.Message);
             }
         }
 
@@ -353,7 +373,7 @@ namespace AgeOfMook {
         }
 
         void GoHome(bool confirm) {
-            if (closing || (confirm && !ConfirmLeave())) return;
+            if (closing || navigatingHome || roomOrigin == null || (confirm && !ConfirmLeave())) return;
             StopHost();
             navigatingHome = true;
             web.Navigate(Home);
