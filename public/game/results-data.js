@@ -1,4 +1,5 @@
 import { ARMIES, PALETTE } from './colors.js'
+import { playerScore } from './score.js'
 // Reports are derived locally on every replay, including reconnects. Keep them
 // separate from game state, orders, fog, and the simulation's random sequence.
 const logs = new WeakMap()
@@ -112,7 +113,7 @@ function snapshot(g) {
       kills:p.kills,lost:r.lost,razed:p.buildings,relics:p.relics,
       gathered,earned:gathered+r.trade+r.bonus+r.stolen,
       stock:p.food+p.gold,
-      food:r.food,gold:r.gold,trade:r.trade,upgrades:r.upgrades
+      food:r.food,gold:r.gold,trade:r.trade,upgrades:r.upgrades,score:playerScore(p,r)
     }
   })
   for (const e of g.entities) {
@@ -160,8 +161,9 @@ export function reportPlayers(g,player,lineup) {
 // connection, command or session object. Numeric vectors keep 5 games small.
 const storageKey='aom.browser.reports.v1'
 const saved=new WeakSet()
-const stats=['pop','workers','army','structures','age','kills','lost','razed','relics',
+const legacyStats=['pop','workers','army','structures','age','kills','lost','razed','relics',
   'gathered','earned','stock','food','gold','trade','upgrades']
+const stats=[...legacyStats,'score']
 const totals=['units','troops','lost','razed','completed','damage','powers','spells','deposits','peak','bonus','stolen']
 const pack=(row,keys)=>keys.map(key=>row[key])
 function unpack(values,keys){
@@ -196,11 +198,14 @@ function decode({date,map,format,winner,local,online,players,points,field}){
   if(!valid(date)||date>8.64e15||!word(map)||!['ffa','2v2','3v3','2v2v2','4v2'].includes(format)||
     !Array.isArray(players)||players.length<2||players.length>6||!index(local,players.length)||
     !(winner===-1||index(winner,players.length))||!Array.isArray(points)||!points.length||points.length>361)return
+  // Older reports never tracked cumulative construction per sample, so we
+  // can't recover historical scores. Use one consistent row width per game.
+  const keys=points[0]?.[1]?.length===legacyStats.length?legacyStats:stats
   let prev=-1
   const series=points.map(([tick,...rows])=>{
     if(!valid(tick)||tick<=prev||rows.length!==players.length)throw Error('Invalid time')
     prev=tick
-    return {tick,rows:rows.map(row=>unpack(row,stats))}
+    return {tick,rows:rows.map(row=>unpack(row,keys))}
   })
   const rows=players.map(({name,faction,color,team,bot,deeds,paths,ages,events,counts},id)=>{
     if(typeof name!=='string'||name.length>80||!word(faction)||!Object.hasOwn(ARMIES,faction)||

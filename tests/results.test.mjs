@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createGame, command, tick, TYPES } from '../public/game/sim.js'
 import { counters, timeline, sampleReport, reportPlayers,saveReport,readReports,clearReports } from '../public/game/results-data.js'
 import { battleReport, reportCasualty, incomeRate, battleWindow } from '../public/game/results-data.js'
+import { playerScore, scoreBreakdown } from '../public/game/score.js'
 
 const match=(n=2)=>createGame({seed:42,format:n===6?'3v3':'ffa',players:
   ['mooks','davis','husky','josh','burd','mooch'].slice(0,n).map(faction=>({name:faction,faction}))})
@@ -153,13 +154,53 @@ test('long games decimate old points while retaining the start and exact ending'
   assert.ok(history.every((v,i)=>!i||v.tick>history[i-1].tick))
 })
 
-test('history retains the five most recent finished reports once, no chat, tokens or unrelated storage',t=>{
+function reportStorage(t){
   const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
   const storage=new Map([['other','kept']])
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
     getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)
   }})
   t.after(()=>{if(original)Object.defineProperty(globalThis,'localStorage',original);else delete globalThis.localStorage})
+  return storage
+}
+
+test('score samples match the HUD at each tick and archived categories sum to the final score',t=>{
+  const storage=reportStorage(t)
+  const g=match(),p=g.players[0],r=counters(p)
+  const scores=()=>g.players.map(player=>playerScore(player,counters(player)))
+  const opening=scores()
+  Object.assign(p,{kills:3,buildings:1,age:2})
+  Object.assign(r,{upgrades:2,completed:4,razed:3,food:105,gold:42,bonus:5,trade:14,stolen:2})
+  g.tick=50
+  sampleReport(g)
+  const midway=scores()
+  assert.deepEqual(scoreBreakdown(p,r),{military:60,economy:16,technology:80,society:70,total:226})
+  g.tick=53
+  r.completed++
+  issue(g,1,{kind:'surrender'})
+  const points=timeline(g)
+  assert.deepEqual(points.map(s=>s.rows.map(row=>row.score)),[opening,midway,scores()])
+  assert.equal(saveReport(g,p,false,points),true)
+  const [report]=readReports()
+  assert.deepEqual(report.points,points)
+  const expected={military:60,economy:16,technology:80,society:80,total:236}
+  assert.deepEqual(scoreBreakdown(report.p,report.rows[0].u),expected)
+
+  const key=Array.from(storage.keys()).find(k=>k!=='other')
+  const items=JSON.parse(storage.get(key))
+  const vectors=items[0].points.flatMap(point=>point.slice(1))
+  vectors[0].pop()
+  storage.set(key,JSON.stringify(items))
+  assert.deepEqual(readReports(),[]) // A mix of old and new widths is invalid.
+  for(const vector of vectors.slice(1))vector.pop()
+  storage.set(key,JSON.stringify(items))
+  const [legacy]=readReports()
+  assert.ok(legacy.points.every(s=>s.rows.every(row=>row.score===undefined)))
+  assert.deepEqual(scoreBreakdown(legacy.p,legacy.rows[0].u),expected)
+})
+
+test('history retains the five most recent finished reports once, no chat, tokens or unrelated storage',t=>{
+  const storage=reportStorage(t)
   for(let i=1;i<=6;i++){
     const g=match(6),p=g.players[2]
     p.token='private-test-token'

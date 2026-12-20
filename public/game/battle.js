@@ -1,5 +1,6 @@
 import {queueStacks,queueSummary} from './queue-view.js'
 import {QUEUE_LIMIT} from './queue-limit.js'
+import {canRally} from './orders.js'
 import {openSettings,menuNavigation} from './settings.js'
 import {preferences,setControl} from './preferences.js'
 import {colorView,toggleTeamColors} from './colors.js'
@@ -34,7 +35,7 @@ import {isSandbox} from './sandbox.js'
 import {sandboxTools} from './sandbox-ui.js'
 import {openTree} from './tree-ui.js'
 import {PATHS} from './paths.js'
-import {wallTiles,nextWallStart,capacity} from './defenses.js'
+import {capacity} from './defenses.js'
 import {farmer} from './harvest.js'
 import {monumentError} from './objectives.js'
 import {victoryText,victoryTracker,victoryStyle} from './victory-ui.js'
@@ -263,7 +264,7 @@ export function battle(g,pid,session,exit,retry){
   const pointers=new Map(),keys=new Set()
   let grid='',following=false,lastEvent=null,lastRelics=p.relics
   const producers=()=>at().filter(e=>e.p===pid&&building(e)&&e.progress===1&&TYPES[e.type].trains.length)
-  const rallyEligible=b=>b.type!=='school'?TYPES[b.type].trains.some(t=>TYPES[t].kind==='unit'):true
+  const rallyEligible=b=>canRally(b,pid,TYPES)
   const arriving=b=>g.entities.some(u=>u.order?.kind==='shelter'&&u.order.target===b.id)
   const canRelease=b=>b?.type==='keep'&&b.p===pid&&(seats(b)||arriving(b))
   const schoolCount=()=>mine().filter(b=>b.type==='school'&&b.hp>0).length
@@ -483,7 +484,7 @@ export function battle(g,pid,session,exit,retry){
       return
     }
     if(mode==='power'){issue({kind:'power',x:pos.x,y:pos.y},pos,'power');return}
-    const rallySites=mode==='rally'||!ids.length?producers().filter(rallyEligible):[]
+    const rallySites=mode==='rally'||!ids.length?at().filter(rallyEligible):[]
     if(rallySites.length){
       for(const b of rallySites){
         const cmd={kind:'rally',id:b.id,x,y}
@@ -503,12 +504,14 @@ export function battle(g,pid,session,exit,retry){
       // Preview and click share the same snapped site, cost and rejection reason.
       // In LAN play the host still validates the original order independently.
       if(pos.x<0||pos.y<0||pos.x>=80||pos.y>=80){notice('Choose a site inside the map.');return}
-      if(ui.wallAnchor){
-        ui.wallStart=nextWallStart(ui.wallAnchor,{x,y})
-        if(!ui.wallStart)return
-      }
+      if(ui.wallAnchor)ui.wallStart=ui.wallAnchor
       const plan=placementInfo(g,pid,{...ui,mouse:{x,y},append},vision(g,pid))
       if(plan.reason){notice(plan.reason);sfx('cancel');return}
+      if(plan.anchor){
+        ui.wallAnchor={x:plan.point.x,y:plan.point.y}
+        ui.marker={...ui.wallAnchor,time:performance.now(),color:'#8ce8ef'}
+        return
+      }
       const from=lineBuild(type)&&ui.wallStart
       const cmd=from?{kind:'build',type,ids,x:from.x,y:from.y,x2:x,y2:y,append}
                     :{kind:'build',type,ids,x:plan.snapped?plan.point.x:x,y:plan.snapped?plan.point.y:y,append}
@@ -882,7 +885,7 @@ export function battle(g,pid,session,exit,retry){
       refresh()
       notice(byTeam?'Team colors':'Unique player colors',1500)
     },
-    onBuildingKeys:facilities.bind,canRally:()=>producers().some(rallyEligible),
+    onBuildingKeys:facilities.bind,canRally:()=>at().some(rallyEligible),
     siteStudy(slot){
       const button=orders.querySelector('.site-grid [data-study][data-cell="'+slot+'"]')
       if(!button)return false
@@ -1129,7 +1132,7 @@ export function battle(g,pid,session,exit,retry){
     if(e.p!==pid)return '<p class="empty-state">'+esc(instruction(e)||'')+'</p>'
     if(building(e)){
       if(isLandmark(e.type))return e.progress<1?cmdButton('abandon')+cmdButton('landmark'):cmdButton('landmark')
-      if(e.progress<1)return '<p class="empty-state">Send villagers to finish construction.</p>'
+      if(e.progress<1)return rallyEligible(e)?cmdButton('rally'):'<p class="empty-state">Send villagers to finish construction.</p>'
       const troops=militaryGrid(at(),p.faction)
       const opts=(troops?.units||TYPES[e.type].trains).filter(t=>{
         if(t==='planeswalker')return p.faction==='husky'
@@ -1205,13 +1208,8 @@ export function battle(g,pid,session,exit,retry){
       return 'Choose '+target+' to build beside it and gather, or select clear ground'
     }
     if(mode==='build'&&lineBuild(ui.build)){
-      if(!ui.wallStart||!ui.mouse)return 'Shift-click corners to connect a wall · Drag for a line'
-      const tiles=wallTiles(ui.wallStart.x,ui.wallStart.y,ui.mouse.x,ui.mouse.y)
-      if(!tiles.length)return 'Shorten the wall to 24 sections or fewer'
-      const price=Object.entries(cost(p,ui.build)).filter(([,v])=>v>0)
-      const total=price.map(([k,v])=>v*tiles.length+' '+resource(k)).join(' · ')
-      return tiles.length+' section'+(tiles.length===1?'':'s')+' · '+total+
-        (price.some(([k,v])=>p[k]<v*tiles.length)?' · Short on supplies':'')
+      return ui.wallAnchor?'Click the next corner · Shift to continue · Esc to cancel':
+        'Drag a line or Shift-click corners · Blue tiles already block troops'
     }
     if(mode==='build'&&gateBase[ui.build])return 'Replace a finished '+TYPES[gateBase[ui.build]].name.toLowerCase()+' or place a gate on clear ground'
     if(mode==='build')return 'Place '+TYPES[ui.build].name+' · Shift-click to repeat on nearest clear ground'
@@ -1240,6 +1238,7 @@ export function battle(g,pid,session,exit,retry){
         return e.progress<1?'Right-click with villagers to finish '+plan.name:plan.name+' · '+plan.desc
       }
       if(e.type==='farm'&&e.progress<1)return 'One villager plants the field and stays to grow food'
+      if(e.progress<1&&rallyEligible(e))return touch()?'Tap Rally to choose where new units go':'Right-click a destination now to rally new units'
       if(e.progress<1)return touch()?'Tap with villagers selected to build faster':'Right-click with villagers to build faster'
       if(e.type==='tower'||e.type==='castle')return e.hp<e.maxHp?'Right-click with villagers to repair damage':'Select a villager to extend your defenses'
       if(gatheringSites[e.type])return '+'+(e.upgraded?30:15)+'% '+(e.type==='mine'?money.ticker:resource(gatheringSites[e.type]))+' within 7 tiles · Bonuses do not stack'
@@ -1345,7 +1344,7 @@ export function battle(g,pid,session,exit,retry){
         const counts={}
         for(const u of list){const key=u.variant||u.type;counts[key]=1+(counts[key]||0)}
         queue=Object.entries(counts).map(([k,v])=>v+' '+myName(k)).join(' · ')
-      }else if(e.progress<1)queue='Building · '+Math.floor(e.progress*100)+'%'
+      }else if(e.progress<1)queue='Building · '+Math.floor(e.progress*100)+'%'+(e.rally?' · Rally set':'')
       else if(e.stun)queue='Stunned · '+Math.ceil(e.stun/10)+'s'
       else if(e.type==='school'){
         const state=e.paused?'Paused':p.pop+p.reserved>=p.cap?'Pop full':e.autoLeft===0?'Blocked':Math.ceil(e.autoLeft/(10*(1+(p.productionBonus||0)/100)))+'s'
@@ -1653,7 +1652,7 @@ export function battle(g,pid,session,exit,retry){
     const target=pointer&&!drag?world.hit(pointer.x,pointer.y):null
     if(mode==='build'&&pointer){
       ui.mouse=buildPoint(ui.mouse,target)
-      if(ui.wallAnchor)ui.wallStart=nextWallStart(ui.wallAnchor,ui.mouse)
+      if(ui.wallAnchor)ui.wallStart=ui.wallAnchor
       if(ui.wallStart)write(hint,instruction())
     }
     if(!mode)map.style.cursor=target?'pointer':'default'

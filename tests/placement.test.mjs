@@ -162,8 +162,14 @@ test('wall budgets, terrain, queue limits and finished gate upgrades match comma
   assert.ok(issue())
   worker.pending=[]
   g.tiles[idx]='bridge'
-  assert.deepEqual(wall().points.map(pt=>pt.ok),[true,false,true])
-  assert.ok(issue())
+  const bend=wall()
+  assert.equal(bend.detour,true)
+  assert.equal(bend.points.length,3)
+  assert.ok(bend.points.every(pt=>pt.ok&&cell(pt)!==idx))
+  const peer=structuredClone(g)
+  assert.equal(command(peer,0,{kind:'build',ids:[worker.id],type:'palisade',...start,x2:end.x,y2:end.y,append:true}),undefined)
+  assert.deepEqual(peer.entities.slice(-3).map(cell),bend.points.map(cell))
+  assert.equal(peer.blocked[idx],0)
   g.tiles[idx]='grass'
   p.food=14
   assert.equal(wall().price[0].total,24)
@@ -254,7 +260,9 @@ test('pending wall orders, unit purchases and duplicate gates reserve the right 
   assert.match(plan.reason,/29 more/)
   assert.equal(p.food,100)
   const line=preview('palisade',spot(45),{wallStart:spot(42),pendingOrders,append:true})
-  assert.deepEqual(line.points.map(pt=>pt.ok),[false,true,true,true])
+  assert.deepEqual(line.points.map(pt=>pt.ok),[true,true,true])
+  assert.deepEqual(line.joins,[spot(42)])
+  assert.equal(line.price[0].total,24)
   p.food=500
   worker.pending=Array(21).fill({kind:'move'})
   assert.match(preview('house',spot(44),{pendingOrders,append:true}).reason,/queue full/)
@@ -356,4 +364,66 @@ test('the local grid fits the snapped farm, snapped camps and the end of a wall'
   }
   mask.fill(1)
   gridEdges(farm.point,mask,()=>assert.fail('grid outside current vision'))
+})
+
+test('a wall reuses true barriers, detours around passable resources, and previews the same order on replay',()=>{
+  for(const type of ['palisade','wall']){
+    const {g,p,worker,preview,build,add}=setup()
+    p.age=2
+    const start=spot(35),end=spot(46)
+    const water=spot(37),tree=add('wood',46,40,{solid:true,p:-1})
+    const ore=add('gold',40,40,{p:-1})
+    g.tiles[cell(water)]='water'
+    for(const pt of [tree,water,start])g.blocked[cell(pt)]=1
+    const anchor=preview(type,start,{append:true})
+    assert.equal(anchor.anchor,true)
+    assert.deepEqual(anchor.price,[])
+    const plan=preview(type,end,{wallStart:start})
+    assert.equal(plan.reason,undefined)
+    assert.equal(plan.detour,true)
+    assert.deepEqual(plan.joins,[start,water,end])
+    assert.ok(plan.points.every(pt=>!g.blocked[cell(pt)]&&cell(pt)!==cell(ore)))
+    const peer=structuredClone(g),extra={x2:end.x,y2:end.y}
+    const resource=type==='palisade'?'food':'gold'
+    const before=p[resource]
+    assert.equal(build(type,start,extra),undefined)
+    assert.equal(p[resource],before-plan.price[0].total)
+    assert.deepEqual(g.entities.slice(-plan.points.length).map(cell),plan.points.map(cell))
+    assert.equal(command(peer,0,{kind:'build',type,...start,...extra,ids:[worker.id]}),undefined)
+    assert.deepEqual(g,peer)
+  }
+})
+
+test('wall joins distinguish friendly gates from gates an enemy can use',()=>{
+  const {g,add,preview,mask}=setup()
+  const pt=spot(39),i=cell(pt)
+  const gate=add('gate',39,40)
+  g.fences={[i]:gate.id}
+  g.blocked[i]=1
+  const plan=()=>preview('palisade',spot(43),{wallStart:spot(35)})
+  assert.deepEqual(plan().joins,[pt])
+  gate.p=1
+  const route=plan()
+  assert.ok(route.detour&&!route.reason)
+  assert.equal(route.joins.length,0)
+  assert.ok(route.points.every(p=>cell(p)!==i))
+  mask[i]=1
+  gate.p=0
+  assert.deepEqual(plan().points,route.points)
+  mask[cell(spot(43))]=1
+  assert.match(plan().reason,/Scout/)
+})
+
+test('a long span over water consumes only new sections and an impossible route spends nothing',()=>{
+  const {g,p,build,preview}=setup()
+  const start=spot(26),end=spot(52)
+  for(let x=34;x<37;x++)g.blocked[cell(spot(x))]=1
+  const plan=preview('palisade',end,{wallStart:start})
+  assert.equal(plan.points.length,24)
+  assert.equal(plan.price[0].total,24*8)
+  for(let y=0;y<80;y++)g.tiles[cell(spot(43,y))]='bridge'
+  const before=structuredClone(g)
+  assert.match(build('palisade',start,{x2:end.x,y2:end.y}),/continuous wall/)
+  assert.deepEqual(g,before)
+  assert.equal(p.food,1000)
 })

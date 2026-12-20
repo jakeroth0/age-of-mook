@@ -467,7 +467,7 @@ export function battleKeys(api){
     // building's rally point. Existing shelter macros never arm a pointer.
     if(classicKeys&&!macro&&action==='shelter'&&!mode()){
       const selection=at(),head=selection[0]
-      if(head?.p===pid&&head.progress===1&&building(head)&&api.canRally?.()){
+      if(head?.p===pid&&building(head)&&api.canRally?.()){
         fire(()=>useOrder('rally'))
         return
       }

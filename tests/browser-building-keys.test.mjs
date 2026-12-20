@@ -132,7 +132,7 @@ test('H cycles finished Town Centers and Ctrl+H returns to the capital',()=>{
   assert.deepEqual(f.focus,[[0],[15],[0]])
 })
 
-test('the remapped shelter key aims rally points only on finished production selections',()=>{
+test('the remapped rally key works on owned production foundations before training opens',()=>{
   const f=fixture()
   f.press('H')
   assert.equal(f.press('F'),true)
@@ -141,7 +141,9 @@ test('the remapped shelter key aims rally points only on finished production sel
   f.hud.selectType('tower')
   f.press('F')
   f.choose(5)
-  f.press('F')
+  f.press('Q')
+  assert.deepEqual(f.orders,[])
+  assert.ok(f.press('F'))
   f.choose(6)
   f.press('F')
   f.ids[16]={id:16,p:0,type:'worker'}
@@ -152,7 +154,7 @@ test('the remapped shelter key aims rally points only on finished production sel
   storage.set('aom.macros.classic.v1',JSON.stringify(['H F','','','','','','','','']))
   f.press('Alt+1')
   storage.delete('aom.macros.classic.v1')
-  assert.deepEqual(f.actions,['rally','rally','rally','shelter'])
+  assert.deepEqual(f.actions,['rally','rally','rally','rally','shelter'])
 })
 
 test('displayed research honors remapped grid letters, existing actions and training slots',()=>{

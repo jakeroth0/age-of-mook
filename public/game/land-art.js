@@ -18,6 +18,32 @@ const masonry={
   josh:['#52545b','#b2945e','#2e3038','#554739'],
   davis:['#a25739','#f8d5a6','#525331','#735439']
 }
+// Looking along a fence, the top and the nearest upright remain visible
+// even when the face projects to zero width. Keep the same clan materials.
+export function drawFenceEnd(c,art,color,dx,dy,whole){
+  const [brick,trim,roof,timber]=masonry[art.faction]||masonry.mooks
+  const stone=art.type==='wall',r=stone?7:4,h=stone?31:24
+  const length=Math.abs(dy),front=whole?length/2:Math.max(0,dy/2)
+  const back=whole?-length/2:Math.min(0,dy/2)
+  c.save()
+  c.transform(1,0,dx/dy,1,0,0)
+  function rect(ink,x,y,w,d){c.fillStyle=ink;c.fillRect(x,y,w,d)}
+  rect('#16161355',-r-3,back,r*2+6,front-back+3)
+  if(art.progress<1)c.globalAlpha*=.35+.65*art.progress
+  rect('#33291f',-r,back-h,r*2,front-back+h)
+  rect(stone?brick:timber,1-r,back-h+1,r*2-2,front-back+h-2)
+  for(let y=back-h;y<front-h;y+=stone?8:4){
+    rect(trim,1-r,y,r*2-2,1.25)
+    rect(stone?'#655444':'#603b23',1-r,y+2,r*2-2,1)
+    if(stone)rect('#665744',r-3,y,3,5)
+  }
+  for(let y=front-h;y<front;y+=stone?5:9)rect('#38291fb0',1-r,y,r*2-2,1)
+  rect(stone?trim:roof,-r,front-h,r*2,2)
+  rect('#372b21',-3,front-h+3,7,9)
+  rect(color,-2,front-h+4,5,7)
+  c.restore()
+}
+
 function paint(c,e,color,time){
   const {type:t}=e
   const dark='#433022',shadow='#22170955',light='#ffdc94'

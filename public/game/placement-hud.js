@@ -6,7 +6,7 @@ import {spriteSize} from './sprites.js'
 const brass='#edc77e',mint='#a3f3c5',blue='#8ce8ef',paper='#fff4de',red='#ff9b84'
 const clamp=(n,a,b)=>Math.min(Math.max(n,a),Math.max(a,b))
 
-function lines({point,price,points,range,gather,mill,district,reason}) {
+function lines({point,price,points,anchor,joins,detour,range,gather,mill,district,reason}) {
   const rows=[]
   if(range)rows.push(['Attack range',range+' tiles',brass])
   if(gather){
@@ -25,8 +25,11 @@ function lines({point,price,points,range,gather,mill,district,reason}) {
     rows.push([text,'+'+bonus+'% production',blue])
   }
   if(point.replace)rows.push(['Replaces '+TYPES[point.type==='gate'?'palisade':'wall'].name,'',mint])
-  if(points?.length>1)rows.push([points.length+' sections',points.some(q=>q.reason)?
-    points.filter(q=>q.reason).length+' blocked':'',reason?red:mint])
+  if(anchor&&!reason)rows.push(['Solid barrier','Click to connect',blue])
+  else if(joins&&points.length&&price?.length){
+    rows.push([points.length+' new section'+(points.length===1?'':'s'),detour?'Rerouted':'',reason?red:mint])
+    if(joins.length)rows.push(['Already blocked',joins.length+' tile'+(joins.length===1?'':'s'),blue])
+  }
   if(reason)rows.push([reason,'',red])
   return rows
 }

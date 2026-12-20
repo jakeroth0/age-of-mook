@@ -17,11 +17,11 @@ export const isFence=t=>t==='palisade'||t==='wall'||isGate(t)
 
 // One segment per tile of the long axis. Even diagonal walls close the gap
 // because pathfinding requires both corner-adjacent cells to be walkable.
-export function wallTiles(x,y,x2,y2){
+export function wallTiles(x,y,x2,y2,span=24){
   if(![x,y,x2,y2].every(inside))return []
   const [a,b,c,d]=[x,y,x2,y2].map(Math.floor)
   const n=Math.max(Math.abs(c-a),Math.abs(d-b))
-  if(n>=24)return []
+  if(n>=span)return []
   const points=[]
   for(let i=0;i<=n;i++){
     const step=i/(n||1)

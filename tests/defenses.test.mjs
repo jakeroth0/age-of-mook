@@ -140,7 +140,7 @@ test('dragging walls preflights the entire line before placement, payment and sc
   const cmd={kind:'build',type:'palisade',x:10,y:20,x2:18,y2:20,ids:[worker.id]}
   assert.deepEqual(wallTiles(16,13,14,15),[{x:16.5,y:13.5},{x:15.5,y:14.5},{x:14.5,y:15.5}])
   p.food=71
-  for(const overrides of [{},{x2:NaN},{y2:80},{y2:undefined},{type:'house'},{x2:43},{x:14,y:12,x2:14,y2:17}]){
+  for(const overrides of [{},{x2:NaN},{y2:80},{y2:undefined},{type:'house'},{x2:43},{x:14,y:13,x2:14,y2:15}]){
     const before=structuredClone(g)
     assert.ok(command(g,0,{...cmd,...overrides}))
     assert.deepEqual(g,before)
@@ -154,6 +154,20 @@ test('dragging walls preflights the entire line before placement, payment and sc
   assert.ok(own('palisade').every(w=>w.progress===1&&w.hp===w.maxHp))
   assert.equal(worker.pending.length,0)
   assert.equal(worker.order,null)
+})
+
+test('a Town Center joins both sides of a wall without charging for occupied tiles or a repeated drag',()=>{
+  const {g,p,own,worker,issue}=setup()
+  const cmd={kind:'build',type:'palisade',x:14,y:12,x2:14,y2:17,ids:[worker.id]}
+  const food=p.food
+  issue(cmd)
+  assert.equal(p.food,food-24)
+  assert.deepEqual(own('palisade').map(e=>e.y),[12.5,16.5,17.5])
+  const before=structuredClone(g)
+  assert.match(command(g,0,cmd),/already blocked/i)
+  assert.deepEqual(g,before)
+  advance(g,180)
+  assert.ok(own('palisade').every(e=>e.progress===1))
 })
 
 test('leaving shelter resumes every paid wall section identically on a restored peer',()=>{

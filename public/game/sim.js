@@ -178,7 +178,7 @@ for(const spec of lateAges){
 }
 registerResearch(TYPES)
 const workPaths=(g,e)=>field(g,at(e),g.fences?g.players[e.p].team:0)
-const orders=createOrders({TYPES,order,canBuild,cost,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire,workPaths})
+const orders=createOrders({TYPES,order,canBuild,cost,foundation,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire,workPaths})
 export const POWERS = {
   mooks:{name:'Sonic Burp',desc:'Blast enemies for 46 damage and stun troops for 1.5 seconds.',passive:'Bagel ovens produce 1.5 extra food per second.',cd:520,radius:4.5,damage:46,stun:15},
   burd:{name:'Fish Hook',desc:'Reel enemies into a cluster, dealing 32 damage and stunning them for 3 seconds.',passive:'Optimized fishing scripts boost all gathering by 15%.',cd:450,radius:5.5,damage:32,stun:30},
@@ -663,7 +663,9 @@ function canPlace(g,p,type,x,y) {
       sq(Math.max(0,Math.abs(y-s.y)-r-.5))<sq(siteRadius)))return false
   for (const e of g.entities) {
     if (!living(e)||(type==='farm'&&isUnit(e))) continue
-    const margin=constructionMargin(type,e.type)
+    // A wall can meet the edge of a solid forest cell. Walkable resources
+    // still reserve their full interaction space.
+    const margin=e.solid&&isFence(type)?1:constructionMargin(type,e.type)
     if(Math.abs(x-e.x)<margin && Math.abs(y-e.y)<margin) return false
   }
   return true
@@ -946,6 +948,23 @@ function march(units,c) {
     }
   }
 }
+// Only commit a preflighted site. A dragged wall pays once per new section,
+// independently of how many villagers can reach that part of the line.
+function foundation(g,p,type,site){
+  const paid=pay(p,type)
+  let target
+  if(site.replace){
+    target=g.ids[site.replace]
+    const maxHp=statsFor(p,type).hp
+    Object.assign(target,{type,maxHp,hp:Math.round(maxHp*.12),progress:0})
+  }else target=place(g,type,p.id,site.x,site.y,0,0)
+  // Live cost edits only affect future placements. A cancellation always
+  // refunds the resources paid when the foundation was placed.
+  if(p.soloPace&&ageSettings.has(type))target.paid=paid
+  if(site.node)target.resourceId=site.node
+  return target
+}
+
 // A single command path for human players and bots. Validate before mutations.
 export function command(g,pid,c) {
   if(!Number.isInteger(pid) || !g.players[pid] || g.players[pid].dead || g.winner!==null) return 'Match over'
@@ -1000,16 +1019,7 @@ export function command(g,pid,c) {
     if(!enough(p,c.type)) return 'Need more resources'
     const planter=c.type==='farm'&&pickFarmer(g,workers,site,c.append)
     if(c.type==='farm'&&!planter)return 'Select another villager to plant this farm'
-    const paid=pay(p,c.type)
-    if(site.replace){
-      target=g.ids[site.replace]
-      const maxHp=statsFor(p,c.type).hp
-      Object.assign(target,{type:c.type,maxHp,hp:Math.round(maxHp*.12),progress:0})
-    }else target=place(g,c.type,pid,site.x,site.y,0,0)
-    // Live cost edits only affect future placements. A cancellation always
-    // refunds the resources paid when the foundation was placed.
-    if(p.soloPace&&ageSettings.has(c.type))target.paid=paid
-    if(site.node)target.resourceId=site.node
+    target=foundation(g,p,c.type,site)
     if(planter)return order(planter,{kind:'build',target:target.id})
   } else if(c.kind==='target'){
     target=Number.isInteger(c.target)&&g.ids[c.target]
@@ -1060,6 +1070,12 @@ function contact(a,b,range) {
   if(a.tuning && isUnit(a) && isUnit(b))range=Math.max(range,rad(a))
   return d2(a,b)<=sq(range+r)
 }
+// A rally can end a fraction short of a tile edge. Rounding must not put
+// the unit in the next tile, which the pathfinder never checked.
+function stepAxis(from,to,f){
+  const next=snap(from+(to-from)*f)
+  return next>to&&next>from&&Number.isInteger(next)?next-.0001:next
+}
 // True on arrival or if a destination is completely enclosed.
 function walk(g,u,to) {
   // Penny can cover over half a tile per tick. Carry unused movement
@@ -1072,7 +1088,7 @@ function walk(g,u,to) {
     if(!wp || distance<.02)return true
     const f=Math.min(1,remaining/distance)
     face(u,wp)
-    u.x=snap(u.x+(wp.x-u.x)*f); u.y=snap(u.y+(wp.y-u.y)*f)
+    u.x=stepAxis(u.x,wp.x,f); u.y=stepAxis(u.y,wp.y,f)
     u.moving=true
     if(wp===to)break
     remaining-=distance

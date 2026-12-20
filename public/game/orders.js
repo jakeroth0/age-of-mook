@@ -2,7 +2,8 @@
 // through issue(). A local symbol lets us reuse the simulator's target/build
 // validation without ever treating a field from a network packet as trusted.
 import { tradePartner, tradeOrigin, tradeGold } from './trade.js'
-import { wallTiles } from './defenses.js'
+import { planWall } from './wall-plan.js'
+import { wallJobs } from './wall-builders.js'
 import { farmPlan } from './harvest.js'
 
 const base = Symbol('execute now')
@@ -14,7 +15,12 @@ const alive = e=>e && e.hp>0
 const unarmed = e=>e.type==='monk'||e.type==='trader'
 const allied = (g,pid,target)=>target.p>=0&&g.players[pid].team!=null&&g.players[target.p].team===g.players[pid].team
 
-export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire,workPaths}){
+// A foundation can remember a destination before its training queue opens.
+export function canRally(b,pid,types){
+  return !!(alive(b)&&b.p===pid&&types[b.type].trains?.some(t=>types[t].kind==='unit'))
+}
+
+export function createOrders({TYPES,order,cost,canBuild,foundation,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire,workPaths}){
   const handles = c=>!c[base]&&commands.has(c.kind)
   const direct = (g,pid,c)=>command(g,pid,{...c,[base]:true})
   const unit = e=>TYPES[e.type].kind==='unit'
@@ -24,8 +30,8 @@ export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe
   }
   function production(g,pid,c){
     const b=Number.isInteger(c.id)&&g.ids[c.id]
-    if(!alive(b)||b.p!==pid||b.progress!==1||!TYPES[b.type].trains?.length)return 'Select your own production building'
     if(c.kind==='cancel'){
+      if(!alive(b)||b.p!==pid||b.progress!==1||!TYPES[b.type].trains?.length)return 'Select your own production building'
       if(!b.queue.length)return 'Nothing in the training queue'
       // A type targets the newest matching job even if the queue advanced
       // during transit. An ordinary cancel still undoes the last purchase.
@@ -41,6 +47,7 @@ export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe
       if(TYPES[job.type].kind!=='upgrade')p.reserved--
       return
     }
+    if(!canRally(b,pid,TYPES))return 'Select your own unit production building'
     if(!validPoint(c))return 'Choose a rally point on the map'
     const point={x:c.x,y:c.y}
     if(c.target!==undefined){
@@ -86,12 +93,13 @@ export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe
     e.pending??=[]
     e.pending.push(item)
   }
+  const busyBuilder=e=>e.pending?.length||(e.order&&e.order.kind!=='gather')
   function queueBuild(g,pid,c,units){
     const workers=units.filter(e=>e.type==='worker')
     if(workers.some(e=>e.pending?.length>=limit))return 'Order queue full'
     // A lone harvest can run indefinitely on a farm. Start paid construction
     // immediately in that case, keeping explicit waypoint sequences intact.
-    const busy=workers.filter(e=>e.pending?.length||(e.order&&e.order.kind!=='gather'))
+    const busy=workers.filter(busyBuilder)
       .map(e=>({e,previous:e.order,foe:e.foe,moving:e.moving}))
     // Placement, validation and payment all happen exactly once. Idle
     // workers start now. Busy workers resume their interrupted task and
@@ -115,19 +123,23 @@ export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe
       if(c.type!=='wall'&&c.type!=='palisade')return 'Only walls can be dragged'
       const workers=units.filter(u=>u.type==='worker')
       if(!workers.length)return 'Select a villager first'
-      const points=wallTiles(c.x,c.y,c.x2,c.y2)
-      if(!points.length)return 'Draw up to 24 tiles inside the map'
       const p=g.players[pid]
       if(p.age<TYPES[c.type].age)return 'Advance to Age II first'
-      // Check the full line before charging anything. A .48-radius segment
-      // cannot overlap an adjacent segment from this same drag.
+      const {points,reason}=planWall(g,pid,c.type,{x:c.x,y:c.y},{x:c.x2,y:c.y2},canBuild)
+      if(reason)return reason
       if(c.append&&workers.some(w=>w.pending.length+points.length>limit))return 'Order queue full'
-      if(points.some(pt=>!canBuild(g,pid,c.type,pt.x,pt.y)))return 'Draw the entire wall on clear, visible ground'
       if(Object.entries(cost(p,c.type)).some(([k,v])=>v*points.length>p[k]))return 'Need more resources for the whole wall'
-      const ids=workers.map(w=>w.id)
-      for(const [i,pt] of points.entries()){
-        const error=issue(g,pid,{kind:'build',type:c.type,ids,...pt,append:!!c.append||i>0})
-        if(error)return error
+      const plan=wallJobs(g,pid,workers,points)
+      if(plan.reason)return plan.reason
+      const walls=points.map(site=>foundation(g,p,c.type,site))
+      for(const [worker,sections] of plan.jobs){
+        if(!c.append)clear(worker)
+        const queued=c.append&&busyBuilder(worker)
+        for(const [i,index] of sections.entries()){
+          const target=walls[index].id
+          if(i||queued)append(worker,{kind:'target',target})
+          else order(worker,{kind:'build',target})
+        }
       }
       return
     }

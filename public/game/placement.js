@@ -1,8 +1,10 @@
 // Read-only map hints. buildSite and statsFor are also used by the game,
 // so a preview follows the real foundation, including a snapped resource site.
-import {TYPES,statsFor,buildSite,buildRequirement,constructionMargin,cost,DISTRICT_RADIUS,districtCount,districtBonus,inDistrict} from './sim.js'
+import {TYPES,statsFor,buildSite,buildRequirement,constructionMargin,canBuild,cost,DISTRICT_RADIUS,districtCount,districtBonus,inDistrict} from './sim.js'
 import {currency,food} from './currency.js'
-import {wallTiles,isFence,isGate} from './defenses.js'
+import {isFence,isGate} from './defenses.js'
+import {planWall,wallJoin} from './wall-plan.js'
+import {wallAccess} from './wall-builders.js'
 import {stationFor,pickFarmer} from './harvest.js'
 import {GATHER_RADIUS,gatherPercent} from './economy.js'
 import {landmarkInfo} from './landmarks.js'
@@ -186,47 +188,58 @@ function nearestPlot(g,pid,type,raw,mask){
   }
 }
 
+// Use only paid tiles for pending orders and prices. The cursor may sit on
+// impassable terrain or a structure that already closes the line.
 export function placementInfo(g,pid,ui,mask) {
   const p=g.players[pid],type=ui.build,{x,y}=ui.mouse
   const pending=ui.pendingOrders?.length?pendingView(g,p,ui.pendingOrders):null
   const view=pending?.game||g,paid=pending?.paid||p
-  const drag=line(type)&&ui.wallStart
-  const tiles=drag?wallTiles(drag.x,drag.y,x,y):[{x,y}]
-  const tooLong=!tiles.length
-  if(tooLong)tiles.push({x,y})
   const requirement=buildRequirement(view,p,type)||
     (type==='monument'&&pending?.sites.some(e=>e.type===type)?'Only one Monument per player':null)
-  let snapped=false
-  const points=tiles.map(raw=>{
-    const attempt={x:tile(raw.x),y:tile(raw.y)}
-    let site=!tooLong&&!requirement&&buildSite(view,pid,type,raw.x,raw.y,attempt)
+  const drag=line(type)&&(ui.wallStart||wallJoin(view,pid,x,y))
+  let point,points,joins,anchor,detour,count,blocked,snapped=false
+  const attempt={x:tile(x),y:tile(y)}
+  if(drag&&!requirement){
+    const plan=planWall(view,pid,type,ui.wallStart||ui.mouse,ui.mouse,canBuild)
+    joins=plan.joins
+    detour=plan.detour
+    count=plan.points.length
+    // Clicking an existing barrier sets a free starting point for the next leg.
+    anchor=!count&&joins.length>0
+    blocked=anchor?undefined:plan.reason
+    point={...(plan.end||attempt),type,p:pid,ok:!blocked}
+    points=plan.points.map(pt=>({...pt,type,p:pid,ok:true}))
+    if(blocked)points.push(point)
+  }else{
+    let site=!requirement&&buildSite(view,pid,type,x,y,attempt)
     if(site?.replace&&pending?.sites.some(e=>e.x===site.x&&e.y===site.y))site=null
     if(!site&&ui.append&&!requirement&&!isFence(type)){
-      site=nearestPlot(view,pid,type,raw,mask)
+      site=nearestPlot(view,pid,type,ui.mouse,mask)
       snapped=!!site
     }
-    const reason=tooLong?'Limit of 24 wall sections':requirement||
-      (!site?siteReason(view,p,type,attempt,mask):null)
-    return {...(site||attempt),type,p:pid,reason,ok:!reason}
-  })
-  const point=points.at(-1)
-  const landmark=landmarkInfo(p.faction,type)
-  if(landmark)point.name=landmark.name
-  const blocked=points.find(pt=>!pt.ok)
-  const price=Object.entries(cost(p,type)).filter(([,v])=>v>0)
-    .map(([k,v])=>({name:label(p,k),total:v*points.length,need:Math.max(0,Math.ceil(v*points.length-paid[k]))}))
+    blocked=requirement||(!site?siteReason(view,p,type,attempt,mask):undefined)
+    point={...(site||attempt),type,p:pid,reason:blocked,ok:!blocked}
+    const landmark=landmarkInfo(p.faction,type)
+    if(landmark)point.name=landmark.name
+    count=1
+    points=[point]
+  }
+  const price=Object.entries(cost(p,type)).filter(([,v])=>count&&v>0)
+    .map(([k,v])=>({name:label(p,k),total:v*count,need:Math.max(0,Math.ceil(v*count-paid[k]))}))
   const short=price.filter(v=>v.need>0)
-  let reason=blocked?.reason
+  let reason=blocked
   if(!reason&&short.length)reason='Need '+short.map(v=>v.need+' more '+v.name).join(' + ')
   if(!reason){
     const workers=ui.selected.map(i=>g.ids[i]).filter(w=>w?.type==='worker'&&w.p===pid&&w.hp>0&&!w.sheltered)
     if(!workers.length)reason='Select a villager first'
-    else if(ui.append&&workers.some(w=>(pending?.jobs.get(w.id)??w.pending?.length??0)+points.length>24))reason='Order queue full'
+    else if(ui.append&&workers.some(w=>(pending?.jobs.get(w.id)??w.pending?.length??0)+count>24))reason='Order queue full'
     else if(type==='farm'&&!pickFarmer(g,workers,point,ui.append))reason='Choose another villager'
+    else if(drag&&count)reason=wallAccess(view,pid,workers,points)
   }
-  // A blocked tile should stand out in an otherwise clear wall. A budget
-  // or queue failure affects the entire line.
-  if(reason&&!blocked)for(const pt of points)pt.ok=false
+  if(reason){
+    point.ok=false
+    for(const pt of points)pt.ok=false
+  }
   const info=blocked?{}:coverage(g,p,point,mask)
   // Keep range geometry while crossing blocked ground, without showing
   // resources or promising bonuses at a rejected site.
@@ -235,5 +248,5 @@ export function placementInfo(g,pid,ui,mask) {
     if(station(type))info.blockedRadius=GATHER_RADIUS
     if(p.faction==='mooch'&&!isFence(type))info.district={home:g.starts[pid],radius:DISTRICT_RADIUS}
   }
-  return {point,points,snapped,reason,price:tooLong?[]:price,...info}
+  return {point,points,snapped,reason,price,joins,anchor,detour,...info}
 }

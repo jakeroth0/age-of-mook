@@ -6,12 +6,13 @@ import {landmarkInfo} from './landmarks.js'
 import {ageFor} from './progression.js'
 import {counters,timeline,reportPlayers,saveReport,readReports,clearReports,battleReport,battleWindow,incomeRate} from './results-data.js'
 import {routes} from './campus.js'
-import {playerScore,scoreGuide} from './score.js'
+import {matchMessages} from './communications.js'
+import {scoreBreakdown,scoreGuide} from './score.js'
 import {reportStyle} from './results-style.js'
 
 const roman=['','I','II','III','IV']
 const number=n=>n.toLocaleString('en-US',{maximumFractionDigits:0})
-const sections=['Summary','Military','Economy','Progression','Charts','Battles']
+const sections=['Progression','Overview','Timeline','Statistics']
 const metrics={
   pop:'Population',army:'Military units',workers:'Villagers',structures:'Buildings standing',
   rate:'Income per minute',earned:'Total income',gathered:'Resources gathered',stock:'Resources in reserve',
@@ -39,35 +40,77 @@ function eventLabel(p,{kind,type}){
   }
 }
 
-// One row per lobby seat. Never use a sorted row index to look up a player.
-function table(rows,identity,columns){
-  return '<div class="rp-table"><table><thead><tr><th scope="col">Player</th>'+
-    Object.keys(columns).map(name=>'<th scope="col">'+name+'</th>').join('')+
-    '</tr></thead><tbody>'+rows.map(({player,u})=>
-      '<tr '+accent(player)+'><th scope="row">'+identity(player)+'</th>'+
-      Object.values(columns).map(key=>'<td>'+(typeof key==='function'?key(player,u):number(u[key]))+'</td>').join('')+
-    '</tr>').join('')+'</tbody></table></div>'
+// Keep original seat IDs when we sort by team. Snapshot rows are in lobby order.
+function table(rows,identity,columns,{teams=false,stars=false}={}){
+  const cells=Object.entries(columns).map(([name,source])=>{
+    const values=rows.map(({player,u})=>typeof source==='function'?source(player,u):u[source])
+    const numeric=values.every(Number.isFinite)
+    const low=name.endsWith('lost')
+    const best=numeric?(low?Math.min:Math.max)(...values):null
+    return {name,values,best,mark:stars&&numeric&&new Set(values).size>1,low}
+  })
+  return '<div class="rp-table"><table><thead><tr>'+(teams?'<th scope="col">Team</th>':'')+
+    '<th scope="col">Player</th>'+cells.map(({name})=>'<th scope="col">'+name+'</th>').join('')+
+    '</tr></thead><tbody>'+rows.map(({player},i)=>
+      '<tr '+accent(player)+' class="'+(teams&&i&&player.team!==rows[i-1].player.team?'rp-divider':'')+'">'+
+      (teams?'<td class="rp-team">'+player.team+'</td>':'')+'<th scope="row">'+identity(player)+'</th>'+
+      cells.map(({values,mark,best,low},k)=>{
+        const value=values[i],leader=mark&&value===best
+        const bar=k===0&&best?' class="rp-score" style="--score:'+100*value/best+'%"':''
+        return '<td'+bar+'>'+(Number.isFinite(value)?number(value):value)+
+          (leader?'<span class="rp-star" title="'+(low?'Lowest':'Highest')+' in match">★</span>':'')+'</td>'
+      }).join('')+'</tr>').join('')+'</tbody></table></div>'
 }
 
-function progress(panel,rows,identity,formatTime,me,view,open){
+function statistics(panel,rows,identity,teams,view,formatTime){
+  const stamp=age=>(p,u)=>u.ages[age]===null?'—':formatTime(u.ages[age])
+  const sections={
+    'Total score':[{ 'Total score':'total',Military:'military',Economy:'economy',Technology:'technology',Society:'society'},scoreGuide],
+    Military:[{Score:'military','Units killed':'kills','Units lost':'lost','Buildings razed':p=>p.buildings,
+      'Buildings lost':'razed','Largest army':'maxArmy','Troops trained':'troops','Damage dealt':'damage'},
+      'The largest army is the highest recorded troop count. Troops include scouts and exclude villagers, monks and traders.'],
+    Economy:[{Score:'economy',Food:'food',Gold:'gold',Trade:'trade',Bonuses:'bonus',Stolen:'stolen','Total income':'earned'},
+      'Food and gold count villager harvests. Bonuses include clan, research and relic income. Starting supplies and refunds are excluded.'],
+    Technology:[{Score:'technology','Age II':stamp(2),'Age III':stamp(3),Upgrades:'upgrades',Powers:'powers',Spells:'spells'},
+      'Age times mark the completion of each age. Open Progression for landmarks and other milestones.'],
+    Society:[{Score:'society','Peak pop.':'peak','Most villagers':'maxWorkers','Units trained':'units','Buildings built':'completed',
+      'Relics held':'relics',Deeds:p=>deedCount(p)},'Society rewards population at the end of the match and buildings completed.']
+  }
+  const names=Object.keys(sections)
+  panel.innerHTML='<div class="rp-statistics"><div class="rp-categories" role="group" aria-label="Statistics category">'+
+    names.map(name=>'<button>'+name+'</button>').join('')+'</div><div class="rp-stats"></div></div>'
+  const buttons=[...panel.querySelectorAll('.rp-categories button')]
+  function display(name){
+    view.category=name
+    const [columns,caption]=sections[name]
+    buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===name)))
+    panel.querySelector('.rp-stats').innerHTML=table(rows,identity,columns,{teams,stars:true})+
+      '<p class="rp-caption"><span>★</span> Best in column</p><p class="rp-caption">'+esc(caption)+'</p>'
+  }
+  buttons.forEach(b=>b.onclick=()=>display(b.textContent))
+  display(view.category||names[0])
+}
+
+function progress(panel,rows,identity,formatTime,view,open){
   const columns={}
   for(const age of [2,3])columns['Age '+roman[age]]=(p,u)=>{
     const stamp=u.ages[age]
-    return stamp===null?'—':'<button data-time="'+stamp+'" title="Inspect this age in Charts">'+formatTime(stamp)+'</button><small>'+esc(pathName(p,age))+'</small>'
+    return stamp===null?'—':'<button data-time="'+stamp+'" title="Inspect this age on the timeline">'+formatTime(stamp)+'</button><small>'+esc(pathName(p,age)||'')+'</small>'
   }
-  columns['Upgrades']='upgrades'
-  columns['Deeds']=p=>deedCount(p)+'/3'
+  columns.Upgrades='upgrades'
+  columns.Deeds=p=>deedCount(p)+'/3'
   panel.innerHTML=table(rows,identity,columns)+
     '<div class="rp-tools"><h3>Milestones</h3><select aria-label="Milestones for player">'+
-    options(Object.fromEntries(rows.map(({player:p})=>[p.id,p.name])),me.id)+'</select></div>'+
+    options(Object.fromEntries(rows.map(({player:p})=>[p.id,p.name])),view.milestones)+'</select></div>'+
     '<ol class="rp-events"></ol>'
   const picker=panel.querySelector('select')
   const events=panel.querySelector('ol')
   picker.onchange=()=>{
-    const {player,u}=rows.find(r=>r.player.id===Number(picker.value))
+    view.milestones=Number(picker.value)
+    const {player,u}=rows.find(r=>r.player.id===view.milestones)
     events.style.setProperty('--ink',player.color)
     events.innerHTML='<li><time>00:00</time>Age I · Town Center</li>'+
-      u.events.map(event=>'<li><button data-time="'+event.tick+'" title="Inspect this moment in Charts">'+formatTime(event.tick)+'</button>'+esc(eventLabel(player,event))+'</li>').join('')
+      u.events.map(event=>'<li><button data-time="'+event.tick+'" title="Inspect this moment on the timeline">'+formatTime(event.tick)+'</button>'+esc(eventLabel(player,event))+'</li>').join('')
     events.scrollTop=0
   }
   panel.onclick=ev=>{
@@ -76,44 +119,46 @@ function progress(panel,rows,identity,formatTime,me,view,open){
     view.focus=null
     view.moment=Number(target.dataset.time)
     view.ages=true
-    open('Charts')
+    view.hidden.delete(view.milestones)
+    open('Timeline')
   }
   picker.onchange()
 }
 
-// The same inspector drives the summary sparklines and the full graphs.
-// Time is elapsed simulation time, including an irregular ending sample.
-function chart(panel,players,points,formatTime,metric,compact=false,view={},open){
+// The inspector follows simulation ticks, including a short last sample.
+function chart(panel,players,points,formatTime,view,open,compact=false){
+  const {hidden,fights,focus}=view
   const last=points.length-1,duration=points[last].tick||1
   const x=t=>100*t/duration
-  const hidden=new Set()
-  const fights=view.fights||[],focus=view.focus
-  const band=compact?' rp-compact':' rp-full'
-  const quick={pop:'Population',army:'Military units',rate:'Income / min',workers:'Villagers'}
-  panel.innerHTML='<div class="rp-chart'+band+'"><div class="rp-tools">'+
-    (!compact?'<div class="rp-quick">'+Object.entries(quick).map(([id,label])=>
-      '<button type="button" data-stat="'+id+'">'+label+'</button>').join('')+'</div>':'')+
-    '<select aria-label="Chart metric">'+options(metrics,metric)+'</select>'+
-    '<label>Time <output></output></label></div>'+
-    '<div class="rp-plot"><div class="rp-graph"><div class="rp-lines"></div><div class="rp-cursor"></div>'+
+  const available=points[0].rows[players[0].id].score===undefined?metrics:{score:'Total score',...metrics}
+  const toggle=(name,label)=>'<label><input type="checkbox" class="rp-'+name+'" '+(view[name==='fights'?'showFights':name]?'checked':'')+'>'+label+'</label>'
+  panel.innerHTML='<div class="rp-chart '+(compact?'rp-compact':'rp-full')+'"><div class="rp-tools">'+
+    '<select aria-label="Chart metric">'+options(available,view.metric)+'</select>'+
+    (compact?'<button class="rp-expand">Timeline '+I('ChevronRight')+'</button>':
+      '<div class="rp-symbols"><span><b>II</b> Age II</span><span><b>III</b> Age III</span>'+
+      (fights.length?'<span>'+I('Swords')+' Battle</span>':'')+'<span>'+I('Skull')+' Defeat</span></div>')+
+    '<output aria-label="Selected time"></output></div>'+
+    '<div class="rp-graph"><div class="rp-lines"></div><div class="rp-cursor"></div>'+
     '<input type="range" min="0" max="'+last+'" value="'+last+'" aria-label="Inspect match time">'+
-    '</div><div class="rp-legend">'+players.map(p=>'<button type="button" data-series="'+p.id+'" '+accent(p)+
-      ' aria-pressed="true" title="Toggle '+esc(p.name)+'"><i></i>'+(compact?'':badge(p.faction))+
-      '<span>'+esc(p.name)+'</span><b></b></button>').join('')+
-    (compact?'':'<div class="rp-options"><label><input type="checkbox" class="rp-ages"> Age markers</label>'+
-      '<label><input type="checkbox" class="rp-patterns"> Line patterns</label></div>')+'</div></div>'+
-    (!compact&&fights.length?'<div class="rp-battle-strip"></div>':'')+'</div>'
+    '<div class="rp-marks"></div></div>'+
+    '<div class="rp-filters"><div>'+(compact?'':'<h4>Players</h4>')+
+    '<div class="rp-legend">'+players.map(p=>'<button type="button" data-series="'+p.id+'" '+accent(p)+
+      ' aria-pressed="'+!hidden.has(p.id)+'" title="Toggle '+esc(p.name)+'"><i></i>'+
+      '<span>'+esc(p.name)+'</span><b></b></button>').join('')+'</div></div>'+
+    (compact?'':'<div class="rp-options"><h4>Events</h4>'+
+      toggle('ages','Age change')+(fights.length?toggle('fights','Battle'):'')+
+      toggle('defeats','Defeat')+toggle('patterns','Line patterns')+'</div>')+'</div></div>'
   const get=s=>panel.querySelector(s)
   const select=get('select'),lines=get('.rp-lines'),cursor=get('.rp-cursor'),slider=get('input')
-  const time=get('output'),keys=[...panel.querySelectorAll('[data-series]')]
-  const shortcuts=panel.querySelectorAll('[data-stat]'),patterns=get('.rp-patterns'),ages=get('.rp-ages')
+  const time=get('output'),keys=[...panel.querySelectorAll('[data-series]')],marks=get('.rp-marks')
   const nearest=tick=>points.reduce((best,pt,i)=>Math.abs(pt.tick-tick)<Math.abs(points[best].tick-tick)?i:best,0)
-  let maximum,selection=focus?nearest(focus.end):view.moment===undefined?last:nearest(view.moment)
+  let maximum,selection=view.moment===undefined?last:nearest(view.moment)
   const value=(i,p)=>select.value==='rate'?incomeRate(points,i,p.id):points[i].rows[p.id][select.value]
   const y=(i,p)=>100-100*value(i,p)/maximum
   const label=n=>select.value==='age'&&n?roman[n]:number(n)
   const show=i=>{
     selection=i
+    view.moment=points[i].tick
     slider.value=String(i)
     time.textContent=formatTime(points[i].tick)
     slider.setAttribute('aria-valuetext',time.textContent)
@@ -122,51 +167,71 @@ function chart(panel,players,points,formatTime,metric,compact=false,view={},open
       '<i style="top:'+y(i,p)+'%;--ink:'+esc(p.color)+'"></i>').join('')
     keys.forEach((key,k)=>{key.querySelector('b').textContent=hidden.has(players[k].id)?'—':label(value(i,players[k]))})
   }
+  function drawEvents(visible){
+    if(compact)return
+    let html=''
+    const width=lines.clientWidth,height=lines.clientHeight,used=[]
+    // Stack simultaneous labels vertically, preserving their true time on the x-axis.
+    const pin=(p,stamp,content,title,attr)=>{
+      const position=x(stamp),line=height*y(nearest(stamp),p)/100
+      let top=Math.max(0,line-12)
+      for(let n=0;n<=height/10+2;n++){
+        const test=Math.max(0,line-12)+(n%2?1:-1)*Math.ceil(n/2)*21
+        if(test>=0&&test<=height&&used.every(s=>Math.abs(s.position-position)*width>2450||Math.abs(s.top-test)>=20)){
+          top=test;break
+        }
+      }
+      used.push({position,top})
+      const text=esc(title+' · '+formatTime(stamp))
+      html+='<button '+attr+' title="'+text+'" aria-label="'+text+'" style="--ink:'+esc(p.color)+
+        ';left:'+position+'%;top:'+100*top/Math.max(1,height)+'%">'+content+'</button>'
+    }
+    for(const {player:p,u} of view.rows){
+      if(hidden.has(p.id))continue
+      if(view.ages)for(const age of [2,3]){
+        const stamp=u.ages[age]
+        if(stamp!==null)pin(p,stamp,roman[age],p.name+' · Age '+roman[age],'class="rp-epoch" data-tick="'+stamp+'"')
+      }
+      const out=u.events.find(e=>e.kind==='out')
+      if(view.defeats&&out)pin(p,out.tick,I('Skull'),p.name+' · Defeated','class="rp-defeat" data-tick="'+out.tick+'"')
+    }
+    // Mark the biggest fights for the visible players. The map lists every recorded clash.
+    if(view.showFights)for(const f of view.major){
+      const losses=p=>f.rows[p.id].lost+f.rows[p.id].buildings
+      const victim=visible.reduce((a,b)=>losses(a)>=losses(b)?a:b)
+      if(losses(victim))pin(victim,f.start,I('Swords'),locationName(f)+' · '+f.size+' lost · View battle',
+        'data-fight="'+fights.indexOf(f)+'" aria-pressed="'+(focus===f)+'"')
+    }
+    marks.innerHTML=html
+    marks.querySelectorAll('[data-tick]').forEach(b=>b.onclick=()=>show(nearest(Number(b.dataset.tick))))
+    marks.querySelectorAll('[data-fight]').forEach(b=>b.onclick=()=>{
+      view.focus=fights[b.dataset.fight]
+      open('Battles')
+    })
+  }
   const draw=()=>{
     view.metric=select.value
-    shortcuts.forEach(b=>b.setAttribute('aria-pressed',String(select.value===b.dataset.stat)))
     const visible=players.filter(p=>!hidden.has(p.id))
     const peak=Math.max(1,...visible.map(p=>Math.max(...points.map((_,i)=>value(i,p)))))
     const count=compact?2:5
     const unit=10**Math.max(0,Math.floor(Math.log10(peak/count)))
     const step=[1,1.5,2,2.5,3,4,5,6,8,10].map(n=>Math.ceil(n*unit)).find(n=>n*count>=peak)
-    maximum=select.value==='age'?4:Math.ceil(peak/step)*step
-    const interval=select.value==='age'?(compact?2:1):step
+    maximum=select.value==='age'?3:Math.ceil(peak/step)*step
+    const interval=select.value==='age'?1:step
     let grid=''
     for(let n=0;n<=maximum;n+=interval)grid+='<div style="top:'+(100-100*n/maximum)+'%"><small>'+label(n)+'</small></div>'
-    const space=Math.max(3,Math.floor(lines.clientWidth/80))
-    const period=[10,20,50,100,150,200,300,450,600,1200,1800,3000,6000,12000,18000].find(n=>n*space>=duration)||Math.ceil(duration/space)
-    for(let t=0;t<duration*.96;t+=period){
-      if(t&&duration-t<period*.65)break
-      grid+='<span style="left:'+x(t)+'%"><time>'+formatTime(t)+'</time></span>'
+    const span=Math.max(1,Math.min(6,Math.floor(lines.clientWidth/78),Math.floor(duration/10)))
+    for(let k=0;k<=span;k++){
+      if(k&&duration<10)break
+      grid+='<span style="left:'+100*k/span+'%"><time>'+formatTime(duration*k/span)+'</time></span>'
     }
-    if(duration>=10)grid+='<span style="left:100%"><time>'+formatTime(duration)+'</time></span>'
     if(focus)grid+='<em class="rp-window" style="left:'+x(focus.start)+'%;width:'+x(focus.end-focus.start)+'%"></em>'
-    if(ages?.checked){
-      // Separate simultaneous age labels but keep their true horizontal time.
-      const used=[]
-      for(const p of visible)for(const age of [2,3]){
-        const stamp=view.rows.find(r=>r.player===p).u.ages[age]
-        if(stamp===null)continue
-        const position=x(stamp),height=y(nearest(stamp),p)
-        const offsets=[0,-1,1,-2,2,-3,3,-4,4,-5,5,-6,6]
-        const offset=offsets.find(n=>{
-          const top=height/100*lines.clientHeight+n*22
-          return top>=0&&top<=lines.clientHeight&&used.every(s=>
-            Math.abs(s.position-position)*lines.clientWidth>2400||Math.abs(s.top-top)>=21)
-        })??0
-        used.push({position,top:height/100*lines.clientHeight+offset*22})
-        const text=esc(p.name)+' · Age '+roman[age]+' · '+formatTime(stamp)
-        grid+='<button class="rp-epoch" title="'+text+'" aria-label="'+text+'" data-tick="'+stamp+'" style="--ink:'+esc(p.color)+
-          ';left:'+position+'%;top:calc('+height+'% + '+offset*22+'px)">'+roman[age]+'</button>'
-      }
-    }
     lines.innerHTML=grid+'<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+visible.map(p=>{
       const d=points.map((pt,i)=>(i?(select.value==='age'?'H'+x(pt.tick)+'V':'L'+x(pt.tick)+' '):'M0 ')+y(i,p)).join(' ')
-      const pattern=patterns?.checked?['none','9 4','3 3','12 4 2 4','16 4','5 3 2 3'][p.id]:'none'
+      const pattern=view.patterns?['none','9 4','3 3','12 4 2 4','16 4','5 3 2 3'][p.id]:'none'
       return '<path '+accent(p)+' d="'+d+'" stroke-dasharray="'+pattern+'"/>'
     }).join('')+'</svg>'
-    lines.querySelectorAll('[data-tick]').forEach(b=>b.onclick=()=>show(nearest(Number(b.dataset.tick))))
+    drawEvents(visible)
     show(selection)
   }
   keys.forEach((key,k)=>key.onclick=()=>{
@@ -177,12 +242,10 @@ function chart(panel,players,points,formatTime,metric,compact=false,view={},open
     keys.forEach((button,i)=>button.setAttribute('aria-pressed',String(!hidden.has(players[i].id))))
     draw()
   })
-  shortcuts.forEach(b=>b.onclick=()=>{select.value=b.dataset.stat;draw()})
-  if(patterns){
-    patterns.checked=!!view.patterns
-    patterns.onchange=()=>{view.patterns=patterns.checked;draw()}
-    ages.checked=!!view.ages
-    ages.onchange=()=>{view.ages=ages.checked;draw()}
+  if(compact)get('.rp-expand').onclick=()=>open('Timeline')
+  else for(const key of ['ages','showFights','defeats','patterns']){
+    const box=get('.rp-'+(key==='showFights'?'fights':key))
+    if(box)box.onchange=()=>{view[key]=box.checked;draw()}
   }
   select.onchange=draw
   slider.oninput=()=>show(Number(slider.value))
@@ -192,20 +255,11 @@ function chart(panel,players,points,formatTime,metric,compact=false,view={},open
     const i=nearest((ev.clientX-r.left)/r.width*duration)
     if(i!==selection)show(i)
   }
-  if(get('.rp-battle-strip')){
-    const major=[...fights].sort((a,b)=>b.size-a.size).slice(0,4)
-    if(focus&&!major.includes(focus))major[major.length-1]=focus
-    get('.rp-battle-strip').innerHTML='<span>'+I('Swords')+' Key battles</span>'+
-      major.sort((a,b)=>a.start-b.start).map(f=>'<button data-fight="'+fights.indexOf(f)+'" aria-pressed="'+(focus===f)+'">'+
-      '<time>'+formatTime(f.start)+'</time>'+locationName(f)+'<b>'+f.size+' lost</b></button>').join('')
-    panel.querySelectorAll('[data-fight]').forEach(b=>{
-      const fight=fights[b.dataset.fight]
-      b.onclick=()=>{view.focus=fight;open('Battles')}
-      b.onmouseenter=()=>show(nearest(fight.end))
-      b.onfocus=b.onmouseenter
-    })
-  }
   draw()
+  // Keep the spacing of labels and markers correct when leaving fullscreen.
+  const resize=new ResizeObserver(draw)
+  resize.observe(lines)
+  view.dispose=()=>resize.disconnect()
 }
 
 const locationName=f=>['Northwest','North','Northeast','West','Center','East','Southwest','South','Southeast'][
@@ -292,7 +346,7 @@ function battles(panel,players,points,field,map,formatTime,view,open){
   impact.innerHTML='<div class="rp-tools"><button aria-label="Previous battle">'+I('ChevronLeft')+'</button>'+
     '<select aria-label="Battle location and time">'+fights.map(item).join('')+'</select>'+
     '<button aria-label="Next battle">'+I('ChevronRight')+'</button>'+
-    '<button class="rp-view">View in charts '+I('ChevronRight')+'</button></div>'+
+    '<button class="rp-view">Timeline '+I('ChevronRight')+'</button></div>'+
     '<div class="rp-details" aria-live="polite"></div>'+
     '<div class="rp-bands" aria-label="Battle timeline">'+fights.map((f,i)=>
       '<button data-fight="'+i+'" title="'+describe(f)+'" aria-label="'+describe(f)+'" style="left:'+percent(f.start)+'%;height:'+
@@ -338,7 +392,7 @@ function battles(panel,players,points,field,map,formatTime,view,open){
   picker.onchange=()=>show(Number(picker.value))
   back.onclick=()=>show(picker.selectedIndex-1)
   next.onclick=()=>show(picker.selectedIndex+1)
-  graphs.onclick=()=>open('Charts')
+  graphs.onclick=()=>{view.moment=view.focus.end;open('Timeline')}
   show(fights.indexOf(view.focus))
 }
 
@@ -373,59 +427,108 @@ export function showHistory(){
     }
   }
 }
+// The sidebar belongs to this viewer only. Archived games contain match events
+// but no messages. An eliminated player sees only their own events until the end.
+function matchLog(side,view,formatTime,open,chat){
+  const events=[]
+  for(const {player:p,u} of view.rows){
+    for(const event of u.events){
+      if(!['age','out','site','relic'].includes(event.kind))continue
+      const label=event.kind==='age'?'reached Age '+roman[ageFor[event.type]]:
+        event.kind==='out'?'was eliminated':event.kind==='site'?'captured a sacred site':'secured a Bud Light'
+      events.push({tick:event.tick,p,html:'<strong '+accent(p)+'>'+esc(p.name)+'</strong> '+label})
+    }
+  }
+  for(const fight of view.major)events.push({tick:fight.start,fight,
+    html:'<strong>'+locationName(fight)+' battle</strong> · '+fight.size+' lost'})
+  events.sort((a,b)=>a.tick-b.tick)
+  side.innerHTML='<div class="rp-side-head"><h3>Match log</h3>'+ (chat?'<button aria-pressed="false">Chat</button>':'')+'</div>'+
+    '<div class="rp-log">'+events.map(({tick,html},i)=>'<button data-index="'+i+'"><time>'+formatTime(tick)+
+    '</time><span>'+html+'</span></button>').join('')+'</div>'+
+    (chat?'<div class="rp-chat" hidden>'+chat+'</div>':'')
+  const log=side.querySelector('.rp-log')
+  if(!events.length)log.innerHTML='<p>No age changes, battles or eliminations recorded.</p>'
+  log.onclick=e=>{
+    const button=e.target.closest('[data-index]')
+    if(!button)return
+    const {fight,tick,p}=events[button.dataset.index]
+    view.focus=fight
+    view.moment=tick
+    if(p)view.hidden.delete(p.id)
+    open(fight?'Battles':'Timeline')
+  }
+  if(chat){
+    const toggle=side.querySelector('.rp-side-head button'),history=side.querySelector('.rp-chat')
+    toggle.onclick=()=>{
+      log.hidden=!log.hidden
+      history.hidden=!log.hidden
+      toggle.setAttribute('aria-pressed',String(log.hidden))
+      if(log.hidden)history.scrollTop=history.scrollHeight
+    }
+  }
+}
+
 export function showReport({g,p,lineup,won,teams,title,subtitle,watch,session,button,resume,retry,leave,results,formatTime,
   stored=false,points=timeline(g),rows,field=battleReport(g)}){
   const end=g.winner!==null,players=stored?rows.map(row=>row.player):reportPlayers(g,p,lineup)
   rows??=players.map(player=>({player,u:{...points.at(-1).rows[player.id],...counters(player)}}))
-  const view={metric:'pop',fights:field?.fights||[],rows}
+  rows=rows.map(({player,u})=>({player,u:{...u,...scoreBreakdown(player,u),
+    maxArmy:Math.max(...points.map(t=>t.rows[player.id].army)),
+    maxWorkers:Math.max(...points.map(t=>t.rows[player.id].workers))}}))
+  const fights=field?.fights||[]
+  const view={metric:'pop',fights,rows,hidden:new Set(),milestones:p.id,ages:true,showFights:true,defeats:true,
+    major:[...fights].sort((a,b)=>b.size-a.size).slice(0,6)}
   const failed=!stored&&saveReport(g,p,!!session,points)===false
-  const identity=player=>'<div class="rp-player">'+badge(player.faction)+'<div><strong>'+
-    esc(player.name)+(player.id===p.id&&!/^you$/i.test(player.name)?' (you)':'')+(won(player)?' ★':'')+'</strong><small>'+
-    (teams?'T'+player.team+' · ':'')+esc(clans[player.faction].name)+(player.bot?' · Bot':'')+'</small></div></div>'
+  const identity=player=>'<div class="rp-player" title="'+esc(player.name+' · '+clans[player.faction].name)+'">'+badge(player.faction)+'<div><strong>'+
+    esc(player.name)+(player.id===p.id&&!/^you$/i.test(player.name)?' (you)':'')+
+    (won(player)?'<span title="Winner" aria-label="Winner">'+I('Crown')+'</span>':'')+'</strong><small>'+
+    esc(clans[player.faction].name)+(player.bot?' · Bot':'')+'</small></div></div>'
   showModal('<style>'+reportStyle+'</style><section class="rp" aria-labelledby="rp-title">'+
-    '<header>'+I(won(p)?'Trophy':'Flag')+'<div><h2 id="rp-title" tabindex="-1">'+title+'</h2><p>'+subtitle+'</p></div>'+
-    '<div class="rp-stamp"><strong>'+formatTime(g.tick)+'</strong><small>'+esc(maps[g.map])+' · '+
-    (teams?esc(g.format):'Free-for-all')+'</small></div></header>'+
+    '<header><h2 id="rp-title" tabindex="-1">'+title+'</h2>'+
+    '<div class="rp-nav" role="group" aria-label="Battle reports">'+sections.map(name=>
+      '<button type="button">'+name+'</button>').join('')+'</div>'+
+    '<div class="rp-stamp">'+esc(maps[g.map])+' · '+(teams?esc(g.format):'Free-for-all')+'<time>'+formatTime(g.tick)+'</time></div></header>'+
     (!end?'<p class="rp-caption">Your results so far. All players’ stats unlock when the battle ends.</p>':'')+
     (failed?'<p class="rp-caption">Browser storage is unavailable. This report was not saved.</p>':'')+
-    '<div class="rp-nav" role="group" aria-label="Battle reports">'+sections.filter(name=>name!=='Battles'||field).map((name,i)=>
-      '<button type="button" aria-pressed="'+(i===0)+'">'+name+'</button>').join('')+'</div>'+
-    '<div id="rp-body"></div><footer>'+button('final-deeds','Clan deeds · '+deedCount(p)+'/3','ShieldCheck')+
-    button('exit','Main menu','LogOut')+(!session&&!stored?button('again','Play again','RotateCcw',watch?'outline':'gold'):'')+
-    (stored?button('spectate','Match history','ChevronLeft','gold'):
-      button('spectate',end?'View map':'Spectate','Eye',watch?'gold':'outline'))+'</footer></section>',resume,true)
-  const panel=dialog.querySelector('#rp-body')
+    '<div class="rp-frame"><div id="rp-body"></div><aside aria-label="Match log"></aside></div>'+
+    '<footer>'+(!session&&!stored?button('again','Play again','RotateCcw',watch?'outline':'gold'):'')+
+    button('exit','Main menu','LogOut')+(stored?button('spectate','Match history','ChevronLeft','gold'):
+      button('spectate',end?'View map':'Spectate','Eye',watch?'gold':'outline'))+
+    (field?button('rp-map','Battle map','MapPinned'):'')+
+    button('final-deeds','Clan deeds · '+deedCount(p)+'/3','ShieldCheck')+'</footer></section>',resume,true)
+  const panel=dialog.querySelector('#rp-body'),side=dialog.querySelector('.rp-frame aside')
   const tabs=[...dialog.querySelectorAll('.rp-nav button')]
+  const mapButton=dialog.querySelector('#rp-map')
   const render=section=>{
+    view.dispose?.()
     panel.onclick=null
+    side.hidden=section==='Battles'
+    panel.dataset.section=section
+    mapButton?.setAttribute('aria-pressed',String(section==='Battles'))
     tabs.forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===section)))
-    if(section==='Progression') progress(panel,rows,identity,formatTime,p,view,render)
-    else if(section==='Charts') chart(panel,players,points,formatTime,view.metric,false,view,render)
-    else if(section==='Battles') battles(panel,players,points,field,g.map,formatTime,view,render)
-    else {
-      const military=section==='Military',economy=section==='Economy'
-      let columns,caption=''
-      if(military){
-        columns={'Troops trained':'troops','Units slain':'kills','Units lost':'lost','Damage dealt':'damage',
-          'Buildings razed':player=>number(player.buildings),'Buildings lost':'razed','Powers':'powers','Spells':'spells'}
-        caption='Losses count enemy kills only. Troops include scouts and exclude villagers, monks and traders.'
-      }else if(economy){
-        columns={Food:'food',Gold:'gold',Trade:'trade',Bonuses:'bonus',Stolen:'stolen','Total income':'earned'}
-        caption='The first two columns show villager harvests. Bonuses include clan, research and relic income. Starting supplies and refunds are excluded.'
-      }else{
-        columns={Score:(player,u)=>'<b title="'+esc(scoreGuide)+'">'+number(playerScore(player,u))+'</b>',Age:player=>roman[player.age],'Peak pop.':'peak','Units trained':'units','Units slain':'kills','Units lost':'lost',
-          'Buildings built':'completed','Resources gathered':'gathered'}
-      }
-      panel.innerHTML=table(rows,identity,columns)+(caption?'<p class="rp-caption">'+caption+'</p>':'')+'<div class="rp-mini"></div>'
-      chart(panel.querySelector('.rp-mini'),players,points,formatTime,military?'army':economy?'earned':'pop',true)
+    if(section==='Progression')progress(panel,rows,identity,formatTime,view,render)
+    else if(section==='Timeline')chart(panel,players,points,formatTime,view,render)
+    else if(section==='Battles')battles(panel,players,points,field,g.map,formatTime,view,render)
+    else if(section==='Statistics')statistics(panel,rows,identity,teams,view,formatTime)
+    else{
+      const columns={Score:'total',Age:player=>roman[player.age],'Peak pop.':'peak','Units trained':'units',
+        'Units killed':'kills','Units lost':'lost','Buildings built':'completed','Gathered':'gathered'}
+      panel.innerHTML=table(rows,identity,columns,{teams})+'<div class="rp-mini"></div>'
+      chart(panel.querySelector('.rp-mini'),players,points,formatTime,view,render,true)
     }
     panel.scrollTop=0
+    panel.parentElement.scrollTop=0
   }
+  matchLog(side,view,formatTime,render,session&&end?matchMessages(session):'')
+  side.querySelector('.rp-log').insertAdjacentHTML('afterbegin','<p class="rp-ending">'+
+    (stored&&end&&g.winner>=0?I('Crown')+' '+(teams?'Team '+players.find(won).team:esc(players.find(won).name))+' won.<br>':'')+subtitle+'</p>')
   tabs.forEach(b=>b.onclick=()=>render(b.textContent))
-  render('Summary')
+  if(mapButton)mapButton.onclick=()=>render('Battles')
+  render('Overview')
   dialog.querySelector('#rp-title').focus({preventScroll:true})
-  dialog.querySelector('#final-deeds').onclick=()=>showDeeds(p,results,'Results',!!session&&!end)
-  dialog.querySelector('#exit').onclick=leave
-  if(!session&&!stored)dialog.querySelector('#again').onclick=retry
-  dialog.querySelector('#spectate').onclick=resume
+  const finish=fn=>()=>{view.dispose?.();fn()}
+  dialog.querySelector('#final-deeds').onclick=finish(()=>showDeeds(p,results,'Results',!!session&&!end))
+  dialog.querySelector('#exit').onclick=finish(leave)
+  if(!session&&!stored)dialog.querySelector('#again').onclick=finish(retry)
+  dialog.querySelector('#spectate').onclick=finish(resume)
 }

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {command,createGame,tick,TYPES,cost} from '../public/game/sim.js'
+import {command,createGame,tick,TYPES,cost,place} from '../public/game/sim.js'
 
 const match = (faction='salmon')=>createGame({
   map:'campus',seed:2891,
@@ -103,6 +103,48 @@ test('hold fights only in range while patrol loops and engages enemies en route'
   issue(g,{kind:'hold',ids,append:true})
   advance(g,22)
   assert.equal(a.order.kind,'hold')
+})
+test('a barracks remembers the last rally set during construction for its first recruit',()=>{
+  const g=match('mooks'),p=g.players[0],w=worker(g)
+  p.food=p.gold=1000
+  issue(g,{kind:'build',ids:[w.id],type:'barracks',x:14.5,y:20.5})
+  const b=get(g,'barracks'),id=b.id,train={kind:'train',id,type:'spear'}
+  const before=[p.food,p.gold,p.reserved]
+  assert.equal(b.progress,0)
+  issue(g,{kind:'rally',id,x:24,y:19})
+  assert.match(command(g,0,train),/Finish construction/)
+  assert.ok(command(g,0,{kind:'cancel',id}))
+  assert.deepEqual(b.queue,[])
+  assert.deepEqual([p.food,p.gold,p.reserved],before)
+  advance(g,45)
+  assert.ok(b.progress>0&&b.progress<1)
+  const destination={x:14.5,y:28.5}
+  issue(g,{kind:'rally',id,...destination})
+  assert.ok(command(g,1,{kind:'rally',id,x:30,y:30}))
+  assert.ok(command(g,0,{kind:'rally',id,x:30,y:30,target:get(g,'scout',1).id}))
+  advance(g,110)
+  assert.equal(b.progress,1)
+  assert.deepEqual(b.rally,destination)
+  const first=g.next
+  issue(g,train)
+  advance(g,TYPES.spear.time)
+  assert.deepEqual(g.ids[first].order,{kind:'move',...destination})
+})
+test('only live unit-producing foundations accept rally points',()=>{
+  const g=match('mooks'),point={x:18.5,y:20.5}
+  const sites=['keep','barracks','range','stable','workshop','school','monastery','market']
+  for(const [i,type] of sites.entries()){
+    const b=place(g,type,0,20.5+i*4,26.5,0,.25)
+    issue(g,{kind:'rally',id:b.id,...point})
+    assert.deepEqual(b.rally,point,type)
+    b.hp=0
+    assert.ok(command(g,0,{kind:'rally',id:b.id,...point}))
+  }
+  for(const [i,type] of ['house','farm','mill','mine','blacksmith','tower'].entries()){
+    const b=place(g,type,0,20.5+i*4,32.5,0,.25)
+    assert.ok(command(g,0,{kind:'rally',id:b.id,...point}),type)
+    assert.equal(b.rally,undefined)
+  }
 })
 test('rally directs worker gathering and safely falls back to the last visible position',()=>{
   const g=match(),b=get(g,'keep'),id=b.id,node=get(g,'food',-1),enemy=get(g,'scout',1)

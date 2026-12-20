@@ -7,6 +7,7 @@ import {placementInfo,selectionInfo} from './placement.js'
 import {drawPlacementCard} from './placement-hud.js'
 import {constructionGrid} from './build-grid.js'
 import {isFence} from './defenses.js'
+import {drawFenceEnd} from './land-art.js'
 import { drawSprite, drawEffect, spriteSize } from './sprites.js'
 import { currency, drawResource, food } from './currency.js'
 
@@ -709,27 +710,53 @@ function coverage(c,info,zoom,view){
   }
   c.restore()
 }
-function fenceAxis(barriers,{x,y}){
-  const next=(a,b)=>inside(a,b)&&barriers.has(cell(a,b))?1:0
-  const a=next(x-1,y)+next(x+1,y),b=next(x,y-1)+next(x,y+1)
-  return a&&b?'corner':b?'y':'x'
+// Match both cardinal neighbors and diagonal-only joins. Skip the diagonal
+// across an ordinary right-angle turn so it doesn't fill in the entire corner.
+function fenceLinks(barriers,{x,y}){
+  const next=(u,v)=>inside(x+u,y+v)&&barriers.has(cell(x+u,y+v))
+  const links=[]
+  for(const s of [-1,1]){
+    if(next(s,0))links.push([s,0])
+    if(next(0,s))links.push([0,s])
+    for(const t of [-1,1])if(!next(s,0)&&!next(0,t)&&next(s,t))links.push([s,t])
+  }
+  return links
 }
-// A barrier is a vertical plane along one tile axis. Match its baseline
-// to the turned tile while keeping the posts vertical, even at corners.
-function barrier(c,art,color,time,tick,axis,view){
-  if(!view.rotated)return drawSprite(c,{...art,axis},color,time,false,tick)
-  const u=axis==='y'?0:1,v=1-u
-  const dx=view.sx(u,v),dy=view.sy(u,v)
-  const reverse=dx*dy<0
-  c.save()
-  // Show the thickness of the end of the wall when viewed end-on.
-  c.transform(Math.max(.31,Math.abs(dx)/X),((dx<0?-dy:dy)-(reverse?-Y:Y))/X,0,1,0,0)
-  drawSprite(c,{...art,axis:reverse?'y':'x'},color,time,false,tick)
-  c.restore()
+
+// Keep gate art whole. At bends, draw only the connected half of the fence
+// in each direction. Diagonal neighbors meet at the shared tile corner.
+function barrier(c,art,color,time,tick,links,view){
+  const gate=art.type==='gate'||art.type==='stonegate'
+  const list=links?.length?links:[[1,0]]
+  const straight=list.length===2&&list[0][0]===-list[1][0]&&list[0][1]===-list[1][1]
+  const whole=gate||list.length===1||straight
+  const arms=whole?[list[0]]:list
+  for(const [u,v] of arms){
+    const dx=view.sx(u,v),dy=view.sy(u,v)
+    if(!gate&&Math.abs(dx)<7){
+      drawFenceEnd(c,art,color,dx,dy,whole)
+      continue
+    }
+    const reverse=dx*dy<0
+    const axis=reverse?'y':'x'
+    if(whole&&!view.rotated&&(!u||!v)){
+      drawSprite(c,{...art,axis},color,time,false,tick)
+      continue
+    }
+    c.save()
+    // Undo the painted slope and shear the upright posts onto the current baseline.
+    c.transform(Math.max(.31,Math.abs(dx)/X),((dx<0?-dy:dy)-(reverse?-Y:Y))/X,0,1,0,0)
+    if(!whole){
+      c.beginPath();c.rect(dx<0?-29:-2,-80,31,112);c.clip()
+    }
+    drawSprite(c,{...art,axis},color,time,false,tick)
+    c.restore()
+  }
 }
-function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok,axis},view) {
+function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok,links,join},view) {
   const r=Math.floor(TYPES[ui.build].radius)
-  const fill=ok?'#6afa8c5e':'#f131356b',line=ok?'#c6ffb8':'#ffbeab'
+  const fill=join?'#50e7ff42':ok?'#6afa8c5e':'#f131356b'
+  const line=join?'#89f4ff':ok?'#c6ffb8':'#ffbeab'
   c.save()
   c.translate(view.sx(x,y),view.sy(x,y))
   if(ui.build==='farm'){
@@ -749,9 +776,14 @@ function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok,axis},view) {
     c.strokeStyle=line;c.lineWidth=1/zoom;c.stroke()
   }
   if(view.rotated)c.restore()
+  if(join){
+    oval(c,0,0,4/zoom,4/zoom,'#84f2ff')
+    c.restore()
+    return
+  }
   c.globalAlpha=ok ? .72 : .45
-  const art={x,y,id:0,p:pid,faction:g.players[pid].faction,age:g.players[pid].age,type:ui.build,axis,progress:1,queue:[],hit:-100}
-  if(isFence(ui.build))barrier(c,art,colorOf(g,pid),time,g.tick,axis,view)
+  const art={x,y,id:0,p:pid,faction:g.players[pid].faction,age:g.players[pid].age,type:ui.build,progress:1,queue:[],hit:-100}
+  if(isFence(ui.build))barrier(c,art,colorOf(g,pid),time,g.tick,links,view)
   else drawSprite(c,art,colorOf(g,pid),time,false,g.tick)
   c.restore()
 }
@@ -1216,11 +1248,7 @@ export function createWorld(canvas,mini) {
         if(shot)art={...art,flip:sx(shot.tx,shot.ty)<sx(shot.x,shot.y)}
       }
       if(isFence(e.type)){
-        const axis=fenceAxis(barriers,e)
-        // Cross the two wall segments at turns to close the half-tile gap.
-        if(axis==='corner'&&(e.type==='wall'||e.type==='palisade'))
-          barrier(c,art,color,time,g.tick+alpha,'y',basis)
-        barrier(c,art,color,time,g.tick+alpha,axis==='corner'?'x':axis,basis)
+        barrier(c,art,color,time,g.tick+alpha,fenceLinks(barriers,e),basis)
       }else drawSprite(c,art,color,time,e.moving,g.tick+alpha)
       if(e.ceremonyTick!=null||e.healedTick!=null)drawBoon(c,e,g.tick+alpha,spriteSize(e).height)
       if(e.type==='gold'||e.type==='food')emblem(c,g.players[pid].faction,e.type,zoom)
@@ -1289,15 +1317,22 @@ export function createWorld(canvas,mini) {
     if(ui.pendingOrders?.length)for(const order of ui.pendingOrders){
       if(order.kind!=='build'||!order.tiles)continue
       const ghost={build:order.type}
-      for(const tile of order.tiles)buildGhost(c,g,pid,ghost,time,zoom,tile,basis)
+      const fence=isFence(order.type)
+      if(fence)for(const pt of order.tiles)barriers.add(cell(pt.x,pt.y))
+      for(const tile of order.tiles)buildGhost(c,g,pid,ghost,time,zoom,
+        fence?{...tile,links:fenceLinks(barriers,tile)}:tile,basis)
     }
     if(queued.size)drawWaypoints(c,queuedWaypoints(g,queued,pid,mask),zoom,basis)
     if(ui.marker)pulse(c,ui.marker,now,zoom,basis)
     if(preview){
       // Use exactly the same neighbor rule for a drag and its finished wall.
+      for(const pt of preview.joins||[]){
+        barriers.add(cell(pt.x,pt.y))
+        buildGhost(c,g,pid,ui,time,zoom,{...pt,join:true},basis)
+      }
       if(isFence(ui.build))for(const pt of preview.points)barriers.add(cell(pt.x,pt.y))
       for(const pt of preview.points){
-        buildGhost(c,g,pid,ui,time,zoom,{...pt,axis:fenceAxis(barriers,pt)},basis)
+        buildGhost(c,g,pid,ui,time,zoom,{...pt,links:fenceLinks(barriers,pt)},basis)
       }
     }else if(aiming&&ui.spell)spellGhost(c,g,pid,ui,mask,zoom,scene,basis)
     else if(aiming&&ui.power)powerGhost(c,g,pid,ui.mouse,mask,zoom,basis)

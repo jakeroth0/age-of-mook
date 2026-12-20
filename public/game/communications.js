@@ -10,6 +10,15 @@ const delay=9500
 const format=t=>[Math.floor(t/600),Math.floor(t/10)%60].map(n=>String(n).padStart(2,'0')).join(':')
 const btn=(id,html,label)=>'<button type="button" id="'+id+'" title="'+label+'" aria-label="'+label+'">'+html+'</button>'
 
+// The relay closes at victory. Only show chat already delivered to this
+// viewer, including the original audience label. Never put chat in a save.
+export function matchMessages(session){
+  return (roomCache.get(session)?.history||[]).filter(m=>m.kind!=='ping').map(m=>{
+    const text=m.kind==='taunt'?'/'+m.id+'  '+TAUNTS[m.id]:m.text
+    return '<p><time>'+esc(m.at)+'</time> ['+esc(labels[m.scope])+'] <strong>'+esc(m.name)+'</strong> '+esc(text)+'</p>'
+  }).join('')
+}
+
 export function communications({session,room,g,pid,map,mini,world,center,reset=()=>{}}) {
   const battle=!!g
   const players=()=>g?.players||room.players
