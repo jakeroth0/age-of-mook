@@ -9,6 +9,9 @@ const notes=new Map([
   ['H Q','Queue a villager'],['H Q Q','Queue two villagers'],['H W','Queue a scout'],
   ['H E','Advance or train a monk'],['. Q S','Place a barracks'],['. Q Q','Place a house'],
   ['. Q Z','Place a watchtower'],['. E A','Place a workshop in Age II'],['. E S','Place a market in Age II'],['. E D','Place a monastery in Age II'],
+  ['. Q F','Place a farm'],['. G Q','Place a palisade'],['. G W','Place a wooden gate'],
+  ['. G E','Place a stone wall'],['. G R','Place a stone gate'],['. G C','Place a castle'],
+  ['. E Q','Place a blacksmith'],['. E W','Place a university'],['H X','Release villagers'],
   ['. Q W','Place a mill'],['. Q E','Place a lumber camp'],['. Q R','Place a mining camp'],
   ['. Q D','Place a Heron Military School'],['. W D','Place a Heron Military School'],
   ['. W Q','Place a barracks'],['. W W','Place an archery range'],['. W E','Place a stable'],
@@ -18,10 +21,10 @@ const notes=new Map([
 ])
 const punctuation={'.':'Period',',':'Comma','/':'Slash',"'":'Quote'}
 const digits=[...'123456789']
-const fixed=new Set(['Q','W','E','R','T','A','S','D','Z','Shift+Q','Shift+W','Shift+E','Shift+T','Ctrl+H','Ctrl+M'])
+const fixed=new Set(['Q','W','E','R','T','A','S','D','Z','F','C','Shift+Q','Shift+W','Shift+E','Shift+T','Ctrl+H','Ctrl+M'])
 const allowed=new Set(['town','idle','allIdle','scout','monk','age3','trader','idleArmy','idleTroops','army',
   'villagers','screen','all','attack','stop','hold','patrol','power','cancelTrain',
-  'food','wood','gold','military','economy','tech','landmarks','focus'])
+  'food','wood','gold','stone','defend','unload','military','economy','tech','landmarks','focus'])
 
 // Check current bindings as well as key names. A shortcut remapped to
 // the menu, field map or another modal cannot be triggered by a macro.
@@ -81,7 +84,7 @@ export function runMacro(digit,press){
 }
 
 const reference=[
-  ['H Q  ·  H W  ·  H E  ·  H T','Train a villager, train a scout, advance to Age II or advance to Age III. From Age II, H E trains monks.'],
+  ['H Q  ·  H W  ·  H E  ·  H T','Train a villager, train a scout, choose Age II or choose Age III or IV. From Age II, H E trains monks.'],
   ['. Q Q  ·  . Q S  ·  . Q Z  ·  . E A  ·  . E S','Ready a house, barracks, tower, workshop or market. Click the ground to place it.'],
   ['. E D','Ready a monastery. Once built, select it and press Q to train a monk.'],
   ['. Q W  ·  . Q E  ·  . Q R','Ready a mill, lumber camp or mining camp. Press Q at the completed building to improve its tools.'],

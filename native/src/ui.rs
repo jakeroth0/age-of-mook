@@ -1,12 +1,14 @@
 use crate::{
     draw::*,
-    sim::{player_cost, Entity, Game, Kind},
+    sim::{age_cost, player_cost, stone_cost, wall_tiles, Entity, Game, Kind, Variant},
     sound::Sound,
 };
 use Kind::*;
 #[path = "ui/capture.rs"]
 mod capture;
+mod council;
 mod field;
+const AGES: [&str; 4] = ["I", "II", "III", "IV"];
 const NAMES: [&str; 6] = ["Mook Heron", "Burd", "Mooch", "Salmon", "Husky", "Josh"];
 const COLOR_NAMES: [&str; 6] = [
     "Lime green",
@@ -34,7 +36,7 @@ const POWER: [&str; 6] = [
     "Coconut Charge",
 ];
 const MODES: [&str; 4] = ["Free-for-all", "3 vs 3", "2 vs 2 vs 2", "Duel"];
-const LABELS: [&str; 26] = [
+const LABELS: [&str; 37] = [
     "Villager",
     "Scout",
     "Spearman",
@@ -61,6 +63,17 @@ const LABELS: [&str; 26] = [
     "Gold",
     "Trade Post",
     "Bud Light",
+    "Farm",
+    "Stone",
+    "Deer",
+    "Palisade",
+    "Wood Gate",
+    "Stone Wall",
+    "Stone Gate",
+    "Castle",
+    "Blacksmith",
+    "University",
+    "Monument",
 ];
 const TUNE: [&str; 8] = [
     "Movement speed",
@@ -130,7 +143,16 @@ fn label(k: Kind) -> &'static str {
     LABELS[k as usize]
 }
 fn sprite(p: usize, k: Kind) -> usize {
-    4 * (26 * (p % 6) + k as usize)
+    // Original sprites use the 26-kind base atlas, followed by the new landscape set.
+    match k {
+        Stone => 1301,
+        Deer => 1302,
+        _ if k as usize >= Farm as usize => 1300 + (p % 6) * 11 + k as usize - Farm as usize,
+        _ => 4 * (26 * (p % 6) + k as usize),
+    }
+}
+fn specialist_sprite(player: usize, v: Variant) -> usize {
+    1400 + player * 15 + v as usize * 5
 }
 fn troop(k: Kind) -> bool {
     (k as usize) < 8
@@ -153,6 +175,7 @@ enum Page {
     Pause,
     Dev,
     Help,
+    Council,
     Result,
 }
 #[derive(PartialEq, Clone, Copy, Debug)]
@@ -161,11 +184,17 @@ enum Action {
     ArmyColor(usize),
     DefaultColor,
     Format(usize),
+    Objectives,
     Start,
     Pause,
     Resume,
     Home,
-    More,
+    BuildTab(usize),
+    Tree,
+    Research(Kind),
+    Plan(usize),
+    Study(usize),
+    Unload,
     Help,
     Dev,
     Back,
@@ -185,6 +214,7 @@ enum Action {
     Stop,
     Attack,
     Train(Kind),
+    Recruit(Variant),
     Build(Kind),
     Age,
     Cancel,
@@ -222,7 +252,9 @@ pub struct App {
     draft: [u16; 8],
     scope: usize,
     edits: [[u16; 5]; 8],
-    page2: bool,
+    build_tab: usize,
+    council: Kind,
+    council_error: String,
 }
 impl App {
     pub fn new() -> Self {
@@ -257,12 +289,16 @@ impl App {
             draft: [100; 8],
             scope: 8,
             edits: [[100; 5]; 8],
-            page2: false,
+            build_tab: 0,
+            council: Keep,
+            council_error: String::new(),
         }
     }
     fn start(&mut self) {
         let units = self.game.units;
+        let objectives = self.game.objectives;
         self.game = Game::new(self.me, self.mode);
+        self.game.objectives = objectives;
         self.game.set_units(units);
         self.game.set_tuning(self.tuning);
         self.landmarks = self
@@ -282,7 +318,7 @@ impl App {
         self.focus();
         self.discover();
         self.sound.cue(0);
-        self.note("Train villagers at the Town Center. Select a villager to build.  F2 opens the field guide.");
+        self.note("Train villagers at the Town Center. Select a villager to build.  T for tech tree, F2 for help.");
     }
     fn focus(&mut self) {
         if let Some(e) = self
@@ -294,7 +330,7 @@ impl App {
             self.cam = (e.x - 0.65, e.y - 0.65);
             self.selected = vec![e.id];
             self.cursor = None;
-            self.page2 = false
+            self.build_tab = 0
         }
     }
     fn note(&mut self, text: &str) {
@@ -305,7 +341,7 @@ impl App {
         self.selected
             .first()
             .and_then(|&i| self.game.entities.get(i as usize))
-            .filter(|e| e.hp > 0)
+            .filter(|e| e.hp > 0 && !e.sheltered)
     }
     fn voice(&mut self, action: usize) {
         if let Some(e) = self.selected() {
@@ -322,6 +358,7 @@ impl App {
             .iter()
             .filter(|e| {
                 e.hp > 0
+                    && !e.sheltered
                     && e.p == self.me
                     && if workers {
                         e.kind == Worker
@@ -332,13 +369,15 @@ impl App {
             .map(|e| e.id)
             .collect();
         self.cursor = None;
-        self.page2 = false;
+        self.build_tab = 0;
         self.voice(0);
         if self.selected.is_empty() {
             self.note("No matching units yet.")
         }
     }
     fn action(&mut self, a: Action) {
+        // Switching menus by hotkey can happen before the next paint.
+        self.controls.clear();
         self.drag = None;
         let id = self.selected.first().copied().unwrap_or(u32::MAX);
         let result = match a {
@@ -364,6 +403,10 @@ impl App {
             }
             Format(i) => {
                 self.mode = i;
+                return;
+            }
+            Objectives => {
+                self.game.objectives = !self.game.objectives;
                 return;
             }
             Start => {
@@ -461,11 +504,45 @@ impl App {
                 self.select_group(a == Workers);
                 return;
             }
-            More => {
-                self.page2 = !self.page2;
+            BuildTab(tab) => {
+                self.cursor = None;
+                self.build_tab = tab;
+                return;
+            }
+            Age | Tree | Research(_) => {
+                if self.page != Page::Council {
+                    self.back = self.page;
+                    self.page = Page::Council;
+                    self.cursor = None;
+                }
+                self.council_error.clear();
+                self.council = if let Research(k) = a { k } else { Keep };
+                return;
+            }
+            Unload => self.game.unload(id),
+            Plan(index) => {
+                let result = self.game.choose_age(index);
+                self.council_result(result);
+                return;
+            }
+            Study(index) => {
+                if let Some(host) = self.research_host() {
+                    let result = self.game.research(host, index);
+                    self.council_result(result);
+                } else {
+                    self.council_error = format!("Build a {} first.", label(self.council));
+                }
+                return;
+            }
+            Build(k) if k.min_age() > self.game.players[self.me].age => {
+                self.note(&format!(
+                    "Advance to Age {} first.",
+                    AGES[k.min_age() as usize - 1]
+                ));
                 return;
             }
             Build(_) | Attack | Power => {
+                self.until = 0.;
                 self.cursor = if self.cursor == Some(a) {
                     None
                 } else {
@@ -475,7 +552,7 @@ impl App {
             }
             Stop => self.game.stop(&self.selected),
             Train(k) => self.game.train(id, k),
-            Age => self.game.age_up(),
+            Recruit(v) => self.game.specialist(id, v),
             Tools => self.game.upgrade(id),
             Cancel => self.game.cancel(id),
         };
@@ -491,9 +568,10 @@ impl App {
                     self.cursor = None;
                     self.drag = None
                 }
+                Page::Play if self.build_tab != 0 => self.action(BuildTab(0)),
                 Page::Play => self.action(Pause),
                 Page::Pause => self.action(Resume),
-                Page::Dev | Page::Help => self.action(Back),
+                Page::Dev | Page::Help | Page::Council => self.action(Back),
                 Page::Result => self.action(Home),
                 _ => {}
             }
@@ -508,6 +586,10 @@ impl App {
             return;
         }
         if matches!(self.page, Page::Play | Page::Home | Page::Pause) {
+            if key == 84 {
+                self.action(Tree);
+                return;
+            }
             if key == 112 {
                 self.action(Dev);
                 return;
@@ -520,6 +602,7 @@ impl App {
         match self.page {
             Page::Home => match key {
                 13 => self.action(Start),
+                79 => self.action(Objectives),
                 49..=54 => self.action(Choose(key - 49)),
                 67 => self.action(ArmyColor((self.swatches[self.me] + 1) % 6)),
                 _ => {}
@@ -544,6 +627,19 @@ impl App {
                 }
                 _ => {}
             },
+            Page::Council if key == 84 => self.action(Back),
+            Page::Council
+                if self.back != Page::Home && self.council == Keep && (49..=50).contains(&key) =>
+            {
+                self.action(Plan(key - 49))
+            }
+            Page::Council
+                if self.back != Page::Home && self.council != Keep && (49..=56).contains(&key) =>
+            {
+                if let Some(&index) = self.research_indices().get(key - 49) {
+                    self.action(Study(index));
+                }
+            }
             Page::Pause if key == 80 => self.action(Resume),
             Page::Dev if key == 13 => self.action(Apply),
             _ => {}
@@ -608,6 +704,10 @@ impl App {
             self.cursor = None;
             return;
         }
+        if !right && matches!(self.cursor, Some(Build(Palisade | Wall))) {
+            self.drag = Some(self.pos);
+            return;
+        }
         if right || self.cursor.is_some() {
             let target = self.hit();
             let pt = self.unproject(self.pos);
@@ -615,6 +715,21 @@ impl App {
         } else {
             self.drag = Some(self.pos)
         }
+    }
+    fn build_target(&self, k: Kind, (x, y): (f32, f32), target: Option<u32>) -> (f32, f32) {
+        target
+            .and_then(|i| self.game.entities.get(i as usize))
+            .filter(|e| {
+                matches!(
+                    (k, e.kind),
+                    (Lumber, Wood)
+                        | (Mill, Food | Deer)
+                        | (Mine, Gold | Stone)
+                        | (Gate, Palisade)
+                        | (StoneGate, Wall)
+                )
+            })
+            .map_or((x, y), |e| (e.x, e.y))
     }
     fn command_at(&mut self, (x, y): (f32, f32), target: Option<u32>) {
         let mut color = PAPER;
@@ -630,11 +745,15 @@ impl App {
         }
         let result = match a {
             Some(Build(k)) => {
-                let pos = target
-                    .and_then(|i| self.game.entities.get(i as usize))
-                    .filter(|e| matches!((k, e.kind), (Lumber, Wood) | (Mill, Food) | (Mine, Gold)))
-                    .map_or((x, y), |e| (e.x, e.y));
+                let pos = self.build_target(k, (x, y), target);
                 self.game.build(&self.selected, k, pos.0, pos.1)
+            }
+            None if self.held[16]
+                && target
+                    .and_then(|id| self.game.entities.get(id as usize))
+                    .is_some_and(|e| e.p == self.me && e.kind == Keep) =>
+            {
+                self.game.repair_tc(&self.selected)
             }
             Some(Power) => {
                 color = GOLD;
@@ -679,13 +798,38 @@ impl App {
         if self.page != Page::Play {
             return;
         }
+        if let Some(Build(k @ (Palisade | Wall))) = self.cursor {
+            if !(60..550).contains(&self.pos.1) {
+                self.note("Release the wall on the map.");
+                return;
+            }
+            let (x, y) = self.unproject(begin);
+            let (x2, y2) = self.unproject(self.pos);
+            if wall_tiles(x, y, x2, y2).iter().any(|&(a, b)| {
+                !(0.0..80.).contains(&a)
+                    || !(0.0..80.).contains(&b)
+                    || self.seen[b as usize * 80 + a as usize] != 2
+            }) {
+                self.note("Keep every wall section in sight.");
+                return;
+            }
+            match self.game.wall_line(&self.selected, k, x, y, x2, y2) {
+                Ok(()) => {
+                    self.cursor = None;
+                    self.voice(2);
+                    self.mark = Some((x2, y2, self.elapsed, GOLD));
+                }
+                Err(msg) => self.note(msg),
+            }
+            return;
+        }
         let boxrect = rect(begin, self.pos);
         let mut ids = if boxrect.2 > 6 || boxrect.3 > 6 {
             self.game
                 .entities
                 .iter()
                 .filter(|e| {
-                    e.p == self.me && e.hp > 0 && troop(e.kind) && {
+                    e.p == self.me && e.hp > 0 && !e.sheltered && troop(e.kind) && {
                         let (x, y) = self.project(e.x, e.y);
                         inside(boxrect, (x, y - 14)) || inside(boxrect, (x, y))
                     }
@@ -706,7 +850,7 @@ impl App {
             ids.dedup()
         }
         self.selected = ids;
-        self.page2 = false;
+        self.build_tab = 0;
         self.voice(0);
     }
     pub fn update(&mut self, dt: f32) {
@@ -727,12 +871,23 @@ impl App {
             self.previous.clear();
             self.previous
                 .extend(self.game.entities.iter().map(|e| (e.x, e.y)));
+            let old_age = self.game.players[self.me].age;
             self.game.step();
+            let age = self.game.players[self.me].age;
+            if age > old_age {
+                self.note(&format!(
+                    "Age {} reached. Press T to explore new research.",
+                    AGES[age as usize - 1]
+                ));
+                self.sound.cue(0);
+            }
             if self.game.tick % 4 == 0 {
                 self.discover()
             }
-            self.selected
-                .retain(|&i| self.game.entities[i as usize].hp > 0);
+            self.selected.retain(|&i| {
+                let e = &self.game.entities[i as usize];
+                e.hp > 0 && !e.sheltered
+            });
             if self.game.winner.is_some()
                 || self.game.players[self.me].dead
                     && !self
@@ -763,6 +918,32 @@ impl App {
             self.sound.battle(combat);
         }
     }
+    fn has_barrier(&self, x: f32, y: f32) -> bool {
+        self.game.entities.iter().any(|e| {
+            e.p == self.me
+                && e.hp > 0
+                && matches!(e.kind, Gate | StoneGate | Wall | Palisade)
+                && x == e.x
+                && y == e.y
+        })
+    }
+    fn wall_cost(&self, k: Kind, tiles: &[(f32, f32)]) -> (String, bool) {
+        let count = tiles
+            .iter()
+            .filter(|&&(x, y)| !self.has_barrier(x, y))
+            .count() as i32;
+        let p = &self.game.players[self.me];
+        let (unit, rate, stock) = if k == Palisade {
+            ("wood", player_cost(self.me, k)[1], p.wood)
+        } else {
+            ("stone", stone_cost(k), p.stone)
+        };
+        let total = count * rate;
+        (
+            format!("{count} sections   /   {total} {unit}"),
+            total <= stock,
+        )
+    }
     fn context(&self) -> Vec<Action> {
         let Some(e) = self.selected() else {
             return vec![Workers, Army, Focus];
@@ -771,38 +952,64 @@ impl App {
             return vec![Workers, Army, Focus];
         }
         let mut a = match e.kind {
-            Worker if !self.page2 => vec![
-                Build(House),
-                Build(Mill),
-                Build(Lumber),
-                Build(Mine),
-                Build(Barracks),
-                Build(Range),
-                Build(Stable),
-                More,
-            ],
-            Worker => {
-                let mut b = vec![
-                    Build(Tower),
-                    Build(Workshop),
-                    Build(Market),
-                    Build(Monastery),
-                ];
-                if self.me == 0 {
-                    b.push(Build(School))
+            Worker => match self.build_tab {
+                1 => {
+                    let mut actions = vec![
+                        Build(Barracks),
+                        Build(Range),
+                        Build(Stable),
+                        Build(Workshop),
+                    ];
+                    if self.me == 0 {
+                        actions.push(Build(School));
+                    }
+                    actions.push(BuildTab(0));
+                    actions
                 }
-                b.push(More);
-                b
-            }
-            Keep => vec![Train(Worker), Train(Scout), Age, Train(Monk)],
-            Barracks => vec![Train(Spear)],
-            Range => vec![Train(Archer)],
-            Stable => vec![Train(Rider)],
-            Workshop => vec![Train(Siege)],
+                2 => vec![
+                    Build(Tower),
+                    Build(Palisade),
+                    Build(Gate),
+                    Build(Wall),
+                    Build(StoneGate),
+                    Build(Castle),
+                    BuildTab(0),
+                ],
+                3 => {
+                    let mut actions = vec![
+                        Build(Market),
+                        Build(Monastery),
+                        Build(Blacksmith),
+                        Build(University),
+                    ];
+                    if self.game.objectives {
+                        actions.push(Build(Monument));
+                    }
+                    actions.push(BuildTab(0));
+                    actions
+                }
+                _ => vec![
+                    Build(House),
+                    Build(Mill),
+                    Build(Lumber),
+                    Build(Mine),
+                    Build(Farm),
+                    BuildTab(1),
+                    BuildTab(2),
+                    BuildTab(3),
+                ],
+            },
+            Keep => vec![Train(Worker), Train(Scout), Age, Train(Monk), Unload],
+            Barracks => vec![Train(Spear), Recruit(Variant::Guard), Research(Barracks)],
+            Range => vec![Train(Archer), Recruit(Variant::Crossbow), Research(Range)],
+            Stable => vec![Train(Rider), Research(Stable)],
+            Workshop => vec![Train(Siege), Recruit(Variant::Ram), Research(Workshop)],
+            Blacksmith | University => vec![Research(e.kind)],
             Monastery => vec![Train(Monk)],
-            Market => vec![Train(Trader)],
+            Market => vec![Train(Trader), Research(Market)],
             School => vec![Train(Spear), Train(Archer), Train(Rider), Train(Siege)],
-            Mill | Mine | Lumber if !e.upgraded => vec![Tools],
+            Mill | Mine | Lumber if !e.upgraded => vec![Tools, Research(e.kind)],
+            Mill | Mine | Lumber => vec![Research(e.kind)],
             k if troop(k) => vec![Attack, Stop, Workers, Army],
             _ => vec![Workers, Army, Focus],
         };
@@ -884,6 +1091,7 @@ impl App {
         c.text(43, 42, "Age of Mook", 28, GOLD, 2);
         c.rect((271, 21, 1, 24), PATINA);
         c.text(293, 39, "SKIRMISH", 14, SOFT, 1);
+        self.button(c, (737, 14, 156, 37), Tree, "T   Tech tree", 0);
         self.button(c, (907, 14, 156, 37), Help, "F2   Field guide", 0);
         self.button(
             c,
@@ -1031,14 +1239,24 @@ impl App {
             2,
         );
         self.audio_buttons(c, 46, 670);
-        c.text(
-            877,
-            690,
-            "Three ages     /     200 population per clan",
-            16,
-            SOFT,
-            0,
+        let open = self.game.objectives;
+        self.button(
+            c,
+            (374, 670, 216, 32),
+            Objectives,
+            if open {
+                "O    Victory   /   Open"
+            } else {
+                "O    Victory   /   Conquest"
+            },
+            u8::from(open),
         );
+        let rule = if open {
+            "Conquer or hold 3 relics or an Age IV Monument for 2 minutes."
+        } else {
+            "Destroy enemy Town Centers. Press O to enable relic and Monument wins."
+        };
+        c.text(610, 691, rule, fit(rule, 16, 626, 0), SOFT, 0);
     }
     fn audio_buttons(&mut self, c: &mut Canvas, x: i32, y: i32) {
         self.button(
@@ -1066,6 +1284,10 @@ impl App {
     }
     fn modal(&mut self, c: &mut Canvas) {
         c.shade((0, 0, W, H), 0x020911, 184);
+        if self.page == Page::Council {
+            self.draw_council(c);
+            return;
+        }
         let top = if self.page == Page::Dev || self.page == Page::Help {
             54
         } else {
@@ -1132,10 +1354,13 @@ impl App {
                 c.center(
                     640,
                     306,
-                    if win {
-                        "Your side holds the last Town Centers."
-                    } else {
-                        "Your last Town Center has fallen."
+                    match (self.game.victory, win) {
+                        (Some(Relic), true) => "Your team held three relics for two minutes.",
+                        (Some(Relic), false) => "Rivals held three relics for two minutes.",
+                        (Some(Monument), true) => "Your team defended a Monument for two minutes.",
+                        (Some(Monument), false) => "Rivals defended a Monument for two minutes.",
+                        (_, true) => "Your side holds the last Town Centers.",
+                        (_, false) => "Your last Town Center has fallen.",
                     },
                     21,
                     PAPER,
@@ -1149,7 +1374,7 @@ impl App {
                         NAMES[self.me],
                         self.game.tick / 600,
                         self.game.tick % 600 / 10,
-                        self.game.players[self.me].age
+                        AGES[self.game.players[self.me].age as usize - 1]
                     ),
                     19,
                     SOFT,
@@ -1257,7 +1482,11 @@ impl App {
             Page::Help => {
                 c.center(640, 121, "Field guide", 37, GOLD, 2);
                 for (i, (k, s)) in [
-                    ("Objective", "Destroy the other sides' Town Centers."),
+                    ("Conquest", "Destroy the other sides' Town Centers."),
+                    (
+                        "Open victory",
+                        "Also win by holding 3 relics or a Monument for 2 min.",
+                    ),
                     (
                         "Left click / drag",
                         "Select a unit, building or group. Shift adds troops.",
@@ -1272,7 +1501,11 @@ impl App {
                     ),
                     ("H   /   F   /   V", "Select home, army or all villagers."),
                     ("X   /   Space", "Attack-move or stop the selected units."),
-                    ("1 to 9", "Use the matching action in the lower panel."),
+                    ("1 to 8", "Use the matching action in the lower panel."),
+                    (
+                        "T   /   Tech tree",
+                        "Pick an age path or research at a finished building.",
+                    ),
                     ("R", "Aim your power and left-click a visible point."),
                     (
                         "Army",
@@ -1280,11 +1513,20 @@ impl App {
                     ),
                     (
                         "Economy",
-                        "Place mills and camps on matching resource nodes.",
+                        "Hunt deer, mine stone and work one farmer per field.",
                     ),
                     (
                         "Age II",
                         "Send traders to posts and monks to Bud Light cans.",
+                    ),
+                    ("Defense", "Drag a wall line. Put gates on matching walls."),
+                    (
+                        "Shelter",
+                        "Right-click home with up to 7 villagers. H, 5 releases.",
+                    ),
+                    (
+                        "Town repairs",
+                        "Shift + right-click your Town Center with villagers.",
                     ),
                     (
                         "Esc   /   F1",
@@ -1294,9 +1536,9 @@ impl App {
                 .iter()
                 .enumerate()
                 {
-                    let y = 168 + i as i32 * 34;
+                    let y = 155 + i as i32 * 26;
                     c.text(339, y, k, 16, GOLD, 1);
-                    c.text(521, y, s, 16, PAPER, 0)
+                    c.text(508, y, s, fit(s, 16, 445, 0), PAPER, 0)
                 }
                 self.button(c, (488, 584, 304, 44), Back, "Back", 2)
             }
@@ -1308,7 +1550,8 @@ impl App {
         self.controls.clear();
         self.hint.clear();
         if self.page == Page::Home
-            || matches!(self.page, Page::Dev | Page::Help) && self.back == Page::Home
+            || matches!(self.page, Page::Dev | Page::Help | Page::Council)
+                && self.back == Page::Home
         {
             self.deck(c)
         } else {
@@ -1325,12 +1568,12 @@ impl App {
     fn group_summary(&self, c: &mut Canvas) {
         // A selection box contains only friendly troops. Show collective health
         // and the actual unit mix instead of the first member's condition.
-        let mut counts = [0; 8];
+        let mut counts = [0; 11];
         let (mut hp, mut full) = (0, 0);
         for &id in &self.selected {
             let e = &self.game.entities[id as usize];
             if troop(e.kind) {
-                counts[e.kind as usize] += 1;
+                counts[e.variant.map_or(e.kind as usize, |v| 8 + v as usize)] += 1;
                 hp += e.hp;
                 full += e.max_hp;
             }
@@ -1338,17 +1581,27 @@ impl App {
         let kinds = [Worker, Scout, Spear, Archer, Rider, Siege, Monk, Trader];
         let width = (183 / counts.iter().filter(|&&n| n > 0).count().max(1) as i32).min(45);
         let mut x = 219;
-        for (kind, count) in kinds.into_iter().zip(counts) {
+        let specialists = [Variant::Guard, Variant::Crossbow, Variant::Ram];
+        for (i, count) in counts.into_iter().enumerate() {
             if count == 0 {
                 continue;
             }
-            let id = if kind == Siege && self.me == 0 && self.game.players[self.me].age < 3 {
+            let id = if i >= kinds.len() {
+                specialist_sprite(self.me, specialists[i - kinds.len()])
+            } else if kinds[i] == Siege && self.me == 0 && self.game.players[self.me].age < 3 {
                 900
             } else {
-                sprite(self.me, kind)
+                sprite(self.me, kinds[i])
             };
             specimen(c, id, (x, 643, width - 2, 38));
-            c.center(x + width / 2, 698, &count.to_string(), 14, PAPER, 1);
+            c.center(
+                x + width / 2,
+                698,
+                &count.to_string(),
+                fit(&count.to_string(), 14, width - 1, 1),
+                PAPER,
+                1,
+            );
             x += width;
         }
         c.text(
@@ -1367,6 +1620,59 @@ impl App {
         );
     }
 
+    fn objective_hud(&self, c: &mut Canvas) {
+        if !self.game.objectives {
+            return;
+        }
+        let team = self.game.players[self.me].team;
+        let held = self
+            .game
+            .players
+            .iter()
+            .filter(|p| p.team == team && !p.dead)
+            .map(|p| p.relics)
+            .sum::<usize>();
+        let timers = self.game.countdowns();
+        let x = W - 264;
+        let y = 69;
+        let box_rect = (x, y, 252, 30 + 31 * timers.len() as i32);
+        c.shade(box_rect, MIDNIGHT, 226);
+        c.border(box_rect, PATINA);
+        c.text(x + 10, y + 20, "OPEN VICTORY", 13, GOLD, 1);
+        c.text(
+            x + 125,
+            y + 20,
+            &format!("T{}   Relics  {held}/3", team + 1),
+            14,
+            PAPER,
+            1,
+        );
+        for (i, (owner, kind, remaining)) in timers.into_iter().enumerate() {
+            let y = y + 31 + 31 * i as i32;
+            let color = if team == owner { SEA } else { RED };
+            let objective = if kind == Relic { "Relics" } else { "Monument" };
+            c.text(
+                x + 10,
+                y + 17,
+                &format!("T{}    {objective}", owner + 1),
+                15,
+                color,
+                1,
+            );
+            let seconds = remaining.div_ceil(10);
+            c.text(
+                x + 188,
+                y + 17,
+                &format!("{}:{:02}", seconds / 60, seconds % 60),
+                15,
+                PAPER,
+                1,
+            );
+            c.rect((x + 10, y + 23, 232, 2), BORDER);
+            let progress = 232 * (crate::sim::HOLD_TICKS - remaining) / crate::sim::HOLD_TICKS;
+            c.rect((x + 10, y + 23, progress as i32, 2), color);
+        }
+    }
     fn hud(&mut self, c: &mut Canvas) {
         panel(c, (0, 0, W, 60), 0x1c2d3d, MIDNIGHT);
         c.rect((0, 59, W, 1), BRASS);
@@ -1381,22 +1687,19 @@ impl App {
         c.text(
             58,
             46,
-            &format!(
-                "AGE {}   /   T{}",
-                ["I", "II", "III"][age as usize - 1],
-                p.team + 1
-            ),
+            &format!("AGE {}   /   T{}", AGES[age as usize - 1], p.team + 1),
             12,
             GOLD,
             1,
         );
-        for x in [169, 377, 446, 592, 731, 829] {
+        for x in [169, 352, 434, 553, 643, 749, 825] {
             c.rect((x, 14, 1, 31), 0x3c4b57);
         }
         for (i, (name, n)) in [
             (FOODS[me], p.food.to_string()),
             ("Wood", p.wood.to_string()),
             (MONEY[me], p.gold.to_string()),
+            ("Stone", p.stone.to_string()),
             ("Population", format!("{}/{}", p.pop, p.cap)),
             ("Relics", p.relics.to_string()),
         ]
@@ -1405,10 +1708,11 @@ impl App {
         {
             let x = match i {
                 0 => 221,
-                1 => 391,
-                2 => 502,
-                3 => 610,
-                _ => 757,
+                1 => 362,
+                2 => 484,
+                3 => 564,
+                4 => 652,
+                _ => 759,
             };
             if i == 0 || i == 2 {
                 c.blit(
@@ -1418,22 +1722,30 @@ impl App {
                     256,
                 )
             }
-            c.text(x, 22, name, 14, SOFT, 0);
+            c.text(
+                x,
+                22,
+                name,
+                fit(name, 14, if i == 0 { 125 } else { 86 }, 0),
+                SOFT,
+                0,
+            );
             c.text(x, 46, n, 20, PAPER, 1)
         }
         let tick = self.game.tick;
         c.text(
-            850,
+            838,
             37,
             &format!("{:02}:{:02}", tick / 600, tick % 600 / 10),
             19,
             GOLD,
             1,
         );
-        self.button(c, (932, 11, 90, 37), Speed, &format!("{}x", self.rate), 0);
+        self.button(c, (911, 11, 54, 37), Speed, &format!("{}x", self.rate), 0);
+        self.button(c, (974, 11, 106, 37), Tree, "T   Tech tree", 1);
         self.button(
             c,
-            (1034, 11, 110, 37),
+            (1089, 11, 91, 37),
             Dev,
             "Dev Mode",
             if self.tuning == [100; 8] && self.game.units == [[100; 5]; 8] {
@@ -1442,7 +1754,7 @@ impl App {
                 1
             },
         );
-        self.button(c, (1156, 11, 108, 37), Pause, "Pause", 0);
+        self.button(c, (1189, 11, 78, 37), Pause, "Pause", 0);
         panel(c, (0, 550, W, 170), 0x182937, MIDNIGHT);
         c.rect((0, 550, W, 1), BRASS);
         c.rect((0, 553, W, 1), 0x393b39);
@@ -1450,10 +1762,13 @@ impl App {
             c.rect((x, 569, 1, 134), 0x3c4b57);
         }
         self.mini(c);
+        self.objective_hud(c);
         if self.selected.len() > 1 {
             self.group_summary(c);
         } else if let Some(e) = self.selected() {
-            let title = if e.kind == Siege && e.p == 0 && self.game.players[0].age == 3 {
+            let title = if let Some(v) = e.variant {
+                v.name().to_owned()
+            } else if e.kind == Siege && e.p == 0 && self.game.players[0].age >= 3 {
                 "Bagel Bombard".to_string()
             } else {
                 label(e.kind).to_string()
@@ -1489,8 +1804,12 @@ impl App {
             } else if let Some(job) = e.queue.first() {
                 format!(
                     "{}   {}s   (+{})",
-                    if job.kind == Keep {
-                        "Age"
+                    if let Some(i) = job.tech {
+                        crate::paths::RESEARCH[i].name
+                    } else if let Some(v) = job.variant {
+                        v.name()
+                    } else if let Some(side) = job.choice {
+                        crate::paths::PATHS[e.p][self.game.players[e.p].age as usize - 1][side].name
                     } else if !troop(job.kind) {
                         "Tools"
                     } else {
@@ -1499,6 +1818,22 @@ impl App {
                     job.left.div_ceil(10),
                     e.queue.len() - 1
                 )
+            } else if e.kind == Deer {
+                if e.hunted {
+                    "Harvest venison"
+                } else {
+                    "Hunt with a villager"
+                }
+                .to_owned()
+            } else if e.kind == Farm {
+                "Renewable food".into()
+            } else if e.kind == Keep && e.p == self.me {
+                if e.hp < e.max_hp {
+                    "Shift + right-click to repair"
+                } else {
+                    "Right-click to shelter"
+                }
+                .into()
             } else if e.upgraded {
                 "Tools upgraded".into()
             } else if e.carrying {
@@ -1511,6 +1846,21 @@ impl App {
                 String::new()
             };
             c.text(219, 665, &detail, fit(&detail, 15, 183, 1), PAPER, 1);
+            if e.kind == Keep && e.p == self.me {
+                for slot in 0..7 {
+                    let r = (219 + slot * 14, 690, 10, 10);
+                    c.rect(
+                        r,
+                        if slot < e.garrison as i32 {
+                            SEA
+                        } else {
+                            MIDNIGHT
+                        },
+                    );
+                    c.border(r, BORDER);
+                }
+                c.text(321, 700, &format!("{} / 7 inside", e.garrison), 14, SOFT, 1);
+            }
             if let Some(job) = e.queue.first() {
                 c.rect(
                     (
@@ -1533,15 +1883,19 @@ impl App {
             let text = match a {
                 Build(k) => label(k).to_string(),
                 Train(k) => label(k).to_string(),
+                Recruit(v) => v.name().to_string(),
                 Cancel => "Cancel last".into(),
                 Age => match age {
                     1 => "Age II",
                     2 => "Age III",
-                    _ => "Max age",
+                    3 => "Age IV",
+                    _ => "Tech tree",
                 }
                 .into(),
                 Tools => "Improve tools".into(),
-                More => if self.page2 { "Basic" } else { "More" }.into(),
+                BuildTab(tab) => ["Back", "Military", "Defense", "Trade & tech"][tab].into(),
+                Unload => "Release".into(),
+                Research(_) => "Research".into(),
                 Attack => "Attack-move".into(),
                 Stop => "Stop".into(),
                 Focus => "Town Center".into(),
@@ -1552,30 +1906,40 @@ impl App {
             let r = (425 + i as i32 % 4 * 151, 567 + i as i32 / 4 * 68, 142, 59);
             let cost = match a {
                 Build(k) | Train(k) => player_cost(me, k),
-                Age => {
-                    if age == 1 {
-                        [200, 0, 120]
-                    } else if age == 2 {
-                        [400, 0, 250]
-                    } else {
-                        [0; 3]
-                    }
-                }
+                Recruit(v) => v.cost(me),
+                Age if age < 4 => age_cost(age),
                 Tools => [50, 0, 25],
                 _ => [0; 3],
             };
+            let stone = if let Build(k) = a { stone_cost(k) } else { 0 };
+            let min_age = match a {
+                Build(k) => k.min_age(),
+                Recruit(v) => v.min_age(),
+                Train(Siege) if school => 3,
+                Train(Rider) if school => 2,
+                Train(Monk | Trader | Siege) => 2,
+                _ => 1,
+            };
+            let locked = min_age > age;
             let selected = self.cursor == Some(a);
             let over = inside(r, self.pos);
             tab(c, r, over, selected, false);
             let preview = match a {
                 Build(k) | Train(k) => Some(k),
+                Recruit(v) => Some(v.base()),
                 Army => Some(Rider),
                 Workers => Some(Worker),
                 Focus => Some(Keep),
+                BuildTab(1) => Some(Barracks),
+                BuildTab(2) => Some(Castle),
+                BuildTab(3) => Some(Blacksmith),
+                Research(k) => Some(k),
                 _ => None,
             };
             let inset = if let Some(k) = preview {
-                let id = if k == Siege && me == 0 && age < 3 {
+                let id = if let Recruit(v) = a {
+                    specialist_sprite(me, v)
+                } else if k == Siege && me == 0 && age < 3 {
                     900
                 } else {
                     sprite(me, k)
@@ -1593,21 +1957,27 @@ impl App {
                 r.1 + 24,
                 &text,
                 fit(&text, 15, available, 1),
-                PAPER,
+                if locked { SOFT } else { PAPER },
                 1,
             );
-            let desc = if school {
+            let desc = if locked {
+                format!("Age {}", AGES[min_age as usize - 1])
+            } else if school && matches!(a, Train(_)) {
                 "Free / repeat".into()
-            } else if cost != [0; 3] {
+            } else if cost != [0; 3] || stone > 0 {
                 cost.into_iter()
-                    .zip(["F", "W", "G"])
+                    .chain([stone])
+                    .zip(["F", "W", "G", "S"])
                     .filter(|(v, _)| *v > 0)
                     .map(|(v, t)| format!("{}{}", v, t))
                     .collect::<Vec<_>>()
                     .join("   ")
             } else {
                 match a {
-                    More => "Change page",
+                    BuildTab(0) => "Esc",
+                    BuildTab(_) => "Open",
+                    Research(_) | Age => "Tech tree",
+                    Unload => "Villagers",
                     Cancel => "Refund",
                     Attack => "X",
                     Stop => "Space",
@@ -1628,10 +1998,22 @@ impl App {
             );
             if over {
                 self.hint = match a {
-                    Build(k) => format!(
-                        "Place a {} with a villager.     F = Food   /   W = Wood   /   G = Gold",
-                        label(k)
-                    ),
+                    Build(k) if locked => format!("Advance to Age {} to build a {}.",AGES[min_age as usize-1],label(k)),
+                    Build(Monument) => "Defend a finished Monument for two minutes to win.".into(),
+                    Build(Farm) => "One villager can work each field for renewable food.".into(),
+                    Build(Gate|StoneGate) => "Build a friendly crossing on open ground or replace a matching wall segment.".into(),
+                    Build(Palisade|Wall) => "Drag across visible ground to plan a wall. Costs are per section.".into(),
+                    Build(k) => format!("Build {}     /     F = Food   /   W = Wood   /   G = Gold   /   S = Stone",label(k)),
+                    Unload => "Release the villagers sheltering in your Town Center.".into(),
+                    Age => "Inspect your clan's age choices and research.".into(),
+                    Research(k) => format!("Explore technologies at your {}.",label(k)),
+                    BuildTab(1) => "Barracks, archery range, stable and siege workshop.".into(),
+                    BuildTab(2) => "Watchtower, wood and stone walls, gates and castle.".into(),
+                    BuildTab(3) if self.game.objectives => "Market, monastery, blacksmith, university and Monument.".into(),
+                    BuildTab(3) => "Market, monastery, blacksmith and university.".into(),
+                    Recruit(Variant::Guard) => "Armored frontline infantry. Vulnerable to crossbows.".into(),
+                    Recruit(Variant::Crossbow) => "Cuts through armor. Keep riders away.".into(),
+                    Recruit(Variant::Ram) => "Attacks buildings at close range. Resists arrows.".into(),
                     Train(_) if school => {
                         "Click the current unit to pause or resume training.".into()
                     }
@@ -1671,6 +2053,17 @@ impl App {
             self.tip.clone()
         } else if let Some(a) = self.cursor {
             match a {
+                Build(k @ (Palisade | Wall)) => {
+                    let (x, y) = self.unproject(self.drag.unwrap_or(self.pos));
+                    let (u, v) = self.unproject(self.pos);
+                    let tiles = wall_tiles(x, y, u, v);
+                    let (price, _) = self.wall_cost(k, &tiles);
+                    if tiles.is_empty() {
+                        "Drag up to 24 wall sections at a time.".into()
+                    } else {
+                        format!("Drag to build   /   {price}   /   Right-click to cancel")
+                    }
+                }
                 Build(k) => format!(
                     "Place {} with a left click. Right-click to cancel.",
                     label(k)
@@ -1703,6 +2096,144 @@ mod integration {
         app.mouse(x + w / 2, y + h / 2);
         app.down(false);
         app.up();
+    }
+    #[test]
+    fn council_preview_is_safe_and_live_buttons_enqueue_real_jobs() {
+        let mut app = App::new();
+        let mut c = Canvas::new();
+        click(&mut app, &mut c, Tree);
+        app.render(&mut c);
+        assert!(!app
+            .controls
+            .iter()
+            .any(|(_, a)| matches!(a, Plan(_) | Study(_))));
+        app.key(49);
+        assert_eq!(app.page, Page::Council);
+        app.key(27);
+        app.key(13);
+        let me = app.me;
+        app.game.players[me].food = 2500;
+        app.game.players[me].gold = 2500;
+        app.key(51);
+        click(&mut app, &mut c, Plan(1));
+        assert_eq!(app.page, Page::Play);
+        assert_eq!(app.selected().unwrap().queue[0].choice, Some(1));
+        app.key(46);
+        assert!(app.selected().unwrap().queue.is_empty());
+        app.game.players[me].age = 2;
+        let site = app.game.spawn(me, Blacksmith, 20., 20.);
+        app.key(84);
+        click(&mut app, &mut c, Research(Blacksmith));
+        let tech = app.research_indices()[0];
+        click(&mut app, &mut c, Study(tech));
+        assert_eq!(app.page, Page::Play);
+        assert_eq!(app.selected, vec![site as u32]);
+        assert_eq!(app.selected().unwrap().queue[0].tech, Some(tech));
+        app.key(46);
+        assert!(app.selected().unwrap().queue.is_empty());
+    }
+    #[test]
+    fn conquest_and_open_menu_toggles_persist_between_games() {
+        let mut app = App::new();
+        let mut c = Canvas::new();
+        app.key(13);
+        app.key(86);
+        app.key(56);
+        assert!(!app.context().contains(&Build(Monument)));
+        app.action(Home);
+        click(&mut app, &mut c, Objectives);
+        for _ in 0..2 {
+            app.action(Start);
+            assert!(app.game.objectives);
+            app.key(86);
+            app.key(56);
+            assert_eq!(app.context()[4], Build(Monument));
+            app.key(53);
+            assert!(app.cursor.is_none());
+            app.game.players[app.me].age = 4;
+            app.key(53);
+            assert_eq!(app.cursor, Some(Build(Monument)));
+            app.game.spawn(app.me, Monument, 35., 35.);
+            app.game.players[app.me].relics = 3;
+            app.update(0.2);
+            assert_eq!(app.game.countdowns().len(), 2);
+            app.render(&mut c);
+        }
+    }
+    #[test]
+    fn villagers_can_shelter_and_rejoin_selection() {
+        let mut app = App::new();
+        app.key(13);
+        let tc = app.selected().unwrap();
+        let (id, where_to) = (tc.id, (tc.x, tc.y));
+        app.key(86);
+        let workers = app.selected.clone();
+        app.command_at(where_to, Some(id));
+        app.update(6.);
+        let sheltered = app.game.entities[id as usize].garrison;
+        assert!(sheltered > 0 && sheltered <= 7);
+        app.key(86);
+        assert_eq!(app.selected.len() + sheltered, workers.len());
+        app.key(72);
+        app.key(53);
+        app.key(86);
+        assert_eq!(app.selected, workers);
+        app.game.entities[id as usize].hp -= 20;
+        let before = app.game.entities[id as usize].hp;
+        app.held[16] = true;
+        app.command_at(where_to, Some(id));
+        app.update(4.);
+        assert!(app.game.entities[id as usize].hp > before);
+        assert_eq!(app.game.entities[id as usize].garrison, 0);
+    }
+    #[test]
+    fn specialists_have_their_own_recruitment_buttons() {
+        let mut app = App::new();
+        let mut c = Canvas::new();
+        app.key(13);
+        app.game.players[app.me].age = 4;
+        app.game.players[app.me].food = 500;
+        app.game.players[app.me].gold = 500;
+        for (site, v) in [
+            (Barracks, Variant::Guard),
+            (Range, Variant::Crossbow),
+            (Workshop, Variant::Ram),
+        ] {
+            let i = app.game.spawn(app.me, site, 30., 30.);
+            app.selected = vec![i as u32];
+            assert_eq!(app.context()[1], Recruit(v));
+            click(&mut app, &mut c, Recruit(v));
+            assert_eq!(app.game.entities[i].queue[0].variant, Some(v));
+            app.key(46);
+            assert!(app.game.entities[i].queue.is_empty());
+        }
+    }
+    #[test]
+    fn drag_palisade_from_defense_menu_places_a_line() {
+        let mut app = App::new();
+        app.key(13);
+        app.key(86);
+        app.key(55);
+        app.key(50);
+        assert_eq!(app.cursor, Some(Build(Palisade)));
+        // Pick a clear patch of the central plain, away from the opening deposits.
+        app.cam = (30.5, 30.5);
+        app.seen.fill(2);
+        let (x, y) = app.project(30.5, 30.5);
+        app.mouse(x, y);
+        app.down(false);
+        let (x, y) = app.project(30.5, 34.5);
+        app.mouse(x, y);
+        app.up();
+        assert_eq!(app.cursor, None, "Placement failed: {}", app.tip);
+        assert_eq!(
+            app.game
+                .entities
+                .iter()
+                .filter(|e| e.kind == Palisade && e.p == app.me)
+                .count(),
+            5
+        );
     }
     #[test]
     fn clan_swatches_are_unique_and_overrides_reach_the_battle() {

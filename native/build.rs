@@ -21,6 +21,7 @@ fn main() {
         "portraits",
         "valley",
         "currency",
+        "land",
     ] {
         let path = format!("assets/atlas/{name}.bin");
         println!("cargo:rerun-if-changed={path}");

@@ -2,6 +2,8 @@
 // privileged host after launch. Closing its creator's tab cannot stop play.
 import { PALETTE, colorName, resolveColors } from "../public/game/colors.js";
 
+import { RESEARCH } from "../public/game/paths.js";
+
 const botNames: Record<string, string> = {
   mooks: "Heron", burd: "Burd", mooch: "Mooch", salmon: "Salmon", husky: "Husky", josh: "Josh",
 };
@@ -20,7 +22,7 @@ type Data = Record<string, unknown>;
 const formats = { ffa: [], "2v2": [1, 2], "3v3": [1, 2], "2v2v2": [1, 2, 3] };
 type Format = keyof typeof formats;
 type Human = { name: string; autoName?: boolean; faction: string; token: string; ref: string; team?: number; color?: string };
-type Lobby = { format?: Format; members: Human[]; bots: number; pool?: string[]; map: string; difficulty: string; seed: number };
+type Lobby = { format?: Format; objectives?: boolean; members: Human[]; bots: number; pool?: string[]; map: string; difficulty: string; seed: number };
 type Room = { code: string; revision: number; started: number | null; lobby: string };
 
 class Issue extends Error {
@@ -111,7 +113,7 @@ function info(code: string, lobby: Lobby, pid: number, started: boolean) {
   }
   const colors = resolveColors(players);
   const roster = players.map((p, i) => ({ ...p, color: colors[i], manualColor: !!p.color }));
-  return { code, players: roster, format: lobby.format ?? "ffa", bots: count, map: lobby.map, difficulty: lobby.difficulty,
+  return { code, objectives: lobby.objectives === true, players: roster, format: lobby.format ?? "ffa", bots: count, map: lobby.map, difficulty: lobby.difficulty,
     seed: lobby.seed, started, pid, host: pid === 0 };
 }
 
@@ -127,14 +129,26 @@ function validCommand(c: unknown) {
   const units = Array.isArray(c.ids) && c.ids.length > 0 && c.ids.length <= 200 && c.ids.every(id);
   switch (c.kind) {
     case "move": case "attackMove": case "patrol": return units && pos;
-    case "target": return units && id(c.target);
+    case "target": return units && id(c.target) && (c.repair === undefined || typeof c.repair === "boolean");
     case "stop": case "hold": return units;
     case "rally": return id(c.id) && pos && (c.target === undefined || id(c.target));
     case "cancel": return id(c.id);
     case "power": return pos;
     case "surrender": return true;
-    case "build": return units && pos && typeof c.type === "string" && ["house", "barracks", "range", "stable", "tower", "workshop", "market", "monastery", "mill", "lumber", "mine", "school"].includes(c.type);
-    case "train": return id(c.id) && typeof c.type === "string" && ["worker", "scout", "spear", "archer", "rider", "siege", "monk", "trader", "age", "age3", "tools"].includes(c.type);
+    case "unload": return id(c.id);
+    case "build": {
+      const line = c.x2 !== undefined || c.y2 !== undefined;
+      if (line && (!(c.type === "wall" || c.type === "palisade") || !coord(c.x2) || !coord(c.y2))) return false;
+      return units && pos && typeof c.type === "string" && [
+        "house", "barracks", "range", "stable", "tower", "workshop", "market", "monastery", "mill",
+        "lumber", "mine", "school", "farm", "gate", "palisade", "wall", "stonegate", "castle", "blacksmith", "university", "monument"
+      ].includes(c.type);
+    }
+    case "train":
+      if (!id(c.id) || typeof c.type !== "string") return false;
+      if (["age", "age3", "age4"].includes(c.type)) return c.branch === undefined || c.branch === 0 || c.branch === 1;
+      return c.branch === undefined && (Object.hasOwn(RESEARCH,c.type) ||
+        ["worker", "scout", "spear", "archer", "rider", "siege", "monk", "trader", "tools", "guard", "crossbow", "ram"].includes(c.type));
     default: return false;
   }
 }
@@ -182,8 +196,9 @@ async function create(db: D1Database, token: string, data: Data) {
   if (typeof data.bots !== "number" || !Number.isInteger(data.bots) || data.bots < 0 || data.bots > 5) throw new Issue("Choose up to five bots.");
   const format = data.format === undefined ? "ffa" : data.format;
   if (typeof format !== "string" || !Object.hasOwn(formats, format)) throw new Issue("Choose a match type.");
+  if(data.objectives !== undefined && typeof data.objectives !== "boolean")throw new Issue("Choose victory rules.");
   const lobby: Lobby = {
-    format: format as Format, members: [member(data, token)], bots: data.bots, pool: clans, map: data.map, difficulty: data.difficulty,
+    objectives: data.objectives === true, format: format as Format, members: [member(data, token)], bots: data.bots, pool: clans, map: data.map, difficulty: data.difficulty,
     seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff,
   };
   lobby.members[0].team = chooseSide(lobby, [], data.team);

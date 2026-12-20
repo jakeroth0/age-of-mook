@@ -6,7 +6,7 @@ export const clans={
   mooks:{
     name:'Mook Heron',role:'The Engineer',icon:'Waves',trait:'Bagel Ovens',sigil:'Cpu',accent:ARMIES.mooks,
     bio:'The Eagles fan from Virginia Beach rides a Penny board to the bakery. He wired the ovens with microcontrollers, watches Star Trek between batches and can stop an army with one burp.',
-    economy:'Military Schools train free troops on a timer. Build 2 in Age I, 3 in Age II and 4 in Age III.',
+    economy:'Military Schools train free troops on a timer. Start with two in Age I and unlock one more per age, up to five.',
     age:'Schools can now train riders. Advance again to turn your catapults into Bagel Bombards.',
     featured:'scout',highlight:'Penny Scouts move 20% faster. Send one ahead to spot a group for Sonic Burp.',
     units:{
@@ -97,6 +97,9 @@ export const duties={
   spear:'Counters riders in close combat.',
   archer:'Counters spearmen from range.',
   rider:'Fast cavalry. Counters archers and exposed siege.',
+  guard:'Heavy infantry with 3 melee and 3 ranged armor. Place guards in front of your archers.',
+  crossbow:'Piercing bolts deal 10 extra damage against riders and guards.',
+  ram:'Attacks buildings only, at close range. Starts with 6 ranged armor. Protect it from melee troops.',
   siege:'Hits structures hard and damages nearby enemies. Use spearmen to screen it from riders.'
 }
 export function unitTip(faction,type,age=1){

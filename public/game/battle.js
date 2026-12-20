@@ -5,6 +5,13 @@ import {editBalance} from './lab.js'
 import {TYPES,powerFor,applyTuning,statsFor,command,tick,canBuild,cost,vision,schoolTime} from './sim.js'
 import {unitName,skin,unitTip,duties} from './lineups.js'
 import {roster} from './roster.js'
+import {openTree} from './tree-ui.js'
+import {PATHS} from './paths.js'
+import {wallTiles,capacity} from './defenses.js'
+import {farmer} from './harvest.js'
+import {monumentError} from './objectives.js'
+import {victoryText,victoryTracker} from './victory-ui.js'
+import {ageFor as ageTarget} from './progression.js'
 import {fieldGuide} from './atlas.js'
 import {createWorld} from './world.js'
 import {currency,currencyIcon,food,foodIcon} from './currency.js'
@@ -16,13 +23,28 @@ import {$,app,I,esc,clans,soundtrack,audioSettings,bindAudioSettings,clamp,badge
 
 const unit=e=>e&&TYPES[e.type].kind==='unit', building=e=>e&&TYPES[e.type].kind==='building'
 const formatTime=t=>[Math.floor(t/600),Math.floor(t/10)%60].map(n=>String(n).padStart(2,'0')).join(':')
-const resIcon={food:'Grape',wood:'Logs',pop:'UsersRound'}
-const ageName=n=>'Age '+['','I','II','III'][n]
-const needsAgeII=t=>t==='workshop'||t==='market'||t==='monastery'
+const resIcon={food:'Grape',wood:'Logs',stone:'Mountain',pop:'UsersRound'}
+const ageNumeral=['','I','II','III','IV']
+const ageName=n=>'Age '+ageNumeral[n]
+const unlock={workshop:2,market:2,monastery:2,blacksmith:2,wall:2,stonegate:2,castle:3,university:4,monument:4,guard:TYPES.guard.minAge,crossbow:TYPES.crossbow.minAge,ram:TYPES.ram.minAge}
 const gatheringSites={mill:'food',lumber:'wood',mine:'gold'}
+const lineBuild=type=>type==='palisade'||type==='wall'
+const gateBase={gate:'palisade',stonegate:'wall'}
+const seats=b=>b.garrison?.length||0
 const deposit=e=>e.type==='keep'||e.type==='monastery'&&e.progress===1
 const tips={
-  keep:'Q villager · W scout · E advance or train a monk',
+  keep:'Q villager · W scout · Choose Advance to enter a new age.',
+  stone:'Mine with villagers for stone walls and castles.',
+  farm:'One villager grows food here indefinitely. Place near a mill to improve gathering.',
+  deer:'Send a villager to hunt and gather food.',
+  palisade:'Drag on the ground to build a wooden barrier, up to 24 segments.',
+  gate:'Build on clear ground or replace one of your completed palisades. Allies can pass.',
+  wall:'Drag on the ground to build a stone barrier, up to 24 segments.',
+  stonegate:'Build on clear ground or replace one of your completed stone walls. Allies can pass.',
+  monument:'Defend this Monument for two minutes after construction to win. One per player.',
+  castle:'Fortify a pass or protect your town with a strong defensive building.',
+  blacksmith:'Research weapons and armor for your army.',
+  university:'Research advanced improvements for your clan.',
   monastery:'Trains monks and stores Bud Light cans. Rally to a can to send a monk.',
   monk:'Recovers Bud Light cans. Cannot attack.',
   relic:'Send a monk to collect this can.',
@@ -31,19 +53,20 @@ const tips={
   post:'Send a trader from your market to start a route.',
   mill:'Boosts food gathering by 15% within 7 tiles.',
   lumber:'Boosts wood gathering by 15% within 7 tiles.',
-  mine:'Boosts mining by 15% within 7 tiles.',
+  mine:'Boosts gold and stone gathering by 15% within 7 tiles.',
   tools:'Raise this building’s gathering bonus from 15% to 30%. Nearby bonuses do not stack.',
   worker:'Gathers resources, builds and repairs.',
   scout:'Fast explorer with long sight.',
   house:'Adds 8 population, up to 200.',
-  barracks:'Trains spearmen to counter riders.',
-  range:'Trains archers to counter spearmen.',
+  barracks:'Trains spearmen to counter riders and armored guards from Age II.',
+  range:'Trains archers to counter spearmen and crossbows from Age III.',
   stable:'Trains riders to run down archers and exposed siege.',
   school:'Automatically trains one free unit at a time. Change the unit to restart or select it again to pause or resume.',
-  workshop:'Trains long-range catapults. Requires Age II.',
+  workshop:'Trains long-range catapults and battering rams. Requires Age II.',
   tower:'Automatically shoots at nearby enemies.',
-  age:'Unlocks workshops, monasteries, monks, markets and traders.',
-  age3:'Military attacks deal 25% more damage. Traders earn 50% more per trip.',
+  age:'Choose a clan path. Unlocks smithing, stone defenses, trade, siege and monks.',
+  age3:'Unlocks castles, +25% military damage and +50% trade income.',
+  age4:'Unlocks the University and your final clan path.',
   spear:'Counters riders in close combat.',
   archer:'Counters spearmen from range.',
   rider:'Fast cavalry. Counters archers and exposed siege.',
@@ -59,27 +82,36 @@ const actions={
   patrol:['RotateCcw','Patrol','March back and forth along a route.','P'],
   rally:['Flag','Rally','Choose where newly trained units should go.',''],
   trade:['Coins','Trade','Choose a trading post or allied market. Traders repeat this route automatically.',''],
-  economy:['Pickaxe','Economy','Build a mill, lumber camp or mining camp to boost gathering.','Q'],
+  economy:['Pickaxe','Economy','Build a farm, mill, lumber camp or mining camp.','Q'],
+  defend:['ShieldCheck','Defense','Build walls, gates and castles.','G'],
+  research:['BookOpen','Research','See technologies available at this building.',''],
+  unload:['LogOut','Release','Send all sheltered villagers out of the Town Center.','X'],
   military:['Swords','Military','Build a barracks, archery range or stable.','W'],
-  advanced:['Anvil','Age II','Build a workshop, market or monastery in Age II.','E'],
+  advanced:['Anvil','Advanced','Build a workshop, market, monastery, blacksmith or university.','E'],
   back:['RotateCcw','Back','Return to building choices.','Esc'],
   undo:['X','Cancel last','Remove the last production order and refund its cost.','Delete'],
   clear:['X','Deselect','Clear selection.','Esc'],
   move:['Navigation','Move','Move to a point without fighting.',''],
   cancel:['X','Cancel','Cancel the current command.','Esc']
 }
+// A compact visual caption preserves the full spoken command name.
+const compact={economy:'Econ',advanced:'Tech',military:'Army',defend:'Walls',tower:'Tower',undo:'Cancel',
+  stonegate:'Stone gate',gate:'Gate',wall:'Wall',blacksmith:'Smith',lumber:'Lumber',mine:'Mine',university:'Univ.',workshop:'Siege',
+  attackMove:'Attack',research:'Tech',age:'Age up',age3:'Age up',age4:'Age up',unload:'Exit',ram:'Ram',monument:'Monu\u00adment'}
+const captionFor=(key,value)=>'<span'+(compact[key]?' data-compact="'+compact[key]+'"':'')+'>'+value+'</span>'
 const shortcuts=[
   ['idle','Pickaxe','Idle','.','Cycle idle villagers'],
   ['scout','Compass','Scout','/','Find a scout'],
   ['army','Swords','Army','Ctrl+M','Select all military units including scouts'],
   ['home','Castle','TC','H','Go to your Town Center'],
+  ['tree','BookOpenText','Tech Tree','B','Explore age choices and research'],
   ['atlas','Map','Map','M','Open the field map'],
   ['box','Scan','Box','','Drag a selection box']
 ]
 function sprite(el,type,owner,model){
   if(!el)return
   const color=owner.color
-  const e={type,p:0,id:1,progress:1,hit:-100,queue:[],faction:owner.faction,age:owner.age,tree:model?.tree,carrying:model?.carrying,order:model?.order,relics:model?.relics,upgraded:model?.upgraded}
+  const e={type,p:0,id:1,progress:1,hit:-100,queue:[],faction:owner.faction,age:owner.age,tree:model?.tree,carrying:model?.carrying,hunted:model?.hunted,order:model?.order,relics:model?.relics,upgraded:model?.upgraded}
   const {width,height,radius}=spriteSize(e),s=Math.min(102/width,100/(height+radius*.4))
   const c=el.getContext('2d')
   c.save();c.clearRect(0,0,120,120)
@@ -87,10 +119,11 @@ function sprite(el,type,owner,model){
 }
 function miniature(type){
   if(type==='tools')return I('Hammer')
-  if(type==='age'||type==='age3')return '<b class="age-icon">'+(type==='age'?'II':'III')+'</b>'
+  if(ageTarget[type])return '<b class="age-icon">'+ageNumeral[ageTarget[type]]+'</b>'
   return '<canvas data-sprite="'+type+'" width="120" height="120"></canvas>'
 }
 const write=(el,v)=>{if(el&&el.textContent!==String(v))el.textContent=v}
+const describeCount=(el,text)=>{if(el.getAttribute('aria-label')!==text)el.setAttribute('aria-label',text)}
 const infoButton=(id,icon,label,key,desc)=>'<button id="'+id+'" data-tip="'+esc(desc+(key?' ('+key+')':''))+'" aria-label="'+label+'">'+I(icon)+'<span>'+label+'</span>'+(key?'<kbd>'+key+'</kbd>':'')+'</button>'
 const button=(id,label,icon,css='outline')=>'<button id="'+id+'" class="action '+css+'">'+I(icon)+label+'</button>'
 
@@ -105,15 +138,23 @@ export function battle(g,pid,session,exit,retry){
   const partner=e=>e?.type==='post'||(e?.type==='market'&&e.progress===1&&allied(e))
   const destination=teams?'a trading post or allied market':'a trading post'
   const money=currency(p.faction),meal=food(p.faction)
-  const resource=k=>k==='gold'?money.ticker:k==='food'?meal.name:k
+  const resource=k=>k==='gold'?money.ticker:k==='food'||k==='deer'||k==='farm'?meal.name:k
   const symbols={gold:currencyIcon(p.faction),food:foodIcon(p.faction)}
   const res=k=>{
     const color=k==='gold'?money.color:k==='food'?meal.color:''
     return '<i class="res '+k+'"'+(color?' style="color:'+color+'"':'')+'>'+(symbols[k]||I(resIcon[k]))+'</i>'
   }
   const myName=type=>unitName(p.faction,type,p.age)
-  const label=e=>e.solid?'Blocking oak':e.type==='gold'?money.ticker+' mine':e.type==='food'?meal.name:unitName(e.faction,e.type,e.age)
-  const ageDetail=c.age||'Workshops, monks and trade routes unlocked.'
+  const pathName=(age,branch)=>PATHS[p.faction]?.[age]?.[branch]?.name
+  const queueName=job=>pathName(ageTarget[job.type],job.branch)||myName(job.type)
+  const rank=e=>{
+    if(e.p!==pid||!['archer','spear','rider'].includes(e.type))return ''
+    const role=e.type[0].toUpperCase()+e.type.slice(1)
+    return p.research['elite'+role]?'Elite ':p.research['veteran'+role]?'Veteran ':''
+  }
+  const label=e=>e.type==='deer'&&e.hunted?'Venison':e.solid?'Blocking oak':e.type==='gold'?money.ticker+' mine':e.type==='food'?meal.name:rank(e)+unitName(e.faction,e.variant||e.type,e.age)
+  const ageDetail=c.age||tips.age
+  const completed=new Set(Object.keys(p.research))
   const cueTimes=Object.create(null),heard=new WeakSet()
   function sounds(fog){
     if(document.hidden)return
@@ -154,6 +195,9 @@ export function battle(g,pid,session,exit,retry){
   const pointers=new Map(),keys=new Set()
   let grid='',following=false,lastEvent=null,lastRelics=p.relics,edge=null
   const producers=()=>at().filter(e=>e.p===pid&&building(e)&&e.progress===1&&TYPES[e.type].trains.length)
+  const rallyEligible=b=>b.type!=='school'?TYPES[b.type].trains.some(t=>TYPES[t].kind==='unit'):true
+  const arriving=b=>g.entities.some(u=>u.order?.kind==='shelter'&&u.order.target===b.id)
+  const canRelease=b=>b?.type==='keep'&&b.p===pid&&(seats(b)||arriving(b))
   const schoolCount=()=>mine().filter(b=>b.type==='school'&&b.hp>0).length
   const schoolAge=type=>type==='siege'?3:type==='rider'?2:1
   const schoolLimit=()=>schoolCount()>=p.age+1
@@ -185,17 +229,18 @@ export function battle(g,pid,session,exit,retry){
     return q.x>=0&&q.y>=0&&q.x<map.clientWidth&&q.y<map.clientHeight
   }
   const stat=k=>{
-    const description=k==='pop'?'Population used and capacity. Start with 14 slots. Each house adds 8, up to 200.':k==='gold'?money.name+' ('+money.ticker+') · Earn from mines, Bud Light cans and returning traders. The small count shows miners.':k==='food'?meal.name+' · Food for villagers and your army. The small count shows gatherers.':k[0].toUpperCase()+k.slice(1)+' stockpile and villagers gathering it.'
+    const description=k==='stone'?'Stone for walls, gates and castles. Build a mining camp beside a deposit. The small count shows miners.':k==='pop'?'Population used and capacity. Start with 14 slots. Each house adds 8, up to 200.':k==='gold'?money.name+' ('+money.ticker+') · Earn from mines, Bud Light cans and returning traders. The small count shows miners.':k==='food'?meal.name+' · Food for villagers and your army. The small count shows gatherers.':k[0].toUpperCase()+k.slice(1)+' stockpile and villagers gathering it.'
     const ticker=k==='gold'?'<span class="currency-ticker" style="color:'+money.color+'">'+esc(money.ticker)+'</span>':''
-    return '<button type="button" class="stat" data-tip="'+esc(description)+'">'+res(k)+ticker+'<b id="res-'+k+'"></b>'+(k==='pop'?'':'<small id="gather-'+k+'"></small>')+'</button>'
+    return '<button type="button" class="stat" aria-label="'+esc(resource(k))+'" data-tip="'+esc(description)+'">'+res(k)+ticker+'<b id="res-'+k+'"></b>'+(k==='pop'?'':'<small id="gather-'+k+'"></small>')+'</button>'
   }
   app.innerHTML='<div class="battle" style="--team:'+p.color+'">'+
     '<div class="topstrip"><button id="flag" data-tip="Go to your Town Center (H)">'+badge(p.faction)+'<span>'+c.name+'<small id="age">Age I</small></span></button>'+
-    '<div class="resources">'+['food','wood','gold','pop'].map(stat).join('')+'<button id="relic-total" type="button" aria-label="Bud Light relics" data-tip="Bud Light relics · Each can returned by a monk earns 1 '+money.ticker+' per second."><i class="lite"></i><b>0</b></button></div>'+
+    '<div class="resources">'+['food','wood','gold','stone','pop'].map(stat).join('')+'<button id="relic-total" type="button" aria-label="Bud Light relics" data-tip="Bud Light relics · Each can returned by a monk earns 1 '+money.ticker+' per second."><i class="lite"></i><b>0</b></button></div>'+
     '<div class="clock">'+(!session?'<button id="tuned" title="Dev Mode active · Edit balance" aria-label="Edit active Dev Mode settings" hidden>'+I('SlidersHorizontal')+'<small>Dev</small></button>':'')+I('Timer')+'<span id="time">00:00</span></div>'+
     '<div class="settings">'+soundControl()+fullControl()+iconButton('learn','BookOpen','How to play')+iconButton('menu',session?'Menu':'Pause',session?'Game menu':'Pause game')+'</div></div>'+
     '<div class="fieldview"><canvas id="mapview" aria-label="Battlefield"></canvas><div id="rect" hidden></div>'+
     '<div class="shortcuts">'+shortcuts.map(a=>infoButton(...a)).join('')+'</div>'+
+    (g.objectives?'<button id="victory-clock" data-tip="Open victory · Check relics, Monuments and active countdowns." aria-label="Open victory objectives"></button>':'')+
     '<div id="roster"><button id="players" aria-label="Players">'+I('Crown')+'<span></span>'+I('ChevronDown')+'</button><div id="names"></div></div>'+
     '<div class="zoom">'+iconButton('zin','Plus','Zoom in')+iconButton('zout','Minus','Zoom out')+'</div>'+
     '<div id="instruction"></div><div id="hover" hidden></div></div>'+
@@ -204,6 +249,7 @@ export function battle(g,pid,session,exit,retry){
     '<button id="power" data-tip="'+esc(power.desc+' '+power.cd/10+'s cooldown. (R)')+'">'+I(c.icon)+'<strong>'+power.name+'</strong><small>Ready</small><kbd>R</kbd></button></div><div id="tip" hidden></div></div>'
   const board=$('.battle'),map=$('#mapview'),mini=$('#mini'),world=createWorld(map,mini),cam=world.camera
   const dragbox=$('#rect'),orders=$('#orders'),selection=$('#selected'),tip=$('#tip'),hint=$('#instruction'),hover=$('#hover'),bar=$('#power')
+  const updateVictory=victoryTracker(g,p,$('#victory-clock'),interrupt,resume,!!session)
   const mapPos=(ev,node=map)=>{const r=node.getBoundingClientRect();return {x:ev.clientX-r.left,y:ev.clientY-r.top}}
   function center(a,b){
     following=false
@@ -234,7 +280,7 @@ export function battle(g,pid,session,exit,retry){
     prevSize=map.clientWidth
   })
   function setMode(next='',type=null){
-    grid='';mode=next;ui.build=type;ui.power=mode==='power';box=mode==='box'
+    grid='';mode=next;ui.build=type;ui.wallStart=null;ui.power=mode==='power';box=mode==='box'
     bar.classList.toggle('armed',ui.power)
     $('#box').classList.toggle('armed',box)
     map.style.cursor=mode?'crosshair':'default'
@@ -271,7 +317,11 @@ export function battle(g,pid,session,exit,retry){
   // A tree canopy can be several tiles above its footprint on the canvas.
   // Snap both the ghost and the issued order when the player hits the art.
   function buildPoint(pos,target){
-    return target&&target.type===gatheringSites[ui.build]?{x:target.x,y:target.y}:pos
+    if(!target)return pos
+    const match=target.type===gatheringSites[ui.build]||
+      (ui.build==='mill'&&target.type==='deer')||(ui.build==='mine'&&target.type==='stone')||
+      (target.type===gateBase[ui.build]&&target.p===pid)
+    return match?{x:target.x,y:target.y}:pos
   }
   function goTo(pos,target,forced=false,append=false){
     if(mode==='build')pos=buildPoint(pos,target)
@@ -279,7 +329,7 @@ export function battle(g,pid,session,exit,retry){
     const list=ownUnits(),ids=list.map(e=>e.id)
     if(gameOver())return
     if(mode==='power'){issue({kind:'power',x:pos.x,y:pos.y},pos,'power');return}
-    const rallySites=mode==='rally'||!ids.length?producers().filter(b=>!gatheringSites[b.type]):[]
+    const rallySites=mode==='rally'||!ids.length?producers().filter(rallyEligible):[]
     if(rallySites.length){
       for(const b of rallySites){
         const cmd={kind:'rally',id:b.id,x,y}
@@ -296,7 +346,19 @@ export function battle(g,pid,session,exit,retry){
     if(mode==='trade'&&!partner(target)){notice('Choose '+destination+'.');return}
     if(mode==='build'){
       const type=ui.build
+      if(type==='monument'&&monumentError(g,p)){setMode();notice(monumentError(g,p));return}
       if(type==='school'&&schoolLimit()){setMode();notice('Military School limit reached for this age.');return}
+      if(lineBuild(type)&&ui.wallStart){
+        const start=ui.wallStart
+        const tiles=wallTiles(start.x,start.y,x,y)
+        if(!tiles.length){notice('Drag a line of up to 24 wall sections.');return}
+        const price=Object.entries(cost(p,type)).filter(([,value])=>value>0)
+        const short=price.find(([k,value])=>p[k]<value*tiles.length)
+        if(short){notice('Need '+Math.ceil(short[1]*tiles.length-p[short[0]])+' more '+resource(short[0])+'.');return}
+        if(tiles.some(t=>!canBuild(g,pid,type,t.x,t.y))){notice('Keep the entire wall on clear, visible ground.');return}
+        if(issue({kind:'build',type,ids,x:start.x,y:start.y,x2:x,y2:y,append},pos,'build')&&append)setMode('build',type)
+        return
+      }
       if(!canBuild(g,pid,type,pos.x,pos.y)){
         notice(gatheringSites[type]?'Choose a visible resource with room nearby, or clear ground.':'Choose clear, visible ground away from units and resources.')
         return
@@ -306,6 +368,16 @@ export function battle(g,pid,session,exit,retry){
     }
     if(!forced&&target&&!['attackMove','move','patrol'].includes(mode)){
       const repair=target.p===pid&&building(target)&&target.hp<target.maxHp
+      if(append&&repair&&target.type==='keep'&&list.some(w=>w.type==='worker')){
+        issue({kind:'target',ids,target:target.id,repair:true},target,'build')
+        return
+      }
+      if(target.p===pid&&target.progress===1&&(target.type==='keep'||target.type==='farm')&&!(append&&repair)){
+        if(list.some(w=>w.type==='worker')){
+          issue({kind:'target',ids,target:target.id,append},target)
+          return
+        }
+      }
       const back=target.p===pid&&deposit(target)&&list.some(e=>e.carrying)
       const collect=target.type==='relic'&&list.some(e=>e.type==='monk')
       if(partner(target)&&list.some(e=>e.type==='trader')){
@@ -329,27 +401,40 @@ export function battle(g,pid,session,exit,retry){
     const context=units.length&&e&&((partner(e)&&units.some(f=>f.type==='trader'))||
       (e.p<0&&e.type!=='post'&&e.type!=='relic'&&units.some(f=>f.type==='worker'))||(e.p>=0&&e.p!==pid&&!allied(e))||
       (e.type==='relic'&&units.some(f=>f.type==='monk'))||(e.p===pid&&deposit(e)&&units.some(f=>f.carrying)))
-    if(ev.button===2||mode&&mode!=='box'||context||(ev.pointerType==='touch'&&units.length&&(!e||building(e)&&e.p===pid&&e.hp<e.maxHp&&units.some(f=>f.type==='worker')))){
+    const work=building(e)&&e.p===pid&&(e.hp<e.maxHp||e.type==='farm'||e.type==='keep')&&units.some(f=>f.type==='worker')
+    if(ev.pointerType==='touch'&&!mode&&work&&e.type==='keep'&&e.hp<e.maxHp){
+      interrupt()
+      showModal('<h2>Town Center</h2><p class="summary">'+seats(e)+' / '+capacity+' sheltered · '+Math.ceil(e.hp)+' / '+e.maxHp+' HP</p>'+
+        '<div class="pause-options">'+button('take-cover','Shelter','Shield','gold')+button('repair','Repair','Hammer')+'</div>',resume)
+      const ids=units.map(u=>u.id)
+      const assign=repair=>{resume();issue({kind:'target',ids,target:e.id,repair},e,repair?'build':'march')}
+      $('#take-cover').onclick=()=>assign(false)
+      $('#repair').onclick=()=>assign(true)
+      return
+    }
+    if(ev.button===2||mode&&mode!=='box'||context||(ev.pointerType==='touch'&&units.length&&(!e||work))){
       goTo(q,e,false,ev.shiftKey);return
     }
     if(!e){select([]);return}
     const dbl=lastClick?.id===e.id&&performance.now()-lastClick.time<350
     lastClick={id:e.id,time:performance.now()}
-    if((dbl||ev.ctrlKey||ev.metaKey)&&e.p===pid)select(mine().filter(u=>u.type===e.type&&inView(u)),ev.shiftKey)
+    if((dbl||ev.ctrlKey||ev.metaKey)&&e.p===pid)select(mine().filter(u=>u.type===e.type&&u.variant===e.variant&&inView(u)),ev.shiftKey)
     else select([e],ev.shiftKey&&e.p===pid)
   }
   const touches=()=>{
     const [a,b]=[...pointers.values()]
     return a&&b?{x:(a.x+b.x)*.5,y:(a.y+b.y)*.5,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}:null
   }
-  function clearDrag(){drag=null;pinch=null;pointers.clear();dragbox.hidden=true;minidrag=null}
+  function clearDrag(){ui.wallStart=null;drag=null;pinch=null;pointers.clear();dragbox.hidden=true;minidrag=null}
   listen(map,'contextmenu',e=>e.preventDefault())
   listen(map,'pointerdown',ev=>{
     ev.preventDefault();map.setPointerCapture(ev.pointerId)
     const q=mapPos(ev)
     pointers.set(ev.pointerId,q)
-    if(pointers.size>1){drag=null;dragbox.hidden=true;pinch=touches();return}
-    drag={q,prev:q,pan:ev.button===1||ev.button===2||ev.pointerType==='touch'&&!box,moved:false,button:ev.button,id:ev.pointerId}
+    if(pointers.size>1){ui.wallStart=null;drag=null;dragbox.hidden=true;pinch=touches();return}
+    const line=ev.button===0&&mode==='build'&&lineBuild(ui.build)
+    if(line)ui.wallStart=world.point(q.x,q.y)
+    drag={q,prev:q,pan:ev.button===1||ev.button===2||ev.pointerType==='touch'&&!box&&!line,moved:false,button:ev.button,id:ev.pointerId}
     pointer=q
   })
   listen(map,'pointermove',ev=>{
@@ -378,6 +463,7 @@ export function battle(g,pid,session,exit,retry){
     if(pinch){if(!pointers.size)clearDrag();return}
     if(!drag||ev.pointerId!==drag.id)return
     const q=mapPos(ev)
+    if(!drag.moved)ui.wallStart=null
     if(drag.moved&&!drag.pan&&(!mode||box)){
       const list=mine().filter(e=>{
         if(!unit(e))return false
@@ -418,8 +504,16 @@ export function battle(g,pid,session,exit,retry){
   }
   function useOrder(action){
     if(action==='cancel'){setMode();return}
-    if(['economy','military','advanced','back'].includes(action)){
-      setGrid(({economy:'q',military:'w',advanced:'e',back:''})[action]);sfx();return
+    if(action==='tree'){showTree(null);return}
+    if(action==='research'){showTree(at()[0]);return}
+    if(action==='unload'){
+      const b=at()[0]
+      if(!canRelease(b)){notice('No villagers are sheltered here.');return}
+      issue({kind:'unload',id:b.id},b,'tap')
+      return
+    }
+    if(['economy','military','advanced','defend','back'].includes(action)){
+      setGrid(({economy:'q',military:'w',advanced:'e',defend:'g',back:''})[action]);sfx();return
     }
     if(action==='clear'){select([]);return}
     if(action==='undo'){cancelTrain();return}
@@ -434,6 +528,7 @@ export function battle(g,pid,session,exit,retry){
   $('#relic-total').onclick=()=>{interrupt();guide(resume,0,!!session&&!gameOver());dialog.querySelector('#can-guide')?.scrollIntoView({block:'center'})}
   $('#home').onclick=$('#flag').onclick=findKeep
   $('#atlas').onclick=fieldMap
+  $('#tree').onclick=()=>showTree(null)
   $('#army').onclick=findArmy;$('#idle').onclick=findIdle;$('#scout').onclick=findScout
   $('#box').onclick=()=>setMode(box?'':'box')
   $('#players').onclick=()=>$('#roster').classList.toggle('fold')
@@ -456,7 +551,12 @@ export function battle(g,pid,session,exit,retry){
     issue({kind:'cancel',id:b.id},null,'cancel')
   }
   function product(type,batch=false){
-    if(needsAgeII(type)&&p.age<2){notice('Research Age II at your Town Center.');return}
+    if(ageTarget[type]){showTree(keep());return}
+    if(type==='monument'){
+      const error=monumentError(g,p)
+      if(error){notice(error);return}
+    }
+    if(unlock[type]>p.age){notice('Choose '+ageName(unlock[type])+' at your Town Center first.');return}
     if(type==='school'&&schoolLimit()){notice('Military School limit reached for this age.');return}
     let eligible=producers().filter(e=>TYPES[e.type].trains.includes(type))
     if(militaryGrid(at())?.automatic){
@@ -470,7 +570,7 @@ export function battle(g,pid,session,exit,retry){
     if(type==='tools'){
       if(eligible.length&&eligible.every(e=>e.upgraded)){notice('Tools already improved here.');return}
       eligible=eligible.filter(e=>!e.upgraded)
-      if(eligible.length&&eligible.every(e=>e.queue.length)){notice('Already improving tools.');return}
+      if(eligible.length&&eligible.every(e=>e.queue.length)){notice('Finish the current research first.');return}
       eligible=eligible.filter(e=>!e.queue.length)
     }else if(TYPES[type].kind==='upgrade'&&eligible.some(b=>b.queue.some(q=>q.type===type))){notice('Already advancing.');return}
     const price=Object.entries(cost(p,type)).filter(([,v])=>v>0)
@@ -532,30 +632,42 @@ export function battle(g,pid,session,exit,retry){
     else if(e.p<0){
       if(e.solid)title+=' · Harvest to clear'
       if(e.type==='gold')title+=' · '+money.name
-      if(e.type==='food')title+=' · Food'
+      if(e.type==='food'||e.type==='deer')title+=' · Food'
+      if(e.type==='deer'&&!e.hunted)title+=' · Hunt with villagers'
       title+=' · '+Math.ceil(e.amount)+' remaining'
       const bonus=gatherPercent(g,p,e)-100
       if(bonus)title+=' · +'+bonus+'% gathering'
     }else{
-      if(skin(e.faction,e.type,e.age))title+=' · '+TYPES[e.type].name
+      if(!e.variant&&skin(e.faction,e.type,e.age))title+=' · '+TYPES[e.type].name
       title+=' · '+ownerName(e)+' · '+Math.ceil(e.hp)+' HP'+routeHint(e)
+      if(e.p===pid&&['scout','spear','archer','rider','siege'].includes(e.type)){
+        const stats=statsFor(e)
+        title+=' · '+Math.round(stats.damage)+' attack · '+stats.range+' range'
+        const armor=(stats.armor||0)+(p.bonuses?.armor||0)
+        const plates=(stats.plates||0)+(p.bonuses?.plates||0)
+        if(armor||plates)title+=' · Armor '+armor+' melee / '+plates+' ranged'
+      }
+      if(e.p===pid&&e.type==='keep')title+=' · '+seats(e)+'/'+capacity+' sheltered · '+(touch()?'Tap':'Right-click')+' with villagers'
+      if(e.p===pid&&e.type==='farm'&&e.progress===1)title+=farmer(g,e)?' · Occupied':' · Assign one villager'
     }
     const r=map.getBoundingClientRect(),x=r.left+pointer.x,y=r.top+pointer.y
     describe(hover,title,{left:x,right:x,top:y-20,bottom:y+16})
   }
   const cmdButton=id=>{
     const [icon,label,desc,fallback]=actions[id]
-    const key=({attackMove:'attack',stop:'stop',hold:'hold',patrol:'patrol',undo:'cancelTrain'})[id]
+    const key=({attackMove:'attack',stop:'stop',hold:'hold',patrol:'patrol',undo:'cancelTrain',defend:'defend',unload:'unload'})[id]
     const hotkey=key?binding(key):fallback
-    const marker=['economy','military','advanced'].includes(id)?'<kbd>'+hotkey+'</kbd>':''
-    return '<button class="cmd basic" data-act="'+id+'" data-tip="'+esc(desc+(hotkey?' ('+hotkey+')':''))+'">'+I(icon)+marker+'<span>'+label+'</span></button>'
+    const marker=['economy','military','advanced','defend','unload'].includes(id)&&hotkey!=='Unbound'?'<kbd>'+esc(hotkey)+'</kbd>':''
+    return '<button class="cmd basic" data-act="'+id+'" aria-label="'+esc(label)+'" data-tip="'+esc(desc+(hotkey?' ('+hotkey+')':''))+'">'+I(icon)+marker+captionFor(id,label)+'</button>'
   }
   // Display canonical shortcuts even when a legacy sequence still works.
-  const buildKeys={house:'Q Q',tower:'Q Z',mill:'Q W',lumber:'Q E',mine:'Q R'}
+  const buildKeys={house:'Q Q',tower:'Q Z',mill:'Q W',lumber:'Q E',mine:'Q R',farm:'Q F'}
   for(const menu of ['w','e'])for(const [key,type] of Object.entries(plans[menu]))buildKeys[type]=menu.toUpperCase()+' '+key
   function option(type){
     const t=statsFor(p,type),troops=militaryGrid(at()),free=troops?.automatic
-    const key=troops?.keys[type]||buildKeys[type]||({worker:'Q',scout:'W',age:'E',age3:binding('age3'),monk:at()[0]?.type==='monastery'?'Q':'E',trader:'Q',tools:'Q'})[type]
+    const defenseKey=Object.keys(plans.g).find(k=>plans.g[k]===type)
+    const defensePrefix=binding('defend')
+    const key=troops?.keys[type]||buildKeys[type]||(defenseKey&&(defensePrefix==='Unbound'?defenseKey:defensePrefix+' '+defenseKey))||({worker:'Q',scout:'W',age:'E',age3:binding('age3'),age4:binding('age3'),monk:at()[0]?.type==='monastery'?'Q':'E',trader:'Q',tools:'Q'})[type]
     const hotkey=!key||key==='Unbound'?'':'<kbd>'+esc(key)+'</kbd>'
     const productName=free&&type==='siege'?unitName(p.faction,type,3):myName(type)
     const n=type==='tools'?'Tools':t.kind==='upgrade'?'Advance':productName
@@ -566,8 +678,8 @@ export function battle(g,pid,session,exit,retry){
     if(type==='school')text+=' Build up to '+(p.age+1)+' this age.'
     const price=free?[]:Object.entries(cost(p,type)).filter(([,n])=>n>0)
     const productionBonus=t.kind==='building'?0:p.productionBonus||0
-    const timer=free?schoolTime(type):Math.ceil(t.time*100/(100+productionBonus))
-    const locked=(free&&p.age<schoolAge(type))?ageName(schoolAge(type)):needsAgeII(type)&&p.age<2?'Age II':''
+    const timer=free?Math.ceil(schoolTime(type)*100/(100+(p.productionBonus||0))):Math.ceil(t.time*100/(100+productionBonus))
+    const locked=(free&&p.age<schoolAge(type))?ageName(schoolAge(type)):unlock[type]>p.age?ageName(unlock[type]):type==='monument'&&monumentError(g,p)?'Limit 1':''
     const priceText=free?'Free every '+timer/10+'s':price.map(([k,v])=>v+' '+resource(k)).join(', ')+' · '+timer/10+'s'
     let caption=locked||price.map(([k,v])=>res(k)+v).join(''),extra=''
     if(free){
@@ -580,8 +692,10 @@ export function battle(g,pid,session,exit,retry){
       extra=' data-auto="true" aria-pressed="'+active+'"'
       if(chosen)extra+=' data-current="'+(active?'active':'paused')+'"'
     }
-    const title=[hotkey&&key,productName+kind,locked&&('Requires '+locked),priceText,text].filter(Boolean).join(' · ')
-    return '<button class="cmd" data-type="'+type+'"'+extra+' aria-label="'+esc(productName+kind)+'" aria-description="'+esc(title)+'" data-tip="'+esc(title)+'">'+miniature(type)+hotkey+'<span>'+n+'</span><small>'+caption+'</small></button>'
+    if(t.base)text=t.hp+' HP · '+Math.round(t.damage)+' attack · '+t.range+' range. '+text
+    if(ageTarget[type])text='Pick one of two clan paths. '+text
+    const title=[hotkey&&key,productName+kind,locked&&(locked==='Limit 1'?'Only one per player':'Requires '+locked),priceText,text].filter(Boolean).join(' · ')
+    return '<button class="cmd" data-type="'+type+'"'+extra+' aria-label="'+esc((ageTarget[type]?'Advance to ':'')+productName+kind)+'" aria-description="'+esc(title)+'" data-tip="'+esc(title)+'">'+miniature(type)+hotkey+captionFor(type,n)+'<small>'+caption+'</small></button>'
   }
   function primaryAction(e){
     if(mode)return cmdButton('cancel')
@@ -595,43 +709,57 @@ export function battle(g,pid,session,exit,retry){
       const opts=(troops?.units||TYPES[e.type].trains).filter(t=>{
         if(t==='monk')return p.age>=2
         if(t==='tools')return producers().some(b=>gatheringSites[b.type]&&!b.upgraded&&!b.queue.length)
-        if(t==='age'||t==='age3')return p.age===(t==='age'?1:2)&&!e.queue.some(q=>q.type===t)
-        return true
+        if(ageTarget[t])return p.age===ageTarget[t]-1&&!e.queue.some(q=>q.type===t)
+        return !TYPES[t].research
       })
-      const buttons=opts.map(option).join('')+(opts.some(t=>TYPES[t].kind==='unit')?cmdButton('rally'):'')+(producers().some(b=>b.queue.length)?cmdButton('undo'):'')
+      const tech=TYPES[e.type].trains.some(t=>TYPES[t].research)
+      const buttons=opts.map(option).join('')+(canRelease(e)?cmdButton('unload'):'')+
+        (tech?cmdButton('research'):'')+(opts.some(t=>TYPES[t].kind==='unit')?cmdButton('rally'):'')+(producers().some(b=>b.queue.length)?cmdButton('undo'):'')
+      if(e.type==='farm')return '<p class="empty-state" id="farm-work"></p>'
       if(!buttons&&e.upgraded)return '<p class="empty-state">Improved tools · +30% within 7 tiles</p>'
       return buttons||'<p class="empty-state">'+tips[e.type]+'</p>'
     }
     if(ownUnits().every(e=>e.type==='worker')){
       if(grid){
-        const plansHere=grid==='q'?['mill','lumber','mine']:Object.values(plans[grid])
-        return plansHere.filter(type=>type!=='school'||p.faction==='mooks').map(option).join('')+cmdButton('back')
+        const plansHere=grid==='q'?['mill','lumber','mine','farm']:Object.values(plans[grid])
+        return plansHere.filter(type=>(type!=='school'||p.faction==='mooks')&&(type!=='monument'||g.objectives)).map(option).join('')+cmdButton('back')
       }
-      return ['house','tower'].map(option).join('')+['economy','military','advanced','stop'].map(cmdButton).join('')
+      return ['house','tower'].map(option).join('')+['economy','military','advanced','defend','stop'].map(cmdButton).join('')
     }
     if(ownUnits().every(u=>u.type==='trader'))return ['trade','move','stop','clear'].map(cmdButton).join('')
     if(ownUnits().every(u=>u.type==='monk'))return ['move','stop','clear'].map(cmdButton).join('')
     return ['move','attackMove','stop','hold','patrol','clear'].map(cmdButton).join('')
   }
   function info(list,e){
-    if(!e)return '<div class="overview">'+badge(p.faction)+'<div><h3>'+c.name+'</h3><p>Destroy every rival Town Center.</p></div></div>'
+    if(!e)return '<div class="overview">'+badge(p.faction)+'<div><h3>'+c.name+'</h3><p>'+(g.objectives?'Conquest, relics or Monument':'Destroy every rival Town Center.')+'</p></div></div>'
     const title=list.length>1?list.length+(list.every(building)?' buildings':list.every(unit)?' units':' selected'):label(e)
-    return miniature(e.type)+'<div class="details"><h3>'+title+'</h3><div class="health"><i></i></div><p id="state"></p><p id="queue"></p></div>'
+    return miniature(e.variant||e.type)+'<div class="details"><h3>'+title+'</h3><div class="health"><i></i></div><p id="state"></p><p id="queue"></p></div>'
   }
   function instruction(e){
     if(gameOver())return 'Battle report'
-    if(grid==='q')return 'W Mill · E Lumber · R Mining · Esc Back'
+    if(grid==='q')return 'W Mill · E Lumber · R Mining · F Farm · Esc Back'
     if(grid==='w')return 'Q Barracks · W Archery Range · E Stable'+(p.faction==='mooks'?' · D Military School':'')
-    if(grid==='e')return 'A Workshop · S Market · D Monastery · Esc Cancel'
+    if(grid==='e')return 'A Workshop · S Market · D Monastery · Q Blacksmith · W University'
+    if(grid==='g')return 'Q Palisade · W Gate · E Wall · R Stone gate · C Castle'+(g.objectives?' · M Monument':'')
     if(mode==='trade'||mode==='rally'&&e?.type==='market')return 'Choose '+destination+' at least 6 tiles away'
     if(mode==='rally'&&e?.type==='monastery')return 'Choose a Bud Light can for new monks to recover'
     if(mode==='rally')return 'Choose a rally point or resource for new units'
     if(mode==='patrol')return 'Select the far end of your patrol route'
     if(mode==='box')return 'Drag over your units to select them'
     if(mode==='build'&&gatheringSites[ui.build]){
-      const target={mill:'food',mine:'a gold vein',lumber:'a tree'}[ui.build]
+      const target={mill:'food or deer',mine:'gold or stone',lumber:'a tree'}[ui.build]
       return 'Choose '+target+' to build beside it and gather, or select clear ground'
     }
+    if(mode==='build'&&lineBuild(ui.build)){
+      if(!ui.wallStart||!ui.mouse)return 'Drag to place a wall · Click for one section'
+      const tiles=wallTiles(ui.wallStart.x,ui.wallStart.y,ui.mouse.x,ui.mouse.y)
+      if(!tiles.length)return 'Shorten the wall to 24 sections or fewer'
+      const price=Object.entries(cost(p,ui.build)).filter(([,v])=>v>0)
+      const total=price.map(([k,v])=>v*tiles.length+' '+resource(k)).join(' · ')
+      return tiles.length+' section'+(tiles.length===1?'':'s')+' · '+total+
+        (price.some(([k,v])=>p[k]<v*tiles.length)?' · Short on supplies':'')
+    }
+    if(mode==='build'&&gateBase[ui.build])return 'Replace a finished '+TYPES[gateBase[ui.build]].name.toLowerCase()+' or place a gate on clear ground'
     if(mode==='build')return 'Place '+TYPES[ui.build].name.toLowerCase()+' on clear ground'
     if(mode==='power')return power.name+(p.faction==='josh'?' · Target your own units to heal and speed them up':' · Target a visible area')
     if(mode==='attackMove')return 'Choose a destination to attack along the way'
@@ -642,6 +770,8 @@ export function battle(g,pid,session,exit,retry){
     if(allied(e))return 'Ally · '+g.players[e.p].name+' · Team '+p.team
     if(e.type==='gold')return 'Mine '+money.name+' ('+money.ticker+') with a villager'
     if(e.type==='food')return 'Send villagers here to gather '+meal.name+' for food'
+    if(e.type==='deer')return e.hunted?'Send villagers to gather venison':'Send villagers to hunt this deer for food'
+    if(e.type==='stone')return tips.stone
     if(e.type==='trader'&&e.p===pid){
       if(e.order?.kind==='trade')return (e.order.returning?'Returning home':'Outbound')+' · +'+e.order.gold+' '+money.ticker+' per trip · Stop to cancel'
       return (touch()?'Tap':'Right-click')+' '+destination+' to start trading'
@@ -650,19 +780,27 @@ export function battle(g,pid,session,exit,retry){
     if(e.p!==pid)return e.p<0?tips[e.type]:'Select your troops to attack.'
     if(building(e)) {
       if(e.progress<1)return touch()?'Tap with villagers selected to build faster':'Right-click with villagers to build faster'
-      if(gatheringSites[e.type])return '+'+(e.upgraded?30:15)+'% '+resource(gatheringSites[e.type])+' within 7 tiles · Bonuses do not stack'
-      if(e.type==='keep'&&!mine().some(b=>['barracks','range','stable','school'].includes(b.type)))return 'Select a villager and choose Military to build a training site'
+      if(gatheringSites[e.type])return '+'+(e.upgraded?30:15)+'% '+(e.type==='mine'?money.ticker+' and stone':resource(gatheringSites[e.type]))+' within 7 tiles · Bonuses do not stack'
+      if(e.type==='keep'&&canRelease(e))return 'Release villagers to resume work · Each sheltered villager adds 2 damage'
+      if(e.type==='keep'&&e.hp<e.maxHp&&!touch())return 'Right-click with villagers to shelter · Shift + right-click to repair'
+      if(e.type==='keep'&&p.age<4&&!e.queue.some(q=>ageTarget[q.type])&&!mine().some(b=>['barracks','range','stable','school'].includes(b.type)))return 'Choose Military with a villager selected · Advance here to choose your clan path'
       if(e.type==='monastery')return 'Rally to a Bud Light can · Train a monk to bring it home'
       if(e.type==='market')return 'Rally to '+destination+' · New traders follow this route'
-      if(e.type==='keep'&&p.age===2&&!e.queue.some(q=>q.type==='age3'))return 'Advance to Age III for +25% military damage and +50% trade income'
+      if(e.type==='keep'&&p.age<4&&!e.queue.some(q=>ageTarget[q.type]))return 'Advance to '+ageName(p.age+1)+' to choose your next clan path'
+      if(e.type==='keep'&&e.queue.some(q=>ageTarget[q.type]))return 'Advancing to '+ageName(p.age+1)+' · '+queueName(e.queue.find(q=>ageTarget[q.type]))
       if(e.type==='keep'&&p.faction==='mooch')return p.productionBonus?'Production and research speed +'+p.productionBonus+'%':'Build 3 structures within 12 tiles for +10% production and research speed'
+      if(e.type==='keep'&&p.age===4)return 'Age IV · Research advanced technologies at the University'
       const troops=militaryGrid(at())
       if(troops?.automatic)return 'Free training · Pick a new troop to restart or the current one to pause or resume'
-      if(troops?.units.length>1)return troops.units.map(t=>troops.keys[t]+' '+TYPES[t].name).join(' · ')+' · Tab cycles buildings'
+      if(troops?.units.length>1){
+        const help=troops.units.map(t=>troops.keys[t]+' '+TYPES[t].name).join(' · ')
+        return troops.keys[troops.units[1]]==='F'?help:help+' · Tab for specialists'
+      }
       return tips[e.type]
     }
     const verb=touch()?'Tap':'Right-click'
-    if(e.type==='worker'&&ownUnits().every(u=>u.type==='worker'))return verb+' a resource to gather, or choose a building'
+    if(e.type==='worker'&&ownUnits().every(u=>u.type==='worker'))return verb+' a resource to gather or your Town Center to take shelter'
+    if(ui.selected.length===1&&e.variant)return duties[e.variant]
     if(ui.selected.length===1&&skin(e.faction,e.type,e.age)&&e.type!=='scout')return TYPES[e.type].name+' · '+duties[e.type]
     if(e.type==='scout')return verb+' the fog to explore new ground'
     return verb+' to move or attack · Use attack-move to fight en route'
@@ -677,8 +815,9 @@ export function battle(g,pid,session,exit,retry){
     const list=at(), e=list[0]
     if(!list.length)grid=''
     if(!list.length&&['trade','rally','move','attackMove','build'].includes(mode)){mode='';ui.build=null}
-    const productionStamp=building(e)&&list.map(b=>[b.progress===1,b.autoType,b.paused,b.upgraded].join(':')).join('|')
-    const newStamp=[ui.selected.join('-'),mode,grid,ui.build,productionStamp,p.productionBonus,p.age,e?.age,e?.carrying,e?.order?.returning,e?.relics,e?.upgraded,building(e)&&producers().some(b=>b.queue.length),e?.progress<1,e?.queue?.some(q=>TYPES[q.type].kind==='upgrade'),gameOver()].join('/')
+    const productionStamp=building(e)&&list.map(b=>[b.progress===1,b.autoType,b.paused,b.upgraded,!!canRelease(b)].join(':')).join('|')
+    const studies=Object.keys(p.research)
+    const newStamp=[ui.selected.join('-'),mode,grid,ui.build,productionStamp,p.monument,p.productionBonus,p.age,studies.length,e?.age,e?.carrying,e?.order?.returning,e?.hunted,e?.relics,e?.upgraded,building(e)&&producers().some(b=>b.queue.length),e?.progress<1,e?.queue?.some(q=>TYPES[q.type].kind==='upgrade'),gameOver()].join('/')
     if(stamp!==newStamp){
       stamp=newStamp
       tip.hidden=true;tipSource=null
@@ -701,31 +840,45 @@ export function battle(g,pid,session,exit,retry){
       const organic=e.p<0
       let status=organic?Math.ceil(e.amount)+' '+resource(e.type):Math.ceil(hp)+' / '+total+' HP'
       let queue=''
+      if(e.type==='keep'&&e.p===pid&&list.length===1){
+        const occupied=seats(e)
+        status+=' · '+occupied+'/'+capacity+' inside'
+        if(occupied)queue='Sheltered · +'+2*occupied+' damage'
+      }
+      if(e.type==='farm'&&e.p===pid&&e.progress===1){
+        const occupied=farmer(g,e)
+        queue=occupied?'Farmer assigned':'No farmer'
+        write($('#farm-work'),occupied?'One villager is growing food here.':'Send one villager here to grow food.')
+      }
       const bonus=organic?gatherPercent(g,p,e)-100:0
       if(bonus)queue='+'+bonus+'% gathering'
       if(e.p>=0&&e.p!==pid)queue=ownerName(e)
       else if(list.length>1){
         const counts={}
-        for(const u of list)counts[u.type]=1+(counts[u.type]||0)
+        for(const u of list){const key=u.variant||u.type;counts[key]=1+(counts[key]||0)}
         queue=Object.entries(counts).map(([k,v])=>v+' '+myName(k)).join(' · ')
       }else if(e.progress<1)queue='Building · '+Math.floor(e.progress*100)+'%'
       else if(e.stun)queue='Stunned · '+Math.ceil(e.stun/10)+'s'
       else if(e.type==='school'){
-        const state=e.paused?'Paused':p.pop+p.reserved>=p.cap?'Pop full':e.autoLeft===0?'Blocked':Math.ceil(e.autoLeft/10)+'s'
+        const state=e.paused?'Paused':p.pop+p.reserved>=p.cap?'Pop full':e.autoLeft===0?'Blocked':Math.ceil(e.autoLeft/(10*(1+(p.productionBonus||0)/100)))+'s'
         queue=state+' · '+myName(e.autoType)
       }
       else if(e.queue?.length){
         const job=e.queue[0]
         const seconds=Math.ceil(job.left/(10*(1+(p.productionBonus||0)/100)))
-        queue=myName(job.type)+' · '+(job.left?seconds+'s':'Needs housing')+(e.queue.length>1?' (+'+(e.queue.length-1)+')':'')
+        queue=queueName(job)+' · '+(job.left?seconds+'s':'Needs housing')+(e.queue.length>1?' (+'+(e.queue.length-1)+')':'')
       }else if(unit(e)){
         const action=e.order?.kind
-        queue=e.foe?'Fighting':action==='gather'?'Gathering '+resource(e.order.resource):({move:'Marching',attackMove:'Attack-moving',attack:'Attacking',build:'Building'})[action]||'Idle'
+        const source=e.order?.source
+        const work=action==='build'&&g.ids[e.order.target]?.progress===1?'Repairing':'Building'
+        queue=e.foe?'Fighting':action==='gather'?
+          (source==='farm'?'Farming':source==='deer'?(g.ids[e.order.target]?.hunted?'Gathering venison':'Hunting'):'Gathering '+resource(e.order.resource)):
+          ({shelter:'Seeking shelter',move:'Marching',attackMove:'Attack-moving',attack:'Attacking',build:work})[action]||'Idle'
       }
       if(e.hasteUntil>=g.tick&&e.p===pid)queue='Haste · '+Math.ceil((e.hasteUntil-g.tick+1)/10)+'s'
       if((e.type==='monastery'||e.type==='keep'&&e.relics)&&e.p===pid&&e.progress===1&&list.length===1){
         if(!queue)queue=(e.relics||0)+' stored · +'+(e.relics||0)+' '+money.ticker+'/s'
-        else status+=' · '+(e.relics||0)+' cans'
+        else if(e.type!=='keep')status+=' · '+(e.relics||0)+' cans'
       }
       if(e.type==='relic')status='Relic · +1 '+money.ticker+'/s'
       if(e.type==='post')status='Neutral post'
@@ -750,7 +903,7 @@ export function battle(g,pid,session,exit,retry){
           const schools=list.filter(x=>x.type==='school'&&x.progress===1)
           const first=Math.min(...schools.map(x=>x.autoLeft))
           b.style.setProperty('--trained',(1-first/schoolTime(t))*100+'%')
-          write(b.querySelector('small'),b.dataset.current==='paused'?'Resume':p.pop+p.reserved>=p.cap?'Pop full':'Pause · '+Math.ceil(first/10)+'s')
+          write(b.querySelector('small'),b.dataset.current==='paused'?'Resume':p.pop+p.reserved>=p.cap?'Pop full':'Pause · '+Math.ceil(first/(10*(1+(p.productionBonus||0)/100)))+'s')
         }
         continue
       }
@@ -760,13 +913,16 @@ export function battle(g,pid,session,exit,retry){
         b.classList.toggle('limited',limited)
         b.querySelector('small').innerHTML=limited?'Limit '+(p.age+1):Object.entries(cost(p,t)).filter(([,v])=>v>0).map(([k,v])=>res(k)+v).join('')
       }
-      b.classList.toggle('short',more||limited||needsAgeII(t)&&p.age===1)
+      b.classList.toggle('short',more||limited||unlock[t]>p.age||t==='monument'&&!!monumentError(g,p))
     }
     const workers=mine().filter(u=>u.type==='worker')
-    for(const r of ['food','wood','gold']){
-      write($('#res-'+r),Math.floor(p[r]))
-      write($('#gather-'+r),workers.filter(w=>w.order?.kind==='gather'&&w.order.resource===r).length)
+    for(const r of ['food','wood','gold','stone']){
+      const total=$('#res-'+r),count=workers.filter(w=>w.order?.kind==='gather'&&w.order.resource===r).length
+      write(total,Math.floor(p[r]))
+      write($('#gather-'+r),count)
+      describeCount(total.parentElement,resource(r)+' '+Math.floor(p[r])+', '+count+' gathering')
     }
+    updateVictory()
     write($('#relic-total b'),p.relics)
     if(p.relics>lastRelics){
       notice('Bud Light secured · +'+p.relics+' '+money.ticker+' per second',3500)
@@ -774,6 +930,8 @@ export function battle(g,pid,session,exit,retry){
     }
     if(p.relics<lastRelics)lastRelics=p.relics
     write($('#res-pop'),p.pop+'/'+p.cap)
+    describeCount($('#res-pop').parentElement,'Population '+p.pop+' of '+p.cap)
+    describeCount($('#relic-total'),p.relics+' Bud Light relics')
     write($('#age'),ageName(p.age)+(teams?' · Team '+p.team:''));write($('#time'),formatTime(g.tick))
     write($('#idle span'),'Idle ('+idle().length+')')
     $('#idle').classList.toggle('waiting',idle().length>0)
@@ -799,8 +957,16 @@ export function battle(g,pid,session,exit,retry){
       lastAlert=g.tick;lastEvent=home;notice('Your Town Center is under attack!',3500);sfx('alert')
     }
     sounds(fog)
+    const finished=[]
+    for(const id of studies)if(!completed.has(id)){
+      completed.add(id)
+      finished.push(TYPES[id].name)
+    }
+    if(finished.length&&!gameOver()){notice('Research complete · '+finished.join(' · '),3400);sfx('ready')}
     if(lastAge!==p.age){
-      lastAge=p.age;notice(ageName(p.age)+' · '+(p.age===3?tips.age3:ageDetail),4400)
+      lastAge=p.age
+      const chosen=PATHS[p.faction]?.[p.age]?.[p.paths?.[p.age]]
+      notice(ageName(p.age)+' · '+(chosen?chosen.name+' · '+chosen.desc:p.age===4?tips.age4:p.age===3?tips.age3:ageDetail),4400)
       if(p.faction==='salmon'&&p.age===2)clanSound('glasses')
       else sfx('ready')
     }
@@ -812,6 +978,11 @@ export function battle(g,pid,session,exit,retry){
   }
   function interrupt(){
     paused=!session;edge=null;keys.clear();clearDrag();tip.hidden=hover.hidden=true
+  }
+  function showTree(site){
+    if(gameOver())return
+    setMode();interrupt()
+    openTree({g,pid,building:site,online:!!session,send:cmd=>issue(cmd,null,'train'),close:resume})
   }
   function fieldMap(){interrupt();fieldGuide(g,pid,cam,center,resume,!!session&&!gameOver())}
   function help(){interrupt();guide(resume,0,!!session&&!gameOver())}
@@ -833,7 +1004,7 @@ export function battle(g,pid,session,exit,retry){
     if(gameOver()){results();return}
     interrupt()
     showModal('<h2>'+(session?'Battle menu':'Game paused')+'</h2><div class="summary">'+maps[g.map]+' · '+(session?'Online · Battle continues':levels[g.difficulty]+' bots')+' · '+formatTime(g.tick)+'</div>'+
-    '<div class="pause-options">'+button('continue','Resume','Play','gold')+button('how','How to play','BookOpen')+button('roster-guide','Clan roster','Shield')+button('binds','Hotkeys','Settings')+button('macros','Macros','List')+
+    '<div class="pause-options">'+button('continue','Resume','Play','gold')+button('how','How to play','BookOpen')+button('menu-tree','Tech Tree','BookOpenText')+button('roster-guide','Clan roster','Shield')+button('binds','Hotkeys','Settings')+button('macros','Macros','List')+
     (!session?button('speed','Speed ×'+scale,'Timer')+button('balance',g.tuning?'Dev Mode · On':'Dev Mode','SlidersHorizontal'):'')+button('concede',session?'Surrender':'End skirmish','Flag')+'</div>'+audioSettings()+'<div class="row">'+soundControl('menu-sound')+fullControl('menu-full')+'</div>',resume)
     bindAudioSettings()
     $('#continue').onclick=resume
@@ -841,6 +1012,7 @@ export function battle(g,pid,session,exit,retry){
     $('#binds').onclick=()=>showBindings(menu)
     $('#macros').onclick=()=>editMacros(menu)
     $('#how').onclick=()=>guide(menu,0,!!session)
+    $('#menu-tree').onclick=()=>showTree(null)
     $('#roster-guide').onclick=()=>roster(p.faction,menu,!!session,p.color)
     if($('#speed'))$('#speed').onclick=ev=>{scale=scale===1?1.5:scale===1.5?2:1;ev.currentTarget.innerHTML=I('Timer')+'Speed ×'+scale}
     $('#concede').onclick=()=>{
@@ -860,6 +1032,7 @@ export function battle(g,pid,session,exit,retry){
     else if(g.winner===-1)subtitle='All Town Centers fell.'
     else if(end&&teams)subtitle='Team '+g.players[g.winner].team+' defeated every rival Town Center.'
     else if(end)subtitle=winner?'Your Town Center is the last one standing.':'Last Town Center standing · '+esc(g.players[g.winner].name)
+    subtitle=victoryText(g,p)||subtitle
     const watch=!end||session
     showModal('<div class="finish">'+I(winner?'Trophy':'Flag')+'<h2>'+title+'</h2><p>'+subtitle+'</p><div class="summary">'+maps[g.map]+' · '+formatTime(g.tick)+'</div></div>'+
       '<div class="scores"><strong>Clan</strong><strong>Units slain</strong><strong>Buildings razed</strong>'+lineup.map(u=>'<div class="score-clan" style="--player:'+u.color+'">'+(teams?'T'+u.team+' · ':'')+esc(u.name)+(won(u)?' ★':'')+'</div><div>'+u.kills+'</div><div>'+u.buildings+'</div>').join('')+'</div>'+
@@ -899,7 +1072,10 @@ export function battle(g,pid,session,exit,retry){
     }
     ui.mouse=pointer?world.point(pointer.x,pointer.y):null
     const target=pointer&&!drag?world.hit(pointer.x,pointer.y):null
-    if(mode==='build'&&pointer)ui.mouse=buildPoint(ui.mouse,target)
+    if(mode==='build'&&pointer){
+      ui.mouse=buildPoint(ui.mouse,target)
+      if(ui.wallStart)write(hint,instruction())
+    }
     if(!mode)map.style.cursor=target?'pointer':'default'
     ui.hover=target?.id??null
     if(!paused||!updated||gameOver()&&!dialog.open)world.draw(g,pid,ui)

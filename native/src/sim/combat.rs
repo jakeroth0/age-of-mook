@@ -20,10 +20,19 @@ impl Game {
     }
     pub(super) fn walk(&mut self, i: usize, x: f32, y: f32, reach: f32) -> bool {
         let u = &self.entities[i];
+        let team = self.players[u.p].team;
+        let start = (u.x, u.y);
+        let goal = (x, y);
+        if u.dist2(x, y) <= reach * reach && self.barriers.clear(team, start, goal, true) {
+            return true;
+        }
+        let Some((x, y)) = self.barriers.waypoint(team, start, goal) else {
+            return false;
+        };
         let (dx, dy) = (x - u.x, y - u.y);
         let length = (dx * dx + dy * dy).sqrt();
-        if length <= reach {
-            return true;
+        if length <= f32::EPSILON {
+            return false;
         }
         let speed = match u.kind {
             Worker => 2.35,
@@ -31,6 +40,9 @@ impl Game {
             Scout => 4.8,
             Rider if u.p == 5 => 4.37,
             Rider => 3.8,
+            Spear if u.variant == Some(Variant::Guard) => 2.3,
+            Archer if u.variant == Some(Variant::Crossbow) => 2.4,
+            Siege if u.variant == Some(Variant::Ram) => 1.65,
             Siege if u.p == 0 && self.players[0].age >= 3 => 1.45,
             Siege => 1.8,
             Trader => 3.25,
@@ -50,7 +62,11 @@ impl Game {
         // side at an exact tie, even for a centered charge at a distant base.
         for n in self.nearby(u.x, u.y, 4.) {
             let wall = &self.entities[n];
-            if wall.hp <= 0 || !wall.kind.structure() || wall.dist2(x, y) < 0.1 {
+            if wall.hp <= 0
+                || !wall.kind.structure()
+                || wall.kind.barrier()
+                || wall.dist2(x, y) < 0.1
+            {
                 continue;
             }
             let r = wall.kind.radius() + u.kind.radius() * 0.65;
@@ -67,6 +83,17 @@ impl Game {
             b = u.y + dir * sx * stride / d;
             break;
         }
+        if !self.barriers.clear(team, start, (a, b), false) {
+            // A waypoint near a corner may be beyond the diagonal boundary.
+            // Slide within the current row or column until that turn is safe.
+            if self.barriers.clear(team, start, (a, u.y), false) {
+                b = u.y;
+            } else if self.barriers.clear(team, start, (u.x, b), false) {
+                a = u.x;
+            } else {
+                return false;
+            }
+        }
         let unit = &mut self.entities[i];
         unit.flip = b - unit.y > a - unit.x;
         unit.x = a.clamp(0.15, 79.85);
@@ -77,7 +104,7 @@ impl Game {
     pub(super) fn separate(&mut self) {
         for i in 0..self.entities.len() {
             let u = &self.entities[i];
-            if u.hp <= 0 || !u.kind.unit() {
+            if u.hp <= 0 || u.sheltered || !u.kind.unit() {
                 continue;
             }
             let (mut mx, mut my) = (0., 0.);
@@ -86,7 +113,7 @@ impl Game {
                     continue;
                 }
                 let q = &self.entities[j];
-                if q.hp <= 0 || !q.kind.unit() {
+                if q.hp <= 0 || q.sheltered || !q.kind.unit() {
                     continue;
                 }
                 let (x, y) = (u.x - q.x, u.y - q.y);
@@ -105,8 +132,15 @@ impl Game {
                 }
             }
             let e = &mut self.entities[i];
-            e.x = (e.x + mx.clamp(-0.085, 0.085)).clamp(0.15, 79.85);
-            e.y = (e.y + my.clamp(-0.085, 0.085)).clamp(0.15, 79.85);
+            let a = (e.x + mx.clamp(-0.085, 0.085)).clamp(0.15, 79.85);
+            let b = (e.y + my.clamp(-0.085, 0.085)).clamp(0.15, 79.85);
+            if self
+                .barriers
+                .clear(self.players[e.p].team, (e.x, e.y), (a, b), false)
+            {
+                e.x = a;
+                e.y = b;
+            }
         }
     }
     pub(super) fn hurt(&mut self, i: usize, damage: i32) {
@@ -119,6 +153,12 @@ impl Game {
             return;
         }
         let (p, kind, x, y) = (e.p, e.kind, e.x, e.y);
+        if kind == Monument {
+            self.monument_ticks[p] = 0;
+        }
+        if kind.barrier() {
+            self.barriers.remove(x, y);
+        }
         let pl = &mut self.players[p];
         if kind.unit() {
             pl.pop -= 1;
@@ -127,8 +167,22 @@ impl Game {
         e.queue.clear();
         let dropped = e.stored + usize::from(e.carrying);
         pl.relics -= e.stored;
+        let dropped_relics = e.stored > 0;
         e.carrying = false;
         e.stored = 0;
+        if dropped_relics && self.objectives {
+            let team = self.players[p].team;
+            if self
+                .players
+                .iter()
+                .filter(|pl| pl.team == team && !pl.dead)
+                .map(|pl| pl.relics)
+                .sum::<usize>()
+                < 3
+            {
+                self.relic_ticks[team] = 0;
+            }
+        }
         if kind == House || kind == Mill && p == 4 {
             self.housing(p);
         }
@@ -149,10 +203,15 @@ impl Game {
             Worker => (5., 0.55, 12),
             Scout if p == 5 => (10., 0.6, 10),
             Scout => (6., 0.6, 10),
+            Spear if e.variant == Some(Variant::Guard) => (13., 0.75, 10),
             Spear => (11., 1.05, 10),
             Rider => (14., 0.65, 10),
             Archer => (
-                9.,
+                if e.variant == Some(Variant::Crossbow) {
+                    12.
+                } else {
+                    9.
+                },
                 if p == 3 && age >= 2 {
                     7.
                 } else if p == 5 {
@@ -160,12 +219,30 @@ impl Game {
                 } else {
                     5.6
                 },
-                12,
+                if e.variant == Some(Variant::Crossbow) {
+                    14
+                } else {
+                    12
+                },
             ),
+            Siege if e.variant == Some(Variant::Ram) => (50., 1., 20),
             Siege if p == 0 && age >= 3 => (53., 10.5, 45),
             Siege => (34., 9., 30),
-            Keep => return (13., 6.5 + if p == 4 { (age - 1) as f32 } else { 0. }, 10),
-            Tower => return (15., if p == 5 { 8.5 } else { 7. }, 12),
+            Keep => {
+                return (
+                    13. + 2. * e.garrison as f32 + self.players[p].bonuses.damage(Keep),
+                    6.5 + if p == 4 { (age - 1) as f32 } else { 0. },
+                    10,
+                )
+            }
+            Tower => {
+                return (
+                    15. + self.players[p].bonuses.damage(Tower),
+                    if p == 5 { 8.5 } else { 7. },
+                    12,
+                )
+            }
+            Castle => return (26. + self.players[p].bonuses.damage(Castle), 9., 12),
             _ => return (0., 0., 0),
         };
         let elite = if age >= 3 && e.kind != Worker {
@@ -173,13 +250,16 @@ impl Game {
         } else {
             1.
         };
-        let peanut = if p == 4 && matches!(e.kind, Archer | Siege) {
-            1.25
-        } else {
-            1.
-        };
+        let peanut =
+            if p == 4 && e.variant != Some(Variant::Ram) && matches!(e.kind, Archer | Siege) {
+                1.25
+            } else {
+                1.
+            };
         (
-            base * elite * peanut * self.tuning[1] as f32 / 100.
+            (base * elite * peanut + self.players[p].bonuses.damage(e.kind))
+                * self.tuning[1] as f32
+                / 100.
                 * (self.units[e.kind as usize][1] as f32 / 100.),
             range,
             scale(delay, self.tuning[3], self.units[e.kind as usize][3]),
@@ -189,6 +269,8 @@ impl Game {
         let e = &self.entities[i];
         let (p, x, y, kind, action) = (e.p, e.x, e.y, e.kind, e.action);
         let fixed = kind.structure();
+        let variant = e.variant;
+        let ram = variant == Some(Variant::Ram);
         if (fixed && e.delay > 0) || (kind == Worker && action == Action::Idle) {
             return;
         }
@@ -200,8 +282,12 @@ impl Game {
             range + 1.5
         } else if kind == Scout {
             4.5
-        } else if kind == Siege {
+        } else if kind == Siege && !ram {
             range + 1.5
+        } else if variant == Some(Variant::Guard) {
+            7.
+        } else if kind == Archer && p == 3 && self.players[p].age >= 2 {
+            10.
         } else {
             8.
         };
@@ -216,7 +302,7 @@ impl Game {
         } else {
             if let Some(id) = e.foe {
                 let t = &self.entities[id as usize];
-                if t.hp > 0 && t.dist2(x, y) < (sight + 2.).powi(2) {
+                if self.enemy(p, t) && t.dist2(x, y) < (sight + 2.).powi(2) {
                     target = Some(id as usize);
                 }
             }
@@ -226,8 +312,19 @@ impl Game {
                     let t = &self.entities[j];
                     let dist = t.dist2(x, y);
                     if !self.enemy(p, t)
+                        || (ram && !t.kind.structure())
                         || dist > sight * sight
                         || fixed && dist > (range + t.kind.radius()).powi(2)
+                    {
+                        continue;
+                    }
+                    if range < 3.
+                        && !self.barriers.clear(
+                            self.players[p].team,
+                            (x, y),
+                            (t.x, t.y),
+                            t.kind.barrier(),
+                        )
                     {
                         continue;
                     }
@@ -236,7 +333,14 @@ impl Game {
                             -180.
                         } else if kind == Siege && t.kind.structure() {
                             -80.
-                        } else if counter(kind) == Some(t.kind) {
+                        } else if variant == Some(Variant::Crossbow)
+                            && (t.variant == Some(Variant::Guard) || t.kind == Rider)
+                        {
+                            -8.
+                        } else if variant.is_none()
+                            && counter(kind) == Some(t.kind)
+                            && t.variant != Some(Variant::Guard)
+                        {
                             -5.
                         } else if t.kind.structure() {
                             20.
@@ -246,6 +350,41 @@ impl Game {
                     if score < best {
                         best = score;
                         target = Some(j);
+                    }
+                }
+            }
+        }
+        // A sealed base has no walking route. An attack-move or a direct
+        // attack can still open a breach. Prefer the wall in the direction
+        // of the target, and resume the original order when it falls.
+        if !fixed && !matches!(action, Action::Idle) {
+            let team = self.players[p].team;
+            let goal = target
+                .map(|n| (self.entities[n].x, self.entities[n].y))
+                .or_else(|| match action {
+                    Action::Move(a, b, true) => Some((a, b)),
+                    _ => None,
+                });
+            if let Some(goal) = goal {
+                if (range < 3. || sqdist(x, y, goal.0, goal.1) > range * range)
+                    && self.barriers.waypoint(team, (x, y), goal).is_none()
+                {
+                    let breach = self
+                        .buildings
+                        .iter()
+                        .copied()
+                        .filter(|&n| {
+                            let b = &self.entities[n];
+                            b.kind.barrier()
+                                && self.enemy(p, b)
+                                && self.barriers.clear(team, (x, y), (b.x, b.y), true)
+                        })
+                        .min_by_key(|&n| {
+                            let b = &self.entities[n];
+                            ((b.dist2(x, y).sqrt() + b.dist2(goal.0, goal.1).sqrt()) * 100.) as u32
+                        });
+                    if breach.is_some() {
+                        target = breach;
                     }
                 }
             }
@@ -261,8 +400,14 @@ impl Game {
         };
         let t = &self.entities[j];
         let (a, b, other, q) = (t.x, t.y, t.kind, t.p);
+        let defender = t.variant;
         let reach = range + other.radius();
-        if t.dist2(x, y) > reach * reach {
+        if t.dist2(x, y) > reach * reach
+            || (range < 3.
+                && !self
+                    .barriers
+                    .clear(self.players[p].team, (x, y), (a, b), other.barrier()))
+        {
             if !fixed {
                 self.walk(i, a, b, reach);
             }
@@ -276,7 +421,12 @@ impl Game {
         e.hit = self.tick;
         e.delay = interval;
         e.flip = b - y > a - x;
-        let mult = if counter(kind) == Some(other) {
+        let mult = if ram {
+            1.
+        } else if variant.is_none()
+            && counter(kind) == Some(other)
+            && defender != Some(Variant::Guard)
+        {
             if kind == Spear {
                 3.
             } else {
@@ -290,16 +440,18 @@ impl Game {
             match kind {
                 Siege => 3.5,
                 Spear if p == 4 => 2.,
-                Archer | Tower | Keep => 0.6,
+                Archer | Tower | Keep | Castle => 0.6,
                 _ => 1.,
             }
         } else {
             1.
         };
-        self.hurt(
-            j,
-            ((attack * mult).round() as i32).max(1) + if charge { 10 } else { 0 },
-        );
+        let pierce = variant == Some(Variant::Crossbow)
+            && (defender == Some(Variant::Guard) || other == Rider);
+        let attack_damage = (attack * mult).round() as i32 + if charge || pierce { 10 } else { 0 };
+        let armor = self.players[q].bonuses.resistance(kind, other)
+            + defender.map_or(0, |v| v.resistance(kind));
+        self.hurt(j, (attack_damage - armor).max(1));
         // Only store the original location of the hit. Projectiles will never
         // track targets through fog, or depend on later movement or conversion.
         if self.strikes.len() == MAX_STRIKES {
@@ -310,19 +462,20 @@ impl Game {
             shooter: i as u32,
             player: p,
             weapon: kind,
+            variant,
             victim: other,
             from: (x, y),
             to: (a, b),
             charged: charge,
             lethal: self.entities[j].hp == 0,
-            catapult: kind == Siege && p == 0 && self.players[p].age < 3,
+            catapult: kind == Siege && !ram && p == 0 && self.players[p].age < 3,
         });
         if p == 2 && kind.unit() {
             let snack = self.players[q].food.min(if kind == Rider { 6 } else { 3 });
             self.players[q].food -= snack;
             self.players[p].food += snack;
         }
-        if kind == Siege {
+        if kind == Siege && !ram {
             let splash: Vec<_> = self
                 .nearby(a, b, 2.1)
                 .filter(|&k| {
@@ -332,7 +485,10 @@ impl Game {
                 })
                 .collect();
             for n in splash {
-                self.hurt(n, (attack * 0.75).round() as i32);
+                let t = &self.entities[n];
+                let armor = self.players[t.p].bonuses.resistance(kind, t.kind)
+                    + t.variant.map_or(0, |v| v.resistance(kind));
+                self.hurt(n, ((attack * 0.75).round() as i32 - armor).max(1));
             }
         }
     }
@@ -360,7 +516,7 @@ impl Game {
         let duration = ([15, 30, 0, 0, 60, 80][p] * self.tuning[7] as u32 + 50) / 100;
         for i in 0..self.entities.len() {
             let e = &self.entities[i];
-            if e.hp <= 0 || e.dist2(x, y) > radius * radius {
+            if e.hp <= 0 || e.sheltered || e.dist2(x, y) > radius * radius {
                 continue;
             }
             if p == 5 {
@@ -386,8 +542,14 @@ impl Game {
                 t.stun = t.stun.max(duration);
             }
             if p == 1 && t.kind.unit() {
-                t.x += (x - t.x) * 0.8;
-                t.y += (y - t.y) * 0.8;
+                let to = (t.x + (x - t.x) * 0.8, t.y + (y - t.y) * 0.8);
+                if self
+                    .barriers
+                    .clear(self.players[t.p].team, (t.x, t.y), to, false)
+                {
+                    t.x = to.0;
+                    t.y = to.1;
+                }
             }
         }
         self.check_win();

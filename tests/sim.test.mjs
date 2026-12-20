@@ -21,12 +21,17 @@ function invariants(g) {
     assert.ok(e.hp>0&&e.hp<=e.maxHp,e.type+' has inconsistent HP at '+g.tick)
     assert.ok(e.x>=0&&e.x<80&&e.y>=0&&e.y<80)
     assert.equal(e,g.ids[e.id])
-    if(TYPES[e.type].kind==='unit')assert.equal(g.blocked[index(e)],0,e.type+' is on obstructed terrain')
+    if(TYPES[e.type].kind==='unit'&&g.blocked[index(e)]){
+      const gate=g.ids[g.fences?.[index(e)]]
+      assert.ok(gate?.progress===1&&['gate','stonegate'].includes(gate.type)&&g.players[gate.p].team===g.players[e.p].team,e.type+' is on obstructed terrain')
+    }
   }
   for (const p of g.players){
-    assert.equal(p.pop,g.entities.filter(e=>e.p===p.id&&TYPES[e.type].kind==='unit').length)
+    const inside=Object.values(g.sheltered).filter(e=>e.p===p.id)
+    assert.equal(inside.length,find(g,'keep',p.id)?.garrison.length??0)
+    assert.equal(p.pop,g.entities.filter(e=>e.p===p.id&&TYPES[e.type].kind==='unit').length+inside.length)
     assert.equal(p.reserved,g.entities.filter(e=>e.p===p.id&&e.queue).reduce((n,e)=>n+e.queue.filter(q=>TYPES[q.type].kind==='unit').length,0))
-    assert.ok(Math.min(p.wood,p.food,p.gold)>=0)
+    assert.ok(Math.min(p.wood,p.food,p.gold,p.stone)>=0)
   }
 }
 
@@ -294,7 +299,9 @@ test('surrender ends a two-player match and freezes the world',()=>{
 test('six-player deterministic replay produces identical worlds and a final winner',()=>{
   const options={seed:335,bot:true}
   const a=match('river',6,options), b=match('river',6,options)
-  for(let i=0;i<90&&a.winner===null;i++){
+  // Fortified Age IV towns can survive the 15-minute mark. Still require
+  // an actual elimination win and compare every 10 seconds for up to 25 min.
+  for(let i=0;i<150&&a.winner===null;i++){
     advance(a,100);advance(b,100)
     invariants(a)
     assert.equal(JSON.stringify(a.players),JSON.stringify(b.players))

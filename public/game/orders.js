@@ -2,6 +2,7 @@
 // through issue(). A local symbol lets us reuse the simulator's target/build
 // validation without ever treating a field from a network packet as trusted.
 import { tradePartner, tradeOrigin, tradeGold } from './trade.js'
+import { wallTiles } from './defenses.js'
 
 const base = Symbol('execute now')
 const commands = new Set(['move','attackMove','stop','hold','patrol','target','build','rally','cancel'])
@@ -12,7 +13,7 @@ const alive = e=>e && e.hp>0
 const unarmed = e=>e.type==='monk'||e.type==='trader'
 const allied = (g,pid,target)=>target.p>=0&&g.players[pid].team!=null&&g.players[target.p].team===g.players[pid].team
 
-export function createOrders({TYPES,order,cost,command,march,visibleFoe,contact,nearby,statsFor,face,fire,walk,acquire}){
+export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire}){
   const handles = c=>!c[base]&&commands.has(c.kind)
   const direct = (g,pid,c)=>command(g,pid,{...c,[base]:true})
   const unit = e=>TYPES[e.type].kind==='unit'
@@ -28,7 +29,7 @@ export function createOrders({TYPES,order,cost,command,march,visibleFoe,contact,
       // The last job has already been paid. Removing it before refunding
       // prevents a repeated cancel from ever crediting that same job twice.
       const job=b.queue.pop(),p=g.players[pid],paid=job.paid??cost(p,job.type)
-      for(const key of ['food','wood','gold'])p[key]+=paid[key]
+      for(const key of ['food','wood','gold','stone'])p[key]+=paid[key]||0
       if(TYPES[job.type].kind!=='upgrade')p.reserved--
       return
     }
@@ -94,10 +95,31 @@ export function createOrders({TYPES,order,cost,command,march,visibleFoe,contact,
   }
   function issue(g,pid,c){
     if(c.append!==undefined&&typeof c.append!=='boolean')return 'Invalid queue option'
+    if(c.repair!==undefined&&(typeof c.repair!=='boolean'||c.kind!=='target'))return 'Invalid repair option'
     if(c.kind==='cancel'||c.kind==='rally')return production(g,pid,c)
     if(!Array.isArray(c.ids)||!c.ids.length||c.ids.length>200)return 'Select units first'
     let units=[...new Set(c.ids)].filter(Number.isInteger).map(id=>g.ids[id]).filter(e=>alive(e)&&e.p===pid&&unit(e))
     if(!units.length)return 'Select units first'
+    if(c.kind==='build'&&(c.x2!==undefined||c.y2!==undefined)){
+      if(c.type!=='wall'&&c.type!=='palisade')return 'Only walls can be dragged'
+      const workers=units.filter(u=>u.type==='worker')
+      if(!workers.length)return 'Select a villager first'
+      const points=wallTiles(c.x,c.y,c.x2,c.y2)
+      if(!points.length)return 'Draw up to 24 tiles inside the map'
+      const p=g.players[pid]
+      if(p.age<TYPES[c.type].age)return 'Advance to Age II first'
+      // Check the full line before charging anything. A .48-radius segment
+      // cannot overlap an adjacent segment from this same drag.
+      if(c.append&&workers.some(w=>w.pending.length+points.length>limit))return 'Order queue full'
+      if(points.some(pt=>!canBuild(g,pid,c.type,pt.x,pt.y)))return 'Draw the entire wall on clear, visible ground'
+      if(Object.entries(cost(p,c.type)).some(([k,v])=>v*points.length>p[k]))return 'Need more resources for the whole wall'
+      const ids=workers.map(w=>w.id)
+      for(const [i,pt] of points.entries()){
+        const error=issue(g,pid,{kind:'build',type:c.type,ids,...pt,append:!!c.append||i>0})
+        if(error)return error
+      }
+      return
+    }
     if(c.kind==='stop'){
       for(const e of units){clear(e);order(e,null)}
       return
@@ -127,10 +149,10 @@ export function createOrders({TYPES,order,cost,command,march,visibleFoe,contact,
       }
       else if(t.p<0)units=units.filter(e=>e.type==='worker')
       else if(t.p===pid)units=units.filter(e=>
-        (e.type==='worker'&&TYPES[t.type].kind==='building'&&t.hp<t.maxHp)||
+        (e.type==='worker'&&TYPES[t.type].kind==='building'&&(t.hp<t.maxHp||t.type==='farm'||t.type==='keep'))||
         (e.type==='monk'&&e.carrying&&(t.type==='keep'||(t.type==='monastery'&&t.progress===1))))
       else if(allied(g,pid,t))return 'Cannot attack an ally'
-      else units=units.filter(e=>!unarmed(e))
+      else units=units.filter(e=>!unarmed(e)&&canStrike(e,t))
       if(!units.length)return 'No selected unit can do that'
     }else if(c.kind!=='hold'&&!validPoint(c))return 'Choose a point on the map'
     // Validate the whole selection before committing a partial formation.
@@ -144,7 +166,13 @@ export function createOrders({TYPES,order,cost,command,march,visibleFoe,contact,
       }
     }
     if(c.kind==='hold'||c.kind==='target'){
-      for(const e of units)schedule(e,c.kind==='hold'?{kind:'hold'}:{kind:'target',target:c.target})
+      for(const e of units){
+        // Right-click shelters villagers. Shift-targeting a damaged Town
+        // Center remains a way to schedule repairs without garrisoning.
+        const b=c.kind==='target'&&g.ids[c.target]
+        const repair=e.type==='worker'&&b?.p===pid&&b.type==='keep'&&b.hp<b.maxHp
+        schedule(e,c.kind==='hold'?{kind:'hold'}:{kind:repair?'build':'target',target:c.target})
+      }
       return
     }
     // Use the same deterministic spacing as ordinary movement, but on

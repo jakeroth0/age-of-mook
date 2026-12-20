@@ -23,11 +23,14 @@ const pages = {
     ['hold','Hold position','V'],
     ['patrol','Patrol','P'],
     ['power','Target clan power','R'],
-    ['age3','Advance from Age II at your Town Center','T'],
+    ['age3','Choose Age III or IV at your Town Center','T'],
+    ['defend','Open defenses with villagers selected','G'],
+    ['unload','Release sheltered villagers at your Town Center','X'],
     ['cancelTrain','Cancel training','Delete'],
     ['food','Cycle food gatherers','Ctrl+F'],
     ['wood','Cycle woodcutters','Ctrl+B'],
-    ['gold','Cycle gold miners','Ctrl+G']
+    ['gold','Cycle gold miners','Ctrl+G'],
+    ['stone','Cycle stone miners','Ctrl+J']
   ],
   View: [
     ['military','Military buildings','F1'],
@@ -39,6 +42,7 @@ const pages = {
     ['follow','Follow selection','Home'],
     ['reset','Reset camera','Backspace'],
     ['atlas','Field map','M'],
+    ['tree','Tech Tree','B'],
     ['pause','Pause game','Pause'],
     ['hotkeys','Hotkeys','F9']
   ]
@@ -48,11 +52,14 @@ const fixed = [
     ['Town Center','Q villager · W scout · E advance to Age II, then train monks'],
     ['Military','W then Q barracks · W then W archery range · W then E stable'],
     ['Training','Q at a barracks for a spearman, range for an archer, stable for a rider or workshop for siege'],
+    ['Specialists','F at barracks for a guard or workshop for a ram from Age II. F at a range for a crossbow from Age III.'],
     ['Mixed sites','F1 selects military buildings · Q spearman · W archer · E rider · T siege · Tab cycles building types'],
     ['Monastery','Q monk · Right-click a can to rally'],
     ['Market','Q trader · Right-click a trade post or allied market to rally'],
     ['Train five','Hold Shift with a training key'],
-    ['Basic buildings','Q then Q house · Q then S barracks · Q then Z tower'],
+    ['Basic buildings','Q then Q house · Q then S barracks · Q then Z tower · Q then F farm'],
+    ['Defense menu','Q palisade · W gate · E stone wall · R stone gate · C castle · M Monument (Open victory)'],
+    ['Research buildings','E then Q blacksmith · E then W university'],
     ['Economy','Q then W mill · Q then E lumber camp · Q then R mining camp · Q at a camp or mill to research tools'],
     ['Heron school','W then D to build · Q spear · W archer · E rider · T siege · Repeat to pause or resume'],
     ['Age II buildings','E then A workshop · E then S market · E then D monastery']
@@ -115,7 +122,7 @@ function load(){
     for(const id of Object.keys(bindings)){
       const key=Object.hasOwn(saved,id)?saved[id]:defaults[id]
       // Keep older custom bindings intact when adding a new default key.
-      if((id==='age3'||id==='trader')&&!Object.hasOwn(saved,id)&&Object.values(saved).includes(key)){
+      if(['age3','trader','defend','unload','tree','stone'].includes(id)&&!Object.hasOwn(saved,id)&&Object.values(saved).includes(key)){
         bindings[id]=null
         continue
       }

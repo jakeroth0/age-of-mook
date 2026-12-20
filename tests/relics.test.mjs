@@ -23,7 +23,12 @@ function game(map='valley',clans=['husky','mooch'],seed=47){
 }
 function train(g,pids=[0]){
   for(const type of ['age','monk']){
-    for(const pid of pids)issue(g,{kind:'train',type,id:unit(g,'keep',pid).id},pid)
+    // Keep the race simultaneous. Mooch's Scholars Wing would finish the
+    // second monk first and change the entity order on the contested can.
+    for(const pid of pids){
+      const branch=type==='age'&&g.players[pid].faction==='mooch'?1:undefined
+      issue(g,{kind:'train',type,id:unit(g,'keep',pid).id,branch},pid)
+    }
     advance(g,TYPES[type].time)
   }
   return unit(g,'monk',pids[0])

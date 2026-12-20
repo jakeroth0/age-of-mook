@@ -1,3 +1,5 @@
+import {wildHarvest} from './harvest.js'
+
 // Scaled for 2–6 bases. Coordinates are original play spaces inspired by the
 // terrain of Virginia Tech, not a surveyed street map. No scenery buildings.
 // Roads, paths, and tree clearances share geometry with the atlas and minimap.
@@ -124,6 +126,7 @@ export function campusResources(map,seed,starts){
     if(tree)item.tree=tree
     if(solid)item.solid=true
     result.push(item);used.add(k)
+    return true
   }
   const grove=()=>rand()<.16?'autumn':rand()<.49?'oak':'elm'
   if(map==='campus'){
@@ -156,5 +159,6 @@ export function campusResources(map,seed,starts){
       for(let j=0;j<size;j++)put(type,a+rand()*4-2,b+rand()*4-2,amount,type==='wood'?grove():undefined)
     }
   }
+  wildHarvest(put)
   return result
 }

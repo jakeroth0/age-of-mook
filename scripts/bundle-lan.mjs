@@ -22,7 +22,7 @@ const relay = ts.transpileModule(read('db/relay.ts').toString(), {
 })
 if (relay.diagnostics?.length) throw new Error(relay.diagnostics.map(d=>d.messageText).join(' '))
 // The relay moves from db/ to the archive root alongside public/.
-files.set('relay.mjs', Buffer.from(relay.outputText.replaceAll('../public/game/colors.js','./public/game/colors.js')))
+files.set('relay.mjs', Buffer.from(relay.outputText.replaceAll('../public/game/','./public/game/')))
 
 function assets(dir) {
   for (const item of readdirSync(resolve(root,dir),{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name,'en'))) {

@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod draw;
+mod paths;
 #[cfg(windows)]
 mod platform;
 mod sim;
@@ -38,9 +39,18 @@ fn main() {
         }
         app.render(&mut canvas);
         canvas.save("town.ppm");
+        app.review_tree(&mut canvas);
         app.key(86);
         app.render(&mut canvas);
         canvas.save("workers.ppm");
+        app.key(55);
+        app.render(&mut canvas);
+        canvas.save("defense.ppm");
+        app.key(27);
+        app.key(113);
+        app.render(&mut canvas);
+        canvas.save("guide.ppm");
+        app.key(27);
         app.key(112);
         app.render(&mut canvas);
         canvas.save("dev.ppm");

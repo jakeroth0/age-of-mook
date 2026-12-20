@@ -1,12 +1,12 @@
 AGE OF MOOK
-Windows skirmish preview 0.3.0  |  64-bit Windows 10 and 11
+Windows skirmish preview 0.4.0  |  64-bit Windows 10 and 11
 
 Extract the folder and open Age-of-Mook.exe. This is an unsigned preview.
 The game runs locally and has no installer or extra runtime to download.
 Choose a clan, choose the match type, then press Enter to begin.
 You control one seat. Bots take the other seats, including your allies.
 For a match with friends on your home network, use the separate
-Age-of-Mook-0.3.0-LAN.zip edition. The host needs Node.js 24.
+Age-of-Mook-0.4.0-LAN.zip edition. The host needs Node.js 24.
 
 ARMY COLORS
 
@@ -34,12 +34,33 @@ or an allied Market. Send a monk to collect a Bud Light and deliver
 it to a Monastery for passive income. Keep your Town Center standing
 and destroy every opposing team's Town Centers.
 
+HARVEST & SIEGE
+
+Pick Open victory at setup to add two more ways to win. Hold three
+relics across your team or defend an Age IV Monument for two minutes.
+
+Send villagers after deer or build farms for a renewable food source.
+One villager works each farm. Mine stone near your starting position.
+Drag palisades in Age I and stone walls in Age II. Place a matching
+gate on a finished section so your team can pass. Add castles in Age III.
+
+Press T to explore both paths for each advance. The Town Center queues
+the choice. Finish it to gain a permanent bonus and unlock an exclusive
+project to research separately at the building indicated. Train Guards
+and battering rams in Age II and Crossbows in Age III. Pair Veteran
+and Elite upgrades with Blacksmith research. The University opens in
+Age IV. Age III still adds 25% military damage and 50% trade income.
+
 FIELD CONTROLS
 
 F2                 Open the field guide
 Left click / drag  Select a unit or building, or draw a box around troops
 Shift              Add troops to your selection
 Right click        Move, attack, gather, trade or collect a relic
+Right click home   Shelter up to seven selected villagers
+H then 5           Release sheltered villagers
+Shift + right click Repair your Town Center with villagers
+T                  Review age choices and research
 WASD / arrows      Pan the view
 Mouse wheel        Zoom toward the cursor
 Minimap            Left click to jump, right click to send units

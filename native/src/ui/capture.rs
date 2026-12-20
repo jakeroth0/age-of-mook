@@ -6,8 +6,23 @@ use std::io::{self, Write};
 
 const FRAMES: usize = 180;
 const NEUTRAL: usize = 6;
-const SHOTS: [&str; 9] = [
-    "village", "build", "relic", "march", "charge", "battle", "clash", "siege", "finale",
+const SHOTS: [&str; 16] = [
+    "fields",
+    "woods",
+    "shelter",
+    "plans",
+    "gatehouse",
+    "breach",
+    "crown",
+    "village",
+    "build",
+    "relic",
+    "march",
+    "charge",
+    "battle",
+    "clash",
+    "siege",
+    "finale",
 ];
 
 // Set dressing and camera paths are specified along the two projected axes,
@@ -30,7 +45,7 @@ impl Site {
         for &(k, x, y) in layout {
             self.put(
                 g,
-                if k as usize >= Food as usize {
+                if matches!(k, Food | Gold | Wood | Post | Relic | Stone | Deer) {
                     NEUTRAL
                 } else {
                     p
@@ -62,6 +77,10 @@ impl Site {
 
 fn setup(app: &mut App, shot: &str) -> Site {
     app.me = match shot {
+        "fields" | "plans" => 3,
+        "woods" => 4,
+        "crown" | "gatehouse" | "shelter" => 5,
+        "breach" => 0,
         "build" => 4,
         "siege" | "finale" => 0,
         "relic" => 5,
@@ -91,7 +110,8 @@ fn setup(app: &mut App, shot: &str) -> Site {
         Site(keep.x, keep.y)
     };
     let s = match shot {
-        "village" | "build" => home(app.me),
+        "village" | "build" | "shelter" | "plans" => home(app.me),
+        "fields" | "woods" | "gatehouse" | "breach" | "crown" => Site(39.5, 39.5),
         "siege" => home(1),
         "march" => Site(21., 59.),
         "relic" => Site(24., 38.),
@@ -108,6 +128,248 @@ fn setup(app: &mut App, shot: &str) -> Site {
         }
     }
     match shot {
+        "fields" => {
+            s.scenery(
+                g,
+                me,
+                &[
+                    (House, -6.6, -5.),
+                    (Mill, -2.6, -4.4),
+                    (Mill, 2.7, -4.35),
+                    (Blacksmith, 6.8, -5.),
+                    (Lumber, 10.3, -4.3),
+                    (Tower, -10., -3.6),
+                    (Market, 8., 3.3),
+                    (House, -8., 1.),
+                    (House, -6.5, 2.6),
+                    (House, -10., 4.3),
+                    (House, -8., 5.8),
+                    (Post, -12., -6.),
+                ],
+            );
+            for (x, y) in [
+                (-12., 0.),
+                (12., -1.),
+                (-8., -9.),
+                (10., -10.),
+                (-12., 8.),
+                (12., 8.),
+            ] {
+                s.trees(g, x, y, 13);
+            }
+            for side in [-1., 1.] {
+                for i in 0..3 {
+                    for j in 0..4 {
+                        let u = side * (1.6 + i as f32 * 1.68);
+                        let v = -2.55 + 1.71 * j as f32;
+                        let plot = s.put(g, me, Farm, u, v);
+                        if (i + j) % 2 == 0 {
+                            let id = s.put(g, me, Worker, u - side * 2.1, v + 2.);
+                            s.aim(g, id, plot);
+                        }
+                    }
+                }
+            }
+            let post = g.entities.iter().find(|e| e.kind == Post).unwrap().id;
+            for i in 0..3 {
+                let id = s.put(g, me, Trader, 6. + i as f32, 4.5 + i as f32 * 0.7);
+                s.aim(g, id, post);
+            }
+            for i in 0..7 {
+                let id = s.put(g, me, Rider, -9. - i as f32 * 1.19, 5.5 - i as f32 * 0.25);
+                s.advance(g, id, 13., 4.9, false);
+            }
+        }
+        "woods" => {
+            s.scenery(
+                g,
+                me,
+                &[
+                    (Mill, -5., -2.),
+                    (Lumber, -7.3, 1.5),
+                    (Mine, 5.7, -3.75),
+                    (Stone, 5.05, -1.7),
+                    (Stone, 6., -1.),
+                    (Stone, 7., -2.),
+                    (House, -7., -4.8),
+                ],
+            );
+            for (x, y, n) in [
+                (-8.5, -2., 13),
+                (9., 0., 20),
+                (-2., -7., 20),
+                (5., -7., 14),
+                (-8., 6., 12),
+                (9., 6., 11),
+            ] {
+                s.trees(g, x, y, n);
+            }
+            let buck = s.put(g, NEUTRAL, Deer, 1.2, 0.);
+            for (x, y) in [(3., 1.9), (2.6, -1.7), (4.4, 2.), (2.9, 3.9)] {
+                s.put(g, NEUTRAL, Deer, x, y);
+            }
+            let hunter = s.put(g, me, Worker, -5., 0.6);
+            s.aim(g, hunter, buck);
+            let rock = g
+                .entities
+                .iter()
+                .filter(|e| e.kind == Stone)
+                .next_back()
+                .unwrap()
+                .id;
+            for i in 0..3 {
+                let id = s.put(g, me, Worker, 0.8 + i as f32 * 0.8, -4.2);
+                s.aim(g, id, rock)
+            }
+            let rider = s.put(g, me, Scout, -8., 4.7);
+            s.advance(g, rider, 11., 4.8, false);
+        }
+        "shelter" => {
+            let tc = g
+                .entities
+                .iter()
+                .find(|e| e.p == me && e.kind == Keep)
+                .unwrap()
+                .id;
+            app.selected.push(tc);
+            s.scenery(
+                g,
+                me,
+                &[
+                    (House, -4., -2.5),
+                    (House, -6., -2.9),
+                    (House, 4.9, 2.6),
+                    (Range, -6.3, 5.9),
+                    (Blacksmith, 2., -5.),
+                    (Farm, -3.6, 3.3),
+                    (Farm, -5.2, 3.2),
+                    (Farm, -3.6, 5.),
+                    (Farm, -5.2, 5.),
+                    (Farm, -2., 5.),
+                ],
+            );
+            for i in 0..7 {
+                let v = -3.6 + i as f32 * 1.17;
+                let id = s.put(g, me, Worker, 5. + 0.42 * (i % 3) as f32, v);
+                s.aim(g, id, tc);
+            }
+            for i in 0..8 {
+                let id = s.put(g, 2, Rider, 15.8 + (i % 3) as f32, -4. + 1.2 * i as f32);
+                s.aim(g, id, tc)
+            }
+        }
+        "plans" => {
+            g.players[me].age = 1;
+            g.players[me].food = 420;
+            g.players[me].wood = 265;
+            g.players[me].gold = 240;
+            s.scenery(
+                g,
+                me,
+                &[
+                    (Mill, -4., -2.7),
+                    (Range, 5., -0.2),
+                    (Farm, -4., 0.),
+                    (Farm, -5.7, 0.),
+                    (Farm, -4., 1.7),
+                ],
+            );
+            app.selected.push(
+                g.entities
+                    .iter()
+                    .find(|e| e.kind == Keep && e.p == me)
+                    .unwrap()
+                    .id,
+            );
+        }
+        "gatehouse" | "breach" => {
+            let defend = 5;
+            let mut target = 0;
+            for j in -14..=14 {
+                let k = if j == 0 { StoneGate } else { Wall };
+                let id = g.spawn(defend, k, s.0, s.1 + j as f32) as u32;
+                if j == 0 {
+                    target = id
+                }
+            }
+            s.scenery(
+                g,
+                defend,
+                &[
+                    (Castle, 5.2, -1.3),
+                    (Tower, -2.6, -5.7),
+                    (Tower, 7.3, 3.1),
+                    (Blacksmith, 9.5, -1.),
+                    (House, 2.6, -5.),
+                    (House, 4.7, -6.1),
+                    (House, 7., -5.9),
+                ],
+            );
+            for (x, y) in [(-12., -6.7), (10.9, -6.9), (-12., 7.8), (3.8, 10.)] {
+                s.trees(g, x, y, 15)
+            }
+            if shot == "gatehouse" {
+                for i in 0..11 {
+                    let from = (s.0 + 3.6 + 1.3 * i as f32, s.1);
+                    let id = g.spawn(defend, Rider, from.0, from.1);
+                    g.order_for(defend, &[id as u32], s.0 - 12., s.1, None, false)
+                        .unwrap();
+                }
+            } else {
+                for i in 0..4 {
+                    let id = s.put(g, me, Siege, -10.9 - i as f32 * 0.72, -4.3 + 2.3 * i as f32);
+                    s.aim(g, id, target);
+                }
+                for i in 0..3 {
+                    let (x, y) = s.point(-4.8 - i as f32 * 1.95, 1.8 + i as f32 * 1.75);
+                    let id = g.spawn_specialist(me, crate::sim::Variant::Ram, x, y);
+                    s.aim(g, id as u32, target);
+                }
+                for i in 0..8 {
+                    let depth = -3. + 0.92 * i as f32;
+                    let id = s.put(g, defend, Archer, 3.2 - depth, depth);
+                    s.advance(g, id, -8., 1., true);
+                }
+            }
+        }
+        "crown" => {
+            g.players[me].age = 4;
+            g.objectives = true;
+            s.scenery(
+                g,
+                me,
+                &[
+                    (Monument, 0., 0.3),
+                    (University, -5., -2.7),
+                    (Castle, 5., -3.),
+                    (House, -8., -1.5),
+                    (House, -1.8, -5.4),
+                    (House, 1.8, -5.7),
+                    (House, 8.4, -1.2),
+                ],
+            );
+            for (x, y) in [(-9., 6.), (11., 1.), (-12., -3.), (5.8, -10.), (-7., -9.)] {
+                s.trees(g, x, y, 20)
+            }
+            for side in [-1., 1.] {
+                for i in 0..6 {
+                    let (x, y) = s.point(side * (2.45 + i as f32 * 0.82), 3.2);
+                    g.spawn_specialist(me, crate::sim::Variant::Guard, x, y);
+                    let (x, y) = s.point(side * (2.7 + i as f32 * 0.82), 2.);
+                    g.spawn_specialist(me, crate::sim::Variant::Crossbow, x, y);
+                }
+            }
+            for i in 0..8 {
+                let id = s.put(
+                    g,
+                    me,
+                    Rider,
+                    -8. - i as f32 * 1.41,
+                    6. + (i % 2) as f32 * 1.2,
+                );
+                s.advance(g, id, 14., 6., false)
+            }
+        }
         "village" => {
             s.scenery(
                 g,
@@ -419,6 +681,13 @@ impl App {
         let f = frame as f32 / (FRAMES - 1) as f32;
         let ease = f * f * (3. - 2. * f);
         let (u, v, z) = match shot {
+            "fields" => (-3.6 + 6.5 * ease, 1.1, 1.33 + 0.42 * ease),
+            "woods" => (-1.7 + 4.6 * ease, 0.8, 1.98 + 0.18 * ease),
+            "shelter" => (1.6 + 1.4 * ease, 0.3, 1.41),
+            "plans" => (0., 0.4, 1.36),
+            "breach" => (-3.5 + 2.7 * ease, 0., 1.38 + 0.29 * ease),
+            "gatehouse" => (3. - 4.6 * ease, 0.35, 1.75 - 0.21 * ease),
+            "crown" => (0., 1.8 - 0.8 * ease, 1.26 + 0.51 * ease),
             "village" => (-2.3 + 4.35 * ease, 1. + 0.65 * ease, 1.34 + 0.38 * ease),
             "build" => (1.25, 0.7, 1.34),
             "relic" => (-1.3 + 2.2 * (t * 0.52).sin(), 1.3, 1.7),
@@ -435,8 +704,20 @@ impl App {
             _ => unreachable!(),
         };
         self.zoom = z;
-        let clean = !matches!(shot, "build" | "battle");
+        let clean = !matches!(shot, "build" | "battle" | "shelter" | "plans");
         self.cam = s.point(u, v - (if clean { 50. / z } else { 0. } + 16.) / 24.);
+        if shot == "plans" {
+            if frame == 12 {
+                self.action(Tree);
+            }
+            if (12..115).contains(&frame) {
+                self.pos = (375 + ((frame - 12) * 5).min(233) as i32, 225);
+            }
+            if frame == 115 {
+                self.action(Plan(0));
+                self.pos = (-1, -1);
+            }
+        }
         if shot == "build" {
             let target = (s.0 + 4., s.1);
             if frame < 21 {
@@ -492,7 +773,7 @@ impl App {
             if still.is_some_and(|k| k != f) {
                 continue;
             }
-            if matches!(shot, "build" | "battle") {
+            if matches!(shot, "build" | "battle" | "shelter" | "plans") {
                 self.render(c)
             } else {
                 self.clean_field(c)
@@ -528,9 +809,27 @@ mod tests {
                 }
             }
             let g = &app.game;
-            assert_eq!(g.tick, 60, "{shot} stopped before the end of its take");
+            if shot != "plans" {
+                assert_eq!(g.tick, 60, "{shot} stopped before the end of its take");
+            }
             assert!(g.players[app.me].pop <= g.players[app.me].cap);
             match shot {
+                "fields" => assert!(g.entities.iter().filter(|e| e.kind == Farm).count() >= 20),
+                "woods" => assert!(g.entities.iter().any(|e| e.kind == Deer && e.hunted)),
+                "shelter" => assert!(g.entities.iter().any(|e| e.kind == Keep && e.garrison == 7)),
+                "plans" => assert!(g
+                    .entities
+                    .iter()
+                    .any(|e| e.kind == Keep && e.queue.iter().any(|j| j.choice == Some(0)))),
+                "gatehouse" => assert!(g
+                    .entities
+                    .iter()
+                    .any(|e| e.p == 5 && e.kind == Rider && e.x < site.0 && e.y == site.1)),
+                "breach" => assert!(g
+                    .entities
+                    .iter()
+                    .any(|e| e.kind == StoneGate && e.hp < e.max_hp)),
+                "crown" => assert!(g.entities.iter().any(|e| e.kind == Monument)),
                 "build" => assert!(g.entities.iter().any(|e| {
                     e.p == app.me && e.kind == Barracks && e.queue.iter().any(|j| j.kind == Spear)
                 })),

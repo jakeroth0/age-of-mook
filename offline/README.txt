@@ -1,8 +1,8 @@
-AGE OF MOOK   /   SIX CLANS, THREE AGES
+AGE OF MOOK   /   SIX CLANS, FOUR AGES
 
 START HERE
 
-Extract Age-of-Mook.zip. Open the Age-of-Mook folder and double-click the
+Extract the desktop and LAN ZIP. Open the Age-of-Mook folder and double-click the
 launcher for your computer.
 
   Windows    Play-Age-of-Mook.cmd
@@ -52,14 +52,18 @@ rates in Economy and matchup bonuses in Counters.
 
 Choose Test matchup, set the age and pick a unit and clan for each
 side. Compare Original with Your settings. Swap sides to run the duel
-from the opposite direction. Siege requires Age II or III. The duel
+from the opposite direction. Siege unlocks from Age II. The duel
 uses no active powers, so try those in a skirmish.
 
 Use Presets to save up to eight named setups on this device. Select
 Apply changes to use the draft for every player and bot in the skirmish.
 Online and LAN multiplayer always use the standard rules.
 
-ONLINE   /   PLAY FROM DIFFERENT HOMES
+ONLINE   /   SEPARATE PUBLIC VERSION
+
+The online button opens the public game, which may run an older edition.
+To use the features in this preview, choose Skirmish or host a new LAN room.
+Finish existing matches on the version that started them.
 
 Choose Multiplayer, then Online. One player picks Host online, chooses
 a clan, map and match type, then clicks Create room. Give friends the
@@ -109,18 +113,34 @@ wins. Team options include 2v2, 3v3 and three teams of two. Allies
 share vision and can trade. Empty team seats fill with bots. If your
 Town Center falls, you are out, but your team can still win.
 
-Age I    Select a villager and right-click food, trees or gold. Each
+Choose Open victory at setup to add two ways to win. Hold three relics
+as a team for two minutes, or defend a completed Monument for two minutes.
+
+Age I    Right-click food, deer, trees, stone or gold with villagers. Each
          clan sees its own food and currency. A mill near food, lumber
-         camp near wood or mining camp near gold speeds up gathering.
+         camp near wood or mining camp near gold or stone speeds up work.
          Research Improved Tools at each site. Houses raise your
          population allowance to a maximum of 200 per player.
+
+         Build a Farm for renewable food. One villager works each.
+         Drag palisades in the Defense menu. Replace a section with
+         a gate for allies. Right-click home with up to seven villagers
+         to shelter. Select the Town Center and choose Release to
+         resume work. Shift + right-click the Town Center to repair.
 
          Barracks train spearmen, Archery Ranges train archers, and
          Stables train riders. Build multiple copies to train in
          parallel. Spearmen beat riders, riders beat archers and
          archers beat spearmen. Advance at your Town Center.
 
-Age II   Build a Workshop for siege. Escort siege to protect it from
+         Press B to open the Tech Tree. Choose one of two clan paths
+         on each advance. Each grants a permanent bonus and opens a
+         project to research separately at the building shown.
+
+Age II   Add stone walls and gates. Train Guards at the Barracks
+         and rams at the Workshop. Research Veteran upgrades at
+         military buildings and weapons or armor at the Blacksmith.
+         Build a Workshop for siege. Escort siege to protect it from
          riders. Train monks at a Monastery or your Town Center and
          right-click a discovered Bud Light can. Each returned can
          pays one gold per second while stored.
@@ -134,6 +154,12 @@ Age III  Military attacks deal 25% more damage and trade pays 50% more.
          Mook Heron's Military Schools train free units over time.
          Build up to two in Age I, three in Age II and four in Age III.
          Choose the Bagel Bombard in Age III, then protect it.
+         Build castles. Train Crossbows to stop Guards and riders.
+         Follow Veteran training with Elite upgrades.
+
+Age IV   Research advanced projects at the University. Heron can run
+         five Military Schools. In Open victory, select a villager
+         and choose Defense to build a Monument.
 
 Press H and Q in sequence for a villager. Press M for the field map.
 See How to play for hotkeys and macros. Some system shortcuts take

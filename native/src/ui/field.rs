@@ -143,12 +143,12 @@ impl App {
             return;
         }
         for e in &self.game.entities {
-            if e.p >= 6 || e.hp <= 0 || self.game.players[e.p].team != team {
+            if e.p >= 6 || e.hp <= 0 || e.sheltered || self.game.players[e.p].team != team {
                 continue;
             }
             let r = match e.kind {
                 Scout if e.p == 2 => 18,
-                Keep | Scout => 15,
+                Keep | Scout | Castle => 15,
                 Tower => 11,
                 Archer | Siege => 10,
                 _ => 7,
@@ -165,6 +165,7 @@ impl App {
     }
     fn visible(&self, e: &Entity) -> bool {
         e.hp > 0
+            && !e.sheltered
             && (e.p == self.me
                 || self.seen[tile(e.x, e.y)] == 2
                 || e.p >= 6 && self.seen[tile(e.x, e.y)] == 1)
@@ -186,7 +187,14 @@ impl App {
             let (x, y) = self.position(e);
             let (w, h) = match e.kind {
                 Wood => (22., 58.),
-                Food | Gold => (25., 29.),
+                Food | Gold | Stone => (25., 29.),
+                Deer if e.hunted => (20., 17.),
+                Deer => (20., 39.),
+                Farm => (33., 30.),
+                Gate | StoneGate => (25., 54.),
+                Wall | Palisade => (21., 39.),
+                Castle | Monument => (85., 146.),
+                University => (75., 134.),
                 Relic => (19., 49.),
                 Tower => (28., 83.),
                 House | Mine | Lumber | Mill | Post => (31., 56.),
@@ -261,9 +269,15 @@ impl App {
     fn paint_field(&mut self, c: &mut Canvas, clean: bool) {
         self.grass(c, clean);
         let mut sprites = vec![];
+        // The same silhouette connects straight runs of either wall material.
+        // Collect visible segments once, instead of rescanning the army per tile.
+        let mut barriers = [false; 6400];
         let z = self.zoom;
         for e in &self.game.entities {
             if self.visible(e) {
+                if matches!(e.kind, Palisade | Wall | Gate | StoneGate) {
+                    barriers[tile(e.x, e.y)] = true;
+                }
                 let (x, y) = self.position(e);
                 if (-180..=W + 180).contains(&x) && (0..=870).contains(&y) {
                     sprites.push((y, x, e.id))
@@ -276,6 +290,19 @@ impl App {
         } else {
             None
         };
+        let vertical = |x: f32, y: f32| {
+            let count = |dx: f32, dy: f32| {
+                [1., -1.]
+                    .iter()
+                    .filter(|&&d| {
+                        let a = x + d * dx;
+                        let b = y + d * dy;
+                        (0.0..80.).contains(&a) && (0.0..80.).contains(&b) && barriers[tile(a, b)]
+                    })
+                    .count()
+            };
+            count(0., 1.) > count(1., 0.)
+        };
         for (y, x, id) in sprites {
             let e = &self.game.entities[id as usize];
             let owned = e.p < 6;
@@ -286,7 +313,17 @@ impl App {
                 16.
             } else if matches!(
                 e.kind,
-                Keep | Barracks | Workshop | School | Stable | Market | Monastery | Range
+                Keep | Barracks
+                    | Workshop
+                    | School
+                    | Stable
+                    | Market
+                    | Monastery
+                    | Range
+                    | Castle
+                    | Blacksmith
+                    | University
+                    | Monument
             ) {
                 64.
             } else {
@@ -306,7 +343,21 @@ impl App {
                 )
             }
             let (f, dx, dy) = self.battle_pose(e);
-            let s = if e.kind == Wood {
+            let barrier = matches!(e.kind, Palisade | Wall | Gate | StoneGate);
+            let flip = if barrier {
+                vertical(e.x, e.y)
+            } else if e.kind == Deer {
+                id % 2 == 1
+            } else {
+                unit && e.flip
+            };
+            let s = if let Some(v) = e.variant {
+                specialist_sprite(e.p, v) + f
+            } else if e.kind == Deer && e.hunted {
+                1366
+            } else if e.kind == Deer && id % 3 == 0 {
+                1367
+            } else if e.kind == Wood {
                 910 + (id as usize % 12)
             } else if e.kind == Siege && e.p == 0 && self.game.players[0].age < 3 {
                 900
@@ -321,7 +372,7 @@ impl App {
                 sprite(e.p, e.kind) + f
             };
             if e.progress < 1. {
-                let level = c.sprite_construct(s, x, y, z, e.progress);
+                let level = c.sprite_construct(s, x, y, z, e.progress, flip);
                 self.scaffold(c, x, y, level, rx);
             } else {
                 let alpha = if !owned && self.seen[tile(e.x, e.y)] < 2 {
@@ -330,7 +381,23 @@ impl App {
                     256
                 };
                 // Guards can shoot from either side without mirroring the building.
-                c.sprite(s, x + dx, y + dy, z, unit && e.flip, alpha);
+                c.sprite(s, x + dx, y + dy, z, flip, alpha);
+                if e.kind == Blacksmith {
+                    // Wisps from the forge move with the simulation clock.
+                    for n in 0..4 {
+                        let t = ((self.game.tick % 80) as f32 + self.phase + n as f32 * 20.) % 80.
+                            / 80.;
+                        c.oval(
+                            x + ((29. + t * 7.) * z) as i32,
+                            y - ((85. + t * 23.) * z) as i32,
+                            ((3. + t * 5.) * z) as i32,
+                            ((2. + t * 4.) * z) as i32,
+                            0xffddb2,
+                            (89. * (1. - t)) as u32,
+                            false,
+                        );
+                    }
+                }
                 if unit {
                     self.support_fx(c, e, x, y);
                 } else if owned && e.hp * 2 < e.max_hp {
@@ -340,14 +407,25 @@ impl App {
             if clean {
                 continue;
             }
-            let health_sprite = if unit && s != 900 {
+            let health_sprite = if let Some(v) = e.variant {
+                specialist_sprite(e.p, v)
+            } else if unit && s != 900 {
                 sprite(e.p, e.kind)
             } else {
                 s
             };
             let top = y - (c.images[health_sprite].ay as f32 * z) as i32 - 9;
-            if owned && (selected || hover == Some(id) || e.hp < e.max_hp || !unit) {
-                let w = if unit { 34 } else { 68 };
+            if owned
+                && (selected
+                    || hover == Some(id)
+                    || e.hp < e.max_hp
+                    || (!unit && !barrier && e.kind != Farm))
+            {
+                let w = if unit || barrier || e.kind == Farm {
+                    34
+                } else {
+                    68
+                };
                 let ratio = if e.progress < 1. {
                     e.progress
                 } else {
@@ -363,6 +441,13 @@ impl App {
                         (x - w / 2, top, (w as f32 * ratio) as i32, 1),
                         blend(team, PAPER, 105),
                     );
+                }
+            }
+            if e.kind == Keep && e.p == self.me && e.garrison > 0 {
+                for i in 0..7 {
+                    let r = (x - 32 + 9 * i, top - 11, 8, 8);
+                    c.rect(r, if i < e.garrison as i32 { SEA } else { PANEL });
+                    c.border(r, INK);
                 }
             }
             if e.stun > 0 || e.carrying || e.upgraded {
@@ -388,7 +473,7 @@ impl App {
                 c.oval(a, b, r + 5, (r + 5) / 2, col, (255 - r * 5) as u32, true)
             }
         }
-        if let Some(start) = self.drag {
+        if let Some(start) = self.drag.filter(|_| self.cursor.is_none()) {
             let r = rect(start, self.pos);
             c.shade(r, SEA, 40);
             c.border(r, PAPER)
@@ -396,14 +481,49 @@ impl App {
         if let Some(a) = self.cursor {
             if (60..550).contains(&self.pos.1) {
                 match a {
-                    Build(k) => c.sprite(
-                        sprite(self.me, k),
-                        self.pos.0,
-                        self.pos.1,
-                        self.zoom,
-                        false,
-                        166,
-                    ),
+                    Build(k @ (Palisade | Wall)) => {
+                        let (x, y) = self.unproject(self.drag.unwrap_or(self.pos));
+                        let (u, v) = self.unproject(self.pos);
+                        let tiles = wall_tiles(x, y, u, v);
+                        let cost = self.wall_cost(k, &tiles);
+                        for (i, &(a, b)) in tiles.iter().enumerate() {
+                            if self.has_barrier(a, b) {
+                                continue;
+                            }
+                            let (px, py) = self.project(a, b);
+                            let prev = tiles.get(i.saturating_sub(1));
+                            let next = tiles.get(i + 1);
+                            let flip = next.or(prev).is_some_and(|&(_, ty)| ty != b);
+                            let hidden = self.seen[tile(a, b)] != 2;
+                            if hidden || !cost.1 || !self.game.free_site(k, a, b, None) {
+                                c.oval(px, py, (30. * z) as i32, (15. * z) as i32, RED, 170, false);
+                            }
+                            c.sprite(sprite(self.me, k), px, py, self.zoom, flip, 180);
+                        }
+                    }
+                    Build(k) => {
+                        let point = self.unproject(self.pos);
+                        let (u, v) = self.build_target(k, point, hover);
+                        let site = if self.seen[tile(point.0, point.1)] == 2 {
+                            self.game.preview_site(k, u, v)
+                        } else {
+                            None
+                        };
+                        let (ax, ay) = site.unwrap_or((u.floor() + 0.5, v.floor() + 0.5));
+                        let (px, py) = self.project(ax, ay);
+                        let flip = matches!(k, Gate | StoneGate) && vertical(ax, ay);
+                        let color = if site.is_some() { SEA } else { RED };
+                        c.oval(
+                            px,
+                            py,
+                            (35. * z) as i32,
+                            (18. * z) as i32,
+                            color,
+                            190,
+                            false,
+                        );
+                        c.sprite(sprite(self.me, k), px, py, self.zoom, flip, 166)
+                    }
                     Power => {
                         let r = ([4.5, 5.5, 3.5, 5.5, 5., 6.][self.me] * 46.7 * z) as i32;
                         c.oval(self.pos.0, self.pos.1, r, r / 2, GOLD, 33, false);
@@ -418,9 +538,26 @@ impl App {
             self.hint = format!(
                 "{}   /   {}   /   {}",
                 if e.p < 6 { NAMES[e.p] } else { "Wild" },
-                label(e.kind),
-                if e.p < 6 {
+                e.variant.map_or(label(e.kind), Variant::name),
+                if e.p == self.me && e.kind == Keep && e.hp < e.max_hp {
+                    format!("{} / 7 inside   /   Right-click to shelter   /   Shift + right-click to repair",e.garrison)
+                } else if e.p == self.me && e.kind == Keep {
+                    format!(
+                        "{} / 7 inside   /   Right-click with villagers to shelter",
+                        e.garrison
+                    )
+                } else if e.p == self.me && e.kind == Farm {
+                    "Right-click with a villager to harvest".into()
+                } else if e.p < 6 {
                     format!("{} HP", e.hp)
+                } else if e.kind == Deer {
+                    format!(
+                        "{} food   /   Right-click with a villager to {}",
+                        e.hp,
+                        if e.hunted { "gather" } else { "hunt" }
+                    )
+                } else if e.kind == Stone {
+                    format!("{} stone   /   Right-click with villagers to mine", e.hp)
                 } else if matches!(e.kind, Relic | Post) {
                     "Right-click with a monk or trader".into()
                 } else {
@@ -460,6 +597,8 @@ impl App {
                 match e.kind {
                     Wood => 0x314531,
                     Food => 0xba6641,
+                    Stone => 0xaab7c9,
+                    Deer => 0xffcf8e,
                     Gold => GOLD,
                     _ => PAPER,
                 }

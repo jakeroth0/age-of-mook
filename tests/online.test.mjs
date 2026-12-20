@@ -115,7 +115,15 @@ test('all six seats replay monk training, rally targets, cancellations and queue
     {kind:'hold',ids:[35]},
     {kind:'build',ids:[34],type:'tower',x:5.5,y:7.5},
   ]
-  const batches=[orders,unitOrders,...[true,false].map(append=>unitOrders.map(c=>({...c,append})))]
+  const building=(type)=>({kind:'build',type,x:14.5,y:42.5,ids:[5]})
+  const expansion=[
+    [{kind:'train',id:37,type:'age',branch:1},{kind:'train',id:37,type:'age3',branch:0},{kind:'train',id:37,type:'age4',branch:1},
+     {kind:'train',id:37,type:'saws'},{kind:'train',id:37,type:'mooksPath2'},
+     {kind:'target',ids:[6],target:37,repair:true},{kind:'unload',id:37}],
+    [{...building('wall'),x2:15.5,y2:46.5},...['gate','stonegate','palisade','monument','castle','blacksmith','farm'].map(building)],
+    [building('university'),{kind:'train',id:4,type:'guard'},{kind:'train',id:9,type:'crossbow'},{kind:'train',id:7,type:'ram'}]
+  ]
+  const batches=[orders,unitOrders,...expansion,...[true,false].map(append=>unitOrders.map(c=>({...c,append})))]
   const sync={op:'sync',code,since:0}
   for (const commands of batches){
     const packet={...sync,token:seats[5].token,nonce:crypto.randomUUID(),commands}
@@ -154,6 +162,10 @@ test('invalid IDs, patrol points and queue flags reject the entire network comma
   const rally={kind:'rally',id:7,x:4,y:9}
   const hold={kind:'hold',ids:[1]}
   const invalid=[
+    {kind:'train',type:'age4',id:9,branch:2},{kind:'train',type:'constructor',id:9},
+    {kind:'unload',id:0},{kind:'train',type:'forged',id:2,branch:1},
+    {kind:'build',type:'farm',x:15,y:12,ids:[1],x2:19,y2:16},
+    {kind:'build',type:'palisade',x:15,y:12,ids:[1],x2:19},
     {kind:'train',id:0,type:'monk'},{kind:'train',id:7,type:'relic'},
     {...rally,id:0},{...rally,x:null},{...rally,y:undefined},
     ...[null,0,-1,1.5,'2'].map(target=>({...rally,target})),
@@ -446,4 +458,18 @@ test('a slow LAN poll lets the last movement finish without simulating unconfirm
   now+=500
   assert.equal(session.advance(),1)
   assert.equal(game.tick,1)
+})
+
+test('only the host sets victory rules, and subsequent seats and reconnects use the same choice',async t=>{
+  const {db,api}=database()
+  t.after(()=>db.close())
+  const host=player(0),guest=player(1)
+  await api({op:'create',...settings,...host,objectives:'false'},400)
+  const opened=await api({op:'create',...settings,...host,objectives:true})
+  assert.equal(opened.objectives,true)
+  const code=opened.code
+  const join=await api({op:'join',...guest,code,objectives:false})
+  assert.equal(join.objectives,true)
+  assert.equal((await api({op:'start',...host,code})).objectives,true)
+  assert.equal((await api({op:'join',...guest,code})).objectives,true)
 })

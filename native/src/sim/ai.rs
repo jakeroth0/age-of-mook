@@ -18,7 +18,11 @@ impl Game {
         if me.dead || self.winner.is_some() {
             return;
         }
-        let own = || self.entities.iter().filter(|e| e.hp > 0 && e.p == p);
+        let own = || {
+            self.entities
+                .iter()
+                .filter(|e| e.hp > 0 && !e.sheltered && e.p == p)
+        };
         let Some(keep) = own().find(|e| e.kind == Keep) else {
             return;
         };
@@ -40,6 +44,31 @@ impl Game {
         else {
             return;
         };
+        // Respond to a rival's active victory timer instead of continuing
+        // to raid an unrelated town while the match is about to be decided.
+        let target = if self.objectives {
+            self.countdowns()
+                .into_iter()
+                .find_map(|(team, kind, _)| {
+                    if team == me.team {
+                        return None;
+                    }
+                    foes()
+                        .filter(|e| {
+                            self.players[e.p].team == team
+                                && if kind == Monument {
+                                    e.kind == Monument && e.progress >= 1.
+                                } else {
+                                    e.stored > 0
+                                }
+                        })
+                        .min_by_key(|e| e.dist2(home.0, home.1) as u32)
+                        .map(pos)
+                })
+                .unwrap_or(target)
+        } else {
+            target
+        };
         let threat = foes()
             .filter(|e| combat(e.kind) && distance2(pos(e), home) < 225.0)
             .min_by(|a, b| distance2(pos(a), home).total_cmp(&distance2(pos(b), home)))
@@ -51,6 +80,13 @@ impl Game {
                 .any(|&id| self.entities[id as usize].kind == kind)
         };
         let cans = self.entities.iter().any(|e| e.hp > 0 && e.kind == Relic);
+        let farms = own().filter(|e| e.kind == Farm).count();
+        let farms_wanted = if me.food < 150 && workers.len() >= 12 {
+            workers.len() / 3
+        } else {
+            1
+        };
+        let shelter = threat.is_some_and(|v| distance2(v, home) < 85.);
         let needed = [
             (!has(first), first),
             (me.cap < LIMIT && me.pop + me.reserved + 3 >= me.cap, House),
@@ -62,15 +98,32 @@ impl Game {
             (!has(Mill), Mill),
             (!has(Lumber), Lumber),
             (!has(Mine), Mine),
+            (me.age >= 2 && farms < 1, Farm),
+            (me.age >= 2 && !has(Blacksmith), Blacksmith),
             (me.age >= 2 && cans && !has(Monastery), Monastery),
             (me.age >= 2 && !has(Tower), Tower),
             (me.age >= 3 && !has(Market), Market),
+            (me.age >= 2 && farms < farms_wanted, Farm),
+            (
+                me.age >= 3 && me.stone >= stone_cost(Castle) && !has(Castle),
+                Castle,
+            ),
+            (
+                self.objectives
+                    && me.age >= 4
+                    && me.stone >= stone_cost(Monument)
+                    && !has(Monument),
+                Monument,
+            ),
+            (me.age >= 4 && !has(University), University),
         ]
         .into_iter()
         .find_map(|(need, kind)| need.then_some(kind));
         // Keep at least four escorts per siege engine. Once that escort
         // exists, set aside a full engine's cost before more optional builds.
         let engines = own().filter(|e| e.kind == Siege).count();
+        let want_ram = (foes().any(|e| e.kind.barrier() || e.kind == Castle) || engines >= 1)
+            && !own().any(|e| e.variant == Some(Variant::Ram));
         let siege = own()
             .find(|e| e.kind == Workshop && e.progress >= 1. && e.queue.is_empty())
             .filter(|_| troops.len() >= 5 * engines + 4 && me.pop + me.reserved < me.cap)
@@ -78,19 +131,36 @@ impl Game {
         let needed = needed.filter(|&kind| siege.is_none() || kind == House);
         let aging = keep.queue.iter().any(|j| j.kind == Keep);
         let mut reserve = match me.age {
-            1 if !aging && self.tick >= 450 && workers.len() >= 8 => [200, 0, 120],
-            2 if !aging && self.tick >= 1650 && workers.len() >= 10 => [400, 0, 250],
+            1 if !aging && self.tick >= 450 && workers.len() >= 8 => age_cost(1),
+            2 if !aging && self.tick >= 1650 && workers.len() >= 10 => age_cost(2),
+            3 if !aging && self.tick >= 2900 && workers.len() >= 12 => age_cost(3),
             _ => [0; 3],
         };
+        if shelter {
+            let mut nearby: Vec<_> = workers
+                .iter()
+                .copied()
+                .filter(|&id| self.entities[id as usize].dist2(home.0, home.1) < 110.)
+                .collect();
+            nearby.sort_by_key(|&id| self.entities[id as usize].dist2(home.0, home.1) as i32);
+            let _ = self.order_for(p, &nearby, home.0, home.1, Some(town), false);
+        } else if keep.garrison > 0 || own().any(|u| matches!(u.action, Action::Shelter(_))) {
+            let _ = self.unload_for(p, town);
+        }
         if reserve[0] > 0 && self.age_for(p).is_ok() {
             reserve = [0; 3];
         }
         if let Some(kind) = self.ai_build(p, home, &workers, &buildings, needed) {
             let price = player_cost(p, kind);
             reserve[1] = price[1];
+            if kind == Monument {
+                reserve[2] += price[2];
+            }
         }
         if let Some(workshop) = siege {
-            if self.ai_affords(p, Siege, reserve) {
+            if want_ram && self.ai_budget(p, Variant::Ram.cost(p), reserve) {
+                let _ = self.specialist_for(p, workshop, Variant::Ram);
+            } else if self.ai_affords(p, Siege, reserve) {
                 let _ = self.train_for(p, workshop, Siege);
             } else {
                 let [_, wood, gold] = player_cost(p, Siege);
@@ -131,8 +201,10 @@ impl Game {
     }
 
     fn ai_affords(&self, p: usize, kind: Kind, reserve: [i32; 3]) -> bool {
+        self.ai_budget(p, player_cost(p, kind), reserve)
+    }
+    fn ai_budget(&self, p: usize, price: [i32; 3], reserve: [i32; 3]) -> bool {
         let me = &self.players[p];
-        let price = player_cost(p, kind);
         [me.food, me.wood, me.gold]
             .iter()
             .enumerate()
@@ -154,6 +226,7 @@ impl Game {
             return need;
         }
         let builder = worker
+            .filter(|u| !matches!(u.action, Action::Shelter(_)))
             .min_by_key(|e| match e.action {
                 Action::Idle => 0,
                 Action::Gather(_) => 1,
@@ -169,7 +242,7 @@ impl Game {
             return need;
         }
         let kind = need?;
-        if !self.ai_affords(p, kind, [0; 3]) {
+        if !self.ai_affords(p, kind, [0; 3]) || self.players[p].stone < stone_cost(kind) {
             return need;
         }
         let dir = if home.1 < 40.0 { 1.0 } else { -1.0 };
@@ -178,6 +251,29 @@ impl Game {
             let (x, y) = pos(&self.entities[node as usize]);
             if self.build_for(p, &[builder], kind, x, y).is_ok() {
                 return None;
+            }
+        }
+        if kind == Farm {
+            if let Some((x, y)) = buildings
+                .iter()
+                .map(|&n| &self.entities[n as usize])
+                .find(|b| b.kind == Mill)
+                .map(pos)
+            {
+                for (dx, dy) in [
+                    (2., 0.),
+                    (-2., 0.),
+                    (0., 2.),
+                    (0., -2.),
+                    (2., 2.),
+                    (-2., 2.),
+                    (2., -2.),
+                    (-2., -2.),
+                ] {
+                    if self.build_for(p, &[builder], kind, x + dx, y + dy).is_ok() {
+                        return None;
+                    }
+                }
             }
         }
         for r in [4., 7.5, 11., 14.5] {
@@ -211,16 +307,21 @@ impl Game {
     }
 
     fn ai_gather(&mut self, p: usize, workers: &[u32]) {
-        let kinds = [Food, Wood, Gold];
-        let mut assigned = [0; 3];
+        let kinds = [Food, Wood, Gold, Stone];
+        let quarry = self.players[p].age >= 2 && workers.len() >= 10 && self.players[p].stone < 300;
+        let mut assigned = [0; 4];
         let mut idle = Vec::new();
         for &id in workers {
             match self.entities[id as usize].action {
                 Action::Gather(node) => {
                     let target = &self.entities[node as usize];
+                    let source = match target.kind {
+                        Farm | Deer => Food,
+                        k => k,
+                    };
                     if let Some(i) = kinds
                         .iter()
-                        .position(|&k| k == target.kind && target.hp > 0)
+                        .position(|&k| k == source && target.hp > 0 && (source != Stone || quarry))
                     {
                         assigned[i] += 1;
                     } else {
@@ -232,31 +333,59 @@ impl Game {
             }
         }
         // Recover a missing resource after a raid takes all of its gatherers.
-        if idle.is_empty() && assigned.contains(&0) {
+        if idle.is_empty() && (assigned[..3].contains(&0) || quarry && assigned[3] == 0) {
             for &id in workers {
                 if let Action::Gather(node) = self.entities[id as usize].action {
-                    if kinds
+                    if let Some(i) = kinds
                         .iter()
-                        .enumerate()
-                        .any(|(i, &k)| self.entities[node as usize].kind == k && assigned[i] > 1)
+                        .position(|&k| self.entities[node as usize].kind == k)
                     {
-                        idle.push(id);
-                        break;
+                        if assigned[i] > 1 {
+                            assigned[i] -= 1;
+                            idle.push(id);
+                            break;
+                        }
                     }
                 }
             }
         }
         let ratios = if self.players[p].age < 2 {
-            [5, 4, 2]
+            [5, 4, 2, 1]
         } else {
-            [5, 4, 3]
+            [5, 4, 3, 1]
         };
         for id in idle {
-            let mut order = [0, 1, 2];
+            let mut order = [0, 1, 2, 3];
             order.sort_by_key(|&i| assigned[i] * 60 / ratios[i]);
             let from = pos(&self.entities[id as usize]);
             for i in order {
-                if let Some(node) = self.nearest_ai_node(from, kinds[i]) {
+                if kinds[i] == Stone && (!quarry || assigned[3] > 0) {
+                    continue;
+                }
+                let dest = if kinds[i] == Food {
+                    self.entities
+                        .iter()
+                        .filter(|e| {
+                            e.hp > 0
+                                && (matches!(e.kind, Deer | Food)
+                                    || e.kind == Farm
+                                        && e.p == p
+                                        && e.progress >= 1.
+                                        && self.farm_free(e.id, id))
+                        })
+                        .min_by_key(|e| {
+                            let dist = distance2(pos(e), from);
+                            (
+                                dist > 250.,
+                                e.kind != Farm,
+                                (dist / if e.kind == Deer { 1.6 } else { 1. }) as u32,
+                            )
+                        })
+                        .map(|e| e.id)
+                } else {
+                    self.nearest_ai_node(from, kinds[i])
+                };
+                if let Some(node) = dest {
                     let e = &self.entities[node as usize];
                     if self
                         .order_for(p, &[id], e.x, e.y, Some(node), false)
@@ -277,6 +406,25 @@ impl Game {
                 continue;
             }
             let me = &self.players[p];
+            // Research one improvement at a time, preserving army and age-up savings.
+            if me.age >= 2 && self.tick > 1180 {
+                let research = crate::paths::RESEARCH
+                    .iter()
+                    .enumerate()
+                    .find(|(k, t)| {
+                        let [f, w, g] = t.cost;
+                        t.building == b.kind
+                            && me.food >= reserve[0] + f + 45
+                            && me.wood >= reserve[1] + w + 35
+                            && me.gold >= reserve[2] + g
+                            && self.check_tech(p, id, *k).is_ok()
+                    })
+                    .map(|(k, _)| k);
+                if let Some(k) = research {
+                    let _ = self.research_for(p, id, k);
+                    continue;
+                }
+            }
             let kind = match b.kind {
                 Barracks => Spear,
                 Range => Archer,
@@ -317,7 +465,34 @@ impl Game {
                 }
                 _ => continue,
             };
-            if self.ai_affords(p, kind, reserve) {
+            // Include a few specialists without giving up the core counters.
+            let specialist = match kind {
+                Spear => Some(Variant::Guard),
+                Archer => Some(Variant::Crossbow),
+                _ => None,
+            }
+            .filter(|v| {
+                if me.age < v.min_age() || !self.ai_budget(p, v.cost(p), reserve) {
+                    return false;
+                }
+                let mut normal = 0;
+                let mut special = 0;
+                for u in self
+                    .entities
+                    .iter()
+                    .filter(|e| e.p == p && e.hp > 0 && e.kind == kind)
+                {
+                    if u.variant == Some(*v) {
+                        special += 1;
+                    } else {
+                        normal += 1;
+                    }
+                }
+                normal >= 2 * (special + 1)
+            });
+            if let Some(v) = specialist {
+                let _ = self.specialist_for(p, id, v);
+            } else if self.ai_affords(p, kind, reserve) {
                 let _ = self.train_for(p, id, kind);
             }
         }

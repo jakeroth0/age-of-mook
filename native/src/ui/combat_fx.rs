@@ -155,7 +155,7 @@ fn projectile(c: &mut Canvas, shot: &Strike, origin: Pt, end: Pt, time: f32, z: 
     let sign = if end.0 < origin.0 { -1. } else { 1. };
     let start = match shot.weapon {
         Tower => (origin.0, origin.1 - 50. * z),
-        Keep => (origin.0 + sign * 15. * z, origin.1 - 70. * z),
+        Keep | Castle => (origin.0 + sign * 15. * z, origin.1 - 70. * z),
         Siege => (
             origin.0 + sign * if shot.catapult { 5. } else { 16. } * z,
             origin.1 - 21. * z,
@@ -164,12 +164,19 @@ fn projectile(c: &mut Canvas, shot: &Strike, origin: Pt, end: Pt, time: f32, z: 
     };
     let seed = (shot.shooter % 23) as f32 + shot.tick as f32 * 0.01;
     let distance = (shot.from.0 - shot.to.0).hypot(shot.from.1 - shot.to.1);
-    let flight = if siege {
+    let bolt = shot.variant == Some(Variant::Crossbow);
+    let flight = if bolt {
+        1.1 + distance * 0.128
+    } else if siege {
         2.1 + distance * 0.218
     } else {
         1.4 + distance * 0.235
     };
-    let height = z * (if siege && !shot.catapult { 7. } else { 15. } + distance * 3.2);
+    let height = z * if bolt {
+        3. + distance * 0.75
+    } else {
+        (if siege && !shot.catapult { 7. } else { 15. }) + distance * 3.2
+    };
     let path = |t: f32| {
         let mut pt = along(start, end, t);
         pt.1 -= height * 4. * t * (1. - t);
@@ -192,7 +199,7 @@ fn projectile(c: &mut Canvas, shot: &Strike, origin: Pt, end: Pt, time: f32, z: 
             return;
         }
         let dir = direction(path(t - 0.02), head);
-        let tail = shift(head, dir, -15. * z);
+        let tail = shift(head, dir, (if bolt { -9. } else { -15. }) * z);
         if siege {
             for i in (1..=6).rev() {
                 let t = (t - i as f32 * 0.012).max(0.);
@@ -374,7 +381,17 @@ impl App {
         let phase = (self.game.tick % 120) as f32 + self.phase;
         let big = matches!(
             e.kind,
-            Keep | Monastery | Workshop | Stable | Barracks | School | Market | Range
+            Keep | Castle
+                | Blacksmith
+                | University
+                | Monument
+                | Monastery
+                | Workshop
+                | Stable
+                | Barracks
+                | School
+                | Market
+                | Range
         );
         // Embers and smoke tell the player which structures need repair.
         // Their placement is tied to the building so camera moves are smooth.
@@ -433,6 +450,7 @@ impl App {
             let t = (age as f32 + self.phase) / 5.;
             let k = if t < 0.2 { 5. * t } else { 1.25 * (1. - t) };
             let step = match e.kind {
+                Siege if e.variant == Some(Variant::Ram) => 6.,
                 Siege => -4.,
                 Archer => -1.2,
                 Rider => 6.,
@@ -528,13 +546,22 @@ impl App {
                 k if troop(k) => 11.,
                 _ => 23.,
             };
+            if fx.variant == Some(Variant::Ram) {
+                // A ram hits at the end of its shaft. Dust and chips fall at
+                // the point of contact, with no ballistic travel or muzzle flash.
+                let tip = shift((from.0, from.1 - 12. * z), direction(from, to), 24. * z);
+                let seed = (fx.shooter % 23) as f32;
+                smoke(c, tip, (time - 0.6) / 6., 0.9 * z, seed);
+                spray(c, tip, (time - 0.6) / 5., 16. * z, seed, true);
+                continue;
+            }
             if fx.victim == Keep && fx.weapon == Siege {
                 // Vary the mortar strikes across the façade, never the sim hit.
                 let seed = (fx.shooter % 27) as f32 * 2.4 + fx.tick as f32 * 0.2;
                 to.0 += z * seed.sin() * 26.;
                 to.1 += z * seed.cos() * 16.;
             }
-            let ranged = matches!(fx.weapon, Archer | Siege | Keep | Tower);
+            let ranged = matches!(fx.weapon, Archer | Siege | Keep | Tower | Castle);
             if time
                 > if fx.weapon == Siege {
                     15.
@@ -664,6 +691,7 @@ mod tests {
             shooter: 12,
             player: 0,
             weapon: Archer,
+            variant: None,
             victim: Spear,
             from: (38., 42.),
             to: (42., 38.),

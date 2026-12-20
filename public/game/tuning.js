@@ -10,7 +10,7 @@ export const counters={spear:3,archer:2.25,rider:2.25,antiSiege:2.5,siege:3.5}
 export const minimums=Object.freeze(Object.fromEntries([
   ...units.flatMap(type=>unitFields(type).map(key=>[type+'.'+key,25])),
   ...Object.keys(counters).map(key=>['counter.'+key,25]),
-  ...['food','wood','gold'].map(key=>['economy.'+key,25]),
+  ...['food','wood','gold','stone'].map(key=>['economy.'+key,25]),
   ...Object.entries(powers).flatMap(([clan,extras])=>['cd','radius',...extras].map(key=>
     ['power.'+clan+'.'+key,extras.includes(key)?0:25]))
 ]))

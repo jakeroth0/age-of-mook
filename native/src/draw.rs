@@ -103,7 +103,7 @@ pub fn inside((x, y, w, h): Rect, (a, b): (i32, i32)) -> bool {
 }
 impl Canvas {
     pub fn new() -> Self {
-        let mut images = vec![Image::default(); 1250];
+        let mut images = vec![Image::default(); 1490];
         // See tools/assets.mjs for the AOM3 format. Neutral art has no patches.
         let mut raw = &include_bytes!(concat!(env!("OUT_DIR"), "/atlas.bin"))[..];
         assert_eq!(
@@ -124,8 +124,8 @@ impl Canvas {
             let count = u16::from_le_bytes([raw[11], raw[12]]) as usize;
             let next = end + count * PATCH_SIZE;
             let id = n(0) as usize;
-            let density = if (1000..1200).contains(&id) {
-                1.0 // UI images
+            let density = if (1000..1200).contains(&id) || (1307..1311).contains(&id) {
+                1.0 // UI images and the largest land buildings
             } else if id < 624 && (8..21).contains(&((id / 4) % 26)) {
                 1.25
             } else {
@@ -143,13 +143,29 @@ impl Canvas {
             };
             raw = &raw[next..];
         }
-        Self {
+        // One shared atlas entry per new building. Clone the borrowed art and
+        // materialize the color variants lazily when applying the player palette.
+        for p in 1..6 {
+            for k in [0, 3, 4, 5, 6, 7, 8, 9, 10] {
+                let mut image = images[1300 + k].clone();
+                image.owner = p;
+                images[1300 + p * 11 + k] = image;
+            }
+            for pose in 0..15 {
+                let mut image = images[1400 + pose].clone();
+                image.owner = p;
+                images[1400 + p * 15 + pose] = image;
+            }
+        }
+        let mut canvas = Self {
             pixels: vec![INK; (W * H) as usize],
             scaled: vec![Scaled::default(); images.len()],
             images,
             palette,
-            swatches: DEFAULT_SWATCHES,
-        }
+            swatches: [0; 6],
+        };
+        canvas.set_swatches(DEFAULT_SWATCHES);
+        canvas
     }
     pub fn player_color(&self, owner: usize) -> u32 {
         self.palette[self.swatches[owner]]
@@ -254,17 +270,20 @@ impl Canvas {
         y: i32,
         scale: f32,
         progress: f32,
+        flip: bool,
     ) -> i32 {
         let i = &self.images[id];
         let h = (i.ay as f32 * scale).round() as i32;
         let line = y - (h as f32 * progress).round() as i32;
+        let width = (i.w as f32 * scale / i.density).round() as i32;
+        let anchor = (i.ax as f32 * scale).round() as i32;
         let rect = (
-            x - (i.ax as f32 * scale).round() as i32,
+            x - if flip { width - anchor } else { anchor },
             y - h,
-            (i.w as f32 * scale / i.density).round() as i32,
+            width,
             (i.h as f32 * scale / i.density).round() as i32,
         );
-        self.blit_rows(id, rect, false, 256, line);
+        self.blit_rows(id, rect, flip, 256, line);
         line
     }
     pub fn blit(&mut self, id: usize, rect: Rect, flip: bool, opacity: u32) {
@@ -422,7 +441,10 @@ mod tests {
                     }
                 }
                 // Small figures need proportionally more color at game zoom.
-                let troop = id == 900 || id >= 1200 || (id / 4) % 26 < 8;
+                let troop = id == 900
+                    || id >= 1400
+                    || (1200..1250).contains(&id)
+                    || (id < 624 && (id / 4) % 26 < 8);
                 let required = if troop {
                     24.max(solid * 3 / 100)
                 } else {
@@ -445,6 +467,15 @@ mod tests {
         );
         let before = c.images.clone();
         for p in 0..6 {
+            for image in &before[1400 + 15 * p..1400 + 15 * (p + 1)] {
+                assert_eq!(image.owner, p);
+                assert!(!image.patches.is_empty());
+            }
+            for k in [0, 3, 4, 5, 6, 7, 8, 9, 10] {
+                let image = &before[1300 + 11 * p + k];
+                assert_eq!(image.owner, p);
+                assert!(!image.patches.is_empty());
+            }
             // A separate recovery slot extends the original four-pose layout.
             for k in 0..8 {
                 let recovery = &before[1200 + p * 8 + k];

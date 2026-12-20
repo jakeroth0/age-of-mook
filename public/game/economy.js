@@ -1,3 +1,5 @@
+import {yields} from './harvest.js'
+
 // The resource node, not the worker's position or clan skin, determines
 // coverage. This index is derived data and stays out of replays and saves.
 export const GATHER_RADIUS = 7
@@ -23,7 +25,7 @@ function stations(g) {
 }
 
 export function gatherPercent(g,p,node) {
-  const type = node.type
+  const type = node.type==='stone'?'gold':yields(node.type)
   if (type!=='food' && type!=='wood' && type!=='gold') return 100
   const sites = stations(g)[p.id]?.[type]
   if (!sites) return 100

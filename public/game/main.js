@@ -11,7 +11,7 @@ import {currency,currencyIcon,food,foodIcon} from './currency.js'
 const formats={ffa:'Free-for-all','2v2':'2v2','3v3':'3v3','2v2v2':'2v2v2'}
 const sides=type=>type==='2v2v2'?[1,2,3]:[1,2]
 const seats=type=>type==='2v2'?4:6
-let format='ffa',team=1
+let format='ffa',team=1,objectives=false
 let invite=(new URL(location.href).searchParams.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)
 let online=!!(invite||resumeCode()||location.hash==='#multiplayer'), current=read('clan','mooks'),map='campus',difficulty='easy',bots=1,onlineBots=0,name=read('name',''),mode=invite?'join':'host',room,session,stopGame,busy=false
 if(!factions.includes(current))current='mooks'
@@ -122,13 +122,15 @@ function settings(){
     ? select('team','Your team','UsersRound',Object.fromEntries(sides(format).map(t=>[t,'Team '+t])),team)
     : select('bots',online?'Fill seats':'Opponents','UsersRound',botOptions(),online?onlineBots:bots)
   const options=mapControl(map)+select('format','Match type','Swords',formats,format)+slots+select('difficulty','Difficulty','Shield',levels,difficulty)
-  const hint=teamGame?'<p class="match-note">'+(online?'Choose sides in the room. Bots fill empty seats when you start.':'Bots fill the other seats. Teammates share vision and can trade.')+'</p>':''
+  const victory='<div class="win-options"><label title="Conquest always wins. Enable two extra paths to victory."><input type="checkbox" id="objectives" '+(objectives?'checked':'')+'>'+I('Trophy')+'Open victory</label><span id="win-description">Also win by holding three relics or defending a Monument for two minutes.</span></div>'
+  const hint=victory+(teamGame?'<p class="match-note">'+(online?'Choose sides in the room. Bots fill empty seats when you start.':'Bots fill the other seats. Teammates share vision and can trade.')+'</p>':'')
   const nick='<label class="field">'+I('UserRound')+'<span>Player name</span><input autocomplete="off" id="nickname" maxlength="18" placeholder="'+clans[current].name+'" value="'+esc(name)+'"></label>'
   const resume=resumeCode()
   if(!online)controls.innerHTML='<div class="config match-setup">'+options+action('start','Start battle','Swords')+'</div>'+hint
   else controls.innerHTML='<div class="online-choice"><div class="tabs"><button id="host" aria-selected="'+(mode==='host')+'">Host a game</button><button id="join" aria-selected="'+(mode==='join')+'">Join a game</button></div>'+(resume?'<button id="resume">'+I('RotateCcw')+'Rejoin '+esc(resume)+'</button>':'')+'</div>'+
   (mode==='host'?'<div class="config hosting match-setup">'+nick+options+action('create','Create room','Plus')+'</div>'+hint:'<div class="config joining">'+nick+'<label class="field">'+I('UsersRound')+'<span>Room code</span><input id="code" autocomplete="off" autocapitalize="characters" maxlength="6" value="'+esc(invite)+'" placeholder="6 characters"/></label>'+action('enter','Join room','UsersRound')+'</div>')
   if($('#map')){
+    $('#objectives').onchange=e=>{objectives=e.target.checked;sfx()}
     $('#map').onclick=()=>pickMap(map,id=>{map=id;settings();$('#map').focus({preventScroll:true})})
     $('#format').onchange=e=>{
       format=e.target.value
@@ -177,7 +179,7 @@ async function skirmish(){
     const teams=sides(format)
     players.forEach((p,i)=>p.team=teams[(i+team-1)%teams.length])
   }
-  const config={map,difficulty,players,format,seed:Math.floor(Math.random()*2147483646)+1}
+  const config={map,difficulty,players,format,objectives,seed:Math.floor(Math.random()*2147483646)+1}
   const g=createGame(config)
   applyTuning(g,activeRules)
   await launch(g,0)
@@ -186,7 +188,7 @@ async function enter(code){
   if(busy)return
   disable(true);sfx()
   try{
-    session=await connect({name:name.trim()||clans[current].name,autoName:!name.trim(),faction:current,color:manualColor,code,map,difficulty,bots:onlineBots,format,team:!code&&format!=='ffa'?team:undefined,
+    session=await connect({name:name.trim()||clans[current].name,autoName:!name.trim(),faction:current,color:manualColor,code,map,difficulty,bots:onlineBots,format,objectives,team:!code&&format!=='ffa'?team:undefined,
       onLobby:showRoom,onStart:launch,onError:(message,fatal)=>{if(fatal)makeMain();notice(message)},
       onStatus:msg=>$('#connection').textContent=msg})
     invite=''
@@ -255,7 +257,7 @@ function showRoom(data){
   const humanCount=n-room.bots
   const seatInfo=teamGame?humanCount+' player'+(humanCount===1?'':'s'):n+' of 6 seats'
   const botInfo=room.bots?room.bots+' '+levels[room.difficulty]+' bot'+(room.bots===1?'':'s'):''
-  const summary=[maps[room.map],formats[type],seatInfo,botInfo].filter(Boolean).join(' &nbsp;·&nbsp; ')
+  const summary=[maps[room.map],formats[type],room.objectives?"Open victory":"Conquest",seatInfo,botInfo].filter(Boolean).join(' &nbsp;·&nbsp; ')
   const tip=teamGame?'<p class="team-tip">'+(room.host?'Use the team menus to move or swap players.':'Use your team menu to switch sides. The host can swap players.')+(room.bots?' Friends replace bots as they join.':'')+'</p>':''
   app.innerHTML='<div class="hall">'+header(true)+'<section class="lobby"><h1><i></i>Battle room<i></i></h1><div class="invite"><div><small>Room code</small><b>'+esc(data.code)+'</b></div>'+action('copy','Copy invite link','Link','outline')+'</div>'+(me.color?roomPicker(data):'')+'<div class="seats'+(teamGame?' team-seats '+(type==='3v3'?'triples':'pairs'):'')+'">'+rows+'</div><div class="lobby-summary"><p>'+summary+'</p>'+tip+'</div><div class="row">'+action('leave',room.host?'Close room':'Leave room','LogOut','outline')+(room.host?action('begin','Start battle','Swords'):'<span>Waiting for the host…</span>')+'</div><div class="link-area"></div></section></div>'
   const clanMenu=$('#room-clan')

@@ -6,6 +6,17 @@ mod ai;
 mod combat;
 #[path = "sim/economy.rs"]
 mod economy;
+#[path = "sim/frontier.rs"]
+mod frontier;
+#[path = "sim/objectives.rs"]
+mod objectives;
+#[path = "sim/research.rs"]
+mod research;
+#[path = "sim/specialists.rs"]
+mod specialists;
+pub use frontier::wall_tiles;
+pub use objectives::HOLD_TICKS;
+pub use specialists::Variant;
 #[cfg(test)]
 #[path = "sim/tests.rs"]
 mod tests;
@@ -39,6 +50,18 @@ pub enum Kind {
     Gold,
     Post,
     Relic,
+    // New kinds are appended to retain the original sprite atlas indexes.
+    Farm,
+    Stone,
+    Deer,
+    Palisade,
+    Gate,
+    Wall,
+    StoneGate,
+    Castle,
+    Blacksmith,
+    University,
+    Monument,
 }
 use self::Kind::*;
 
@@ -55,6 +78,7 @@ enum Action {
     Move(f32, f32, bool),
     Attack(u32),
     Gather(u32),
+    Shelter(u32),
     Build(u32),
     Collect(u32),
     Deposit(u32),
@@ -65,6 +89,7 @@ enum Action {
 pub struct Entity {
     pub id: u32,
     pub kind: Kind,
+    pub variant: Option<Variant>,
     pub p: usize,
     pub x: f32,
     pub y: f32,
@@ -76,11 +101,18 @@ pub struct Entity {
     pub flip: bool,
     pub stun: u32,
     pub carrying: bool,
+    pub sheltered: bool,
+    pub garrison: usize,
+    pub hunted: bool,
+    return_to: Option<Action>,
+    next_site: Option<u32>,
+    hunt_ticks: u32,
     pub queue: Vec<Job>,
     pub upgraded: bool,
     pub auto: Kind,
     pub paused: bool,
     pub auto_left: u32,
+    auto_bonus: u32,
     action: Action,
     foe: Option<u32>,
     delay: u32,
@@ -92,8 +124,11 @@ pub struct Entity {
 #[derive(Clone, Debug)]
 pub struct Job {
     pub kind: Kind,
+    pub variant: Option<Variant>,
     pub left: u32,
     pub total: u32,
+    pub tech: Option<usize>,
+    pub choice: Option<usize>,
     paid: [i32; 3],
     bonus: u32,
 }
@@ -102,6 +137,10 @@ pub struct Player {
     pub food: i32,
     pub wood: i32,
     pub gold: i32,
+    pub stone: i32,
+    pub choices: [Option<usize>; 3],
+    pub researched: Vec<bool>,
+    bonuses: research::Benefits,
     pub pop: usize,
     pub cap: usize,
     pub age: u8,
@@ -110,7 +149,7 @@ pub struct Player {
     pub team: usize,
     pub relics: usize,
     pub reserved: usize,
-    bank: [u32; 3],
+    bank: [u32; 4],
     keep: usize,
     bonus: u32,
 }
@@ -123,6 +162,7 @@ pub(crate) struct Strike {
     pub shooter: u32,
     pub player: usize,
     pub weapon: Kind,
+    pub variant: Option<Variant>,
     pub victim: Kind,
     pub from: (f32, f32),
     pub to: (f32, f32),
@@ -146,6 +186,10 @@ pub struct Game {
     pub players: Vec<Player>,
     pub entities: Vec<Entity>,
     pub winner: Option<usize>,
+    pub victory: Option<Kind>,
+    pub objectives: bool,
+    relic_ticks: [u32; 6],
+    monument_ticks: [u32; 6],
     pub tuning: [u16; 8],
     // Rows follow Kind::Worker through Kind::Trader. Columns are movement,
     // attack damage, health, attack interval, and paid training duration.
@@ -153,24 +197,49 @@ pub struct Game {
     human: usize,
     grid: Vec<Vec<usize>>,
     buildings: Vec<usize>,
+    barriers: frontier::Barriers,
 }
 
 impl Kind {
-    fn unit(self) -> bool {
+    pub fn unit(self) -> bool {
         (self as usize) < Keep as usize
     }
-    fn structure(self) -> bool {
+    pub fn structure(self) -> bool {
         !self.unit() && (self as usize) < Food as usize
+            || matches!(
+                self,
+                Farm | Palisade
+                    | Gate
+                    | Wall
+                    | StoneGate
+                    | Castle
+                    | Blacksmith
+                    | University
+                    | Monument
+            )
+    }
+    pub fn min_age(self) -> u8 {
+        match self {
+            Market | Monastery | Workshop | Blacksmith | Wall | StoneGate | Siege | Trader
+            | Monk => 2,
+            Castle => 3,
+            University | Monument => 4,
+            _ => 1,
+        }
+    }
+    fn barrier(self) -> bool {
+        matches!(self, Palisade | Gate | Wall | StoneGate)
     }
     fn resource(self) -> bool {
-        matches!(self, Food | Wood | Gold)
+        matches!(self, Food | Wood | Gold | Deer | Stone)
     }
     fn radius(self) -> f32 {
         match self {
             Worker | Spear | Archer | Monk => 0.3,
             Scout | Rider | Trader => 0.4,
             Siege => 0.6,
-            House | Tower | Mill | Lumber | Mine => 0.65,
+            House | Tower | Mill | Lumber | Mine | Farm => 0.65,
+            Palisade | Gate | Wall | StoneGate => 0.49,
             _ if self.structure() => 1.5,
             Post => 0.85,
             _ => 0.55,
@@ -182,6 +251,13 @@ impl Kind {
             Lumber => Some(Wood),
             Mine => Some(Gold),
             _ => None,
+        }
+    }
+    fn harvest(self) -> Kind {
+        match self {
+            Deer | Farm => Food,
+            Stone => Gold,
+            _ => self,
         }
     }
     fn ticks(self) -> u32 {
@@ -200,7 +276,15 @@ impl Kind {
             Tower => 95,
             School => 120,
             Monastery => 110,
-            Mill | Lumber | Mine => 65,
+            Mill | Lumber | Mine | Farm => 65,
+            Palisade => 20,
+            Gate => 35,
+            Wall => 30,
+            StoneGate => 50,
+            Castle => 220,
+            Blacksmith => 90,
+            University => 150,
+            Monument => 300,
             _ => 0,
         }
     }
@@ -237,6 +321,17 @@ impl Kind {
             Wood => 260,
             Gold => 1300,
             Post | Relic => 1,
+            Stone => 1200,
+            Deer => 350,
+            Farm => 320,
+            Palisade => 210,
+            Gate => 240,
+            Wall => 600,
+            StoneGate => 660,
+            Castle => 1650,
+            Blacksmith => 730,
+            University => 910,
+            Monument => 2200,
         }
     }
 }
@@ -259,7 +354,31 @@ pub fn cost(kind: Kind) -> [i32; 3] {
         Market => [0, 100, 0],
         Monastery => [0, 140, 0],
         Mill | Lumber | Mine => [0, 50, 0],
+        Farm => [0, 65, 0],
+        Palisade => [0, 8, 0],
+        Gate => [0, 25, 0],
+        Castle => [0, 80, 0],
+        Blacksmith => [0, 125, 0],
+        University => [0, 200, 100],
+        Monument => [0, 350, 300],
         _ => [0, 0, 0],
+    }
+}
+pub fn stone_cost(kind: Kind) -> i32 {
+    match kind {
+        Wall => 12,
+        StoneGate => 32,
+        Castle => 200,
+        Monument => 250,
+        _ => 0,
+    }
+}
+pub fn age_cost(current_age: u8) -> [i32; 3] {
+    match current_age {
+        1 => [200, 0, 120],
+        2 => [400, 0, 250],
+        3 => [700, 0, 450],
+        _ => [0; 3],
     }
 }
 pub fn player_cost(p: usize, kind: Kind) -> [i32; 3] {
@@ -289,6 +408,10 @@ impl Game {
                 food: 160,
                 wood: 210,
                 gold: 80,
+                stone: 0,
+                choices: [None; 3],
+                researched: vec![false; crate::paths::RESEARCH.len()],
+                bonuses: Default::default(),
                 pop: 0,
                 cap: 14,
                 age: 1,
@@ -301,7 +424,7 @@ impl Game {
                 },
                 relics: 0,
                 reserved: 0,
-                bank: [0; 3],
+                bank: [0; 4],
                 keep: 0,
                 bonus: 0,
             })
@@ -313,11 +436,16 @@ impl Game {
             players,
             entities: Vec::with_capacity(1024),
             winner: None,
+            victory: None,
+            objectives: false,
+            relic_ticks: [0; 6],
+            monument_ticks: [0; 6],
             tuning: [100; 8],
             units: [[100; 5]; 8],
             human,
             grid: vec![Vec::new(); GROUPS * GROUPS],
             buildings: Vec::new(),
+            barriers: frontier::Barriers::new(),
         };
         let starts = [
             (12.5, 12.5),
@@ -353,7 +481,7 @@ impl Game {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
             (seed % 74 + 3) as f32 + 0.5
         };
-        for (kind, count) in [(Wood, 35), (Food, 16), (Gold, 14)] {
+        for (kind, count) in [(Wood, 35), (Food, 16), (Gold, 14), (Stone, 7), (Deer, 6)] {
             for _ in 0..count {
                 let (x, y) = (point(), point());
                 if game
@@ -404,6 +532,10 @@ impl Game {
             }
         }
         self.spawn(p, Scout, x - 2. * d, y + 4. * d);
+        self.spawn(NEUTRAL, Stone, x - 8. * d, y - 3. * d);
+        for (dx, dy) in [(7., -4.), (8., -3.), (6., -6.)] {
+            self.spawn(NEUTRAL, Deer, x + dx * d, y + dy * d);
+        }
     }
     pub(crate) fn spawn(&mut self, p: usize, kind: Kind, x: f32, y: f32) -> usize {
         let n = self.entities.len();
@@ -416,9 +548,13 @@ impl Game {
         if kind.structure() {
             self.buildings.push(n);
         }
+        if kind.barrier() {
+            self.barriers.place(x, y, self.players[p].team, kind);
+        }
         self.entities.push(Entity {
             id: n as u32,
             kind,
+            variant: None,
             p,
             x,
             y,
@@ -430,11 +566,18 @@ impl Game {
             flip: false,
             stun: 0,
             carrying: false,
+            sheltered: false,
+            garrison: 0,
+            hunted: false,
+            return_to: None,
+            next_site: None,
+            hunt_ticks: 0,
             queue: Vec::new(),
             upgraded: false,
             auto: Spear,
             paused: false,
             auto_left: Spear.school_ticks(),
+            auto_bonus: 0,
             action: Action::Idle,
             foe: None,
             delay: 0,
@@ -463,7 +606,10 @@ impl Game {
             if e.kind.unit() {
                 let row = e.kind as usize;
                 let hp = scale(
-                    e.kind.base_health(e.p, self.players[e.p].age) as u32,
+                    e.variant.map_or_else(
+                        || e.kind.base_health(e.p, self.players[e.p].age),
+                        Variant::health,
+                    ) as u32,
                     values[2],
                     units[row][2],
                 ) as i32;
@@ -479,7 +625,11 @@ impl Game {
                 if !q.kind.unit() {
                     continue;
                 }
-                let total = scale(q.kind.ticks(), values[5], units[q.kind as usize][4]);
+                let total = scale(
+                    q.variant.map_or(q.kind.ticks(), Variant::ticks),
+                    values[5],
+                    units[q.kind as usize][4],
+                );
                 if q.left > 0 {
                     q.left = ((q.left * total + q.total / 2) / q.total).max(1);
                 }
@@ -492,13 +642,18 @@ impl Game {
     fn owned(&self, p: usize, n: usize) -> bool {
         self.winner.is_none()
             && !self.players[p].dead
-            && self.entities.get(n).is_some_and(|e| e.hp > 0 && e.p == p)
+            && self
+                .entities
+                .get(n)
+                .is_some_and(|e| e.hp > 0 && !e.sheltered && e.p == p)
     }
     fn enemy(&self, p: usize, e: &Entity) -> bool {
-        e.p < 6 && e.hp > 0 && self.players[e.p].team != self.players[p].team
+        e.p < 6 && e.hp > 0 && !e.sheltered && self.players[e.p].team != self.players[p].team
     }
     fn alive(&self, id: u32) -> bool {
-        self.entities.get(id as usize).is_some_and(|e| e.hp > 0)
+        self.entities
+            .get(id as usize)
+            .is_some_and(|e| e.hp > 0 && !e.sheltered)
     }
     pub fn order(
         &mut self,
@@ -546,8 +701,29 @@ impl Game {
             }
             let action = if let Some(t) = target {
                 let b = &self.entities[t as usize];
+                if e.variant == Some(Variant::Ram) && !b.kind.structure() {
+                    continue;
+                }
                 match (e.kind, b.kind) {
                     (Worker, k) if k.resource() => Action::Gather(t),
+                    (Worker, Keep) if b.p == p && b.progress >= 1. => {
+                        if self
+                            .entities
+                            .iter()
+                            .filter(|u| u.hp > 0 && u.action == Action::Shelter(t))
+                            .count()
+                            >= 7
+                        {
+                            continue;
+                        }
+                        Action::Shelter(t)
+                    }
+                    (Worker, Farm) if b.p == p && b.progress >= 1. && b.hp == b.max_hp => {
+                        if !self.farm_free(t, id) {
+                            continue;
+                        }
+                        Action::Gather(t)
+                    }
                     (Worker, k)
                         if k.structure() && b.p == p && (b.progress < 1. || b.hp < b.max_hp) =>
                     {
@@ -580,11 +756,23 @@ impl Game {
                     attack_move && !matches!(e.kind, Monk | Trader | Worker),
                 )
             };
+            if matches!(action, Action::Shelter(_)) && !matches!(e.action, Action::Shelter(_)) {
+                self.entities[i].return_to = match e.action {
+                    Action::Gather(_) | Action::Build(_) => Some(e.action),
+                    _ => None,
+                };
+            }
             self.entities[i].assign(action);
             assigned += 1;
         }
         if assigned == 0 {
-            Err("Choose a unit that can do that")
+            match target.map(|id| &self.entities[id as usize]) {
+                Some(t) if t.kind == Keep && t.p == p && t.garrison >= 7 => {
+                    Err("Town Center full (7 villagers)")
+                }
+                Some(t) if t.kind == Farm && t.p == p => Err("Farm occupied. Build another farm"),
+                _ => Err("Choose a unit that can do that"),
+            }
         } else {
             Ok(())
         }
@@ -634,13 +822,13 @@ impl Game {
             bucket.clear()
         }
         for (n, e) in self.entities.iter().enumerate() {
-            if e.p < 6 && e.hp > 0 {
+            if e.p < 6 && e.hp > 0 && !e.sheltered {
                 self.grid[grid_coord(e.x) + GROUPS * grid_coord(e.y)].push(n);
             }
         }
         for i in 0..self.entities.len() {
             let e = &mut self.entities[i];
-            if e.hp <= 0 || e.p == NEUTRAL {
+            if e.hp <= 0 || e.p == NEUTRAL || e.sheltered {
                 continue;
             }
             e.moving = false;
@@ -669,6 +857,9 @@ impl Game {
         }
         self.separate();
         self.check_win();
+        if self.objectives && self.winner.is_none() {
+            self.tick_objectives();
+        }
     }
     fn check_win(&mut self) {
         let mut winner = None;
@@ -694,6 +885,7 @@ impl Game {
                 .all(|q| q.dead || q.team == self.players[p].team)
             {
                 self.winner = Some(p);
+                self.victory = Some(Keep);
             }
         }
     }

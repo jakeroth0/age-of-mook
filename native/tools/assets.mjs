@@ -123,70 +123,86 @@ function sprite(id, clan, type, pose, age = 3, scenery = {}) {
   const time = walking ? (pose - .5) / 7 : .42
   // Troops and scenery use two texels per pixel. The larger structures
   // fit the u16 patch range at 1.25x sampling. See draw.rs.
-  const density = kinds.indexOf(type)>=8 && kinds.indexOf(type)<21 ? 1.25 : 2
+  const large = ['castle','blacksmith','university','monument'].includes(type)
+  const density = large ? 1 : kinds.indexOf(type)>=8 && kinds.indexOf(type)<21 ? 1.25 : 2
+  const x = large ? 160 : 128, y = large ? 212 : 176
   const paint = color => {
-    const ctx = createCanvas(256*density, 240*density).getContext('2d')
+    const ctx = createCanvas(x * 2 * density, (large ? 312 : 240) * density).getContext('2d')
     ctx.scale(density,density)
-    ctx.translate(128, 176)
+    ctx.translate(x, y)
     ctx.imageSmoothingQuality = 'high'
     drawSprite(ctx, entity, color, time, walking, 0)
     drawStandard(ctx, entity, color, time)
     return ctx
   }
   const ctx = paint(PALETTE[clan])
-  if (kinds.indexOf(type) < 21) emit(id, ctx, 128*density, 176*density, true, clan, paint)
-  else emit(id, ctx, 128*density, 176*density, true)
+  if (kinds.indexOf(type) < 21 && type !== 'deer' && type !== 'stone') emit(id, ctx, x*density, y*density, true, clan, paint)
+  else emit(id, ctx, x*density, y*density, true)
 }
 
-for (let clan = 0; clan < factions.length; clan++) {
-  for (const [kind, type] of kinds.entries()) {
-    if (kind >= 21 && clan !== 0) continue // Neutral resources have one shared drawing.
-    const base = (clan * kinds.length + kind) * 4
-    if(kind<8)sprite(1200+clan*8+kind,clan,type,4)
-    for (let pose = 0; pose < (kind < 8 ? 4 : 1); pose++) {
-      sprite(base + pose, clan, type, pose)
+if (!process.argv.includes("--land")) {
+  for (let clan = 0; clan < factions.length; clan++) {
+    for (const [kind, type] of kinds.entries()) {
+      if (kind >= 21 && clan !== 0) continue // Neutral resources have one shared drawing.
+      const base = (clan * kinds.length + kind) * 4
+      if(kind<8)sprite(1200+clan*8+kind,clan,type,4)
+      for (let pose = 0; pose < (kind < 8 ? 4 : 1); pose++) {
+        sprite(base + pose, clan, type, pose)
+      }
+    }
+    savePart(factions[clan])
+  }
+  sprite(900, 0, 'siege', 0, 2) // Heron's earlier catapult, before the Bagel Bombard.
+
+  // Mixed native groves use the same oak, elm and pine painter as LAN.
+  // The ID only affects the appearance, never the resource amount or footprint.
+  const grove=['oak','','elm','oak','','autumn','elm','','oak','elm','','oak']
+  grove.forEach((tree,i) => sprite(910+i, 0, 'wood', 0, 3, {id:i+1,tree}))
+
+  savePart('scenery')
+  const asset = name => loadImage(fileURLToPath(new URL('../../public/' + name + '.webp', import.meta.url)))
+  const [portraits, tony, valley] = await Promise.all(['clans', 'tony', 'valley'].map(asset))
+
+  function card(id, source, w, h, column = 0, columns = 1) {
+    const ctx = createCanvas(w, h).getContext('2d')
+    ctx.imageSmoothingQuality = 'high'
+    const strip = source.width / columns
+    // Inset the five-panel sheet so filtering cannot sample a neighbor.
+    const scale = Math.min((strip - (columns > 1 ? 8 : 0)) / w, source.height / h)
+    const sw = w * scale, sh = h * scale
+    const x = strip * column + (strip - sw) / 2
+    const y = (source.height - sh) * (source === valley ? .5 : .14)
+    ctx.drawImage(source, x, y, sw, sh, 0, 0, w, h)
+    emit(id, ctx)
+  }
+
+  for (let clan = 0; clan < factions.length; clan++) {
+    if (factions[clan] === 'josh') card(1000 + clan, tony, 320, 432)
+    else card(1000 + clan, portraits, 320, 432, clan, 5)
+  }
+  savePart('portraits')
+  card(1010, valley, 1280, 720)
+  savePart('valley')
+  for (const [type, base] of [['food', 1020], ['gold', 1030]]) {
+    for (const [clan, faction] of factions.entries()) {
+      const ctx = createCanvas(40, 40).getContext('2d')
+      drawResource(ctx, faction, type, 20, 20, 40)
+      emit(base + clan, ctx)
     }
   }
-  savePart(factions[clan])
-}
-sprite(900, 0, 'siege', 0, 2) // Heron's earlier catapult, before the Bagel Bombard.
-
-// Mixed native groves use the same oak, elm and pine painter as LAN.
-// The ID only affects the appearance, never the resource amount or footprint.
-const grove=['oak','','elm','oak','','autumn','elm','','oak','elm','','oak']
-grove.forEach((tree,i) => sprite(910+i, 0, 'wood', 0, 3, {id:i+1,tree}))
-
-savePart('scenery')
-const asset = name => loadImage(fileURLToPath(new URL('../../public/' + name + '.webp', import.meta.url)))
-const [portraits, tony, valley] = await Promise.all(['clans', 'tony', 'valley'].map(asset))
-
-function card(id, source, w, h, column = 0, columns = 1) {
-  const ctx = createCanvas(w, h).getContext('2d')
-  ctx.imageSmoothingQuality = 'high'
-  const strip = source.width / columns
-  // Inset the five-panel sheet so filtering cannot sample a neighbor.
-  const scale = Math.min((strip - (columns > 1 ? 8 : 0)) / w, source.height / h)
-  const sw = w * scale, sh = h * scale
-  const x = strip * column + (strip - sw) / 2
-  const y = (source.height - sh) * (source === valley ? .5 : .14)
-  ctx.drawImage(source, x, y, sw, sh, 0, 0, w, h)
-  emit(id, ctx)
+  assert.equal(ids.size, 295 + grove.length + factions.length*8)
+  savePart('currency')
 }
 
-for (let clan = 0; clan < factions.length; clan++) {
-  if (factions[clan] === 'josh') card(1000 + clan, tony, 320, 432)
-  else card(1000 + clan, portraits, 320, 432, clan, 5)
+// Keep shared landscape art only once. Native copies the patchable records into
+// owner slots at startup. Anchored barriers can be reflected by the renderer.
+const land = ['farm','stone','deer','palisade','gate','wall','stonegate','castle','blacksmith','university','monument']
+land.forEach((type,i)=>sprite(1300+i,0,type,0,3,{id:2}))
+sprite(1366,0,'deer',0,3,{hunted:true})
+sprite(1367,0,'deer',0,3,{id:0})
+// Three specialists, five poses each, tinted per owner by the native renderer.
+for (const [index, [type,variant]] of [['spear','guard'],['archer','crossbow'],['siege','ram']].entries()) {
+  for (let pose=0;pose<5;pose++) sprite(1400+index*5+pose,0,type,pose,3,{variant})
 }
-savePart('portraits')
-card(1010, valley, 1280, 720)
-savePart('valley')
-for (const [type, base] of [['food', 1020], ['gold', 1030]]) {
-  for (const [clan, faction] of factions.entries()) {
-    const ctx = createCanvas(40, 40).getContext('2d')
-    drawResource(ctx, faction, type, 20, 20, 40)
-    emit(base + clan, ctx)
-  }
-}
-assert.equal(ids.size, 295 + grove.length + factions.length*8)
-savePart('currency')
+savePart('land')
 console.log('Wrote native/assets/atlas with', ids.size, 'images in', atlasBytes, 'bytes.')

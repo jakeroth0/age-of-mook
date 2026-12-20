@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { canBuild, command, createGame, schoolTime, statsFor, tick, TYPES } from '../public/game/sim.js'
 
 // Open sites on seed 42. Workers travel, build and train on the normal clock.
-const sites=[[19.5,13.5],[10.5,21.5],[9.5,9.5],[17.5,22.5],[23.5,16.5]]
+const sites=[[19.5,13.5],[10.5,21.5],[9.5,9.5],[17.5,22.5],[23.5,16.5],[3.5,16.5]]
 function setup(faction='mooks'){
   const players=[faction,'mooks'].map((faction,i)=>({name:'P'+i,faction}))
   const g=createGame({seed:42,map:'valley',players})
@@ -16,7 +16,7 @@ function setup(faction='mooks'){
   const advance=n=>{for(let i=0;i<n;i++)tick(g)}
   const foundation=(type,index)=>{
     const [x,y]=sites[index]
-    return {kind:'build',type,ids:[workers[index].id],x,y}
+    return {kind:'build',type,ids:[workers[index%workers.length].id],x,y}
   }
   const build=(type,index=0)=>{
     const id=g.next
@@ -29,10 +29,10 @@ function setup(faction='mooks'){
   }
   const train=(b,type)=>issue({kind:'train',id:b.id,type})
   const ageUp=()=>{
-    const type=p.age===1?'age':'age3'
+    const age=p.age+1,type=age===2?'age':'age'+age
     train(tc,type)
     advance(TYPES[type].time)
-    assert.equal(p.age,type==='age'?2:3)
+    assert.equal(p.age,age)
   }
   return {g,p,tc,own,issue,advance,foundation,build,finish,train,ageUp}
 }
@@ -68,7 +68,7 @@ test('each specialized building accepts its own unit and duplicate buildings tra
   }
 })
 
-test('only Heron can place schools, and foundations count toward the 2 / 3 / 4 limits',()=>{
+test('only Heron can place schools, and foundations count toward the 2 / 3 / 4 / 5 limits',()=>{
   for(const clan of ['burd','mooch','salmon','husky','josh']){
     const {g,foundation}=setup(clan)
     assert.equal(canBuild(g,0,'school',...sites[0]),false)
@@ -77,7 +77,7 @@ test('only Heron can place schools, and foundations count toward the 2 / 3 / 4 l
   const {g,p,build,ageUp,foundation,own}=setup()
   const first=build('school')
   assert.match(command(g,0,{kind:'train',id:first.id,type:'archer'}),/construction/)
-  for(let age=1;age<=3;age++){
+  for(let age=1;age<=4;age++){
     if(age>1)ageUp()
     assert.ok(canBuild(g,0,'school',...sites[age]))
     build('school',age)
@@ -90,9 +90,9 @@ test('only Heron can place schools, and foundations count toward the 2 / 3 / 4 l
   first.hp=0
   tick(g)
   assert.equal(g.ids[first.id],undefined)
-  assert.ok(canBuild(g,0,'school',...sites[4]))
-  build('school',4)
-  assert.equal(own('school').length,4)
+  assert.ok(canBuild(g,0,'school',...sites[5]))
+  build('school',5)
+  assert.equal(own('school').length,5)
 })
 
 test('Heron schools train for free on repeat, pause in place, reset on switch and obey rallies',()=>{
@@ -149,7 +149,9 @@ test('school riders unlock at Age II and the Bagel Bombard requires Age III',()=
   ageUp()
   train(school,'siege')
   assert.equal(school.autoLeft,950)
-  advance(949)
+  // The first age path selected above is the Drill Academy (+16%).
+  assert.equal(p.productionBonus,16)
+  advance(Math.ceil(950*100/116)-1)
   assert.equal(own('siege').length,0)
   tick(g)
   const [cannon]=own('siege')

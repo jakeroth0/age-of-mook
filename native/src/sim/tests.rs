@@ -452,3 +452,451 @@ fn gather_ticks_do_not_fire_attack_events() {
     assert!(g.entities.iter().any(|e| e.working() && e.hit == g.tick));
     assert!(g.strikes.is_empty());
 }
+
+#[test]
+fn quarry_hunt_and_renewable_plot_have_distinct_yields() {
+    let mut g = Game::new(4, 3);
+    let workers: Vec<_> = g
+        .entities
+        .iter()
+        .filter(|e| e.p == 4 && e.kind == Worker)
+        .map(|e| e.id)
+        .collect();
+    g.stop(&workers).unwrap();
+    let worker = workers[0];
+    let quarry = first(&g, NEUTRAL, Stone);
+    let deer = first(&g, NEUTRAL, Deer);
+    let (x, y) = (g.entities[quarry].x, g.entities[quarry].y);
+    g.entities[worker as usize].x = x;
+    g.entities[worker as usize].y = y - 1.;
+    g.order(&[worker], x, y, Some(quarry as u32), false)
+        .unwrap();
+    advance(&mut g, 100);
+    assert_eq!(g.players[4].stone, 14);
+    assert_eq!(g.entities[quarry].hp, 1186);
+    let (x, y) = (g.entities[deer].x, g.entities[deer].y);
+    g.entities[worker as usize].x = x;
+    g.entities[worker as usize].y = y - 1.;
+    g.order(&[worker], x, y, Some(deer as u32), false).unwrap();
+    advance(&mut g, 10);
+    assert!(!g.entities[deer].hunted);
+    advance(&mut g, 1);
+    assert!(g.entities[deer].hunted);
+    advance(&mut g, 100);
+    assert_eq!(g.players[4].food, 185);
+    assert_eq!(g.entities[deer].hp, 325);
+    g.entities[worker as usize].x = 15.5;
+    g.entities[worker as usize].y = 19.5;
+    g.build(&[worker], Farm, 15.5, 20.5).unwrap();
+    let farm = first(&g, 4, Farm);
+    advance(&mut g, 65);
+    assert_eq!(g.players[4].wood, 145);
+    assert_eq!(
+        g.entities[worker as usize].action,
+        Action::Gather(farm as u32)
+    );
+    assert!(g
+        .order(&[workers[1]], 15.5, 20.5, Some(farm as u32), false)
+        .is_err());
+    advance(&mut g, 100);
+    assert_eq!(g.players[4].food, 202);
+    assert_eq!(g.entities[farm].hp, g.entities[farm].max_hp);
+}
+
+#[test]
+fn garrison_limits_reserves_protects_and_restores_workers() {
+    let mut g = Game::new(0, 3);
+    let tc = g.players[0].keep;
+    for i in 0..3 {
+        g.spawn(0, Worker, 12.5 + i as f32, 18.5);
+    }
+    let workers: Vec<_> = g
+        .entities
+        .iter()
+        .filter(|e| e.p == 0 && e.kind == Worker)
+        .map(|e| e.id)
+        .collect();
+    let initial = g.players[0].pop;
+    let gather = g.entities[workers[0] as usize].action;
+    g.order(&workers, 14.5, 14.5, Some(tc as u32), false)
+        .unwrap();
+    assert_eq!(g.entities[workers[7] as usize].action, Action::Idle);
+    advance(&mut g, 60);
+    assert_eq!(g.entities[tc].garrison, 7);
+    assert_eq!(g.players[0].pop, initial);
+    assert_eq!(g.entities.iter().filter(|e| e.sheltered).count(), 7);
+    assert!(g.order(&workers[..7], 30., 30., None, false).is_err());
+    let w = workers[0] as usize;
+    g.power_for(3, 14.5, 14.5).unwrap();
+    assert_eq!(g.entities[w].hp, 45);
+    let raider = g.spawn(3, Spear, 14.5, 20.);
+    advance(&mut g, 1);
+    assert_eq!(g.entities[raider].hp, 92 - 13 - 2 * 7);
+    g.unload(tc as u32).unwrap();
+    assert_eq!(g.entities[w].action, gather);
+    assert_eq!(g.entities[tc].garrison, 0);
+    assert!(g.entities.iter().all(|e| !e.sheltered));
+    assert_eq!(g.players[0].pop, initial);
+    g.order(&workers, 14.5, 14.5, Some(tc as u32), false)
+        .unwrap();
+    advance(&mut g, 40);
+    g.hurt(tc, 100000);
+    advance(&mut g, 1);
+    assert_eq!(g.players[0].pop, 0);
+    assert!(g.players[0].dead);
+}
+
+#[test]
+fn wall_drag_spends_once_and_gates_admit_only_the_team() {
+    let mut g = Game::new(0, 3);
+    let w = first(&g, 0, Worker) as u32;
+    g.entities[w as usize].x = 11.5;
+    g.entities[w as usize].y = 19.5;
+    let start = g.players[0].wood;
+    assert!(g.wall_line(&[w], Palisade, 13., 14., 16., 14.).is_err());
+    assert_eq!(g.players[0].wood, start);
+    assert!(g.wall_line(&[w], Wall, 11., 20., 17., 20.).is_err());
+    g.wall_line(&[w], Palisade, 11., 20., 17., 20.).unwrap();
+    assert_eq!(g.players[0].wood, start - 7 * 8);
+    advance(&mut g, 250);
+    assert_eq!(
+        g.entities
+            .iter()
+            .filter(|e| e.kind == Palisade && e.progress >= 1.)
+            .count(),
+        7
+    );
+    let near = (14.5, 18.5);
+    let far = (14.5, 23.5);
+    assert!(!g.barriers.clear(0, near, far, false));
+    g.build(&[w], Gate, 14., 20.).unwrap();
+    assert!(!g.barriers.clear(0, near, far, false));
+    advance(&mut g, 100);
+    assert!(g.barriers.clear(0, near, far, false));
+    assert!(!g.barriers.clear(3, near, far, false));
+    let gate = first(&g, 0, Gate);
+    g.hurt(gate, 999);
+    assert!(g.barriers.clear(3, near, far, false));
+    g.players[0].age = 2;
+    g.players[0].stone = 11;
+    assert!(g.build(&[w], Wall, 14., 20.).is_err());
+    assert_eq!(g.players[0].stone, 11);
+    g.players[0].stone = 12;
+    g.build(&[w], Wall, 14., 20.).unwrap();
+    assert_eq!(g.players[0].stone, 0);
+    assert!(!g.barriers.clear(0, near, far, false));
+}
+
+#[test]
+fn paths_lock_one_per_age_and_technology_requires_the_previous_tier() {
+    let mut g = Game::new(1, 3);
+    bank(&mut g, 1);
+    let tc = g.players[1].keep as u32;
+    let stable = g.spawn(1, Stable, 19.5, 19.5) as u32;
+    let other = g.spawn(1, Stable, 19.5, 29.5) as u32;
+    assert!(g.research(stable, 2).is_err());
+    assert!(g.choose_age(2).is_err());
+    g.choose_age(1).unwrap();
+    assert!(g.choose_age(0).is_err());
+    g.cancel(tc).unwrap();
+    assert_eq!(g.players[1].choices, [None; 3]);
+    assert_eq!(g.players[1].food, 4000);
+    g.choose_age(0).unwrap();
+    advance(&mut g, 180);
+    assert_eq!(g.players[1].bonuses.damage(Rider), 3.);
+    assert!(g.research(tc, 2).is_err());
+    g.research(stable, 2).unwrap();
+    assert!(g.research(other, 2).is_err());
+    g.cancel(stable).unwrap();
+    assert!(!g.players[1].researched[2]);
+    g.choose_age(0).unwrap();
+    advance(&mut g, 300);
+    assert!(g.research(stable, 5).is_err());
+    g.research(other, 2).unwrap();
+    advance(&mut g, 150);
+    assert!(g.players[1].researched[2]);
+    assert_eq!(g.players[1].bonuses.damage(Rider), 6.);
+    assert_eq!(g.players[1].bonuses.resistance(Spear, Rider), 2);
+    g.research(stable, 5).unwrap();
+    advance(&mut g, 210);
+    assert_eq!(g.players[1].bonuses.damage(Rider), 10.);
+    g.choose_age(1).unwrap();
+    advance(&mut g, 450);
+    assert_eq!(g.players[1].age, 4);
+    assert_eq!(g.players[1].choices, [Some(0), Some(0), Some(1)]);
+    assert!(g.choose_age(0).is_err());
+    assert_eq!(g.players[1].bonuses.damage(Archer), 4.);
+}
+
+#[test]
+fn full_match_bots_can_afford_new_technologies() {
+    let mut g = Game::new(0, 3);
+    // The human is idle in this test. Keep their TC standing long enough
+    // for the bot to reach its late game through normal play.
+    g.entities[g.players[0].keep].hp = 1_000_000;
+    advance(&mut g, 4500);
+    let bot = &g.players[3];
+    assert!(
+        bot.age >= 3,
+        "age {} food {} wood {} gold {} stone {}",
+        bot.age,
+        bot.food,
+        bot.wood,
+        bot.gold,
+        bot.stone
+    );
+    assert!(bot.researched.iter().any(|v| *v));
+    assert!(bot.choices[0].is_some());
+    for k in [Farm, Blacksmith] {
+        assert!(
+            g.entities
+                .iter()
+                .any(|e| e.p == 3 && e.kind == k && e.progress >= 1.),
+            "missing {k:?}"
+        );
+    }
+}
+
+#[test]
+fn each_age_branch_unlocks_only_its_own_research() {
+    use crate::paths::RESEARCH;
+    let mut coverage = [[[false; 2]; 3]; 6];
+    for (i, tech) in RESEARCH.iter().enumerate() {
+        let Some((p, side)) = tech.path else {
+            continue;
+        };
+        let age_index = tech.age as usize - 2;
+        let mut g = Game::new(p, 3);
+        bank(&mut g, p);
+        let n = g.spawn(p, tech.building, 31., 34.) as u32;
+        g.players[p].age = tech.age;
+        assert!(g.can_research(n, i).is_err());
+        g.players[p].choices[age_index] = Some(1 - side);
+        assert!(g.can_research(n, i).is_err());
+        let rival = (p + 3) % 6;
+        let enemy = g.spawn(rival, tech.building, 35., 36.) as u32;
+        g.players[rival].age = tech.age;
+        g.players[rival].choices[age_index] = Some(side);
+        assert!(g.check_tech(rival, enemy, i).is_err());
+        g.players[p].choices[age_index] = Some(side);
+        g.research(n, i).unwrap();
+        for _ in 0..tech.ticks {
+            g.produce(n as usize);
+        }
+        assert!(g.players[p].researched[i]);
+        assert!(g.can_research(n, i).is_err());
+        coverage[p][age_index][side] = true;
+    }
+    assert_eq!(coverage, [[[true; 2]; 3]; 6]);
+}
+
+#[test]
+fn strategic_victories_are_optional_and_count_team_control_continuously() {
+    let mut g = Game::new(0, 1);
+    let totals = [2, 1];
+    for i in 0..2 {
+        let tc = g.players[i].keep;
+        g.entities[tc].stored = totals[i];
+        g.players[i].relics = totals[i];
+    }
+    advance(&mut g, 10);
+    assert!(g.countdowns().is_empty());
+    g.objectives = true;
+    advance(&mut g, 20);
+    assert_eq!(g.countdowns(), vec![(0, Relic, HOLD_TICKS - 20)]);
+    g.hurt(g.players[1].keep, 5000);
+    assert!(g.countdowns().is_empty());
+    g.players[2].relics = 1;
+    g.entities[g.players[2].keep].stored = 1;
+    // All owners are still vulnerable to ordinary elimination. Only the
+    // objective clock is advanced here so bots cannot change the fixture.
+    for _ in 1..HOLD_TICKS {
+        g.tick_objectives();
+    }
+    assert!(g.winner.is_none());
+    assert_eq!(g.countdowns(), vec![(0, Relic, 1)]);
+    g.tick_objectives();
+    assert_eq!(g.victory, Some(Relic));
+    assert_eq!(g.players[g.winner.unwrap()].team, 0);
+}
+
+#[test]
+fn monument_requires_age_four_paid_construction_and_a_surviving_building() {
+    let mut g = Game::new(0, 1);
+    bank(&mut g, 0);
+    let w = first(&g, 0, Worker) as u32;
+    let site = (11.5, 18.5);
+    g.players[0].stone = 250;
+    g.players[0].age = 4;
+    assert!(g.build(&[w], Monument, site.0, site.1).is_err());
+    g.objectives = true;
+    g.players[0].age = 3;
+    assert!(g.build(&[w], Monument, site.0, site.1).is_err());
+    g.players[0].age = 4;
+    g.build(&[w], Monument, site.0, site.1).unwrap();
+    assert_eq!(
+        (g.players[0].stone, g.players[0].wood, g.players[0].gold),
+        (0, 3650, 3700)
+    );
+    g.players[0].stone = 500;
+    assert!(g.build(&[w], Monument, 10.5, 20.5).is_err());
+    let m = first(&g, 0, Monument);
+    advance(&mut g, 20);
+    assert!(g.countdowns().is_empty());
+    advance(&mut g, 420);
+    assert_eq!(g.entities[m].progress, 1.);
+    assert_eq!(g.countdowns()[0].1, Monument);
+    let allied = g.spawn(1, Monument, 31., 30.);
+    g.tick_objectives();
+    g.hurt(m, 9999);
+    assert_eq!(g.countdowns(), vec![(0, Monument, HOLD_TICKS - 1)]);
+    for _ in 1..HOLD_TICKS {
+        g.tick_objectives();
+    }
+    assert_eq!(g.winner, Some(g.entities[allied].p));
+    assert_eq!(g.victory, Some(Monument));
+}
+
+#[test]
+fn attackers_open_a_breach_before_entering_an_enclosed_base() {
+    let mut g = Game::new(0, 3);
+    for y in 0..80 {
+        g.spawn(3, Palisade, 38.5, y as f32 + 0.5);
+    }
+    let soldier = g.spawn(0, Spear, 22.5, 34.5);
+    let target = g.spawn(3, House, 42.5, 34.5);
+    g.order(&[soldier as u32], 42.5, 34.5, Some(target as u32), false)
+        .unwrap();
+    advance(&mut g, 120);
+    assert_eq!(g.entities[target].hp, g.entities[target].max_hp);
+    assert!(g.entities[soldier].x < 38.);
+    advance(&mut g, 270);
+    assert!(g.entities[soldier].x > 39.);
+    assert!(g.entities.iter().any(|e| e.kind == Palisade && e.hp == 0));
+    assert!(g.entities[target].hp < g.entities[target].max_hp);
+}
+#[test]
+fn allied_pathing_detours_through_a_gate_and_enemy_workers_wait() {
+    let mut g = Game::new(0, 1);
+    for y in 0..80 {
+        g.spawn(1, if y == 39 { Gate } else { Wall }, 38.5, y as f32 + 0.5);
+    }
+    let ally = g.spawn(0, Worker, 34.5, 34.5);
+    let enemy = g.spawn(3, Worker, 34.5, 35.5);
+    g.order(&[ally as u32], 42.5, 34.5, None, false).unwrap();
+    g.order_for(3, &[enemy as u32], 42.5, 35.5, None, false)
+        .unwrap();
+    advance(&mut g, 100);
+    assert!(g.entities[ally].x > 41.);
+    assert!(g.entities[enemy].x < 38.);
+}
+
+#[test]
+fn specialists_validate_costs_training_tuning_and_cancellation() {
+    for p in 0..6 {
+        for v in [Variant::Guard, Variant::Crossbow, Variant::Ram] {
+            let mut g = Game::new(p, 3);
+            bank(&mut g, p);
+            let site = g.spawn(p, v.site(), 31., 34.) as u32;
+            assert!(g.specialist(site, v).is_err());
+            g.players[p].age = v.min_age();
+            assert!(g.specialist(g.players[p].keep as u32, v).is_err());
+            g.specialist(site, v).unwrap();
+            let me = &g.players[p];
+            assert_eq!([4000 - me.food, 4000 - me.wood, 4000 - me.gold], v.cost(p));
+            assert_eq!(me.reserved, 1);
+            g.cancel(site).unwrap();
+            let me = &g.players[p];
+            assert_eq!([me.food, me.wood, me.gold], [4000; 3]);
+            assert_eq!(me.reserved, 0);
+            g.specialist(site, v).unwrap();
+            assert_eq!(g.entities[site as usize].queue[0].variant, Some(v));
+            let mut units = g.units;
+            units[v.base() as usize][4] = 200;
+            g.set_units(units);
+            assert_eq!(g.entities[site as usize].queue[0].total, v.ticks() * 2);
+            for _ in 0..2 * v.ticks() {
+                g.produce(site as usize);
+            }
+            let u = g.entities.last().unwrap();
+            assert_eq!((u.kind, u.variant, u.hp), (v.base(), Some(v), v.health()));
+            assert_eq!(g.players[p].reserved, 0);
+            assert_eq!(g.players[p].pop, 7);
+            units[v.base() as usize][2] = 150;
+            g.set_units(units);
+            assert_eq!(g.entities.last().unwrap().hp, 3 * v.health() / 2);
+        }
+    }
+}
+#[test]
+fn guards_crossbows_and_rams_have_distinct_combat_rules() {
+    let mut g = Game::new(0, 3);
+    g.players[0].age = 3;
+    let guard = g.spawn_specialist(0, Variant::Guard, 21., 31.);
+    let rider = g.spawn(3, Rider, 21.8, 31.);
+    let bow = g.spawn_specialist(0, Variant::Crossbow, 36., 41.);
+    let target = g.spawn_specialist(3, Variant::Guard, 40., 41.);
+    let ram = g.spawn_specialist(0, Variant::Ram, 40., 23.);
+    let house = g.spawn(3, House, 41., 23.);
+    let innocent = g.spawn(3, Worker, 42., 23.);
+    let enemy = g.spawn(3, Archer, 36., 23.);
+    assert!(g
+        .order(&[ram as u32], 42., 23., Some(innocent as u32), false)
+        .is_err());
+    for (u, v) in [(guard, rider), (bow, target), (ram, house)] {
+        g.order(
+            &[u as u32],
+            g.entities[v].x,
+            g.entities[v].y,
+            Some(v as u32),
+            false,
+        )
+        .unwrap();
+    }
+    g.order_for(3, &[enemy as u32], 40., 23., Some(ram as u32), false)
+        .unwrap();
+    g.step();
+    assert_eq!(g.entities[rider].max_hp - g.entities[rider].hp, 16);
+    assert_eq!(g.entities[target].hp, 140 - (15 + 10 - 3));
+    assert_eq!(g.entities[house].hp, 340 - 63);
+    assert_eq!(g.entities[innocent].hp, 45);
+    assert_eq!(g.entities[ram].hp, 320 - (9 - 6));
+    assert_eq!(g.entities[ram].delay, 20);
+    assert_eq!(g.entities[bow].delay, 14);
+}
+
+#[test]
+fn town_center_repairs_do_not_use_shelter_slots() {
+    let mut g = Game::new(4, 3);
+    let tc = g.players[4].keep;
+    let worker = first(&g, 4, Worker) as u32;
+    assert!(g.repair_tc(&[worker]).is_err());
+    g.hurt(tc, 18);
+    assert!(g.repair_tc(&[first(&g, 4, Scout) as u32]).is_err());
+    g.repair_tc(&[worker]).unwrap();
+    advance(&mut g, 60);
+    assert_eq!(g.entities[tc].hp, g.entities[tc].max_hp);
+    assert_eq!(g.entities[tc].garrison, 0);
+    g.order(&[worker], 14.5, 14.5, Some(tc as u32), false)
+        .unwrap();
+    advance(&mut g, 20);
+    g.hurt(tc, 18);
+    assert!(g.repair_tc(&[worker]).is_err());
+    assert!(g.entities[worker as usize].sheltered);
+}
+
+#[test]
+fn previews_and_committed_builds_snap_to_identical_quarry_sites() {
+    let mut g = Game::new(0, 3);
+    let worker = first(&g, 0, Worker);
+    let stone = &g.entities[first(&g, NEUTRAL, Stone)];
+    let (x, y) = (stone.x, stone.y);
+    assert_eq!(g.preview_site(House, x, y), None);
+    assert_eq!(g.preview_site(Mine, f32::NAN, y), None);
+    let preview = g.preview_site(Mine, x, y).unwrap();
+    assert_ne!(preview, (x, y));
+    g.build(&[worker as u32], Mine, x, y).unwrap();
+    let mine = &g.entities[first(&g, 0, Mine)];
+    assert_eq!((mine.x, mine.y), preview);
+    assert_eq!(mine.site, Some(first(&g, NEUTRAL, Stone) as u32));
+}

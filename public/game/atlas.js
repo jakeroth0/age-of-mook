@@ -39,7 +39,7 @@ function rose(c){
   circle(c,0,0,5,'#16252e');circle(c,0,0,3,'#ffe8ab');c.restore()
 }
 // Render scenery from a fixed example. Live markers are limited to team
-// starts, friendly markets and posts found through shared exploration.
+// starts, friendly markets, visible supplies and discovered trade posts.
 function paint(canvas,id,live){
   const g=createGame({map:id,seed:1972,players:Array.from({length:6},()=>({faction:'mooks'}))})
   const c=canvas.getContext('2d')
@@ -110,6 +110,24 @@ function paint(canvas,id,live){
   canvas.setAttribute('aria-label',maps[id]+' terrain. '+labels.map(a=>a[0]).join(', '))
   if(!live)return
   const [X,Y]=project(live.cam.x,live.cam.y),[hx,hy]=project(live.home.x,live.home.y)
+  for(const node of live.supplies){
+    const [x,y]=project(node.x,node.y)
+    c.save()
+    c.translate(x,y)
+    c.lineWidth=1.9;c.lineCap='round'
+    circle(c,0,0,8,'#11212e')
+    if(node.type==='stone'){
+      c.strokeStyle='#dbefff';c.fillStyle='#63859c'
+      c.beginPath();c.moveTo(-5,3);c.lineTo(0,-5);c.lineTo(5,3);c.closePath();c.fill();c.stroke()
+    }else{
+      c.strokeStyle='#ffcd86'
+      for(const sign of [-1,1]){
+        c.beginPath();c.moveTo(0,5);c.lineTo(0,1);c.lineTo(sign*4,-2);c.lineTo(sign*4,-4);c.stroke()
+        c.beginPath();c.moveTo(sign*2,-.5);c.lineTo(sign*2,-4);c.stroke()
+      }
+    }
+    c.restore()
+  }
   for(const ally of live.allies){
     const [x,y]=project(ally.x,ally.y)
     circle(c,x,y,10,'#14222d');circle(c,x,y,8,'#80ffce');circle(c,x,y,5,ally.color)
@@ -147,10 +165,17 @@ export function pickMap(id,choose){
 export function fieldGuide(g,pid,cam,center,close,running){
   const id=g.map,d=info[id],home=g.starts[pid]
   const anchors=[['Your TC',home.x,home.y],...(d.labels||[['Center',40,40]])]
+  const supplies=g.entities.filter(e=>(e.type==='deer'||e.type==='stone')&&e.amount>0&&
+    g.masks[pid][Math.floor(e.x)+80*Math.floor(e.y)]===2)
+  const distance=e=>(e.x-cam.x)**2+(e.y-cam.y)**2
+  for(const type of ['deer','stone']){
+    const nearest=supplies.filter(e=>e.type===type).sort((a,b)=>distance(a)-distance(b))[0]
+    if(nearest)anchors.push(['Nearest '+type,nearest.x,nearest.y])
+  }
   const jump=(a,b)=>{center(a,b);close()}
   showModal('<div class="atlas in-battle"><h2>'+maps[id]+'</h2>'+panel+
     '<div class="map-jumps">'+anchors.map(([name],i)=>'<button data-jump="'+i+'">'+name+'</button>').join('')+'</div>'+
-    '<p>'+d.desc+'</p><p class="chart-note">Tap to move your view. Gold awnings mark discovered trade posts.</p>'+
+    '<p>'+d.desc+'</p><p class="chart-note">Tap to move your view. Gold awnings mark trade posts. Antlers show deer and peaks show stone within sight.</p>'+
     (running?'<p class="alert">The online battle continues.</p>':'')+'</div>',close)
   for(const b of dialog.querySelectorAll('[data-jump]')){
     const [,x,y]=anchors[b.dataset.jump]
@@ -161,5 +186,5 @@ export function fieldGuide(g,pid,cam,center,close,running){
   const stalls=g.entities.filter(e=>e.type==='post'
     ? g.masks[pid][Math.floor(e.x)+80*Math.floor(e.y)]>0
     : e.type==='market'&&e.progress===1&&(e.p===pid||ally(g.players[e.p])))
-  paint($('.chart'),id,{tiles:g.tiles,cam,home,color:g.players[pid].color,jump,pid,allies,stalls})
+  paint($('.chart'),id,{tiles:g.tiles,cam,home,color:g.players[pid].color,jump,pid,allies,stalls,supplies})
 }

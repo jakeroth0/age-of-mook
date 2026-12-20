@@ -59,7 +59,7 @@ function fixture(){
     focus,center:(x,y)=>Object.assign(cam,{x,y}),idle,army,
     findIdle:()=>cycle(idle()),findScout:()=>cycle(mine().filter(u=>u.type==='scout')),
     findArmy:()=>select(army()),findKeep:()=>select([ids[1]]),
-    useOrder:order=>calls.push(order),zoom:factor=>cam.zoom*=factor,
+    useOrder:order=>{calls.push(order);if(order==='defend')grid='g'},zoom:factor=>cam.zoom*=factor,
     product:(type,batch)=>products.push([type,batch]),clearMode,mode:()=>mode,
     setGrid:v=>{grid=v},grid:()=>grid,latest:()=>last,
     ...Object.fromEntries(['fieldMap','powerMode','menu','help','startView','resume','editBindings','cancelTrain','follow']
@@ -75,7 +75,7 @@ test('all default bindings use exact modifiers, physical keys and the Meta equiv
     army:'Ctrl+Shift+C',villagers:'Ctrl+Shift+V',screen:'Ctrl+A',all:'Ctrl+Shift+A',military:'F1',
     economy:'F2',tech:'F3',landmarks:'F4',focus:'F5',players:'F6',follow:'Home',reset:'Backspace',
     food:'Ctrl+F',wood:'Ctrl+B',gold:'Ctrl+G',atlas:'M',power:'R',pause:'Pause',attack:'A',stop:'S',
-    hold:'V',patrol:'P',cancelTrain:'Delete',hotkeys:'F9',trader:'Y',age3:'T'}
+    hold:'V',patrol:'P',cancelTrain:'Delete',hotkeys:'F9',trader:'Y',age3:'T',tree:'B',defend:'G',unload:'X',stone:'Ctrl+J'}
   for(const [id,label] of Object.entries(defaults)){
     assert.equal(binding(id),label)
     assert.equal(actionFor(key(label,{key:'other'})),id)
@@ -254,7 +254,7 @@ test('empty resource groups abort the macro before it trains from a prior select
   assert.deepEqual(b.products,[])
 })
 
-test('market, trader, monastery and third age keys preserve the TC monk and clan power controls',()=>{
+test('market, trader, monastery and third and fourth age keys preserve the TC monk and clan power controls',()=>{
   const b=fixture()
   for(const [i,type] of ['market','monastery','trader','trader'].entries()){
     b.g.ids[i+20]={id:i+20,type,p:0,progress:1}
@@ -268,7 +268,7 @@ test('market, trader, monastery and third age keys preserve the TC monk and clan
   for(const key of ['T','E','.','E','S','E','D'])b.press(key)
   b.choose(20);b.press('Shift+Q')
   b.choose(21);b.press('Q')
-  assert.deepEqual(b.products,[['age3',false],['monk',false],['monk',false],['market',false],['monastery',false],['trader',true],['monk',false]])
+  assert.deepEqual(b.products,[['age3',false],['monk',false],['age4',false],['monk',false],['market',false],['monastery',false],['trader',true],['monk',false]])
   assert.deepEqual(b.calls,['powerMode'])
   b.press('F2');assert.deepEqual(b.ids(),[1,20,21,15])
   b.press('Y');assert.deepEqual(b.ids(),[23])
@@ -355,4 +355,67 @@ test('school group changes preserve active training when synchronizing, then pau
   assert.deepEqual(schoolChanges(schools,'spear'),schools)
   for(const e of schools)e.paused=true
   assert.deepEqual(schoolChanges(schools,'spear'),schools)
+})
+
+
+test('farm, defense, and advanced grids keep construction keys ahead of global shortcuts',()=>{
+  const b=fixture()
+  b.choose(2)
+  for(const [key,submenu] of [['Q','F'],['G','QWERC'],['E','QW']]){
+    for(const k of submenu){
+      b.press(key)
+      assert.equal(b.grid(),key.toLowerCase())
+      b.press(k)
+      assert.equal(b.grid(),'')
+    }
+  }
+  assert.deepEqual(b.products.map(a=>a[0]),['farm','palisade','gate','wall','stonegate','castle','blacksmith','university'])
+  assert.deepEqual(b.calls,Array(5).fill('defend'))
+  b.press('G');b.press('Escape');assert.equal(b.grid(),'')
+  b.choose(9);b.press('G');b.press('X');assert.equal(b.grid(),'')
+  b.press('B');b.press('H');b.press('X')
+  assert.deepEqual(b.calls.slice(-2),['tree','unload'])
+  b.g.players[0].age=4
+  b.press('T');assert.equal(b.products.length,8)
+})
+
+test('new construction and quarrying shortcuts select only eligible field and research targets',()=>{
+  const b=fixture()
+  for(const [i,type] of ['blacksmith','university','farm','blacksmith'].entries()){
+    b.g.ids[i+19]={id:i+19,type,p:i===3?1:0,progress:1}
+  }
+  b.g.ids[5].order={kind:'gather',resource:'stone'}
+  b.press('Ctrl+J');assert.deepEqual(b.ids(),[5])
+  b.press('F3');assert.deepEqual(b.ids(),[19,20,13])
+  b.press('F2');assert.deepEqual(b.ids(),[1,15,21])
+  storage.set('aom.macros.v1',JSON.stringify(['. Q F','. G Q','. G W','. G E','. G R','. G C','. E Q','. E W','H X']))
+  for(let i=1;i<=9;i++)b.press('Alt+'+i)
+  assert.deepEqual(b.products.map(a=>a[0]),['farm','palisade','gate','wall','stonegate','castle','blacksmith','university'])
+  assert.equal(b.calls.at(-1),'unload')
+})
+
+test('Monument is an Open victory option and leaves the field map shortcut available in Conquest',()=>{
+  const b=fixture()
+  b.choose(2)
+  b.press('G');b.press('M')
+  assert.equal(b.calls.at(-1),'fieldMap')
+  assert.equal(b.products.length,0)
+  b.g.objectives=true
+  b.press('G');b.press('M')
+  assert.deepEqual(b.products,[['monument',false]])
+  b.g.ids[22]={id:22,type:'monument',p:0,progress:1}
+  b.press('F4')
+  assert.deepEqual(b.ids(),[1,22])
+})
+
+test('F trains the paid specialist for a single building type and leaves schools and mixed grids alone',()=>{
+  const b=fixture()
+  for(const [i,type] of ['range','school','stable','range'].entries())b.g.ids[19+i]={id:19+i,type,p:0,progress:1}
+  b.choose(14);b.press('F')
+  b.choose(19,22);b.press('Shift+F')
+  b.choose(13);b.press('F')
+  b.choose(20);b.press('F')
+  b.choose(21);b.press('F')
+  b.press('F1');b.press('F')
+  assert.deepEqual(b.products,[['guard',false],['crossbow',true],['ram',false]])
 })

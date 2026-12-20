@@ -8,6 +8,7 @@ import {runMacro} from './macros.js'
 // takes precedence in a mixed group so F1 never toggles automatic schools.
 const militaryTypes=['barracks','range','stable','workshop','school']
 const training={barracks:'spear',range:'archer',stable:'rider',workshop:'siege'}
+const specialist={spear:'guard',archer:'crossbow',siege:'ram'}
 export const troopKeys={spear:'Q',archer:'W',rider:'E',siege:'T'}
 export function militaryGrid(selection){
   if(!militaryTypes.includes(selection[0]?.type))return null
@@ -16,12 +17,17 @@ export function militaryGrid(selection){
   const automatic=!types.size&&buildings.some(e=>e.type==='school')
   const units=Object.keys(troopKeys).filter(t=>automatic||types.has(t))
   const keys=Object.fromEntries(units.map(t=>[t,units.length===1?'Q':troopKeys[t]]))
+  // F is contextual. Mixed groups keep the four original role hotkeys,
+  // and Tab narrows them to a site with a single specialist choice.
+  const extra=!automatic&&units.length===1&&specialist[units[0]]
+  if(extra){units.push(extra);keys[extra]='F'}
   return {automatic,units,keys}
 }
 export const plans={
-  q:{Q:'house',W:'mill',E:'lumber',R:'mine',S:'barracks',Z:'tower',D:'school'},
+  q:{Q:'house',W:'mill',E:'lumber',R:'mine',F:'farm',S:'barracks',Z:'tower',D:'school'},
   w:{Q:'barracks',W:'range',E:'stable',D:'school'},
-  e:{A:'workshop',S:'market',D:'monastery'}
+  e:{A:'workshop',S:'market',D:'monastery',Q:'blacksmith',W:'university'},
+  g:{Q:'palisade',W:'gate',E:'wall',R:'stonegate',C:'castle',M:'monument'}
 }
 // Schools run independently. When their choices differ, synchronize to the
 // requested unit without pausing schools already training it or losing time.
@@ -78,14 +84,18 @@ export function battleKeys(api){
     trader:()=>cycle(mine().filter(e=>e.type==='trader').sort((a,b)=>Number(!!a.order)-Number(!!b.order)),'Train a trader at a market in Age II.'),
     age3:()=>{
       if(mode()||!at().some(e=>e.type==='keep'&&e.p===pid))return
-      if(g.players[pid].age===2)product('age3',false)
-      else notice(g.players[pid].age===1?'Advance to Age II first.':'Already in Age III.')
+      const age=g.players[pid].age
+      if(age===2||age===3)product(age===2?'age3':'age4',false)
+      else notice(age===1?'Advance to Age II first.':'Already in Age IV.')
     },
+    tree:()=>useOrder('tree'),
+    defend:()=>{if(!mode()&&at().length&&at().every(e=>e.type==='worker'&&e.p===pid))useOrder('defend')},
+    unload:()=>{if(!mode()&&at()[0]?.type==='keep'&&at()[0].p===pid)useOrder('unload')},
     idleArmy:()=>cycle(idleArmy(),noArmy), idleTroops:()=>all(idleArmy(),noArmy),army:findArmy,
     villagers:()=>all(civilians()),screen:()=>all(mine().filter(e=>unit(e)&&inView(e))),
-    all:()=>all(mine().filter(unit)), military:buildings(...militaryTypes),economy:buildings('keep','market','monastery','mill','lumber','mine','house'),
-    tech:buildings('workshop'),landmarks:buildings('keep'),focus:()=>focus(at()),players:()=>$('#players').click(),
-    follow,reset:startView,food:gather('food'),wood:gather('wood'),gold:gather('gold'),
+    all:()=>all(mine().filter(unit)), military:buildings(...militaryTypes),economy:buildings('keep','market','monastery','mill','lumber','mine','house','farm'),
+    tech:buildings('blacksmith','university','workshop'),landmarks:buildings('keep','monument'),focus:()=>focus(at()),players:()=>$('#players').click(),
+    follow,reset:startView,food:gather('food'),wood:gather('wood'),gold:gather('gold'),stone:gather('stone'),
     atlas:fieldMap,power:powerMode,pause:menu,attack:()=>useOrder('attackMove'),
     stop:()=>useOrder('stop'),hold:()=>useOrder('hold'),patrol:()=>useOrder('patrol'),cancelTrain,hotkeys:editBindings
   }
@@ -110,6 +120,7 @@ export function battleKeys(api){
       if(grid()){
         const type=code.startsWith('Key')&&plans[grid()]?.[code.slice(3)]
         setGrid('')
+        if(type==='monument'&&!g.objectives)return false
         if(type){
           if(type==='school'&&g.players[pid].faction!=='mooks')notice('Only Mook Heron can build Military Schools.')
           else product(type,shift)
@@ -143,13 +154,14 @@ export function battleKeys(api){
             const candidates=({
               idle:idle,allIdle:idle,army,screen:()=>mine().filter(u=>unit(u)&&inView(u)),idleArmy,idleTroops:idleArmy,
               military:()=>mine().filter(u=>militaryTypes.includes(u.type)&&u.progress===1),
-              tech:()=>mine().filter(u=>u.type==='workshop'&&u.progress===1),
+              tech:()=>mine().filter(u=>['workshop','university','blacksmith'].includes(u.type)&&u.progress===1),
               monk:()=>mine().filter(u=>u.type==='monk'),scout:()=>mine().filter(u=>u.type==='scout'),
               trader:()=>mine().filter(u=>u.type==='trader'),
               villagers:civilians,
               food:()=>civilians().filter(w=>w.order?.resource==='food'),
               wood:()=>civilians().filter(w=>w.order?.resource==='wood'),
-              gold:()=>civilians().filter(w=>w.order?.resource==='gold')
+              gold:()=>civilians().filter(w=>w.order?.resource==='gold'),
+              stone:()=>civilians().filter(w=>w.order?.resource==='stone')
             })[id]
             if(candidates&&!candidates().length)aborted=true
             if(!x.ctrlKey&&!x.shiftKey&&/^Digit/.test(x.code)&&!groups[x.code.at(-1)]?.some(n=>g.ids[n]))aborted=true
@@ -183,7 +195,7 @@ export function battleKeys(api){
     let action=actionFor(e)
     if(!shift&&ctrl&&!alt)action=code==='KeyH'?'town':code==='KeyM'?'army':action
     if(!action&&!ctrl&&!shift&&!alt&&code==='KeyI'&&binding('idle')==='.')action='idle'
-    if(macro&&['hotkeys','pause','atlas','players','follow'].includes(action))return
+    if(macro&&['hotkeys','pause','atlas','players','follow','tree'].includes(action))return
     if(action&&Object.hasOwn(actions,action))fire(actions[action])
   }
   return e=>handle(e)

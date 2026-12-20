@@ -1,7 +1,7 @@
 use super::*;
 
 impl Player {
-    fn spend(&mut self, paid: [i32; 3]) -> Outcome {
+    pub(super) fn spend(&mut self, paid: [i32; 3]) -> Outcome {
         let [f, w, g] = paid;
         if self.food < f || self.wood < w || self.gold < g {
             return Err("Not enough resources");
@@ -13,67 +13,94 @@ impl Player {
     }
 }
 
+struct ConstructionSite {
+    x: f32,
+    y: f32,
+    resource: Option<u32>,
+    replaces: Option<u32>,
+}
 impl Game {
-    pub fn build(&mut self, ids: &[u32], kind: Kind, x: f32, y: f32) -> Outcome {
-        self.build_for(self.human, ids, kind, x, y)
+    pub(crate) fn free_site(&self, kind: Kind, xx: f32, yy: f32, skip: Option<u32>) -> bool {
+        let radius = kind.radius();
+        xx >= radius
+            && yy >= radius
+            && xx <= BOUNDS - radius
+            && yy <= BOUNDS - radius
+            && self.entities.iter().all(|e| {
+                if e.hp <= 0 || e.sheltered || skip == Some(e.id) {
+                    return true;
+                }
+                if e.kind.unit() {
+                    return !kind.barrier()
+                        || xx.floor() != e.x.floor()
+                        || yy.floor() != e.y.floor();
+                }
+                let d = radius + e.kind.radius();
+                (xx - e.x).abs() >= d || (yy - e.y).abs() >= d
+            })
     }
-    pub(super) fn build_for(
+    pub(super) fn foundation(
         &mut self,
         p: usize,
-        ids: &[u32],
         kind: Kind,
         x: f32,
         y: f32,
-    ) -> Outcome {
+        site: Option<u32>,
+    ) -> usize {
+        let i = self.spawn(p, kind, x, y);
+        let building = &mut self.entities[i];
+        building.site = site;
+        building.progress = 0.;
+        building.hp = building.max_hp * 12 / 100;
+        if matches!(kind, Gate | StoneGate) {
+            self.barriers.place(x, y, self.players[p].team, Wall);
+        }
+        i
+    }
+    /// The field preview and the construction command share the same gate
+    /// replacement and gather-site snapping rules. No world state is changed.
+    pub fn preview_site(&self, kind: Kind, x: f32, y: f32) -> Option<(f32, f32)> {
+        self.placement(self.human, kind, x, y)
+            .ok()
+            .map(|site| (site.x, site.y))
+    }
+    fn placement(
+        &self,
+        p: usize,
+        kind: Kind,
+        x: f32,
+        y: f32,
+    ) -> Result<ConstructionSite, &'static str> {
         if !kind.structure() || kind == Keep || !valid(x, y) {
             return Err("Invalid construction site");
         }
-        let workers = ids
-            .iter()
-            .map(|&id| id as usize)
-            .filter(|&n| self.owned(p, n) && self.entities[n].kind == Worker)
-            .collect::<Vec<_>>();
-        if workers.is_empty() {
-            return Err("Select a villager first");
-        }
-        let age = self.players[p].age;
-        if age < 2 && matches!(kind, Workshop | Market | Monastery) {
-            return Err("Requires Age II");
-        }
-        if kind == School {
-            if p != 0 {
-                return Err("Only Heron can build Military Schools");
-            }
-            if self
-                .buildings
-                .iter()
-                .filter(|&&n| {
-                    let b = &self.entities[n];
-                    b.p == p && b.hp > 0 && b.kind == School
-                })
-                .count()
-                >= age as usize + 1
-            {
-                return Err("Military School limit for this age");
-            }
-        }
         let mut a = x.floor() + 0.5;
         let mut b = y.floor() + 0.5;
-        let free = |xx: f32, yy: f32| {
-            let radius = kind.radius();
-            xx >= radius
-                && yy >= radius
-                && xx <= 80. - radius
-                && yy <= 80. - radius
-                && self.entities.iter().all(|e| {
-                    let d = radius + e.kind.radius();
-                    e.hp <= 0 || e.kind.unit() || (xx - e.x).abs() >= d || (yy - e.y).abs() >= d
+        let replace = if matches!(kind, Gate | StoneGate) {
+            self.entities
+                .iter()
+                .find(|e| {
+                    e.hp > 0
+                        && e.p == p
+                        && e.progress >= 1.
+                        && e.x == a
+                        && e.y == b
+                        && matches!((kind, e.kind), (Gate, Palisade) | (StoneGate, Wall))
                 })
+                .map(|e| e.id)
+        } else {
+            None
         };
+        let free = |xx: f32, yy: f32| self.free_site(kind, xx, yy, replace);
         let site = kind.material().and_then(|resource| {
             self.entities
                 .iter()
-                .filter(|e| e.kind == resource && e.hp > 0 && e.dist2(x, y) <= 2.25)
+                .filter(|e| {
+                    e.kind.resource()
+                        && e.kind.harvest() == resource
+                        && e.hp > 0
+                        && e.dist2(x, y) <= 2.25
+                })
                 .min_by(|u, v| u.dist2(x, y).total_cmp(&v.dist2(x, y)))
                 .map(|e| e.id)
         });
@@ -97,12 +124,81 @@ impl Game {
         } else if !free(a, b) {
             return Err("Choose clear ground");
         }
+        Ok(ConstructionSite {
+            x: a,
+            y: b,
+            resource: site,
+            replaces: replace,
+        })
+    }
+    pub fn build(&mut self, ids: &[u32], kind: Kind, x: f32, y: f32) -> Outcome {
+        self.build_for(self.human, ids, kind, x, y)
+    }
+    pub(super) fn build_for(
+        &mut self,
+        p: usize,
+        ids: &[u32],
+        kind: Kind,
+        x: f32,
+        y: f32,
+    ) -> Outcome {
+        if !kind.structure() || kind == Keep || !valid(x, y) {
+            return Err("Invalid construction site");
+        }
+        let workers = ids
+            .iter()
+            .map(|&id| id as usize)
+            .filter(|&n| self.owned(p, n) && self.entities[n].kind == Worker)
+            .collect::<Vec<_>>();
+        if workers.is_empty() {
+            return Err("Select a villager first");
+        }
+        let age = self.players[p].age;
+        if age < kind.min_age() {
+            return Err(match kind.min_age() {
+                4 => "Requires Age IV",
+                3 => "Requires Age III",
+                _ => "Requires Age II",
+            });
+        }
+        if kind == Monument {
+            if !self.objectives {
+                return Err("Enable objective victories before starting");
+            }
+            if self.buildings.iter().any(|&id| {
+                let b = &self.entities[id];
+                b.p == p && b.kind == Monument && b.hp > 0
+            }) {
+                return Err("Each clan can build only one Monument");
+            }
+        }
+        if kind == School {
+            if p != 0 {
+                return Err("Only Heron can build Military Schools");
+            }
+            if self
+                .buildings
+                .iter()
+                .filter(|&&n| {
+                    let b = &self.entities[n];
+                    b.p == p && b.hp > 0 && b.kind == School
+                })
+                .count()
+                >= age as usize + 1
+            {
+                return Err("Military School limit for this age");
+            }
+        }
+        let site = self.placement(p, kind, x, y)?;
+        if self.players[p].stone < stone_cost(kind) {
+            return Err("Not enough stone");
+        }
         self.players[p].spend(player_cost(p, kind))?;
-        let i = self.spawn(p, kind, a, b);
-        let building = &mut self.entities[i];
-        building.site = site;
-        building.progress = 0.;
-        building.hp = building.max_hp * 12 / 100;
+        self.players[p].stone -= stone_cost(kind);
+        if let Some(id) = site.replaces {
+            self.hurt(id as usize, i32::MAX);
+        }
+        let i = self.foundation(p, kind, site.x, site.y, site.resource);
         for n in workers {
             self.entities[n].assign(Action::Build(i as u32));
         }
@@ -160,7 +256,14 @@ impl Game {
         self.players[p].reserved += 1;
         Ok(())
     }
-    fn enqueue(&mut self, p: usize, n: usize, kind: Kind, total: u32, paid: [i32; 3]) -> Outcome {
+    pub(super) fn enqueue(
+        &mut self,
+        p: usize,
+        n: usize,
+        kind: Kind,
+        total: u32,
+        paid: [i32; 3],
+    ) -> Outcome {
         if self.entities[n].queue.len() >= 6 {
             return Err("Training queue full");
         }
@@ -170,6 +273,9 @@ impl Game {
             left: total,
             total,
             paid,
+            choice: None,
+            variant: None,
+            tech: None,
             bonus: 0,
         });
         Ok(())
@@ -189,10 +295,21 @@ impl Game {
         p.gold += job.paid[2];
         Ok(())
     }
+    #[cfg(test)]
     pub fn age_up(&mut self) -> Outcome {
-        self.age_for(self.human)
+        self.choose_age(1)
+    }
+    pub fn choose_age(&mut self, choice: usize) -> Outcome {
+        self.branch_for(self.human, choice)
     }
     pub(super) fn age_for(&mut self, p: usize) -> Outcome {
+        let choice = (p + self.players[p].age as usize + self.tick as usize / 100) % 2;
+        self.branch_for(p, choice)
+    }
+    fn branch_for(&mut self, p: usize, choice: usize) -> Outcome {
+        if choice >= 2 {
+            return Err("Select a valid branch");
+        }
         let n = self.players[p].keep;
         if !self.owned(p, n) {
             return Err("Town Center lost");
@@ -200,11 +317,16 @@ impl Game {
         if self.entities[n].queue.iter().any(|q| q.kind == Keep) {
             return Err("Already advancing");
         }
-        match self.players[p].age {
-            1 => self.enqueue(p, n, Keep, 180, [200, 0, 120]),
-            2 => self.enqueue(p, n, Keep, 300, [400, 0, 250]),
-            _ => Err("Already in Age III"),
-        }
+        let age = self.players[p].age;
+        let duration = match age {
+            1 => 180,
+            2 => 300,
+            3 => 450,
+            _ => return Err("Already in Age IV"),
+        };
+        self.enqueue(p, n, Keep, duration, age_cost(age))?;
+        self.entities[n].queue.last_mut().unwrap().choice = Some(choice);
+        Ok(())
     }
     pub fn upgrade(&mut self, id: u32) -> Outcome {
         self.upgrade_for(self.human, id)
@@ -230,6 +352,12 @@ impl Game {
             return;
         }
         player.gold += player.relics as i32;
+        if self.tick % 100 == 0 {
+            player.food += player.bonuses.food;
+            player.wood += player.bonuses.wood;
+            player.gold += player.bonuses.gold;
+            player.stone += player.bonuses.stone;
+        }
         match p {
             0 => player.food += if self.tick % 20 == 0 { 2 } else { 1 },
             1 if player.age >= 2 && self.tick % 50 == 0 => player.gold += 1,
@@ -242,6 +370,7 @@ impl Game {
                         let b = &self.entities[i];
                         b.p == p
                             && b.kind != Keep
+                            && !b.kind.barrier()
                             && b.progress >= 1.
                             && b.hp > 0
                             && keep.dist2(b.x, b.y) <= 144.
@@ -284,28 +413,41 @@ impl Game {
         let b = &mut self.entities[i];
         let (p, x, y) = (b.p, b.x, b.y);
         let pl = &mut self.players[p];
-        let kind = if b.kind == School {
+        let (kind, variant) = if b.kind == School {
             if b.paused || pl.pop + pl.reserved >= pl.cap {
                 return;
             }
-            b.auto_left = b.auto_left.saturating_sub(1);
+            b.auto_bonus += pl.bonuses.speed;
+            b.auto_left = b.auto_left.saturating_sub(1 + b.auto_bonus / 100);
+            b.auto_bonus %= 100;
             if b.auto_left > 0 {
                 return;
             }
             b.auto_left = b.auto.school_ticks();
-            b.auto
+            (b.auto, None)
         } else {
             let Some(job) = b.queue.first_mut() else {
                 return;
             };
-            job.bonus += pl.bonus;
+            job.bonus += pl.bonus + pl.bonuses.speed;
             job.left = job.left.saturating_sub(1 + job.bonus / 100);
             job.bonus %= 100;
             if job.left > 0 || job.kind.unit() && pl.pop >= pl.cap {
                 return;
             }
-            let kind = b.queue.remove(0).kind;
+            let job = b.queue.remove(0);
+            let kind = job.kind;
+            if let Some(index) = job.tech {
+                let tech = crate::paths::RESEARCH[index];
+                pl.researched[index] = true;
+                pl.bonuses.add(tech.effect, tech.value);
+                return;
+            }
             if kind == Keep {
+                let chosen = job.choice.unwrap();
+                let branch = crate::paths::PATHS[p][pl.age as usize - 1][chosen];
+                pl.choices[pl.age as usize - 1] = Some(chosen);
+                pl.bonuses.add(branch.effect, branch.value);
                 pl.age += 1;
                 if p == 3 && pl.age == 2 {
                     let hp = scale(152, self.tuning[2], self.units[Rider as usize][2]) as i32;
@@ -325,10 +467,26 @@ impl Game {
                 return;
             }
             pl.reserved -= 1;
-            kind
+            (kind, job.variant)
         };
         let offset = if y > 40. { -2. } else { 2. };
-        let n = self.spawn(p, kind, x, (y + offset).clamp(0.3, 79.7));
+        let mut launch = (x, (y + offset).clamp(0.3, 79.7));
+        if !self
+            .barriers
+            .clear(self.players[p].team, (x, y), launch, false)
+        {
+            launch = [(x + 2., y), (x - 2., y), (x, y - offset)]
+                .into_iter()
+                .find(|&to| {
+                    valid(to.0, to.1)
+                        && self.barriers.clear(self.players[p].team, (x, y), to, false)
+                })
+                .unwrap_or((x, y));
+        }
+        let n = match variant {
+            Some(v) => self.spawn_specialist(p, v, launch.0, launch.1),
+            None => self.spawn(p, kind, launch.0, launch.1),
+        };
         if kind == Trader {
             self.entities[n].site = Some(i as u32);
         }
@@ -342,6 +500,7 @@ impl Game {
         let (p, action) = (me.p, me.action);
         let (id, reach) = match action {
             Action::Gather(id) => (id, 1.35),
+            Action::Shelter(id) => (id, 0.6),
             Action::Build(id) => (id, 0.95),
             Action::Collect(id) | Action::Deposit(id) => (id, 0.65),
             Action::Trade(home, partner, back) => {
@@ -357,33 +516,87 @@ impl Game {
         let target = &self.entities[j];
         if target.hp <= 0 {
             let next = match action {
-                Action::Gather(_) => self
+                Action::Gather(_) if target.kind != Farm => self
                     .entities
                     .iter()
                     .filter(|e| e.hp > 0 && e.kind == target.kind && e.dist2(me.x, me.y) < 121.)
                     .min_by(|a, b| a.dist2(me.x, me.y).total_cmp(&b.dist2(me.x, me.y)))
                     .map_or(Action::Idle, |e| Action::Gather(e.id)),
                 Action::Deposit(_) => Action::Deposit(self.storage(p, i)),
+                Action::Build(_) => target.next_site.map_or(Action::Idle, Action::Build),
                 _ => Action::Idle,
             };
             self.entities[i].assign(next);
             return;
         }
         let (x, y, kind) = (target.x, target.y, target.kind);
+        if kind == Deer
+            && !target.hunted
+            && matches!(action, Action::Gather(_))
+            && target.dist2(me.x, me.y) <= 3.5 * 3.5
+        {
+            if me.delay == 0 {
+                let from = (me.x, me.y);
+                let hunter = &mut self.entities[i];
+                hunter.delay = 10;
+                hunter.hit = self.tick;
+                hunter.flip = y - hunter.y > x - hunter.x;
+                let deer = &mut self.entities[j];
+                deer.hunt_ticks += 1;
+                deer.hunted = deer.hunt_ticks >= 2;
+                if self.strikes.len() == MAX_STRIKES {
+                    self.strikes.pop_front();
+                }
+                self.strikes.push_back(Strike {
+                    tick: self.tick,
+                    shooter: i as u32,
+                    player: p,
+                    weapon: Archer,
+                    variant: None,
+                    victim: Deer,
+                    from,
+                    to: (x, y),
+                    charged: false,
+                    lethal: deer.hunted,
+                    catapult: false,
+                });
+            }
+            return;
+        }
         if !self.walk(i, x, y, reach + kind.radius()) {
             return;
         }
         self.entities[i].hit = self.tick;
         match action {
+            Action::Shelter(_) => {
+                if self.entities[j].garrison < 7 {
+                    self.entities[j].garrison += 1;
+                    let u = &mut self.entities[i];
+                    u.sheltered = true;
+                    u.moving = false;
+                    u.x = x;
+                    u.y = y;
+                } else {
+                    self.resume_worker(i);
+                }
+            }
             Action::Gather(_) => {
-                let r = kind as usize - Food as usize;
+                let (r, rate) = match kind {
+                    Food => (0, 19),
+                    Deer => (0, 25),
+                    Farm => (0, 17),
+                    Wood => (1, 17),
+                    Gold => (2, 14),
+                    Stone => (3, 14),
+                    _ => return,
+                };
                 let mut pct = 100;
                 for &n in &self.buildings {
                     let b = &self.entities[n];
                     if b.p == p
                         && b.hp > 0
                         && b.progress >= 1.
-                        && b.kind.material() == Some(kind)
+                        && b.kind.material() == Some(kind.harvest())
                         && b.dist2(x, y) <= 49.
                     {
                         pct = if b.upgraded { 130 } else { 115 };
@@ -396,14 +609,21 @@ impl Game {
                     pct += 15;
                 }
                 let pl = &mut self.players[p];
-                pl.bank[r] += [19, 17, 14][r] * pct * self.tuning[4] as u32;
+                pl.bank[r] += rate * pct * self.tuning[4] as u32;
                 let earned = (pl.bank[r] / 1000000) as i32;
                 if earned > 0 {
                     pl.bank[r] %= 1000000;
-                    self.entities[j].hp -= earned;
+                    let earned = if kind == Farm {
+                        earned
+                    } else {
+                        let take = earned.min(self.entities[j].hp);
+                        self.entities[j].hp -= take;
+                        take
+                    };
                     match kind {
-                        Food => pl.food += earned,
+                        Food | Farm | Deer => pl.food += earned,
                         Wood => pl.wood += earned,
+                        Stone => pl.stone += earned,
                         _ => pl.gold += earned,
                     }
                 }
@@ -422,6 +642,9 @@ impl Game {
                     b.build_ticks += 1;
                     b.progress = b.build_ticks as f32 / total as f32;
                     if b.progress >= 1. {
+                        if matches!(kind, Gate | StoneGate) {
+                            self.barriers.place(x, y, self.players[p].team, kind);
+                        }
                         self.housing(p);
                     }
                 } else if b.hp < b.max_hp {
@@ -429,10 +652,15 @@ impl Game {
                 }
                 let b = &self.entities[j];
                 if b.progress >= 1. && b.hp >= b.max_hp {
-                    let next = b
-                        .site
-                        .filter(|&id| self.alive(id))
-                        .map_or(Action::Idle, Action::Gather);
+                    let next = if kind == Farm && self.farm_free(id, i as u32) {
+                        Action::Gather(id)
+                    } else if let Some(next) = b.next_site {
+                        Action::Build(next)
+                    } else {
+                        b.site
+                            .filter(|&id| self.alive(id))
+                            .map_or(Action::Idle, Action::Gather)
+                    };
                     self.entities[i].assign(next);
                 }
             }

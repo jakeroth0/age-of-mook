@@ -8,7 +8,7 @@ const rider = Object.freeze({ type:'rider', faction:'burd' })
 const melee = Object.freeze({ left:spear, right:rider, age:2 })
 
 test('the lab resolves repeatable counter fights in both seat orders', () => {
-  for (const age of [1,2,3]) {
+  for (const age of [1,2,3,4]) {
     const pairs = [
       [spear, rider],
       [rider, {type:'archer', faction:'salmon'}],
@@ -63,5 +63,5 @@ test('slow, low damage scouts can draw at the two-minute safety limit', () => {
 test('unsupported units, clans and ages cannot enter the duel', () => {
   assert.throws(() => compareDuel({...melee,left:{...spear,type:'worker'}}), RangeError)
   assert.throws(() => compareDuel({...melee,right:{...rider,faction:'constructor'}}), RangeError)
-  assert.throws(() => compareDuel({...melee,age:4}), RangeError)
+  assert.throws(() => compareDuel({...melee,age:5}), RangeError)
 })

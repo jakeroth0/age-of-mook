@@ -2,6 +2,8 @@
 // observer of the fixed-tick simulation. Distances in this module are in world
 // tiles, CSS pixels or, for sprites, pixels at 1x zoom.
 import { TYPES, powerFor, buildSite, vision, schoolTime } from './sim.js'
+import {stationFor} from './harvest.js'
+import {wallTiles,isFence} from './defenses.js'
 import { drawSprite, drawEffect, spriteSize } from './sprites.js'
 import { currency, drawResource, food } from './currency.js'
 import { GATHER_RADIUS } from './economy.js'
@@ -374,7 +376,7 @@ function smallMap(canvas,camera) {
   const color={
     water:[44,122,151],grass:[116,145,79],sand:[194,174,116],bridge:[166,121,73]
   }
-  const resourceColor={wood:'#234731',food:'#ce7670',gold:'#f5ca4d'}
+  const resourceColor={stone:'#e2e4ed',deer:'#eda673',wood:'#234731',food:'#ce7670',gold:'#f5ca4d'}
   // The background includes fog and roads. Markers move on discrete sim
   // ticks, while the camera frame responds immediately to pan and zoom.
   const base=buffer(1), markers=buffer(1), known=new Uint8Array(N*N)
@@ -566,12 +568,17 @@ function caption(c,label,x,y,zoom,fill='#ffdc83'){
 function status(ctx,item,g,ui,selected,scale,pid) {
   const {e,x,y}=item
   if(e.p<0){
+    if(selected.has(e.id)&&(e.type==='deer'||e.type==='stone')){
+      caption(ctx,e.type==='deer'?(e.hunted?'Venison':'Hunt deer'):'Stone',x,y-36-15/scale,scale)
+    }
     if(selected.has(e.id)&&pid>=0&&(e.type==='food'||e.type==='gold')){
       const f=g.players[pid].faction
       caption(ctx,e.type==='food'?food(f).name:currency(f).ticker,x,y-27-15/scale,scale)
     }
     return
   }
+  if(e.type==='keep'&&e.p===pid&&e.garrison?.length)
+    caption(ctx,'Sheltered  '+e.garrison.length+' / 7',x,y+24+8/scale,scale)
   if(e.type==='monk'&&e.carrying) {
     ctx.save()
     ctx.translate(x,y-spriteSize(e).height-18/scale-(e.stun>0?7:0))
@@ -634,13 +641,17 @@ function gatherZone(c,g,mask,e,zoom,ok=true){
   c.lineWidth=1.7/zoom;c.strokeStyle=tone;c.stroke()
   c.setLineDash([])
   if(ok)for(const node of g.entities){
-    if(node.type!==type||!mask[cell(node.x,node.y)])continue
+    if(stationFor(node.type)!==e.type||!mask[cell(node.x,node.y)]||(node.p>=0&&node.p!==e.p))continue
     if((node.x-e.x)**2+(node.y-e.y)**2>GATHER_RADIUS**2)continue
     ring(c,sx(node.x,node.y),sy(node.x,node.y),spriteSize(node).radius+1,tone,1.35/zoom)
   }
   c.restore()
 }
-function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok}) {
+function fenceAxis(g,e){
+  const i=cell(e.x,e.y),next=d=>g.fences?.[i+d]!=null?1:0
+  return next(-N)+next(N)>next(-1)+next(1)?'y':'x'
+}
+function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok,axis}) {
   const r=Math.floor(TYPES[ui.build].radius)
   const fill=ok?'#6afa8c5e':'#f131356b',line=ok?'#c6ffb8':'#ffbeab'
   c.save()
@@ -651,7 +662,7 @@ function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok}) {
     c.strokeStyle=line;c.lineWidth=1/zoom;c.stroke()
   }
   c.globalAlpha=ok ? .72 : .45
-  drawSprite(c,{x,y,id:0,p:pid,type:ui.build,progress:1,queue:[],hit:-100},colorOf(g,pid),time,false,g.tick)
+  drawSprite(c,{x,y,id:0,p:pid,type:ui.build,axis:axis||fenceAxis(g,{x,y}),progress:1,queue:[],hit:-100},colorOf(g,pid),time,false,g.tick)
   c.restore()
 }
 function powerGhost(c,g,pid,mouse,mask,zoom) {
@@ -941,7 +952,7 @@ export function createWorld(canvas,mini) {
         const kick=1-recoil/3
         c.translate((e.flip?1:-1)*4*kick*kick,0)
       }
-      drawSprite(c,e,color,time,e.moving,g.tick+alpha)
+      drawSprite(c,isFence(e.type)?{...e,axis:fenceAxis(g,e)}:e,color,time,e.moving,g.tick+alpha)
       if(e.ceremonyTick!=null||e.healedTick!=null)drawBoon(c,e,g.tick+alpha,spriteSize(e).height)
       if(e.type==='gold'||e.type==='food')emblem(c,g.players[pid].faction,e.type,zoom)
       if(e.progress===1)drawStandard(c,e,color,time)
@@ -1004,7 +1015,14 @@ export function createWorld(canvas,mini) {
     for(const item of scene)status(c,item,g,ui,selected,zoom,active?pid:-1)
     if(ui.marker)pulse(c,ui.marker,now,zoom)
     if(aiming) {
-      if(preview)buildGhost(c,g,pid,ui,time,zoom,preview)
+      if(preview&&ui.wallStart&&(ui.build==='wall'||ui.build==='palisade')){
+        const {x,y}=ui.wallStart
+        const axis=Math.abs(ui.mouse.x-x)<Math.abs(ui.mouse.y-y)?'y':'x'
+        const points=wallTiles(x,y,ui.mouse.x,ui.mouse.y)
+        const valid=points.length&&points.every(pt=>buildSite(g,pid,ui.build,pt.x,pt.y))
+        if(points.length)for(const pt of points)buildGhost(c,g,pid,ui,time,zoom,{...pt,axis,ok:valid})
+        else buildGhost(c,g,pid,ui,time,zoom,{...preview,axis,ok:false})
+      }else if(preview)buildGhost(c,g,pid,ui,time,zoom,preview)
       else if(ui.power)powerGhost(c,g,pid,ui.mouse,mask,zoom)
     }
     c.restore()

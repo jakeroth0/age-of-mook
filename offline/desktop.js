@@ -12,7 +12,7 @@ function multiplayer(){
     <button id="lan-host" aria-selected="false">Host LAN</button></div>
     <section id="internet">
       <h3>Play from different homes</h3>
-      <p>Use the shared Age of Mook server. No extra software is needed. Everyone in this match should choose Online.</p>
+      <p>Online opens the separate public edition. For Harvest &amp; Siege, choose Skirmish or start a LAN match.</p>
       <div class="internet-actions">
         <button id="open-online" class="action gold">${I('UsersRound')} Host online</button>
         <form id="web-connect">

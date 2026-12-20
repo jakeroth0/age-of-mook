@@ -1,4 +1,5 @@
 import {musterReady} from './muster.js'
+import {PATHS,RESEARCH} from './paths.js'
 import {$,dialog,clans,showModal,hideModal,clanSound,sfx,I,badge} from './common.js'
 import {defaultColor} from './colors.js'
 import {currency,food,drawResource} from './currency.js'
@@ -7,8 +8,9 @@ import {cost,statsFor,TYPES,POWERS} from './sim.js'
 import {spriteSize,drawSprite,drawEffect} from './sprites.js'
 
 const units=['worker','scout','spear','archer','rider','siege','monk','trader']
-const advanced=t=>['siege','monk','trader'].includes(t)
-const school={worker:'Town Center',monk:'Monastery or TC · Age II',scout:'Town Center',spear:'Barracks',archer:'Archery Range',rider:'Stable',siege:'Workshop · Age II',trader:'Market · Age II'}
+const specialists=['guard','crossbow','ram']
+const requiredAge=t=>TYPES[t].minAge||(['siege','monk','trader'].includes(t)?2:1)
+const school={guard:'Barracks · Age II',crossbow:'Archery Range · Age III',ram:'Workshop · Age II',worker:'Town Center',monk:'Monastery or TC · Age II',scout:'Town Center',spear:'Barracks',archer:'Archery Range',rider:'Stable',siege:'Workshop · Age II',trader:'Market · Age II'}
 const sampleShot={
   josh:{siege:'crag'},mooks:{archer:'pulse'},burd:{archer:'round'},mooch:{siege:'cookie'},
   salmon:{archer:'note'},husky:{spear:'rope',archer:'disc',siege:'boulder'}
@@ -29,15 +31,15 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f)){
   let unit=c.featured,age=1
   const button=(t)=>'<button data-unit="'+t+'"><canvas width="180" height="138"></canvas><span></span><small>'+TYPES[t].name+'</small></button>'
   showModal('<div class="book"><div class="book-title">'+badge(f)+'<div><small>Clan roster</small><h2>'+c.name+'</h2></div></div>'+
-    (running?'<p class="alert">The online battle continues.</p>':'')+'<p class="story">'+c.bio+' <strong>'+c.economy+'</strong></p><div class="eras"><small>Unit preview</small><div class="tabs"><button data-era="1">Age I</button><button data-era="2">Age II</button><button data-era="3">Age III</button></div></div>'+
-    '<div class="squad">'+units.map(button).join('')+'</div><div class="troop"><div class="sample"><canvas width="564" height="292" aria-label="Unit preview"></canvas></div><div id="kit" aria-live="polite"></div></div>'+
+    (running?'<p class="alert">The online battle continues.</p>':'')+'<p class="story">'+c.bio+' <strong>'+c.economy+'</strong></p><div class="eras"><small>Unit preview</small><div class="tabs"><button data-era="1">Age I</button><button data-era="2">Age II</button><button data-era="3">Age III</button><button data-era="4">Age IV</button></div></div>'+
+    '<div class="squad">'+units.map(button).join('')+'</div><div class="squad specialists">'+specialists.map(button).join('')+'</div><div class="troop"><div class="sample"><canvas width="564" height="292" aria-label="Unit preview"></canvas></div><div id="kit" aria-live="polite"></div></div>'+
     '<div class="age-rule"></div>'+
     '<div class="preview-power"><div><h3>'+I(c.icon)+' '+power.name+'</h3><p>'+power.desc+'</p></div><button id="try-power" class="action outline">'+I('Play')+'Try power</button></div></div>',close)
   const cv=$('.sample canvas'),ctx=cv.getContext('2d')
   function sample(powerCast=false){
     const e={p:0,type:unit,id:1,faction:f,age,hit:6,progress:1,queue:[]}
     const start=performance.now()
-    const shot=f==='mooks'&&unit==='siege'&&age>=3?'bagel':sampleShot[f]?.[unit]||({archer:'arrow',siege:'stone'})[unit]||'hit'
+    const shot=f==='mooks'&&unit==='siege'&&age>=3?'bagel':sampleShot[f]?.[unit]||({archer:'arrow',crossbow:'arrow',siege:'stone'})[unit]||'hit'
     const play=t=>{
       if(!cv.isConnected||sample.last!==start)return
       const dt=(t-start)/1000
@@ -84,8 +86,8 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f)){
       const x=powerCast?141:melee?97+Math.sin(Math.min(1,progress*1.36)*Math.PI)*39:68
       const y=120
       if(!powerCast){
-        const target={p:1,type:shot==='rope'?'tower':'spear',id:5,flip:true,hit:-100,hp:100,maxHp:100,queue:[],progress:1}
-        ctx.save();ctx.translate(212,y);ctx.scale(shot==='rope'?1.1:1.78,shot==='rope'?1.1:1.78)
+        const target={p:1,type:shot==='rope'||unit==='ram'?'tower':unit==='crossbow'?'rider':'spear',id:5,flip:true,hit:-100,hp:100,maxHp:100,queue:[],progress:1}
+        ctx.save();ctx.translate(212,y);ctx.scale(target.type==='tower'?1.1:1.78,target.type==='tower'?1.1:1.78)
         drawSprite(ctx,target,'#ed685c',dt,false,20);ctx.restore()
       }
       ctx.save();ctx.translate(x,y);ctx.scale(s,s)
@@ -109,7 +111,7 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f)){
       const t=b.dataset.unit
       b.setAttribute('aria-pressed',String(t===unit))
       b.querySelector('span').textContent=unitName(f,t,age)
-      b.querySelector('small').textContent=unitName(f,t,age)===TYPES[t].name?(advanced(t)?'Age II':'Age I'):TYPES[t].name
+      b.querySelector('small').textContent=unitName(f,t,age)===TYPES[t].name?['','Age I','Age II','Age III'][requiredAge(t)]:TYPES[t].name
       cameo(b.querySelector('canvas'),t,f,age,color)
     }
     const source=f==='mooks'&&unit==='siege'&&age>=3?'Workshop · Age III':school[unit]
@@ -117,17 +119,20 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f)){
     const alternate=f==='mooks'&&age>=schoolAge?' · Free at a Military School':''
     const names={gold:currency(f).ticker,food:food(f).name,wood:'wood'}
     const costs=Object.entries(price).filter(([,v])=>v>0).map(([k,v])=>v+' '+names[k]).join(' · ')
-    $('.age-rule').innerHTML=age>=3
+    const paths=PATHS[f][age]
+    const benefits=age===4?'<b>Age IV</b> Research advanced army and defense upgrades at the University.'
+      : age===3
       ? '<b>Age III</b> Military attacks deal 25% more damage. Trade routes earn 50% more '+names.gold+' per return.'
       : age===1?'<b>Age I</b> '+c.highlight
       : '<b>Age II</b> '+(c.age||'Build workshops for siege engines and markets for traders.')
+    $('.age-rule').innerHTML=benefits+(paths?'<div class="roster-paths">'+paths.map(b=>'<span><b>'+b.name+'</b> '+b.desc+(b.unlock?'<small>'+RESEARCH[b.unlock].name+' · '+TYPES[RESEARCH[b.unlock].building].name+'</small>':'')+'</span>').join('')+'</div>':'')
     $('#kit').innerHTML='<h3>'+unitName(f,unit,age)+'</h3><p class="supply">'+source+' · '+costs+alternate+'</p><p>'+unitTip(f,unit,age)+'</p>'+
       '<div class="numbers">'+detail('HP',stats.hp)+(unit==='trader'?detail('Trade',age>=3?'+50%':'Base'):detail('Hit',Math.round(stats.damage))+detail('Range',stats.range))+detail('Sight',stats.sight)+detail('Speed',+stats.speed.toFixed(2))+'</div>'
     sample()
   }
   for(const b of dialog.querySelectorAll('[data-unit]'))b.onclick=()=>{
     unit=b.dataset.unit
-    if(advanced(unit))age=Math.max(2,age)
+    age=Math.max(requiredAge(unit),age)
     if(f==='josh'&&['rider','scout'].includes(unit))clanSound('tony')
     else if(f==='josh'&&unit==='siege')clanSound('crag')
     else if(unit==='archer'&&f==='salmon')clanSound('note')
@@ -138,7 +143,7 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f)){
   }
   for(const b of dialog.querySelectorAll('[data-era]'))b.onclick=()=>{
     age=+b.dataset.era
-    if(age===1&&advanced(unit))unit=c.featured
+    if(age<requiredAge(unit))unit=c.featured
     if(f==='salmon'&&age===2)clanSound('glasses')
     else sfx('tap')
     update()

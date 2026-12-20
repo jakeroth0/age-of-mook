@@ -27,7 +27,8 @@ function until(g,check,max=1200){
 function build(g,pid=0){
   const worker=get(g,'worker',pid),tc=get(g,'keep',pid)
   if(g.players[pid].age<2){
-    issue(g,{kind:'train',type:'age',id:tc.id},pid)
+    // Take the Summit Dojo so passive timber income doesn't mask costs.
+    issue(g,{kind:'train',type:'age',id:tc.id,branch:1},pid)
     advance(g,TYPES.age.time)
   }
   for(let y=-6;y<=6;y++)for(let x=-6;x<=6;x++){

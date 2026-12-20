@@ -52,7 +52,7 @@ function measure(label, make, ticks, runs) {
       if (i % 10 === 9) sampleMemory()
     }
     final = population(g)
-    assert.equal(final, g.entities.filter(e => TYPES[e.type].kind === 'unit' && e.hp > 0).length)
+    assert.equal(final, g.entities.filter(e => TYPES[e.type].kind === 'unit' && e.hp > 0).length + Object.keys(g.sheltered).length)
     if (!g.players[0].bot) {
       assert.ok(final < initial, 'Expected combat casualties')
       // The same starting position and orders must produce the same survivors.

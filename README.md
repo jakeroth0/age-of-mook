@@ -4,7 +4,37 @@ This snapshot contains two playable editions. The Windows game runs natively in
 Rust and includes skirmishes against computer opponents. For six human players
 on a local network, use the desktop ZIP edition and its Node.js host.
 
-## What's new in 0.3.0
+## Harvest & Siege · 0.4.0
+
+Select **Open victory** to add two ways to win. Keep three relics in
+allied storage for two minutes or defend an Age IV Monument for two
+minutes. Destroying the last opposing Town Center still wins either mode.
+Both downloads use these rules. The public online service is separate.
+
+- **Build a town.** Mine stone and hunt deer near your starting position.
+  One villager can work each renewable farm. Drag wooden or stone
+  walls across open ground, then put gates in finished sections. Allies
+  can cross. Villagers shelter inside the Town Center, up to seven at a time.
+- **Choose a path.** Press T in Windows or B in the browser. Each age
+  transition offers two permanent clan bonuses. A choice also unlocks
+  one project at a specific building. Salmon can advance through Chorus
+  Hall to unlock Perfect pitch at the Archery Range, or Corn Mill to
+  unlock Second planting at the Mill. Age choices use the Town Center
+  queue. They do not require separate construction.
+- **Build an army.** Field armored Guards and battering rams in Age II,
+  then train Crossbows to counter Guards and cavalry in Age III. Pair
+  Veteran and Elite training with weapons and armor at the Blacksmith.
+  University research unlocks in Age IV. The standard 25% military attack
+  and 50% trade bonuses apply from Age III onward.
+- **Play with friends.** Use a new LAN room. Finish older rooms in their
+  original version. A match replay depends on the same simulation and map
+  rules across every player and the host.
+
+The shared balance table in `public/game/paths.js` defines 22 common and
+36 path-specific research options across the six clans. Regenerate
+`native/src/paths.rs` with `node scripts/paths.mjs` after editing it.
+
+## Animation and color
 
 Both editions use the new unit poses, team-colored buildings and resources.
 Spearmen lunge, riders lower their lances, archers loose visible volleys and
@@ -40,17 +70,10 @@ The small clan emblems keep their own designs. Set colors in
 Windows renderer stores just the pixels affected by each color change.
 Run the headless check below to compare all six armies in armies.ppm.
 
-## Open the source bundle
+## Open the source
 
-With Git installed, run these commands in the directory containing the bundle.
-If you already have a checkout, skip to the build you want.
-
-~~~powershell
-git clone Age-of-Mook.bundle Age-of-Mook
-cd Age-of-Mook
-~~~
-
-Run the following commands from the repository root.
+Extract the source archive and open the Age-of-Mook folder, or use your
+checkout. Run the following commands from the repository root.
 
 ## Native Windows game
 
@@ -78,9 +101,9 @@ cargo run --locked --offline --manifest-path native/Cargo.toml -- --check
 
 ## Record gameplay
 
-The native executable can run nine deterministic six-second scenarios.
+The native executable can run sixteen deterministic six-second scenarios.
 The starting positions, commands and camera paths are staged. Construction,
-combat and clan powers use the regular game simulation. The build and battle
+combat and clan powers use the regular game simulation. The build, battle, shelter and plans
 shots retain the HUD. Other takes use a clean spectator view. The recorder
 writes silent RGB24 video to standard output at 1280 × 720 and 30 fps.
 On Linux, after the release build above, use FFmpeg to encode a take.
@@ -89,7 +112,8 @@ On Linux, after the release build above, use FFmpeg to encode a take.
 ./native/target/release/age-of-mook --capture charge | ffmpeg -v warning -f rawvideo -pix_fmt rgb24 -s 1280x720 -framerate 30 -i pipe:0 -c:v libx264 -pix_fmt yuv420p charge.mp4
 ~~~
 
-The shot names are `village`, `build`, `relic`, `march`, `charge`, `clash`,
+The new takes are `fields`, `woods`, `plans`, `gatehouse`, `shelter`, `breach`
+and `crown`. Also available are `village`, `build`, `relic`, `march`, `charge`, `clash`,
 `battle`, `siege` and `finale`. Use `--still siege 85` to output a single
 raw frame. Frame numbers run from 0 to 179. The gameplay trailer adds
 a separate score, sound effects and an end title in editing.

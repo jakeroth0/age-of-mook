@@ -64,6 +64,7 @@ dialog:has(.sparring){width:min(96vw,730px);max-height:95dvh;padding:24px 30px}
   .sparring footer button{padding:8px 10px;font-size:.84rem;gap:4px}
 }
 @media(max-width:510px){
+  .spar-ages button{padding-inline:7px;flex:1;white-space:nowrap;font-size:.83rem}
   .spar-caption{flex-wrap:wrap;gap:2px}
   .spar-caption small{width:100%;font-size:.69rem;letter-spacing:.075em}
   .spar-caption span{font-size:.77rem}
@@ -78,7 +79,7 @@ dialog:has(.sparring){width:min(96vw,730px);max-height:95dvh;padding:24px 30px}
   .sparring footer button svg{display:none}
   .spar-card{padding:8px}
   .spar-pick select{font-size:.87rem}
-  .spar-ages button{padding-inline:10px}
+  .spar-ages button{padding-inline:3px}
 }
 @media(max-height:660px) and (min-width:681px){
   dialog:has(.sparring){padding-block:14px}

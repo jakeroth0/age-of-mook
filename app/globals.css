@@ -726,3 +726,84 @@ dialog:has(.book){width:min(94vw,810px);max-height:94dvh;padding:24px 28px 25px}
   .dye-samples{grid-column:1/-1;justify-content:space-between}
   .army-swatch{width:clamp(32px,9vw,40px);height:40px}
 }
+
+/* Clan council */
+dialog:has(.tt-tree){width:min(96vw,940px);max-height:94dvh;padding:26px 30px 24px;background:radial-gradient(ellipse at 24% 0%,#233f51,transparent 65%),#0a1723}
+.tt-tree{position:relative}
+.tt-tree .book-title{margin-right:32px}
+.tt-tree .book-title h2{text-align:left;margin:0}
+.tt-tree .book-title small{color:var(--gold)}
+.tt-money,.tt-price,.tt-choice b,.tt-nav,.tt-heading{display:flex;align-items:center;gap:9px}
+.tt-money{position:absolute;top:15px;right:42px;color:#fff0c1;font-weight:600;gap:15px;font-variant-numeric:tabular-nums}
+.tt-money svg,.tt-price svg{vertical-align:-3px;height:16px;width:16px;margin-right:4px;color:var(--gold)}
+.tt-nav{margin:18px 0 20px;gap:0;border-bottom:1px solid var(--line)}
+.tt-nav button{flex:1;font-weight:600;padding:10px 4px;color:var(--muted)}
+.tt-tree button[aria-pressed=true],.tt-tree button:enabled:hover{background:#eac67814;color:var(--gold)}
+.tt-nav button[aria-pressed=true]{box-shadow:0 2px var(--gold)}
+.tt-ages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tt-era{background:#060e1738;padding:16px;border:1px solid #acbbcc33;position:relative}
+.tt-era.tt-focus{border-color:#e1b9689c;background:linear-gradient(#976f2926,transparent 85%)}
+.tt-era-head{display:flex;align-items:center;justify-content:space-between;flex-direction:row-reverse;gap:6px}
+.tt-era-head h3{font-size:1.26rem}
+.tt-era small,.tt-choice small,.tt-buildings small{color:#b8cbdb;letter-spacing:.01em;font:500 .79rem 'DM Sans',sans-serif;text-transform:none}
+.tt-focus .tt-era-head small{color:var(--gold)}
+.tt-price{font-size:.86rem;flex-wrap:wrap;gap:8px;margin:6px 0 13px}
+.tt-price .tt-low{color:#ffb198}
+.tt-or{text-align:center;font-size:.83rem;color:#d0bd98;margin:4px auto;line-height:1.3}
+.tt-choice{display:flex;width:100%;padding:12px;gap:4px;flex-direction:column;align-items:stretch;justify-content:flex-start;border:1px solid #92a5b34a;background:#263b4d73;text-align:left}
+.tt-choice b{color:var(--ivory);font-size:1rem;font-weight:700}
+.tt-choice b svg{width:18px;height:18px;color:#dfbd77}
+.tt-choice>span{font-size:.89rem;color:#c7d6e0;line-height:1.4}
+.tt-choice small{margin-top:auto;padding-top:4px}
+.tt-choice:disabled{opacity:.75}
+.tt-tree .tt-choice.tt-picked{opacity:1;border-color:#8fb09c;background:#48775842}
+.tt-tree .tt-picked small{color:#a3e4b6}
+.tt-choice:enabled{border-color:var(--brass);background:linear-gradient(145deg,#3a3d39,#282c2b)}
+.tt-choice:enabled small{color:var(--gold);font-weight:700}
+.tt-choice .tt-price{margin:3px 0}
+.tt-era p,.tt-tree .tt-hint,.tt-foot,.tt-heading p{color:#b8c8d3;font-size:.87rem;line-height:1.45}
+.tt-era p{margin:14px 0 0}
+.tt-tree .tt-hint{margin-top:15px;text-align:center}
+.tt-foot{text-align:center;color:#c7ae78;margin-top:12px;font-size:.8rem}
+.tt-columns{display:grid;grid-template-columns:184px minmax(0,1fr);gap:22px}
+.tt-schools{display:flex;flex-direction:column;align-items:stretch}
+.tt-schools button{justify-content:space-between;padding:9px 8px;border-bottom:1px solid #a0b0cc20;font-size:.91rem}
+.tt-schools button span{font-size:.81rem;color:#cfbf9d}
+.tt-heading{margin-bottom:12px}
+.tt-heading canvas{width:85px;height:66px}
+.tt-heading p{margin:2px 0 0}
+.tt-techs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tt-buildings{display:grid;grid-template-columns:76px 1fr;border-bottom:1px solid var(--line);margin-top:8px;padding-bottom:8px}
+.tt-buildings h3{font-size:1rem;padding-top:17px}
+.tt-buildings>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:4px}
+.tt-buildings button{flex-direction:column;gap:2px;padding:4px;font-size:.84rem}
+.tt-buildings button:disabled{opacity:.92}
+.tt-buildings button b{color:#f9f1db}
+.tt-buildings button canvas{width:82px;height:64px}
+@media(max-width:850px){
+  .tt-techs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tt-era{padding:11px}
+  .tt-ages{gap:7px}
+  .tt-ages .tt-choice b{font-size:.92rem}
+  .tt-ages .tt-choice{padding:9px}
+}
+@media(max-width:730px){
+  dialog:has(.tt-tree){padding:18px 14px}
+  .tt-money{position:static;margin:12px 0 0;font-size:.86rem}
+  .tt-nav{margin:8px 0 12px;font-size:.92rem}
+  .tt-ages,.tt-columns{grid-template-columns:1fr}
+  .tt-schools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
+  .tt-schools button{font-size:.84rem;padding:6px}
+  .tt-techs .tt-choice{padding:8px}
+  .tt-techs .tt-choice b{font-size:.84rem}
+  .tt-buildings{display:block}
+  .tt-buildings h3{padding:5px}
+}
+.tt-choice .tt-unlock{font-size:.81rem;color:#dfbf82;line-height:1.28}
+.tt-choice .tt-unlock svg{width:13px;height:13px;vertical-align:-2px;margin-right:3px}
+.win-options{display:flex;justify-content:center;gap:12px;align-items:center;margin:10px auto 0;font-size:.87rem;line-height:1.35;color:#ccd7df;text-align:left}
+.win-options label{display:flex;align-items:center;gap:8px;color:var(--ivory);font-weight:700;cursor:pointer;white-space:nowrap}
+.win-options input{margin:0;width:16px;height:16px;accent-color:var(--gold)}
+.win-options svg{width:17px;color:var(--gold)}
+.win-options:has(:checked) label{color:var(--gold)}
+@media(max-width:700px){.win-options{flex-wrap:wrap;text-align:center;gap:4px}.win-options span{font-size:.81rem}}
