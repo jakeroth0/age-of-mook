@@ -1,0 +1,55 @@
+name: Publish verified Windows 0.5.0
+on:
+  push:
+    branches: ['release/windows-0.5.0']
+    paths: ['.github/workflows/windows-050.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.repository == 'jakeroth0/age-of-mook'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the tested source
+        uses: actions/checkout@v4
+        with:
+          ref: fe558450ab20b1169e40d761e253a8609310478c
+          persist-credentials: false
+      - name: Reproduce the tested ZIP with the original DOS timestamp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version='node-v24.24.0-win-x64'
+          $archive='Age-of-Mook-0.5.0-Windows-x64.zip'
+          $expected='ecd95084577f4158dddf0cbfbbeafb8013089e0c60b1c614fc66924366fa2dc0'
+          Invoke-WebRequest "https://nodejs.org/dist/v24.24.0/$version.zip" -OutFile node.zip
+          if ((Get-FileHash node.zip).Hash -ne '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc') { throw 'Unexpected runtime' }
+          Expand-Archive node.zip -DestinationPath .
+          $runtime=(Resolve-Path $version).Path
+          $env:Path="$runtime;$env:Path"
+          & "$runtime/npm.cmd" ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) {throw 'Dependency installation failed'}
+          $source=[IO.File]::ReadAllText((Resolve-Path 'scripts/bundle-lan.mjs').Path)
+          $fixed=$source.Replace('const now=new Date()', "const now=new Date('2026-12-20T08:59:30')")
+          [IO.File]::WriteAllText((Join-Path $PWD 'scripts/build-050.mjs'),$fixed)
+          & "$runtime/node.exe" scripts/build-050.mjs $archive --windows-runtime $runtime
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $archive).Hash -ne $expected) { throw 'Archive differs from tested release' }
+          'Verified byte-for-byte reproduction'
+      - name: Attach the verified build to the existing draft and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $api='https://api.github.com/repos/jakeroth0/age-of-mook/releases/490076417'
+          $headers=@{Authorization="Bearer $env:GH_TOKEN";Accept='application/vnd.github+json'}
+          $r=Invoke-RestMethod $api -Headers $headers
+          if (!$r.draft -or $r.tag_name -ne 'v0.5.0' -or $r.assets.Count -ne 0) { throw 'Release changed' }
+          $zip='Age-of-Mook-0.5.0-Windows-x64.zip'
+          $expected='ecd95084577f4158dddf0cbfbbeafb8013089e0c60b1c614fc66924366fa2dc0'
+          if ((Get-FileHash $zip).Hash -ne $expected) { throw 'Local checksum mismatch' }
+          $asset=Invoke-RestMethod "https://uploads.github.com/repos/jakeroth0/age-of-mook/releases/490076417/assets?name=$zip" -Method Post -Headers $headers -InFile $zip -ContentType 'application/zip'
+          if ($asset.state -ne 'uploaded' -or $asset.digest -ne "sha256:$expected") { throw 'Uploaded checksum mismatch' }
+          $body=@{draft=$false;target_commitish='fe558450ab20b1169e40d761e253a8609310478c';make_latest='true'} | ConvertTo-Json
+          (Invoke-RestMethod $api -Method Patch -Headers $headers -ContentType 'application/json' -Body $body).html_url
