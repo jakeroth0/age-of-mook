@@ -23,7 +23,7 @@ impl App {
             .filter(|e| e.p == self.me && e.kind == Mill && e.hp > 0)
             .map_or(raw, |e| (e.x, e.y))
     }
-    fn site_in_sight(&self, (x, y): (f32, f32)) -> bool {
+    pub(super) fn site_in_sight(&self, (x, y): (f32, f32)) -> bool {
         [-1, 0, 1].iter().all(|dx| {
             [-1, 0, 1].iter().all(|dy| {
                 let (u, v) = (x.floor() as i32 + dx, y.floor() as i32 + dy);
@@ -38,14 +38,9 @@ impl App {
             .farm_site(self.me, target.0, target.1)
             .filter(|&p| self.site_in_sight(p))
     }
-    pub(super) fn farm_ghost(&self, c: &mut Canvas, hover: Option<u32>) {
-        let raw = self.unproject(self.pos);
-        let pt = self.farm_target(raw, hover);
-        let ok = self.farm_preview(pt);
-        let (u, v) = ok.unwrap_or((raw.0.floor() + 0.5, raw.1.floor() + 0.5));
-        let at = self.project_f32(u, v);
-        c.scenery(933, at, self.zoom, 1., if ok.is_some() { 172 } else { 82 });
-        boundary(c, at, self.zoom, if ok.is_some() { 0xd4ff9a } else { RED });
+    pub(super) fn farm_ghost(&self, c: &mut Canvas, at: (f32, f32), ok: bool) {
+        c.scenery(933, at, self.zoom, 1., if ok { 172 } else { 82 });
+        boundary(c, at, self.zoom, if ok { 0xd4ff9a } else { RED });
     }
     pub(super) fn farmland(&self, c: &mut Canvas, clean: bool, hover: Option<u32>) {
         let z = self.zoom;

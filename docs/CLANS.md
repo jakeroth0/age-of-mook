@@ -41,7 +41,7 @@ A Florida developer from a military family, Burd scripts his fishing routes and 
 
 A Chicago Bears fan runs a Chicago-to-Philly snack ring. His agents find the buttered noodles. The Pride Guard leads the parade while the caravan leaves with everyone’s dinner.
 
-- **Play.** Snack Thief turns successful raids into food. Cluster buildings around the Town Center for faster production. Send a Field Agent ahead of the camelCase riders, then hit a tight formation with Bear Blitz. Prism Bow and Cookie Maw cover the raid.
+- **Play.** Snack Thief turns successful raids into food. Use the preview ring around the Town Center. Finish three buildings within 12 tiles to speed up production and research by 10%, or six for 20%. Walls and gates do not count. Send a Field Agent ahead of the camelCase riders, then hit a tight formation with Bear Blitz. Prism Bow and Cookie Maw cover the raid.
 - **Look and sound.** Keep the striped rainbow crest, noodle shop sign and chocolate chip siege rounds. Whistles and cheering announce the tackle. A cookie lands with a crunch.
 
 ## Mook Salmon
@@ -50,7 +50,7 @@ A Chicago Bears fan runs a Chicago-to-Philly snack ring. His agents find the but
 
 The bard loads a piano, a collection of tiny beasts and a bag of plain tortilla chips onto his donkey. When the contacts come out and the glasses go on, game night lasts until sunrise.
 
-- **Play.** Plain Chips cuts unit costs by 15%. A mill costs 35 wood. At Age II, Glasses On extends Piano Bard range and turns a Chipkin into a hardier Chipking. Drop Chip Chord across a wide enemy line.
+- **Play.** Plain Chips cuts unit costs by 15%. A mill costs 35 wood. Hover over a recruitment button to see the savings after rounding. At Age II, Glasses On extends Piano Bard range and turns a Chipkin into a hardier Chipking. Drop Chip Chord across a wide enemy line.
 - **Look and sound.** A chip sits over piano keys on the Town Center banner. Each bow shot contributes a note, the glasses change gets a chime and the power resolves in a piano chord.
 
 ## Mook Husky
@@ -59,7 +59,7 @@ The bard loads a piano, a collection of tiny beasts and a bag of plain tortilla 
 
 A camera, climbing rope and a deck of spells share one backpack. At camp, Husky’s mages enchant spare CDs and barter peanuts with trail creatures.
 
-- **Play.** Each mill adds eight population slots. The Town Center’s reach grows with each age. Blind defenders with Camera Flash, send a Crag Pike against the building and bring up a Trail Beast. Peanut Ammo strengthens the Camp Mage and Rockfall.
+- **Play.** Each mill adds eight population slots. Select the Town Center to check its defensive ring. Its reach grows from 6.5 tiles in Age I to 9.5 in Age IV. Blind defenders with Camera Flash, send a Crag Pike against the building and bring up a Trail Beast. Peanut Ammo strengthens the Camp Mage and Rockfall.
 - **Look and sound.** A glint in a diamond marks the Town Center. Look for the campsite, climbing line, spinning disc and tiny peanut ahead of the boulder. The shutter clicks before the magical shimmer.
 
 ## Mook Josh
@@ -68,7 +68,7 @@ A camera, climbing rope and a deck of spells share one backpack. At camp, Husky�
 
 A Hokie civil engineer with a Cavalier at home draws up hill forts on a gaming laptop. His black-and-gold fellowship eats organic and travels to the clop of coconut shells. Tony, the tiny terrier, gives the orders.
 
-- **Play.** Civil Engineering makes building 25% faster. Put houses behind long-range towers for steady Man Cakes. Scout with Tony, send in the Tony Pack and use Coconut Charge to heal and hasten your own units. The Engineer, Vale Guard, Glen Ranger and Crag Titan hold the line.
+- **Play.** Civil Engineering makes building 25% faster. Preview a Watchtower to see its 8.5-tile reach. Put houses behind the towers for steady Man Cakes. Scout with Tony, send in the Tony Pack and use Coconut Charge to heal and hasten your own units. The Engineer, Vale Guard, Glen Ranger and Crag Titan hold the line.
 - **Look and sound.** Rival school streamers flank a golden arch on the Town Center. Houses have gardens and the workshop has a laptop. Listen for Tony’s double yip over the coconut hoofbeats.
 
 ## Four ages, three choices

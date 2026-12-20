@@ -12,6 +12,9 @@ mod farms;
 mod frontier;
 #[path = "sim/objectives.rs"]
 mod objectives;
+#[path = "sim/orders.rs"]
+mod orders;
+pub use orders::Waypoint;
 #[path = "sim/research.rs"]
 mod research;
 #[path = "sim/specialists.rs"]
@@ -116,6 +119,8 @@ pub struct Entity {
     pub auto_left: u32,
     auto_bonus: u32,
     action: Action,
+    pending: std::collections::VecDeque<Action>,
+    rally: Option<Waypoint>,
     foe: Option<u32>,
     delay: u32,
     haste: u32,
@@ -229,13 +234,13 @@ impl Kind {
             _ => 1,
         }
     }
-    fn barrier(self) -> bool {
+    pub(crate) fn barrier(self) -> bool {
         matches!(self, Palisade | Gate | Wall | StoneGate)
     }
-    fn resource(self) -> bool {
+    pub(crate) fn resource(self) -> bool {
         matches!(self, Food | Wood | Gold | Deer | Stone)
     }
-    fn radius(self) -> f32 {
+    pub(crate) fn radius(self) -> f32 {
         match self {
             Worker | Spear | Archer | Monk => 0.3,
             Scout | Rider | Trader => 0.4,
@@ -248,7 +253,7 @@ impl Kind {
             _ => 0.55,
         }
     }
-    fn material(self) -> Option<Kind> {
+    pub(crate) fn material(self) -> Option<Kind> {
         match self {
             Mill => Some(Food),
             Lumber => Some(Wood),
@@ -256,7 +261,7 @@ impl Kind {
             _ => None,
         }
     }
-    fn harvest(self) -> Kind {
+    pub(crate) fn harvest(self) -> Kind {
         match self {
             Deer | Farm => Food,
             Stone => Gold,
@@ -291,7 +296,7 @@ impl Kind {
             _ => 0,
         }
     }
-    fn school_ticks(self) -> u32 {
+    pub(crate) fn school_ticks(self) -> u32 {
         match self {
             Archer => 500,
             Rider => 650,
@@ -582,6 +587,8 @@ impl Game {
             auto_left: Spear.school_ticks(),
             auto_bonus: 0,
             action: Action::Idle,
+            pending: std::collections::VecDeque::new(),
+            rally: None,
             foe: None,
             delay: 0,
             haste: 0,
@@ -658,6 +665,7 @@ impl Game {
             .get(id as usize)
             .is_some_and(|e| e.hp > 0 && !e.sheltered)
     }
+    #[cfg(test)]
     pub fn order(
         &mut self,
         ids: &[u32],
@@ -671,7 +679,9 @@ impl Game {
     pub fn stop(&mut self, ids: &[u32]) -> Outcome {
         for &id in ids {
             if self.owned(self.human, id as usize) {
-                self.entities[id as usize].assign(Action::Idle);
+                let e = &mut self.entities[id as usize];
+                e.rally = None;
+                e.schedule(Action::Idle, false);
             }
         }
         Ok(())
@@ -685,6 +695,17 @@ impl Game {
         target: Option<u32>,
         attack_move: bool,
     ) -> Outcome {
+        self.schedule_units(p, ids, (x, y), target, attack_move, false)
+    }
+    fn schedule_units(
+        &mut self,
+        p: usize,
+        ids: &[u32],
+        (x, y): (f32, f32),
+        target: Option<u32>,
+        attack_move: bool,
+        shift: bool,
+    ) -> Outcome {
         if !valid(x, y) {
             return Err("Choose a point inside the map");
         }
@@ -694,8 +715,15 @@ impl Game {
         if let Some(t) = target {
             let b = &self.entities[t as usize];
             if b.kind == Farm && b.p == p {
-                return self.assign_farm(p, ids, t);
+                return self.assign_farm(p, ids, t, shift);
             }
+        }
+        if shift
+            && ids
+                .iter()
+                .any(|&id| self.owned(p, id as usize) && self.entities[id as usize].queue_full())
+        {
+            return Err("Order queue full");
         }
         let mut assigned = 0;
         let cols = (ids.len() as f32).sqrt().ceil().max(1.) as usize;
@@ -732,7 +760,11 @@ impl Game {
                     {
                         Action::Build(t)
                     }
-                    (Monk, Relic) if !e.carrying => Action::Collect(t),
+                    (Monk, Relic)
+                        if !e.carrying || shift && matches!(e.action, Action::Deposit(_)) =>
+                    {
+                        Action::Collect(t)
+                    }
                     (Monk, Monastery | Keep) if e.carrying && b.p == p && b.progress >= 1. => {
                         Action::Deposit(t)
                     }
@@ -765,7 +797,7 @@ impl Game {
                     _ => None,
                 };
             }
-            self.entities[i].assign(action);
+            self.entities[i].schedule(action, shift);
             assigned += 1;
         }
         if assigned == 0 {
@@ -856,6 +888,9 @@ impl Game {
                 }
                 _ => self.work(i),
             }
+            if !self.entities[i].pending.is_empty() {
+                self.advance_orders(i);
+            }
         }
         self.separate();
         self.check_win();
@@ -900,7 +935,7 @@ impl Entity {
         matches!(self.action, Action::Gather(_) | Action::Build(_))
     }
 
-    fn dist2(&self, x: f32, y: f32) -> f32 {
+    pub(crate) fn dist2(&self, x: f32, y: f32) -> f32 {
         sqdist(self.x, self.y, x, y)
     }
     fn assign(&mut self, action: Action) {

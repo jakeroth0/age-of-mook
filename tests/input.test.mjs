@@ -62,7 +62,7 @@ function fixture(){
     useOrder:order=>{calls.push(order);if(order==='defend')grid='g'},zoom:factor=>cam.zoom*=factor,
     product:(type,batch)=>products.push([type,batch]),clearMode,mode:()=>mode,
     setGrid:v=>{grid=v},grid:()=>grid,latest:()=>last,
-    ...Object.fromEntries(['fieldMap','powerMode','menu','help','startView','resume','editBindings','cancelTrain','follow']
+    ...Object.fromEntries(['fieldMap','powerMode','menu','help','startView','resume','editBindings','cancelTrain','follow','raid','production']
       .map(name=>[name,()=>calls.push(name)]))
   })
   const press=(label,extra)=>{const e=key(label,extra);handle(e);return e.defaultPrevented}
@@ -81,7 +81,7 @@ test('all default bindings use exact modifiers, physical keys and the Meta equiv
     assert.equal(actionFor(key(label,{key:'other'})),id)
     assert.equal(actionFor(key(label.replace('Ctrl','Meta'))),id)
     assert.equal(actionFor(key(label,{repeat:true})),null)
-    assert.equal(actionFor(key(label,{altKey:true})),null)
+    assert.equal(actionFor(key(label,{altKey:true})),id==='patrol'?'production':null)
   }
   for(const label of ['Escape','Tab','Enter','ArrowLeft','Q','Shift+W','E','Alt+1'])assert.equal(actionFor(key(label)),null)
 })
@@ -418,4 +418,28 @@ test('F trains the paid specialist for a single building type and leaves schools
   b.choose(21);b.press('F')
   b.press('F1');b.press('F')
   assert.deepEqual(b.products,[['guard',false],['crossbow',true],['ram',false]])
+})
+
+
+test('raid and production shortcuts keep patrol and stone mining commands distinct',()=>{
+  const a=fixture()
+  a.choose(9)
+  assert.equal(binding('production'),'Alt+P')
+  assert.equal(binding('raid'),'J')
+  assert.equal(a.press('Alt+P'),true)
+  assert.equal(a.press('J'),true)
+  a.press('P')
+  assert.deepEqual(a.calls,['production','raid','patrol'])
+  assert.equal(actionFor(key('Ctrl+J')),'stone')
+  assert.deepEqual(a.ids(),[9])
+})
+
+test('new notification shortcuts leave older saved player bindings intact',async()=>{
+  storage.set('aom.bindings.v1',JSON.stringify({army:'Alt+P',town:'J'}))
+  const saved=await import('../public/game/keymap.js?old-j-p')
+  assert.equal(saved.actionFor(key('J')),'town')
+  assert.equal(saved.actionFor(key('Alt+P')),'army')
+  assert.equal(saved.binding('production'),'Unbound')
+  assert.equal(saved.binding('raid'),'Unbound')
+  storage.clear()
 })

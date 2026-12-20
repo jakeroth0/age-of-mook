@@ -163,6 +163,7 @@ impl Barriers {
 }
 
 impl Game {
+    #[cfg(test)]
     pub fn wall_line(
         &mut self,
         ids: &[u32],
@@ -171,6 +172,16 @@ impl Game {
         y: f32,
         x2: f32,
         y2: f32,
+    ) -> Outcome {
+        self.wall_with_shift(ids, kind, (x, y), (x2, y2), false)
+    }
+    pub fn wall_with_shift(
+        &mut self,
+        ids: &[u32],
+        kind: Kind,
+        (x, y): Point,
+        (x2, y2): Point,
+        shift: bool,
     ) -> Outcome {
         if !matches!(kind, Palisade | Wall) {
             return Err("Choose a wall or palisade");
@@ -198,6 +209,14 @@ impl Game {
         if !tiles.iter().all(|&(a, b)| self.free_site(kind, a, b, None)) {
             return Err("Clear the entire wall line first");
         }
+        if shift
+            && ids.iter().any(|&id| {
+                let n = id as usize;
+                self.owned(p, n) && self.entities[n].kind == Worker && self.entities[n].queue_full()
+            })
+        {
+            return Err("Order queue full");
+        }
         // Validate the entire line before paying. A failed drag spends nothing.
         let count = tiles.len() as i32;
         let stone = stone_cost(kind) * count;
@@ -214,7 +233,7 @@ impl Game {
         }
         for &id in ids {
             if self.owned(p, id as usize) && self.entities[id as usize].kind == Worker {
-                self.entities[id as usize].assign(Action::Build(first.unwrap()));
+                self.entities[id as usize].schedule(Action::Build(first.unwrap()), shift);
             }
         }
         Ok(())
@@ -249,7 +268,7 @@ impl Game {
         for &id in ids {
             let n = id as usize;
             if self.owned(p, n) && self.entities[n].kind == Worker {
-                self.entities[n].assign(Action::Build(tc as u32));
+                self.entities[n].schedule(Action::Build(tc as u32), false);
                 assigned = true;
             }
         }

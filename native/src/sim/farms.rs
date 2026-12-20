@@ -51,7 +51,7 @@ impl Game {
     }
 
     // A worker reserves the plot as soon as the order is given. Deriving the
-    // reservation from the current action releases it even on death or stop.
+    // reservation from current and queued actions releases it on death or stop.
     fn farmer(&self, id: u32) -> Option<u32> {
         let b = self.entities.get(id as usize)?;
         if b.hp <= 0 || b.kind != Farm {
@@ -64,7 +64,9 @@ impl Game {
                     && !w.sheltered
                     && w.p == b.p
                     && w.kind == Worker
-                    && matches!(w.action, Action::Gather(n) | Action::Build(n) if n == id)
+                    && std::iter::once(&w.action)
+                        .chain(&w.pending)
+                        .any(|&a| matches!(a, Action::Gather(n) | Action::Build(n) if n == id))
             })
             .map(|w| w.id)
     }
@@ -75,12 +77,13 @@ impl Game {
 
     // Assign just one of the selected villagers, leaving other jobs intact.
     // Repeated orders while a group is selected therefore spread workers out.
-    pub(super) fn choose_farmer(
+    pub(crate) fn choose_farmer(
         &self,
         p: usize,
         ids: &[u32],
         x: f32,
         y: f32,
+        shift: bool,
     ) -> Result<usize, &'static str> {
         let rank = |w: &Entity| match w.action {
             Action::Idle => 0,
@@ -96,18 +99,28 @@ impl Game {
             Action::Build(_) => 2,
             _ => 1,
         };
+        let priority = |w: &Entity| {
+            if shift {
+                w.pending.len() * 5 + rank(w)
+            } else {
+                rank(w)
+            }
+        };
         let worker = ids
             .iter()
             .filter_map(|&id| self.entities.get(id as usize))
             .filter(|w| w.kind == Worker && self.owned(p, w.id as usize))
             .min_by(|a, b| {
-                rank(a)
-                    .cmp(&rank(b))
+                priority(a)
+                    .cmp(&priority(b))
                     .then_with(|| a.dist2(x, y).total_cmp(&b.dist2(x, y)))
                     .then(a.id.cmp(&b.id))
             })
             .ok_or("Select a villager first")?;
-        if rank(worker) == 4 {
+        if shift && worker.queue_full() {
+            return Err("Order queue full");
+        }
+        if !shift && rank(worker) == 4 {
             return Err("Select another villager or finish the current farm");
         }
         Ok(worker.id as usize)
@@ -117,7 +130,7 @@ impl Game {
         self.farmer(site).is_none_or(|id| id == worker)
     }
 
-    pub(super) fn assign_farm(&mut self, p: usize, ids: &[u32], id: u32) -> Outcome {
+    pub(super) fn assign_farm(&mut self, p: usize, ids: &[u32], id: u32, shift: bool) -> Outcome {
         if !self.owned(p, id as usize) {
             return Err("Choose an active farm of your own");
         }
@@ -126,16 +139,20 @@ impl Game {
             if !ids.contains(&owner) {
                 return Err("Farm occupied. Build another farm");
             }
+            if shift {
+                // This worker is already due at this site.
+                return Ok(());
+            }
             owner as usize
         } else {
-            self.choose_farmer(p, ids, b.x, b.y)?
+            self.choose_farmer(p, ids, b.x, b.y, shift)?
         };
         let action = if b.progress < 1. || b.hp < b.max_hp {
             Action::Build(id)
         } else {
             Action::Gather(id)
         };
-        self.entities[worker].assign(action);
+        self.entities[worker].schedule(action, shift);
         Ok(())
     }
 }

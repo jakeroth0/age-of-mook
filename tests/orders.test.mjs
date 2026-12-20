@@ -231,3 +231,22 @@ test('monks can queue two independent relic runs and patrol without attacking',(
   assert.equal(enemy.hp,enemy.maxHp)
   assert.equal(monk.hit,-100)
 })
+
+test('a Shift foundation starts during a lone harvest without skipping a queued waypoint',()=>{
+  const g=match(),worker=get(g,'worker'),ids=[worker.id]
+  const node=g.entities.find(e=>e.type==='gold'&&Math.hypot(e.x-worker.x,e.y-worker.y)<10)
+  const mine=()=>issue(g,{kind:'target',ids,target:node.id})
+  mine()
+  assert.equal(worker.order.kind,'gather')
+  const house={kind:'build',type:'house',x:13.5,y:22.5,ids,append:true}
+  issue(g,house)
+  assert.equal(worker.order.kind,'build')
+  assert.equal(worker.pending.length,0)
+  advance(g,150)
+  assert.equal(get(g,'house').progress,1)
+  mine()
+  issue(g,{kind:'move',ids,x:12,y:23,append:true})
+  issue(g,{...house,x:17.5})
+  assert.equal(worker.order.kind,'gather')
+  assert.deepEqual(worker.pending.map(x=>x.kind),['move','target'])
+})

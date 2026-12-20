@@ -19,25 +19,69 @@ struct ConstructionSite {
     resource: Option<u32>,
     replaces: Option<u32>,
 }
+impl Entity {
+    pub(crate) fn blocks_site(&self, kind: Kind, x: f32, y: f32) -> bool {
+        if self.hp <= 0 || self.sheltered {
+            return false;
+        }
+        if self.kind.unit() {
+            return kind.barrier() && x.floor() == self.x.floor() && y.floor() == self.y.floor();
+        }
+        let d = kind.radius() + self.kind.radius();
+        (x - self.x).abs() < d && (y - self.y).abs() < d
+    }
+}
 impl Game {
+    pub(crate) fn build_requirements(&self, p: usize, kind: Kind) -> Outcome {
+        let age = self.players[p].age;
+        if age < kind.min_age() {
+            return Err(match kind.min_age() {
+                4 => "Requires Age IV",
+                3 => "Requires Age III",
+                _ => "Requires Age II",
+            });
+        }
+        if kind == Monument {
+            if !self.objectives {
+                return Err("Enable objective victories before starting");
+            }
+            if self.buildings.iter().any(|&id| {
+                let b = &self.entities[id];
+                b.p == p && b.kind == Monument && b.hp > 0
+            }) {
+                return Err("Each clan can build only one Monument");
+            }
+        }
+        if kind == School {
+            if p != 0 {
+                return Err("Only Heron can build Military Schools");
+            }
+            if self
+                .buildings
+                .iter()
+                .filter(|&&n| {
+                    let b = &self.entities[n];
+                    b.p == p && b.hp > 0 && b.kind == School
+                })
+                .count()
+                >= age as usize + 1
+            {
+                return Err("Military School limit for this age");
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn free_site(&self, kind: Kind, xx: f32, yy: f32, skip: Option<u32>) -> bool {
         let radius = kind.radius();
         xx >= radius
             && yy >= radius
             && xx <= BOUNDS - radius
             && yy <= BOUNDS - radius
-            && self.entities.iter().all(|e| {
-                if e.hp <= 0 || e.sheltered || skip == Some(e.id) {
-                    return true;
-                }
-                if e.kind.unit() {
-                    return !kind.barrier()
-                        || xx.floor() != e.x.floor()
-                        || yy.floor() != e.y.floor();
-                }
-                let d = radius + e.kind.radius();
-                (xx - e.x).abs() >= d || (yy - e.y).abs() >= d
-            })
+            && self
+                .entities
+                .iter()
+                .all(|e| skip == Some(e.id) || !e.blocks_site(kind, xx, yy))
     }
     pub(super) fn foundation(
         &mut self,
@@ -59,10 +103,19 @@ impl Game {
     }
     /// The field preview and the construction command share the same gate
     /// replacement and gather-site snapping rules. No world state is changed.
-    pub fn preview_site(&self, kind: Kind, x: f32, y: f32) -> Option<(f32, f32)> {
+    pub(crate) fn preview_foundation(
+        &self,
+        kind: Kind,
+        x: f32,
+        y: f32,
+    ) -> Option<((f32, f32), Option<u32>)> {
         self.placement(self.human, kind, x, y)
             .ok()
-            .map(|site| (site.x, site.y))
+            .map(|site| ((site.x, site.y), site.resource))
+    }
+    #[cfg(test)]
+    pub fn preview_site(&self, kind: Kind, x: f32, y: f32) -> Option<(f32, f32)> {
+        self.preview_foundation(kind, x, y).map(|site| site.0)
     }
     fn placement(
         &self,
@@ -142,6 +195,7 @@ impl Game {
             replaces: replace,
         })
     }
+    #[cfg(test)]
     pub fn build(&mut self, ids: &[u32], kind: Kind, x: f32, y: f32) -> Outcome {
         self.build_for(self.human, ids, kind, x, y)
     }
@@ -152,6 +206,27 @@ impl Game {
         kind: Kind,
         x: f32,
         y: f32,
+    ) -> Outcome {
+        self.schedule_build(p, ids, kind, x, y, false)
+    }
+    pub fn build_with_shift(
+        &mut self,
+        ids: &[u32],
+        kind: Kind,
+        x: f32,
+        y: f32,
+        shift: bool,
+    ) -> Outcome {
+        self.schedule_build(self.human, ids, kind, x, y, shift)
+    }
+    fn schedule_build(
+        &mut self,
+        p: usize,
+        ids: &[u32],
+        kind: Kind,
+        x: f32,
+        y: f32,
+        shift: bool,
     ) -> Outcome {
         if !kind.structure() || kind == Keep || !valid(x, y) {
             return Err("Invalid construction site");
@@ -164,47 +239,15 @@ impl Game {
         if workers.is_empty() {
             return Err("Select a villager first");
         }
-        let age = self.players[p].age;
-        if age < kind.min_age() {
-            return Err(match kind.min_age() {
-                4 => "Requires Age IV",
-                3 => "Requires Age III",
-                _ => "Requires Age II",
-            });
-        }
-        if kind == Monument {
-            if !self.objectives {
-                return Err("Enable objective victories before starting");
-            }
-            if self.buildings.iter().any(|&id| {
-                let b = &self.entities[id];
-                b.p == p && b.kind == Monument && b.hp > 0
-            }) {
-                return Err("Each clan can build only one Monument");
-            }
-        }
-        if kind == School {
-            if p != 0 {
-                return Err("Only Heron can build Military Schools");
-            }
-            if self
-                .buildings
-                .iter()
-                .filter(|&&n| {
-                    let b = &self.entities[n];
-                    b.p == p && b.hp > 0 && b.kind == School
-                })
-                .count()
-                >= age as usize + 1
-            {
-                return Err("Military School limit for this age");
-            }
-        }
+        self.build_requirements(p, kind)?;
         let site = self.placement(p, kind, x, y)?;
         if kind == Farm {
-            let worker = self.choose_farmer(p, ids, site.x, site.y)?;
+            let worker = self.choose_farmer(p, ids, site.x, site.y, shift)?;
             workers.clear();
             workers.push(worker);
+        }
+        if shift && workers.iter().any(|&n| self.entities[n].queue_full()) {
+            return Err("Order queue full");
         }
         if self.players[p].stone < stone_cost(kind) {
             return Err("Not enough stone");
@@ -216,7 +259,7 @@ impl Game {
         }
         let i = self.foundation(p, kind, site.x, site.y, site.resource);
         for n in workers {
-            self.entities[n].assign(Action::Build(i as u32));
+            self.entities[n].schedule(Action::Build(i as u32), shift);
         }
         Ok(())
     }
@@ -361,6 +404,36 @@ impl Game {
         }
         self.enqueue(p, n, e.kind, 120, [50, 0, 25])
     }
+    pub(crate) const DISTRICT_RADIUS: f32 = 12.;
+    pub(crate) const CAMP_RADIUS: f32 = 7.;
+
+    pub(crate) fn district_home(&self, p: usize) -> &Entity {
+        &self.entities[self.players[p].keep]
+    }
+
+    pub(crate) fn district_buildings(&self, p: usize) -> impl Iterator<Item = &Entity> {
+        let keep = self.district_home(p);
+        self.buildings
+            .iter()
+            .map(|&id| &self.entities[id])
+            .filter(move |b| {
+                b.p == p
+                    && b.kind != Keep
+                    && !b.kind.barrier()
+                    && b.progress >= 1.
+                    && b.hp > 0
+                    && keep.dist2(b.x, b.y) <= Self::DISTRICT_RADIUS.powi(2)
+            })
+    }
+
+    pub(crate) fn district_bonus(count: usize) -> u32 {
+        match count {
+            0..=2 => 0,
+            3..=5 => 10,
+            _ => 20,
+        }
+    }
+
     pub(super) fn income(&mut self, p: usize) {
         let player = &mut self.players[p];
         player.cooldown = player.cooldown.saturating_sub(1);
@@ -378,25 +451,8 @@ impl Game {
             0 => player.food += if self.tick % 20 == 0 { 2 } else { 1 },
             1 if player.age >= 2 && self.tick % 50 == 0 => player.gold += 1,
             2 => {
-                let keep = &self.entities[player.keep];
-                let nearby = self
-                    .buildings
-                    .iter()
-                    .filter(|&&i| {
-                        let b = &self.entities[i];
-                        b.p == p
-                            && b.kind != Keep
-                            && !b.kind.barrier()
-                            && b.progress >= 1.
-                            && b.hp > 0
-                            && keep.dist2(b.x, b.y) <= 144.
-                    })
-                    .count();
-                player.bonus = match nearby {
-                    0..=2 => 0,
-                    3..=5 => 10,
-                    _ => 20,
-                };
+                let count = self.district_buildings(p).count();
+                self.players[p].bonus = Self::district_bonus(count);
             }
             5 if self.tick % 20 == 0 => {
                 player.food += self
@@ -506,6 +562,7 @@ impl Game {
         if kind == Trader {
             self.entities[n].site = Some(i as u32);
         }
+        self.follow_rally(i, n);
     }
     fn storage(&self, p: usize, i: usize) -> u32 {
         self.nearest(p, i, Monastery)
@@ -520,7 +577,7 @@ impl Game {
                 && b.hp > 0
                 && b.progress >= 1.
                 && b.kind.material() == Some(kind.harvest())
-                && b.dist2(x, y) <= 49.
+                && b.dist2(x, y) <= Self::CAMP_RADIUS.powi(2)
             {
                 pct = if b.upgraded { 30 } else { 15 };
                 if pct == 30 {
@@ -551,6 +608,7 @@ impl Game {
         let target = &self.entities[j];
         if target.hp <= 0 {
             let next = match action {
+                Action::Gather(_) if !me.pending.is_empty() => Action::Idle,
                 Action::Gather(_) if target.kind != Farm => self
                     .entities
                     .iter()
@@ -680,10 +738,14 @@ impl Game {
                 }
                 let b = &self.entities[j];
                 if b.progress >= 1. && b.hp >= b.max_hp {
-                    let next = if kind == Farm && self.farm_free(id, i as u32) {
-                        Action::Gather(id)
-                    } else if let Some(next) = b.next_site {
+                    // Complete a single dragged wall before moving on. Explicit
+                    // orders take priority over a farm or camp's auto-gather.
+                    let next = if let Some(next) = b.next_site {
                         Action::Build(next)
+                    } else if !self.entities[i].pending.is_empty() {
+                        Action::Idle
+                    } else if kind == Farm && self.farm_free(id, i as u32) {
+                        Action::Gather(id)
                     } else {
                         b.site
                             .filter(|&id| self.alive(id))
@@ -710,7 +772,12 @@ impl Game {
                     let distance = (t.dist2(x, y) / 100.).ceil() as i32;
                     self.players[p].gold += distance * if self.players[p].age >= 3 { 3 } else { 2 };
                 }
-                self.entities[i].assign(Action::Trade(home, partner, !back));
+                let delivered = back && !self.entities[i].pending.is_empty();
+                self.entities[i].assign(if delivered {
+                    Action::Idle
+                } else {
+                    Action::Trade(home, partner, !back)
+                });
             }
             _ => (),
         }

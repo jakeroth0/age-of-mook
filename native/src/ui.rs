@@ -4,12 +4,14 @@ use crate::{
     sound::Sound,
 };
 use Kind::*;
+mod activity;
 #[path = "ui/capture.rs"]
 mod capture;
 mod council;
 mod farms;
 mod field;
 mod heraldry;
+mod trails;
 const AGES: [&str; 4] = ["I", "II", "III", "IV"];
 const NAMES: [&str; 6] = ["Mook Heron", "Burd", "Mooch", "Salmon", "Husky", "Josh"];
 const COLOR_NAMES: [&str; 6] = [
@@ -241,6 +243,7 @@ pub struct App {
     elapsed: f32,
     rate: f32,
     previous: Vec<(f32, f32)>,
+    activity: activity::Activity,
     terrain: field::Ground,
     landmarks: Vec<(f32, f32)>,
     seen: [u8; 6400],
@@ -278,6 +281,7 @@ impl App {
             elapsed: 0.,
             rate: 1.,
             previous: vec![],
+            activity: Default::default(),
             terrain: field::Ground::new(),
             landmarks: vec![],
             seen: [0; 6400],
@@ -297,6 +301,8 @@ impl App {
         }
     }
     fn start(&mut self) {
+        self.activity = Default::default();
+        self.drag = None;
         let units = self.game.units;
         let objectives = self.game.objectives;
         self.game = Game::new(self.me, self.mode);
@@ -564,6 +570,9 @@ impl App {
         }
     }
     pub fn key(&mut self, key: usize) {
+        if self.page == Page::Play && self.activity_key(key) {
+            return;
+        }
         if key == 27 {
             match self.page {
                 Page::Play if self.cursor.is_some() || self.drag.is_some() => {
@@ -671,6 +680,14 @@ impl App {
     }
     pub fn down(&mut self, right: bool) {
         self.drag = None;
+        // Cancel targeting before dispatching minimap or HUD commands.
+        if self.page == Page::Play && right && self.cursor.take().is_some() {
+            self.until = 0.;
+            return;
+        }
+        if self.page == Page::Play && self.activity_click(right) {
+            return;
+        }
         if let Some((_, a)) = self
             .controls
             .iter()
@@ -700,10 +717,6 @@ impl App {
             return;
         }
         if !(60..550).contains(&self.pos.1) {
-            return;
-        }
-        if right && self.cursor.is_some() {
-            self.cursor = None;
             return;
         }
         if !right && matches!(self.cursor, Some(Build(Palisade | Wall))) {
@@ -745,20 +758,33 @@ impl App {
             self.note("Choose a visible location.");
             return;
         }
+        if let Some(Build(k)) = a {
+            if let Some(message) = self.construction_error(k, (x, y), target) {
+                self.cursor = a;
+                self.note(&message);
+                return;
+            }
+        }
         let result = match a {
             Some(Build(Farm)) => {
                 let pt = self.farm_target((x, y), target);
                 if self.farm_preview(pt).is_none() {
                     Err("Choose open, visible ground or a mill with space.")
                 } else {
-                    self.game.build(&self.selected, Farm, pt.0, pt.1)
+                    self.game
+                        .build_with_shift(&self.selected, Farm, pt.0, pt.1, self.held[16])
                 }
             }
             Some(Build(k)) => {
                 let pos = self.build_target(k, (x, y), target);
-                self.game.build(&self.selected, k, pos.0, pos.1)
+                self.game
+                    .build_with_shift(&self.selected, k, pos.0, pos.1, self.held[16])
             }
             None if self.held[16]
+                && self
+                    .selected
+                    .iter()
+                    .any(|&n| self.game.entities[n as usize].kind == Worker)
                 && target
                     .and_then(|id| self.game.entities.get(id as usize))
                     .is_some_and(|e| e.p == self.me && e.kind == Keep) =>
@@ -773,21 +799,22 @@ impl App {
                 if a == Some(Attack) {
                     color = RED
                 };
-                self.game.order(
+                self.game.order_with_shift(
                     &self.selected,
                     x,
                     y,
                     if a.is_some() { None } else { target },
                     a == Some(Attack),
+                    self.held[16],
                 )
             }
         };
         match result {
             Ok(()) => {
-                if a == Some(Build(Farm)) && self.held[16] {
+                if matches!(a, Some(Build(_))) && self.held[16] {
                     self.cursor = a;
                 }
-                let mark = if a == Some(Build(Farm)) {
+                let mark = if matches!(a, Some(Build(_))) {
                     self.game.entities.last().map_or((x, y), |f| (f.x, f.y))
                 } else {
                     (x, y)
@@ -796,6 +823,13 @@ impl App {
                 if a == Some(Power) {
                     self.sound.cue(2)
                 } else {
+                    if a.is_none() && self.selected().is_some_and(|e| e.kind.rallies()) {
+                        self.note(if target == self.selected.first().copied() {
+                            "Rally point cleared."
+                        } else {
+                            "Rally point set. Right-click the building to clear it."
+                        });
+                    }
                     self.voice(if a.is_some() || target.is_some() {
                         2
                     } else {
@@ -831,9 +865,12 @@ impl App {
                 self.note("Keep every wall section in sight.");
                 return;
             }
-            match self.game.wall_line(&self.selected, k, x, y, x2, y2) {
+            match self
+                .game
+                .wall_with_shift(&self.selected, k, (x, y), (x2, y2), self.held[16])
+            {
                 Ok(()) => {
-                    self.cursor = None;
+                    self.cursor = self.held[16].then_some(Build(k));
                     self.voice(2);
                     self.mark = Some((x2, y2, self.elapsed, GOLD));
                 }
@@ -890,7 +927,9 @@ impl App {
             self.previous
                 .extend(self.game.entities.iter().map(|e| (e.x, e.y)));
             let old_age = self.game.players[self.me].age;
+            self.activity_before_step();
             self.game.step();
+            self.activity_after_step();
             let age = self.game.players[self.me].age;
             if age > old_age {
                 self.note(&format!(
@@ -1546,13 +1585,21 @@ impl App {
                     ),
                     (
                         "Right click",
-                        "Move, fight, gather, trade or pick up a relic.",
+                        "Give an order or set a rally point. Shift queues orders.",
                     ),
                     (
                         "W A S D   /   wheel",
                         "Pan and zoom. Click the minimap to jump.",
                     ),
                     ("H   /   F   /   V", "Select home, army or all villagers."),
+                    (
+                        "Period   /   J",
+                        "Find the next idle villager or jump to the latest raid.",
+                    ),
+                    (
+                        "Q",
+                        "View all production. Click a row to jump to its building.",
+                    ),
                     ("X   /   Space", "Attack-move or stop the selected units."),
                     ("1 to 8", "Use the matching action in the lower panel."),
                     (
@@ -1589,7 +1636,7 @@ impl App {
                 .iter()
                 .enumerate()
                 {
-                    let y = 155 + i as i32 * 26;
+                    let y = 151 + i as i32 * 23;
                     c.text(339, y, k, 16, GOLD, 1);
                     c.text(508, y, s, fit(s, 16, 445, 0), PAPER, 0)
                 }
@@ -1980,6 +2027,21 @@ impl App {
                 Tools => [50, 0, 25],
                 _ => [0; 3],
             };
+            let regular = match a {
+                Train(k) | Build(k) => crate::sim::cost(k),
+                Recruit(v) => v.cost(0),
+                _ => cost,
+            };
+            let savings = (me == 3 && !school && regular != cost).then(|| {
+                regular
+                    .iter()
+                    .zip(cost)
+                    .zip(["food", "wood", "gold"])
+                    .filter(|((base, paid), _)| **base > *paid)
+                    .map(|((base, paid), resource)| format!("{} {}", base - paid, resource))
+                    .collect::<Vec<_>>()
+                    .join(" and ")
+            });
             let stone = if let Build(k) = a { stone_cost(k) } else { 0 };
             let min_age = match a {
                 Build(k) => k.min_age(),
@@ -2064,12 +2126,22 @@ impl App {
                 r.1 + 45,
                 &desc,
                 fit(&desc, 14, available, 0),
-                SOFT,
+                if savings.is_some() && !locked {
+                    SEA
+                } else {
+                    SOFT
+                },
                 0,
             );
+            if savings.is_some() && !locked {
+                let tag = if a == Build(Mill) { "-15W" } else { "-15%" };
+                c.rect((r.0 + 6, r.1 + 41, 40, 15), 0x0f3334);
+                c.center(r.0 + 26, r.1 + 53, tag, 12, SEA, 1);
+            }
             if over {
                 self.hint = match a {
                     Build(k) if locked => format!("Advance to Age {} to build a {}.",AGES[min_age as usize-1],label(k)),
+                    Build(k @ (Tower | Castle)) => format!("{}   /   Attack range {} tiles   /   Gold line shows firing distance", label(k), self.game.structure_range(me,k)),
                     Build(Monument) => "Defend a finished Monument for two minutes to win.".into(),
                     Build(Farm) => "One villager per field. Click a mill to fill the next open plot.".into(),
                     Build(Gate|StoneGate) => "Build a friendly crossing on open ground or replace a matching wall segment.".into(),
@@ -2093,6 +2165,9 @@ impl App {
                         label(k)
                     ),
                     _ => text,
+                };
+                if let Some(saving) = savings.filter(|_| !locked) {
+                    self.hint = format!("Plain Chips   /   Save {saving}   /   {}", self.hint);
                 }
             }
             self.controls.push((r, a));
@@ -2118,9 +2193,13 @@ impl App {
         );
         self.button(c, (1038, 670, 106, 34), Army, "F   Army", 0);
         self.button(c, (1156, 670, 106, 34), Focus, "H   Home", 0);
+        self.activity_hud(c);
         let instruction = if self.game.players[self.me].dead {
             "Spectating your allies".into()
-        } else if self.until > self.elapsed {
+        } else if self.until > self.elapsed
+            && self.hint.is_empty()
+            && !matches!(self.cursor, Some(Build(_)))
+        {
             self.tip.clone()
         } else if let Some(a) = self.cursor {
             match a {
@@ -2145,12 +2224,21 @@ impl App {
             }
         } else if !self.hint.is_empty() {
             self.hint.clone()
+        } else if self
+            .selected()
+            .is_some_and(|e| e.p == me && e.kind.rallies() && e.progress >= 1.)
+        {
+            "Right-click to set a rally point     /     Q for production     /     J for raids"
+                .into()
+        } else if self.selected().is_some_and(|e| e.p == me && e.kind.unit()) {
+            "Right-click to order     /     Shift adds a waypoint     /     Period finds idle villagers".into()
         } else {
             "Drag to select     /     Right-click to order     /     WASD to pan     /     F2 for controls".into()
         };
-        let w = Canvas::width(&instruction, 16, 1) + 38;
+        let size = fit(&instruction, 16, W - 60, 1);
+        let w = Canvas::width(&instruction, size, 1) + 38;
         c.shade((640 - w / 2, 508, w, 33), INK, 219);
-        c.center(640, 530, &instruction, 16, PAPER, 1);
+        c.center(640, 530, &instruction, size, PAPER, 1);
     }
 }
 
@@ -2168,6 +2256,20 @@ mod integration {
         app.mouse(x + w / 2, y + h / 2);
         app.down(false);
         app.up();
+    }
+    #[test]
+    fn zoom_keeps_the_armed_foundation_under_the_pointer() {
+        let mut app = App::new();
+        app.key(13);
+        app.cursor = Some(Build(Tower));
+        app.mouse(755, 320);
+        let site = app.unproject(app.pos);
+        for up in [true, true, true, false, false, false] {
+            app.wheel(up);
+            let at = app.unproject(app.pos);
+            assert!((site.0 - at.0).abs() < 0.001 && (site.1 - at.1).abs() < 0.001);
+            assert_eq!(app.cursor, Some(Build(Tower)));
+        }
     }
     #[test]
     fn council_preview_is_safe_and_live_buttons_enqueue_real_jobs() {

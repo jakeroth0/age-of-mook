@@ -197,6 +197,23 @@ impl Game {
             );
         }
     }
+    // Base firing distance for both the world overlay and collision checks.
+    // The combat test adds the target radius separately.
+    pub(crate) fn structure_range(&self, p: usize, kind: Kind) -> f32 {
+        match kind {
+            Keep => {
+                6.5 + if p == 4 {
+                    (self.players[p].age - 1) as f32
+                } else {
+                    0.
+                }
+            }
+            Tower if p == 5 => 8.5,
+            Tower => 7.,
+            Castle => 9.,
+            _ => 0.,
+        }
+    }
     fn weapon(&self, e: &Entity) -> (f32, f32, u32) {
         let p = e.p;
         let age = self.players[p].age;
@@ -232,18 +249,24 @@ impl Game {
             Keep => {
                 return (
                     13. + 2. * e.garrison as f32 + self.players[p].bonuses.damage(Keep),
-                    6.5 + if p == 4 { (age - 1) as f32 } else { 0. },
+                    self.structure_range(p, Keep),
                     10,
                 )
             }
             Tower => {
                 return (
                     15. + self.players[p].bonuses.damage(Tower),
-                    if p == 5 { 8.5 } else { 7. },
+                    self.structure_range(p, Tower),
                     12,
                 )
             }
-            Castle => return (26. + self.players[p].bonuses.damage(Castle), 9., 12),
+            Castle => {
+                return (
+                    26. + self.players[p].bonuses.damage(Castle),
+                    self.structure_range(p, Castle),
+                    12,
+                )
+            }
             _ => return (0., 0., 0),
         };
         let elite = if age >= 3 && e.kind != Worker {

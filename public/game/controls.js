@@ -88,6 +88,8 @@ export function battleKeys(api){
       if(age===2||age===3)product(age===2?'age3':'age4',false)
       else notice(age===1?'Advance to Age II first.':'Already in Age IV.')
     },
+    production:()=>api.production(),
+    raid:()=>api.raid(),
     tree:()=>useOrder('tree'),
     defend:()=>{if(!mode()&&at().length&&at().every(e=>e.type==='worker'&&e.p===pid))useOrder('defend')},
     unload:()=>{if(!mode()&&at()[0]?.type==='keep'&&at()[0].p===pid)useOrder('unload')},
@@ -195,7 +197,7 @@ export function battleKeys(api){
     let action=actionFor(e)
     if(!shift&&ctrl&&!alt)action=code==='KeyH'?'town':code==='KeyM'?'army':action
     if(!action&&!ctrl&&!shift&&!alt&&code==='KeyI'&&binding('idle')==='.')action='idle'
-    if(macro&&['hotkeys','pause','atlas','players','follow','tree'].includes(action))return
+    if(macro&&['hotkeys','pause','atlas','players','follow','tree','production','raid'].includes(action))return
     if(action&&Object.hasOwn(actions,action))fire(actions[action])
   }
   return e=>handle(e)

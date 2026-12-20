@@ -1,8 +1,10 @@
+import {placementInfo} from './placement.js'
+import {battleActivity} from './activity.js'
 import {battleKeys,militaryGrid,plans,schoolChanges} from './controls.js'
 import {editKeys,binding} from './keymap.js'
 import {editMacros} from './macros.js'
 import {editBalance} from './lab.js'
-import {TYPES,powerFor,applyTuning,statsFor,command,tick,canBuild,buildSite,cost,vision,schoolTime} from './sim.js'
+import {TYPES,powerFor,applyTuning,statsFor,command,tick,cost,vision,schoolTime} from './sim.js'
 import {unitName,skin,unitTip,duties} from './lineups.js'
 import {roster} from './roster.js'
 import {openTree} from './tree-ui.js'
@@ -122,6 +124,10 @@ function miniature(type){
   if(ageTarget[type])return '<b class="age-icon">'+ageNumeral[ageTarget[type]]+'</b>'
   return '<canvas data-sprite="'+type+'" width="120" height="120"></canvas>'
 }
+// Use the same rounded, tuned per-resource costs as the simulation.
+function priceSavings(regular,paid,resource){
+  return Object.entries(regular).filter(([k,n])=>n>(paid[k]||0)).map(([k,n])=>(n-(paid[k]||0))+' '+resource(k)).join(' and ')
+}
 const write=(el,v)=>{if(el&&el.textContent!==String(v))el.textContent=v}
 const describeCount=(el,text)=>{if(el.getAttribute('aria-label')!==text)el.setAttribute('aria-label',text)}
 const infoButton=(id,icon,label,key,desc)=>'<button id="'+id+'" data-tip="'+esc(desc+(key?' ('+key+')':''))+'" aria-label="'+label+'">'+I(icon)+'<span>'+label+'</span>'+(key?'<kbd>'+key+'</kbd>':'')+'</button>'
@@ -189,9 +195,9 @@ export function battle(g,pid,session,exit,retry){
   const gameOver=()=>p.dead||g.winner!==null
   const teamAlive=()=>teams&&g.players.some(u=>!u.dead&&u.team===p.team)
   const keep=()=>g.entities.find(e=>e.p===pid&&e.type==='keep')
-  const ui={selected:[],hover:null,mouse:null,build:null,power:false,marker:null,alpha:0}
+  const ui={append:false,selected:[],hover:null,mouse:null,build:null,power:false,marker:null,alpha:0}
   let mode='',box=false,over=false,stopped=false,paused=false,stamp='',anim=0,scale=1
-  let last=performance.now(),elapsed=0,pointer,drag,pinch,minidrag,lastClick,updated=-1,queueLast=0,lastAlert=-200,alive=g.players.length,lastAge=1,tipSource
+  let last=performance.now(),elapsed=0,pointer,drag,pinch,minidrag,lastClick,updated=-1,queueLast=0,alive=g.players.length,lastAge=1,tipSource
   const pointers=new Map(),keys=new Set()
   let grid='',following=false,lastEvent=null,lastRelics=p.relics,edge=null
   const producers=()=>at().filter(e=>e.p===pid&&building(e)&&e.progress===1&&TYPES[e.type].trains.length)
@@ -222,7 +228,7 @@ export function battle(g,pid,session,exit,retry){
   }
   const at=()=>ui.selected.map(id=>g.ids[id]).filter(Boolean)
   const army=()=>mine().filter(e=>unit(e)&&!['worker','monk','trader'].includes(e.type))
-  const idle=()=>mine().filter(e=>e.type==='worker'&&!e.order)
+  const idle=()=>mine().filter(e=>e.type==='worker'&&e.hp>0&&!e.sheltered&&!e.order&&!e.pending?.length)
   const ownUnits=()=>at().filter(e=>e.p===pid&&unit(e))
   const inView=e=>{
     let q=world.screen(e.x,e.y)
@@ -250,6 +256,12 @@ export function battle(g,pid,session,exit,retry){
   const board=$('.battle'),map=$('#mapview'),mini=$('#mini'),world=createWorld(map,mini),cam=world.camera
   const dragbox=$('#rect'),orders=$('#orders'),selection=$('#selected'),tip=$('#tip'),hint=$('#instruction'),hover=$('#hover'),bar=$('#power')
   const updateVictory=victoryTracker(g,p,$('#victory-clock'),interrupt,resume,!!session)
+  const updateActivity=battleActivity({
+    g,pid,board,mini,listen,select,center,queueName,binding,
+    signal:e=>{lastEvent=e;sfx('alert')},
+    reset:()=>{if(mode||grid)setMode()},
+    selection:()=>ui.selected.join(',')
+  })
   const mapPos=(ev,node=map)=>{const r=node.getBoundingClientRect();return {x:ev.clientX-r.left,y:ev.clientY-r.top}}
   function center(a,b){
     following=false
@@ -347,25 +359,15 @@ export function battle(g,pid,session,exit,retry){
     if(mode==='trade'&&!partner(target)){notice('Choose '+destination+'.');return}
     if(mode==='build'){
       const type=ui.build
-      if(type==='monument'&&monumentError(g,p)){setMode();notice(monumentError(g,p));return}
-      if(type==='school'&&schoolLimit()){setMode();notice('Military School limit reached for this age.');return}
-      if(lineBuild(type)&&ui.wallStart){
-        const start=ui.wallStart
-        const tiles=wallTiles(start.x,start.y,x,y)
-        if(!tiles.length){notice('Drag a line of up to 24 wall sections.');return}
-        const price=Object.entries(cost(p,type)).filter(([,value])=>value>0)
-        const short=price.find(([k,value])=>p[k]<value*tiles.length)
-        if(short){notice('Need '+Math.ceil(short[1]*tiles.length-p[short[0]])+' more '+resource(short[0])+'.');return}
-        if(tiles.some(t=>!canBuild(g,pid,type,t.x,t.y))){notice('Keep the entire wall on clear, visible ground.');return}
-        if(issue({kind:'build',type,ids,x:start.x,y:start.y,x2:x,y2:y,append},pos,'build')&&append)setMode('build',type)
-        return
-      }
-      const site=buildSite(g,pid,type,x,y)
-      if(!site){
-        notice(type==='farm'?'Choose a clear plot or a mill with space around it.':gatheringSites[type]?'Choose a visible resource with room nearby, or clear ground.':'Choose clear, visible ground away from units and resources.')
-        return
-      }
-      if(issue({kind:'build',type,ids,x,y,append},site,'build')&&append)setMode('build',type)
+      // Preview and click share the same snapped site, cost and rejection reason.
+      // In LAN play the host still validates the original order independently.
+      if(pos.x<0||pos.y<0||pos.x>=80||pos.y>=80){notice('Choose a site inside the map.');return}
+      const plan=placementInfo(g,pid,{...ui,mouse:{x,y},append},vision(g,pid))
+      if(plan.reason){notice(plan.reason);sfx('cancel');return}
+      const from=lineBuild(type)&&ui.wallStart
+      const cmd=from?{kind:'build',type,ids,x:from.x,y:from.y,x2:x,y2:y,append}
+                    :{kind:'build',type,ids,x,y,append}
+      if(issue(cmd,plan.point,'build')&&append)setMode('build',type)
       return
     }
     if(!forced&&target&&!['attackMove','move','patrol'].includes(mode)){
@@ -429,7 +431,11 @@ export function battle(g,pid,session,exit,retry){
   }
   function clearDrag(){ui.wallStart=null;drag=null;pinch=null;pointers.clear();dragbox.hidden=true;minidrag=null}
   listen(map,'contextmenu',e=>e.preventDefault())
+  const trackShift=ev=>{ui.append=!!ev.shiftKey}
+  listen(window,'keydown',trackShift)
+  listen(window,'keyup',trackShift)
   listen(map,'pointerdown',ev=>{
+    trackShift(ev)
     ev.preventDefault();map.setPointerCapture(ev.pointerId)
     const q=mapPos(ev)
     pointers.set(ev.pointerId,q)
@@ -440,6 +446,7 @@ export function battle(g,pid,session,exit,retry){
     pointer=q
   })
   listen(map,'pointermove',ev=>{
+    trackShift(ev)
     const q=mapPos(ev)
     pointer=q
     edge=ev.pointerType==='mouse'?q:null
@@ -484,6 +491,7 @@ export function battle(g,pid,session,exit,retry){
   const miniPos=ev=>{let q=mapPos(ev,mini);return world.miniPoint(q.x,q.y)}
   listen(mini,'pointerdown',ev=>{
     ev.preventDefault()
+    if(ev.button===2&&(mode||grid)){setMode();return}
     const q=miniPos(ev)
     if(ev.button===2||['attackMove','move','power','rally','patrol'].includes(mode)){goTo(q,null,true,ev.shiftKey);return}
     mini.setPointerCapture(ev.pointerId);minidrag=ev.pointerId;center(q.x,q.y)
@@ -577,8 +585,9 @@ export function battle(g,pid,session,exit,retry){
     }else if(TYPES[type].kind==='upgrade'&&eligible.some(b=>b.queue.some(q=>q.type===type))){notice('Already advancing.');return}
     const price=Object.entries(cost(p,type)).filter(([,v])=>v>0)
     const missing=price.filter(([k,v])=>p[k]<v).map(([k,v])=>Math.ceil(v-p[k])+' '+resource(k))
-    if(missing.length){notice('Need '+missing.join(' and ')+' more.');return}
+    // Permit surveying sites while saving up. Recheck funds at placement.
     if(TYPES[type].kind==='building'){setMode('build',type);sfx();return}
+    if(missing.length){notice('Need '+missing.join(' and ')+' more.');return}
     const sites=eligible.map(e=>({id:e.id,n:e.queue.length}))
     if(!sites.length){notice('Select a finished production building.');return}
     let count=batch&&TYPES[type].kind==='unit'?5:1
@@ -598,9 +607,16 @@ export function battle(g,pid,session,exit,retry){
     idle,army,findKeep,useOrder,fieldMap,powerMode,menu,help,zoom,startView,resume,product,clearMode:()=>setMode(),
     mode:()=>mode,editBindings:()=>showBindings(resume),cancelTrain,setGrid,grid:()=>grid,
     follow:()=>{if(!ownUnits().length){notice('Select a unit to follow.');return}following=!following;notice(following?'Following selection':'Camera unlocked',1400)},
-    latest:()=>lastEvent})
+    latest:()=>lastEvent,
+    production:()=>{if(mode||grid)setMode();updateActivity.toggle()},
+    raid:()=>{
+      const latest=updateActivity.latest()
+      if(!latest){notice('No recent attacks.');return}
+      if(mode||grid)setMode()
+      center(latest.x,latest.y)
+    }})
   listen(window,'keydown',bindKey);listen(window,'keyup',e=>keys.delete(e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase()))
-  listen(window,'blur',()=>{keys.clear();clearDrag()})
+  listen(window,'blur',()=>{ui.append=false;keys.clear();clearDrag()})
   listen(document,'visibilitychange',()=>{last=performance.now();if(document.hidden&&!session&&!dialog.open&&!gameOver())menu()})
   function describe(el,text,r){
     el.textContent=text;el.hidden=false
@@ -642,6 +658,7 @@ export function battle(g,pid,session,exit,retry){
     }else{
       if(!e.variant&&skin(e.faction,e.type,e.age))title+=' · '+TYPES[e.type].name
       title+=' · '+ownerName(e)+' · '+Math.ceil(e.hp)+' HP'+routeHint(e)
+      if(e.p===pid&&['tower','keep','castle'].includes(e.type)&&!(ui.selected.length===1&&ui.selected[0]===e.id))title+=' · '+statsFor(e).range+' tile attack range'
       if(e.p===pid&&['scout','spear','archer','rider','siege'].includes(e.type)){
         const stats=statsFor(e)
         title+=' · '+Math.round(stats.damage)+' attack · '+stats.range+' range'
@@ -693,6 +710,15 @@ export function battle(g,pid,session,exit,retry){
       text=action+' '+productName+' at '+(schools.length>1?'all selected schools.':'this school.')+' '+text
       extra=' data-auto="true" aria-pressed="'+active+'"'
       if(chosen)extra+=' data-current="'+(active?'active':'paused')+'"'
+    }
+    if(t.kind==='building'&&t.range)text='Attack range '+t.range+' tiles. '+text
+    if(!free&&p.faction==='salmon'&&(type==='mill'||t.kind==='unit')){
+      const regular=cost({...p,faction:''},type)
+      const paid=cost(p,type),saved=priceSavings(regular,paid,resource)
+      if(saved){
+        text='Plain Chips · '+(type==='mill'?'Reduced mill price':'15% off units')+'. Save '+saved+'. '+text
+        if(!locked)extra+=' data-discount="'+(type==='mill'?'−'+(regular.wood-paid.wood)+'W':'−15%')+'"'
+      }
     }
     if(t.base)text=t.hp+' HP · '+Math.round(t.damage)+' attack · '+t.range+' range. '+text
     if(ageTarget[type])text='Pick one of two clan paths. '+text
@@ -784,6 +810,7 @@ export function battle(g,pid,session,exit,retry){
     if(building(e)) {
       if(e.type==='farm'&&e.progress<1)return 'One villager plants the field and stays to grow food'
       if(e.progress<1)return touch()?'Tap with villagers selected to build faster':'Right-click with villagers to build faster'
+      if(e.type==='tower'||e.type==='castle')return e.hp<e.maxHp?'Right-click with villagers to repair damage':'Select a villager to extend your defenses'
       if(gatheringSites[e.type])return '+'+(e.upgraded?30:15)+'% '+(e.type==='mine'?money.ticker+' and stone':resource(gatheringSites[e.type]))+' within 7 tiles · Bonuses do not stack'
       if(e.type==='keep'&&canRelease(e))return 'Release villagers to resume work · Each sheltered villager adds 2 damage'
       if(e.type==='keep'&&e.hp<e.maxHp&&!touch())return 'Right-click with villagers to shelter · Shift + right-click to repair'
@@ -958,10 +985,7 @@ export function battle(g,pid,session,exit,retry){
     bar.classList.toggle('cooling',cooling)
     bar.style.setProperty('--rest',100*p.cooldown/power.cd+'%')
     write(bar.querySelector('small'),cooling?Math.ceil(p.cooldown/10)+'s':'Ready')
-    const castle=keep()
-    if(castle&&castle.hurt>g.tick-10&&g.tick-lastAlert>110){
-      lastAlert=g.tick;lastEvent=home;notice('Your Town Center is under attack!',3500);sfx('alert')
-    }
+    updateActivity(mode)
     sounds(fog)
     const finished=[]
     for(const id of studies)if(!completed.has(id)){

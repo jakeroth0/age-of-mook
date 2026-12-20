@@ -1,13 +1,13 @@
 // Terrain, visibility, scene composition and picking. The renderer is only an
 // observer of the fixed-tick simulation. Distances in this module are in world
 // tiles, CSS pixels or, for sprites, pixels at 1x zoom.
-import { TYPES, powerFor, buildSite, vision, schoolTime } from './sim.js'
+import { TYPES, powerFor, vision, schoolTime } from './sim.js'
 import { paintFarms, farmIcon } from './farms.js'
-import {stationFor} from './harvest.js'
-import {wallTiles,isFence} from './defenses.js'
+import {placementInfo,selectionInfo} from './placement.js'
+import {drawPlacementCard} from './placement-hud.js'
+import {isFence} from './defenses.js'
 import { drawSprite, drawEffect, spriteSize } from './sprites.js'
 import { currency, drawResource, food } from './currency.js'
-import { GATHER_RADIUS } from './economy.js'
 
 import { ARMIES } from './colors.js'
 import { drawStandard } from './standards.js'
@@ -639,22 +639,53 @@ function emblem(c,faction,type,zoom) {
   const size=clamp(23/zoom,19,28)
   c.drawImage(art,-size/2,-12-size/2,size,size)
 }
-const served={mill:'food',lumber:'wood',mine:'gold'}
-function gatherZone(c,g,mask,e,zoom,ok=true){
-  const type=served[e.type]
-  const x=sx(e.x,e.y),y=sy(e.x,e.y)
-  const r=GATHER_RADIUS*Math.hypot(X,X)
-  const tone=ok?(e.upgraded?'#ffda69':'#bbf8bb'):'#ff9378'
+// A projected one-tile displacement on each isometric axis is 33 x 17.
+// Project the whole circle, not the bounding box of the building art.
+function rangeRing(c,{x,y},radius,zoom,kind){
+  const a=radius*Math.SQRT2*X,b=radius*Math.SQRT2*Y
+  const cx=sx(x,y),cy=sy(x,y)
+  const attack=kind==='attack'
   c.save()
-  oval(c,x,y,r,r*Y/X,ok?'#e8ffba12':'#ff937819')
-  c.setLineDash([7/zoom,5/zoom])
-  c.lineWidth=3.8/zoom;c.strokeStyle='#1b2b3680';c.stroke()
-  c.lineWidth=1.7/zoom;c.strokeStyle=tone;c.stroke()
-  c.setLineDash([])
-  if(ok)for(const node of g.entities){
-    if(stationFor(node.type)!==e.type||!mask[cell(node.x,node.y)]||(node.p>=0&&node.p!==e.p))continue
-    if((node.x-e.x)**2+(node.y-e.y)**2>GATHER_RADIUS**2)continue
-    ring(c,sx(node.x,node.y),sy(node.x,node.y),spriteSize(node).radius+1,tone,1.35/zoom)
+  oval(c,cx,cy,a,b,attack?'#ffc14b16':kind==='district'?'#8ce8ef0a':kind==='blocked'?'#ff937819':'#e8ffba12')
+  c.lineWidth=(attack?5:4)/zoom;c.strokeStyle='#14202888';c.stroke()
+  if(attack){
+    c.lineWidth=2.7/zoom;c.strokeStyle='#d19643';c.stroke()
+    c.setLineDash([12/zoom,6/zoom])
+    c.lineWidth=2/zoom;c.strokeStyle='#fff7d1';c.stroke()
+    c.setLineDash([])
+    for(const [dx,dy] of [[a,0],[-a,0],[0,b],[0,-b]]){
+      const u=cx+dx,v=cy+dy
+      for(const [size,col] of [[6,'#32261c'],[5,'#ffe4a1'],[3.5,'#c38937'],[1.5,'#fff7d1']]){
+        const r=size/zoom
+        polygon(c,[u-r,v,u,v-r,u+r,v,u,v+r],col)
+      }
+    }
+  }else{
+    c.setLineDash((kind==='district'?[3,5]:[8,5]).map(n=>n/zoom))
+    c.lineWidth=1.75/zoom
+    c.strokeStyle=kind==='district'?'#8ce8ef':kind==='upgraded'?'#ffda69':kind==='blocked'?'#ff9378':'#a3f3c5'
+    c.stroke()
+  }
+  c.restore()
+}
+
+function coverage(c,info,zoom){
+  const {point,range,gather,district}=info
+  if(district)rangeRing(c,district.home,district.radius,zoom,'district')
+  if(range)rangeRing(c,point,range,zoom,'attack')
+  if(info.blockedRadius)rangeRing(c,point,info.blockedRadius,zoom,'blocked')
+  if(!gather)return
+  rangeRing(c,point,gather.radius,zoom,point.upgraded?'upgraded':'gather')
+  c.save()
+  for(const {e,improved} of gather.nodes){
+    c.setLineDash(improved?[]:[3/zoom,4/zoom])
+    const tone=improved?(point.upgraded?'#ffda69':'#a3f3c5'):'#dad0bb'
+    const x=sx(e.x,e.y),y=sy(e.x,e.y)
+    if(e.type==='farm'){
+      c.beginPath();c.moveTo(x-62,y);c.lineTo(x,y+32);c.lineTo(x+62,y);c.lineTo(x,y-32);c.closePath()
+      c.lineWidth=4/zoom;c.strokeStyle='#14202899';c.stroke()
+      c.lineWidth=2/zoom;c.strokeStyle=tone;c.stroke()
+    }else ring(c,x,y,spriteSize(e).radius+1,tone,1.8/zoom)
   }
   c.restore()
 }
@@ -767,12 +798,40 @@ function tradeLeg(c,x,y,terminal,active,zoom) {
   ring(c,a,b,spriteSize(terminal).radius+3,active?'#ffdc75':'#f9e4bb90',1.7/zoom)
   c.restore()
 }
+// Formation slots spread around the command point. Collapse nearby slots
+// into one actual route per order, preserving up to four independent squads.
+// Only use destinations the player can see or has explicitly ordered.
+export function representativeTrails(g,selected,pid,mask){
+  const groups=[]
+  const span=Math.ceil(Math.sqrt(selected.size))
+  for(const id of selected){
+    const e=g.ids[id]
+    if(!e||e.p!==pid)continue
+    const last=e.pending?.at(-1)||e.order
+    const end=destination(g,last,mask)
+    if(!end)continue
+    const first=destination(g,e.order,mask)||end
+    const near=(a,b)=>Math.abs(a.x-b.x)<span&&Math.abs(a.y-b.y)<span
+    let group=groups.find(k=>k.kind===last.kind&&near(k.end,end)&&near(k.first,first))
+    if(!group){
+      if(groups.length>=4)continue
+      group={first,end,kind:last.kind,items:[],x:0,y:0}
+      groups.push(group)
+    }
+    group.items.push({id,end});group.x+=end.x;group.y+=end.y
+  }
+  return new Set(groups.map(k=>{
+    const x=k.x/k.items.length,y=k.y/k.items.length
+    const d=a=>(a.end.x-x)**2+(a.end.y-y)**2
+    return k.items.reduce((a,b)=>d(b)<d(a)?b:a).id
+  }))
+}
 function orders(c,g,selected,pid,mask,now,zoom,position) {
   const flags=[]
   if(!selected.size)return flags
   c.save();c.lineCap='round'
   c.lineDashOffset=-now*.019/zoom
-  let shown=0
+  const trails=selected.size>20?representativeTrails(g,selected,pid,mask):null
   for(const id of selected) {
     const e=g.ids[id]
     if(!e||e.p!==pid)continue
@@ -791,9 +850,7 @@ function orders(c,g,selected,pid,mask,now,zoom,position) {
     }
     const n=e.pending?.length||0
     if(!e.order&&!n)continue
-    // A few representative queues keep large formations readable.
-    if(selected.size>20&&(!n||shown>=4))continue
-    shown++
+    if(trails&&!trails.has(id))continue
     if(e.order?.kind==='trade'){
       const home=g.ids[e.order.home],target=destination(g,e.order,mask)
       if(!home||!target)continue
@@ -979,17 +1036,10 @@ export function createWorld(canvas,mini) {
     // A matching resource can move a station's foundation to an open tile.
     // Use the same snapped point for its production radius and its ghost.
     const aiming=active&&ui.mouse&&inside(ui.mouse.x,ui.mouse.y)
-    let preview=null
-    if(aiming&&ui.build){
-      const site=buildSite(g,pid,ui.build,ui.mouse.x,ui.mouse.y)
-      preview=site?{...site,ok:true}:{x:Math.floor(ui.mouse.x)+.5,y:Math.floor(ui.mouse.y)+.5,ok:false}
-    }
-    if(preview&&Object.hasOwn(served,ui.build)){
-      gatherZone(c,g,mask,{...preview,type:ui.build},zoom,preview.ok)
-    }else if(active&&selected.size===1){
-      const e=g.ids[ui.selected[0]]
-      if(e&&e.p===pid&&Object.hasOwn(served,e.type))gatherZone(c,g,mask,e,zoom)
-    }
+    const preview=aiming&&ui.build?placementInfo(g,pid,ui,mask):null
+    const info=preview||(active&&!ui.build&&!ui.power&&selected.size===1?
+      selectionInfo(g,pid,g.ids[ui.selected[0]],mask):null)
+    if(info)coverage(c,info,zoom)
     const flags=orders(c,g,selected,pid,mask,now,zoom,position)
     for(let i=0;i<scene.length;i++) {
       const {e,x,y,level}=scene[i]
@@ -1073,21 +1123,17 @@ export function createWorld(canvas,mini) {
     }
     for(const item of scene)status(c,item,g,ui,selected,zoom,active?pid:-1)
     if(ui.marker)pulse(c,ui.marker,now,zoom)
-    if(aiming) {
-      if(preview&&ui.wallStart&&(ui.build==='wall'||ui.build==='palisade')){
-        const {x,y}=ui.wallStart
-        const points=wallTiles(x,y,ui.mouse.x,ui.mouse.y)
-        const valid=points.length&&points.every(pt=>buildSite(g,pid,ui.build,pt.x,pt.y))
-        // Keep the preview fixed while the pointer moves inside one tile.
-        // The finished wall uses exactly this same neighbor rule.
-        for(const pt of points)barriers.add(cell(pt.x,pt.y))
-        if(points.length)for(const pt of points)buildGhost(c,g,pid,ui,time,zoom,{...pt,axis:fenceAxis(barriers,pt),ok:valid})
-        else buildGhost(c,g,pid,ui,time,zoom,{...preview,axis:fenceAxis(barriers,preview),ok:false})
-      }else if(preview)buildGhost(c,g,pid,ui,time,zoom,{...preview,axis:fenceAxis(barriers,preview)})
-      else if(ui.power)powerGhost(c,g,pid,ui.mouse,mask,zoom)
-    }
+    if(preview){
+      // Use exactly the same neighbor rule for a drag and its finished wall.
+      if(isFence(ui.build))for(const pt of preview.points)barriers.add(cell(pt.x,pt.y))
+      for(const pt of preview.points){
+        buildGhost(c,g,pid,ui,time,zoom,{...pt,axis:fenceAxis(barriers,pt)})
+      }
+    }else if(aiming&&ui.power)powerGhost(c,g,pid,ui.mouse,mask,zoom)
     c.restore()
     shade(c,w,h)
+    if(info)drawPlacementCard(c,info,screen(info.point.x,info.point.y),w,h,zoom,
+      preview?screen(ui.mouse.x,ui.mouse.y):null)
     map.draw(g,pid,mask,w,h,selected)
   }
   return {camera,draw,point,cameraPoint,screen,hit,interpolate,miniPoint:map.miniPoint}

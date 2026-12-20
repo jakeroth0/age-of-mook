@@ -1,6 +1,8 @@
 use super::*;
 #[path = "combat_fx.rs"]
 mod combat_fx;
+#[path = "placement.rs"]
+mod placement;
 
 pub(super) struct Ground {
     tile: Vec<Texel>,
@@ -184,13 +186,7 @@ impl App {
             if e.p >= 6 || e.hp <= 0 || e.sheltered || self.game.players[e.p].team != team {
                 continue;
             }
-            let r = match e.kind {
-                Scout if e.p == 2 => 18,
-                Keep | Scout | Castle => 15,
-                Tower => 11,
-                Archer | Siege => 10,
-                _ => 7,
-            };
+            let r = e.sight_radius();
             let (a, b) = (e.x as i32, e.y as i32);
             for j in (b - r).max(0)..=(b + r).min(79) {
                 for i in (a - r).max(0)..=(a + r).min(79) {
@@ -208,7 +204,7 @@ impl App {
                 || self.seen[tile(e.x, e.y)] == 2
                 || e.p >= 6 && self.seen[tile(e.x, e.y)] == 1)
     }
-    fn world_position(&self, e: &Entity) -> (f32, f32) {
+    pub(super) fn world_position(&self, e: &Entity) -> (f32, f32) {
         if !troop(e.kind) {
             return (e.x, e.y);
         }
@@ -364,6 +360,13 @@ impl App {
             None
         };
         self.farmland(c, clean, hover);
+        let preview = if clean {
+            None
+        } else {
+            let overlay = self.plan_terrain(c, hover);
+            self.draw_orders(c);
+            overlay
+        };
         let vertical = |x: f32, y: f32| {
             let count = |dx: f32, dy: f32| {
                 [1., -1.]
@@ -552,67 +555,12 @@ impl App {
             c.shade(r, SEA, 40);
             c.border(r, PAPER)
         }
-        if let Some(a) = self.cursor {
+        if let Some(plan) = preview {
+            self.plan_overlay(c, plan, vertical);
+        } else if let Some(a) = self.cursor {
             if (60..550).contains(&self.pos.1) {
                 match a {
-                    Build(Farm) => self.farm_ghost(c, hover),
-                    Build(k @ (Palisade | Wall)) => {
-                        let (x, y) = self.unproject(self.drag.unwrap_or(self.pos));
-                        let (u, v) = self.unproject(self.pos);
-                        let tiles = wall_tiles(x, y, u, v);
-                        let cost = self.wall_cost(k, &tiles);
-                        for (i, &(a, b)) in tiles.iter().enumerate() {
-                            if self.has_barrier(a, b) {
-                                continue;
-                            }
-                            let (px, py) = self.project(a, b);
-                            let prev = tiles.get(i.saturating_sub(1));
-                            let next = tiles.get(i + 1);
-                            let flip = next.or(prev).is_some_and(|&(_, ty)| ty != b);
-                            let hidden = self.seen[tile(a, b)] != 2;
-                            if hidden || !cost.1 || !self.game.free_site(k, a, b, None) {
-                                c.oval(px, py, (30. * z) as i32, (15. * z) as i32, RED, 170, false);
-                            }
-                            c.world_sprite(
-                                sprite(self.me, k),
-                                self.project_f32(a, b),
-                                z,
-                                1.,
-                                180,
-                                flip,
-                            );
-                        }
-                    }
-                    Build(k) => {
-                        let point = self.unproject(self.pos);
-                        let (u, v) = self.build_target(k, point, hover);
-                        let site = if self.seen[tile(point.0, point.1)] == 2 {
-                            self.game.preview_site(k, u, v)
-                        } else {
-                            None
-                        };
-                        let (ax, ay) = site.unwrap_or((u.floor() + 0.5, v.floor() + 0.5));
-                        let (px, py) = self.project(ax, ay);
-                        let flip = matches!(k, Gate | StoneGate) && vertical(ax, ay);
-                        let color = if site.is_some() { SEA } else { RED };
-                        c.oval(
-                            px,
-                            py,
-                            (35. * z) as i32,
-                            (18. * z) as i32,
-                            color,
-                            190,
-                            false,
-                        );
-                        c.world_sprite(
-                            sprite(self.me, k),
-                            self.project_f32(ax, ay),
-                            z,
-                            1.,
-                            166,
-                            flip,
-                        );
-                    }
+                    Build(_) => {}
                     Power => {
                         let r = ([4.5, 5.5, 3.5, 5.5, 5., 6.][self.me] * 46.7 * z) as i32;
                         c.oval(self.pos.0, self.pos.1, r, r / 2, GOLD, 33, false);

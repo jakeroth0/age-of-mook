@@ -33,6 +33,8 @@ const pages = {
     ['stone','Cycle stone miners','Ctrl+J']
   ],
   View: [
+    ['production','Global production queue','Alt+P'],
+    ['raid','Jump to latest attack','J'],
     ['military','Military buildings','F1'],
     ['economy','Economy buildings','F2'],
     ['tech','Technology buildings','F3'],
@@ -122,7 +124,7 @@ function load(){
     for(const id of Object.keys(bindings)){
       const key=Object.hasOwn(saved,id)?saved[id]:defaults[id]
       // Keep older custom bindings intact when adding a new default key.
-      if(['age3','trader','defend','unload','tree','stone'].includes(id)&&!Object.hasOwn(saved,id)&&Object.values(saved).includes(key)){
+      if(['age3','trader','defend','unload','tree','stone','production','raid'].includes(id)&&!Object.hasOwn(saved,id)&&Object.values(saved).includes(key)){
         bindings[id]=null
         continue
       }

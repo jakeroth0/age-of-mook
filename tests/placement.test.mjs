@@ -1,0 +1,216 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {createGame,command,vision,statsFor,buildSite,districtCount} from '../public/game/sim.js'
+import {placementInfo,selectionInfo} from '../public/game/placement.js'
+import {cardBox} from '../public/game/placement-hud.js'
+import {representativeTrails} from '../public/game/world.js'
+
+const cell=({x,y})=>Math.floor(x)+80*Math.floor(y)
+const spot=(x=40,y=40)=>({x:x+.5,y:y+.5})
+function setup(faction='josh'){
+  const g=createGame({seed:42,players:[{faction},{faction:'burd'}]})
+  const p=g.players[0],mask=vision(g,0)
+  Object.assign(p,{wood:1000,gold:1000,stone:1000})
+  g.entities=g.entities.filter(e=>e.p>=0)
+  mask.fill(2);g.blocked.fill(0);g.tiles.fill('grass')
+  const worker=g.entities.find(e=>e.type==='worker'&&e.p===0)
+  const keep=g.entities.find(e=>e.type==='keep'&&e.p===0)
+  const add=(type,x,y,props={})=>{
+    const e={type,...spot(x,y),p:0,progress:1,hp:200,id:g.next++,...props}
+    g.entities.push(e);g.ids[e.id]=e
+    return e
+  }
+  const preview=(build,mouse=spot(),extra={})=>placementInfo(g,0,{selected:[worker.id],build,mouse,...extra},mask)
+  const build=(type,point=spot(),extra={})=>command(g,0,{kind:'build',type,ids:[worker.id],...point,...extra})
+  const select=e=>selectionInfo(g,0,e,mask)
+  return {g,p,mask,worker,keep,add,preview,build,select}
+}
+
+test('defensive ranges use owner stats before placement and after selection',()=>{
+  const {g,p,preview,build,select,keep,mask}=setup()
+  const plan=preview('tower')
+  assert.equal(plan.reason,undefined)
+  assert.equal(plan.range,8.5)
+  assert.deepEqual(plan.price,[{name:'wood',total:95,need:0},{name:'Castar',total:40,need:0}])
+  assert.equal(build('tower'),undefined)
+  assert.deepEqual([p.wood,p.gold],[905,960])
+  const tower=g.entities.at(-1)
+  assert.equal(select(tower).range,plan.range)
+  tower.progress=1
+  assert.equal(select(tower).range,statsFor(p,'tower').range)
+  const site=spot(36,36)
+  assert.match(preview('castle',site).reason,/Age III/)
+  p.age=3
+  assert.equal(preview('castle',site).range,9)
+  assert.equal(build('castle',site),undefined)
+  assert.equal(select(g.entities.at(-1)).range,9)
+  p.faction='husky'
+  assert.equal(preview('tower',spot(32,32)).range,7)
+  for(p.age=1;p.age<=4;p.age++)assert.equal(select(keep).range,5.5+p.age)
+  assert.equal(select(g.entities.find(e=>e.p===1&&e.type==='keep')),undefined)
+  mask[cell(keep)]=1
+  assert.equal(select(keep),undefined)
+})
+
+test('a rejected footprint explains visible terrain but never identifies hidden blockers',()=>{
+  const {g,mask,add,preview,build}=setup()
+  const rival=add('keep',41,40,{p:1})
+  const site=spot(),idx=cell(site)
+  assert.match(preview('tower').reason,/Town Center/)
+  mask[cell(rival)]=1
+  assert.equal(preview('tower').reason,'Choose open ground')
+  assert.ok(build('tower'))
+  mask[idx]=0
+  assert.match(preview('tower').reason,/Scout/)
+  const blocked=preview('mill')
+  assert.equal(blocked.blockedRadius,7)
+  assert.equal(blocked.gather,undefined)
+  rival.hp=0
+  mask[idx]=2
+  g.tiles[idx]='water';g.blocked[idx]=1
+  assert.match(preview('tower').reason,/dry ground/)
+  g.tiles[idx]='bridge';g.blocked[idx]=0
+  assert.match(preview('tower').reason,/bridge/)
+  assert.match(preview('tower',spot(80)).reason,/map/)
+  assert.match(preview('tower',spot(38),{selected:[]}).reason,/villager/)
+})
+
+test('station snapping, ground bonuses and game costs agree for every resource',()=>{
+  for(const [type,station] of [['stone','mine'],['gold','mine'],['food','mill'],['deer','mill'],['wood','lumber']]){
+    const {g,add,preview,build,p}=setup('burd')
+    const node=add(type,40,40,{p:-1})
+    const plan=preview(station,node)
+    const {x,y}=plan.point
+    assert.deepEqual({x,y,node:node.id},buildSite(g,0,station,node.x,node.y))
+    assert.equal(plan.gather.gains,1)
+    assert.equal(plan.price[0].total,40)
+    assert.equal(build(station,spot()),undefined)
+    const b=g.entities.at(-1)
+    assert.deepEqual([b.x,b.y,b.resourceId,p.wood],[x,y,node.id,960])
+  }
+})
+
+test('mill distinguishes new resources, upgraded overlap, own farms, and unseen nodes',()=>{
+  const {g,add,mask,preview,select}=setup('salmon')
+  const food=add('food',40,47,{p:-1})
+  const farm=add('farm',43,40)
+  add('farm',38,40,{p:1})
+  add('mill',47,40,{upgraded:true})
+  add('food',40,48,{p:-1})
+  add('wood',40,43,{p:-1})
+  const hidden=add('deer',37,40,{p:-1})
+  mask[cell(hidden)]=1
+  const plan=preview('mill')
+  assert.equal(plan.price[0].total,35)
+  const {gains,covered,bonus,nodes}=plan.gather
+  assert.deepEqual([gains,covered,bonus],[1,1,15])
+  assert.deepEqual(nodes,[{e:food,improved:true},{e:farm,improved:false}])
+  const mill=add('mill',40,40)
+  const selected=select(mill).gather
+  assert.equal(selected.planned,false)
+  assert.equal(selected.nodes.length,2)
+  mill.upgraded=true
+  assert.equal(select(mill).gather.bonus,30)
+  const plot=preview('farm')
+  assert.equal(plot.mill,30)
+  assert.deepEqual({x:plot.point.x,y:plot.point.y},buildSite(g,0,'farm',40.5,40.5))
+})
+
+test('farms snap on rejection too, and a busy planter needs a new worker or Shift',()=>{
+  const {add,preview,build}=setup()
+  add('mill',40,40)
+  assert.equal(build('farm'),undefined)
+  const blocked=preview('farm',{x:40.36,y:38.96})
+  assert.match(blocked.reason,/Farm/)
+  assert.deepEqual([blocked.point.x,blocked.point.y],[40.5,38.5])
+  assert.match(preview('farm').reason,/villager/)
+  assert.equal(preview('farm',spot(),{append:true}).reason,undefined)
+  assert.equal(build('farm',spot(),{append:true}),undefined)
+})
+
+test('Mooch district projection counts only completed eligible buildings and uses the real 12-tile boundary',()=>{
+  const {g,add,preview,select,keep}=setup('mooch')
+  g.starts[0]=spot()
+  add('worker',41,43)
+  add('wall',42,40);add('gate',43,40)
+  add('house',44,41,{p:1});add('house',46,41,{hp:0});add('house',48,41,{progress:.5})
+  add('house',40,53);add('house',40,52);add('house',40,49)
+  assert.equal(districtCount(g,0),2)
+  assert.equal(select(keep).district.count,2)
+  assert.equal(preview('palisade').district,undefined)
+  const third=preview('house',spot(52,40)).district
+  assert.deepEqual([third.count,third.projected,third.bonus,third.qualifies],[2,3,10,true])
+  assert.equal(preview('house',spot(53,40)).district.projected,2)
+  for(let i=0;i<3;i++)add('house',40,45-i*2)
+  const sixth=preview('tower',spot(52,40))
+  assert.equal(sixth.range,7)
+  assert.equal(sixth.district.bonus,20)
+  assert.equal(districtCount(g,0),5)
+})
+
+test('wall budgets, terrain, queue limits and finished gate upgrades match command outcomes',()=>{
+  const {g,p,worker,preview,build}=setup()
+  const start=spot(),end=spot(42),idx=cell(spot(41))
+  const wall=()=>preview('palisade',end,{wallStart:start,append:true})
+  const issue=()=>build('palisade',start,{x2:end.x,y2:end.y,append:true})
+  assert.match(preview('wall').reason,/Age II/)
+  assert.match(preview('palisade',spot(64),{wallStart:start}).reason,/24/)
+  assert.equal(preview('palisade',spot(63),{wallStart:start}).points.length,24)
+  worker.pending=Array(22).fill({kind:'move',...spot()})
+  assert.match(wall().reason,/queue full/)
+  assert.ok(issue())
+  worker.pending=[]
+  g.tiles[idx]='bridge'
+  assert.deepEqual(wall().points.map(pt=>pt.ok),[true,false,true])
+  assert.ok(issue())
+  g.tiles[idx]='grass'
+  p.wood=14
+  assert.equal(wall().price[0].total,24)
+  assert.match(wall().reason,/10 more wood/)
+  assert.ok(wall().points.every(pt=>!pt.ok))
+  assert.ok(issue());assert.equal(p.wood,14)
+  p.wood=100
+  assert.equal(wall().reason,undefined)
+  assert.equal(issue(),undefined);assert.equal(p.wood,76)
+  const segment=g.ids[g.fences[idx]]
+  assert.match(preview('gate',segment).reason,/Finish/)
+  segment.progress=1;p.age=2
+  assert.match(preview('stonegate',segment).reason,/stone wall/)
+  assert.equal(preview('gate',segment).point.replace,segment.id)
+  assert.equal(build('gate',spot(41)),undefined)
+  assert.equal(segment.type,'gate')
+})
+
+test('large armies keep one central order trail per formation, capped at four, respecting fog',()=>{
+  const {g,add,mask}=setup()
+  const troops=Array.from({length:25},(_,i)=>add('worker',20+i%5,20+Math.floor(i/5)))
+  const ids=troops.map(e=>e.id)
+  const trails=()=>representativeTrails(g,new Set(ids),0,mask)
+  assert.equal(command(g,0,{kind:'move',ids,...spot()}),undefined)
+  assert.deepEqual([...trails()],[ids[12]])
+  troops.forEach((e,i)=>e.pending=[{kind:'move',...spot(20+(i%5)*10)}])
+  assert.equal(trails().size,4)
+  const foe=add('worker',39,39,{p:1})
+  troops.forEach(e=>{e.order={kind:'attack',target:foe.id};e.pending=[]})
+  assert.equal(trails().size,1)
+  mask[cell(foe)]=1
+  assert.equal(trails().size,0)
+})
+
+test('floating hint stays readable at each edge without covering the cursor',()=>{
+  for(const [w,h] of [[1360,610],[370,245]]){
+    for(const x of [0,w/2,w])for(const y of [0,h/2,h]){
+      const bw=208,bh=71
+      const box=cardBox({x,y},{width:48,height:58,radius:23},w,h,bw,bh,1)
+      assert.ok(box.x>=0&&box.y>=0&&box.x+bw<=w&&box.y+bh<=h)
+      assert.ok(x<box.x||x>box.x+bw||y<box.y||y>box.y+bh)
+    }
+  }
+})
+
+test('gentle pans do not flip the placement card, and snapping keeps the original cursor clear',()=>{
+  const size={width:58,height:80,radius:25}
+  const locate=(x,cursor)=>cardBox({x,y:310},size,1360,660,211,105,1.16,cursor)
+  for(let i=0;i<30;i++)assert.ok(locate(680+i/10).x>680)
+  assert.ok(locate(680,{x:780,y:284}).x<680)
+})

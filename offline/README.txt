@@ -1,4 +1,4 @@
-AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.1
+AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.2
 
 START HERE
 
@@ -30,6 +30,20 @@ In a LAN room, you can change your clan or color until the host starts.
 Manual picks take priority. Auto assigns an unused color if two players
 want the same one. Check the name and shield next to each player before
 starting. Switching teams keeps your color.
+
+BATTLEFIELD CONTROLS
+
+Move a building preview to see the actual site, cost, missing resources
+and blocked sections. Right-click to cancel, even over the minimap.
+Watchtowers, castles and Town Centers show defensive reach. Preview a
+mill or camp to see which resources benefit within seven tiles. Only
+the strongest bonus applies.
+
+Hold Shift to queue orders. Select troops to see their route. Select
+a production building and right-click a destination to set its rally.
+Press Period to cycle through idle villagers. Press J or click an alert
+to see a raid. Press Alt+P for production and research, then click a
+row to visit its building. Change these shortcuts in Controls.
 
 MUSIC AND UNIT VOICES
 

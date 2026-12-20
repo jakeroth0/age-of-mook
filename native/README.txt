@@ -1,12 +1,12 @@
 AGE OF MOOK
-Windows skirmish preview 0.4.1  |  64-bit Windows 10 and 11
+Windows skirmish preview 0.4.2  |  64-bit Windows 10 and 11
 
 Extract the folder and open Age-of-Mook.exe. This is an unsigned preview.
 The game runs locally and has no installer or extra runtime to download.
 Choose a clan, choose the match type, then press Enter to begin.
 You control one seat. Bots take the other seats, including your allies.
 For a match with friends on your home network, use the separate
-Age-of-Mook-0.4.1-LAN.zip edition. The host needs Node.js 24.
+Age-of-Mook-0.4.2-LAN.zip edition. The host needs Node.js 24.
 
 ARMY COLORS
 
@@ -55,6 +55,14 @@ and battering rams in Age II and Crossbows in Age III. Pair Veteran
 and Elite upgrades with Blacksmith research. The University opens in
 Age IV. Age III still adds 25% military damage and 50% trade income.
 
+PLANNING A BUILD
+
+Move the preview to check the site, cost and any missing resources.
+A gold ring shows defensive reach. Mills and camps highlight resources
+within seven tiles. Only the best nearby bonus applies. Drag a wall to
+see the cost and any blocked sections. Right-click to cancel placement
+anywhere, including over the minimap.
+
 FIELD CONTROLS
 
 F2                 Open the field guide
@@ -63,7 +71,11 @@ Shift              Add troops to your selection
 Right click        Move, attack, gather, trade or collect a relic
 Right click home   Shelter up to seven selected villagers
 H then 5           Release sheltered villagers
-Shift + right click Repair your Town Center with villagers
+Shift + right click Queue an order or repair your Town Center with villagers
+Right click a site  With a production building selected, set its rally point
+Period             Cycle through idle villagers
+J                  Jump to the latest raid or click an attack alert
+Q                  Show production. Click a row to visit its building
 T                  Review age choices and research
 WASD / arrows      Pan the view
 Mouse wheel        Zoom toward the cursor

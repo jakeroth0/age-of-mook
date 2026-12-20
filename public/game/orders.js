@@ -82,7 +82,9 @@ export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe
   function queueBuild(g,pid,c,units){
     const workers=units.filter(e=>e.type==='worker')
     if(workers.some(e=>e.pending?.length>=limit))return 'Order queue full'
-    const busy=workers.filter(e=>e.order||e.pending?.length)
+    // A lone harvest can run indefinitely on a farm. Start paid construction
+    // immediately in that case, keeping explicit waypoint sequences intact.
+    const busy=workers.filter(e=>e.pending?.length||(e.order&&e.order.kind!=='gather'))
       .map(e=>({e,previous:e.order,foe:e.foe,moving:e.moving}))
     // Placement, validation and payment all happen exactly once. Idle
     // workers start now. Busy workers resume their interrupted task and

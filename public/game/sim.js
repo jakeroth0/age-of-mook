@@ -563,13 +563,21 @@ function updateSight(g) {
 }
 export const vision=(g,pid)=>g.masks[pid]
 
+// Reasons shared by construction orders and the local placement preview.
+// None of these checks explore map cells or inspect opponents.
+export function buildRequirement(g,p,type) {
+  if(!p || p.dead || !buildable.includes(type))return 'Cannot build here'
+  if(type==='monument')return monumentError(g,p)
+  if(type==='school'){
+    if(p.faction!=='mooks')return 'Only Heron can build Military Schools'
+    if(schoolCount(g,p)>=p.age+1)return 'Military School limit reached for this age'
+  }
+  const age=defenses[type]?.age??(type==='university'?4:
+    ['blacksmith','workshop','market','monastery'].includes(type)?2:1)
+  if(p.age<age)return 'Advance to Age '+['','I','II','III','IV'][age]+' first'
+}
 function canPlace(g,p,type,x,y) {
-  if(type==='monument'&&monumentError(g,p))return false
-  if(Object.hasOwn(defenses,type)&&(!p||p.age<defenses[type].age))return false
-  if((type==='blacksmith'&&p?.age<2)||(type==='university'&&p?.age<4))return false
-  if (!p || p.dead || !buildable.includes(type) || !Number.isFinite(x) || !Number.isFinite(y)) return false
-  if(['workshop','market','monastery'].includes(type) && p.age<2) return false
-  if(type==='school' && (p.faction!=='mooks'||schoolCount(g,p)>=p.age+1))return false
+  if(buildRequirement(g,p,type)||!Number.isFinite(x)||!Number.isFinite(y))return false
   const r=Math.floor(TYPES[type].radius)
   x=roundTile(x);y=roundTile(y)
   for(let dx=-r;dx<=r;dx++) for(let dy=-r;dy<=r;dy++) {
@@ -599,13 +607,14 @@ stationOffsets.sort((a,b)=>a.d-b.d)
 // Grid coordinates are world units. A two-unit field exactly meets the
 // next plot's edge, even when the mill was placed on an odd-numbered tile.
 const farmRing=[[0,-2],[2,-2],[2,0],[2,2],[0,2],[-2,2],[-2,0],[-2,-2]]
-function farmSite(g,p,x,y) {
+function farmSite(g,p,x,y,attempt) {
   const point={x,y}
   // Entities are in ID order, so ties favor the first foundation.
   const anchor=(type,r)=>closest(point,g.entities,
     e=>e.p===p.id&&e.type===type&&living(e)&&d2(point,e)<=r*r)
   const mill=anchor('mill',4.5)
   if(mill&&d2(point,mill)<=1){
+    if(attempt)Object.assign(attempt,{x:mill.x,y:mill.y,ring:true})
     for(const [dx,dy] of farmRing){
       const a=mill.x+dx,b=mill.y+dy
       if(canPlace(g,p,'farm',a,b))return {x:a,y:b}
@@ -616,12 +625,13 @@ function farmSite(g,p,x,y) {
   const align=(v,base)=>base+2*Math.round((v-base)/2)
   x=ref?align(x,ref.x):roundTile(x)
   y=ref?align(y,ref.y):roundTile(y)
+  if(attempt)Object.assign(attempt,{x,y})
   return canPlace(g,p,'farm',x,y)?{x,y}:null
 }
-export function buildSite(g,pid,type,x,y) {
+export function buildSite(g,pid,type,x,y,attempt) {
   const p=g.players[pid]
   if(!p||p.dead||!Number.isFinite(x)||!Number.isFinite(y)||!inside(x,y))return null
-  if(type==='farm')return farmSite(g,p,x,y)
+  if(type==='farm')return farmSite(g,p,x,y,attempt)
   x=roundTile(x);y=roundTile(y)
   const replace=gateUpgrade(g,pid,type,x,y)
   if(replace&&p.age>=defenses[type].age&&g.masks[pid][cell(x,y)]===2)return {x,y,replace:replace.id}
@@ -822,19 +832,8 @@ export function command(g,pid,c) {
   let target
   if(c.kind==='build'){
     if(!workers.length) return 'Select a villager first'
-    if(Object.hasOwn(defenses,c.type)&&p.age<defenses[c.type].age)
-      return defenses[c.type].age===2?'Advance to Age II first':'Advance to Age III first'
-    if(c.type==='blacksmith'&&p.age<2)return 'Advance to Age II first'
-    if(c.type==='university'&&p.age<4)return 'Advance to Age IV first'
-    if(c.type==='monument'){
-      const error=monumentError(g,p)
-      if(error)return error
-    }
-    if(['workshop','market','monastery'].includes(c.type) && p.age<2) return 'Advance to Age II first'
-    if(c.type==='school'){
-      if(p.faction!=='mooks')return 'Only Heron can build Military Schools'
-      if(schoolCount(g,p)>=p.age+1)return 'Military School limit reached for this age'
-    }
+    const requirement=buildRequirement(g,p,c.type)
+    if(requirement)return requirement
     const site=buildSite(g,pid,c.type,c.x,c.y)
     if(!site) return 'Choose a clear, visible site'
     if(!enough(p,c.type)) return 'Need more resources'
@@ -1463,6 +1462,18 @@ function think(g,p,level) {
     march(idle,{kind:'attackMove',x:target.x,y:target.y})
   }
 }
+// The economy and its building overlay must agree at both district thresholds.
+export const DISTRICT_RADIUS=12
+export const districtBonus=count=>count>=6?20:count>=3?10:0
+export function inDistrict(g,pid,b){
+  return b.p===pid&&isBuilding(b)&&b.type!=='keep'&&!isFence(b.type)&&d2(g.starts[pid],b)<=DISTRICT_RADIUS**2
+}
+export function districtCount(g,pid){
+  let count=0
+  for(const b of g.entities)if(b.progress===1&&b.hp>0&&inDistrict(g,pid,b))count++
+  return count
+}
+
 export function tick(g) {
   if(g.winner!==null)return
   g.tick++
@@ -1472,10 +1483,7 @@ export function tick(g) {
     if(p.dead)continue
     if(p.cooldown>0)p.cooldown--
     if(p.faction==='mooch' && (g.tick===1 || g.tick%10===0)){
-      const town=g.starts[p.id]
-      let count=0
-      for(const b of g.entities)if(b.p===p.id&&b.type!=='keep'&&!isFence(b.type)&&b.progress===1&&b.hp>0&&d2(town,b)<=144)count++
-      p.districtBonus=count>=6?20:count>=3?10:0
+      p.districtBonus=districtBonus(districtCount(g,p.id))
       p.productionBonus=p.districtBonus+(p.bonuses?.speed||0)
     }
     if(g.tick%100===0)grantIncome(p)

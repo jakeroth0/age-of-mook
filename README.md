@@ -4,7 +4,35 @@ This snapshot contains two playable editions. The Windows game runs natively in
 Rust and includes skirmishes against computer opponents. For six human players
 on a local network, use the desktop ZIP edition and its Node.js host.
 
-## Harvest & Siege · 0.4.1
+## Battlefield controls · 0.4.2
+
+Choose a building and move the pointer before spending resources. The preview
+shows its actual site, cost and any shortfall. On a wall drag, check the
+whole line for a blocked segment before releasing. Right-click to cancel,
+including over the minimap.
+
+- **Protect a route.** Preview a watchtower or castle to see its attack
+  range. Select it or your Town Center to check coverage during play.
+- **Place a camp.** Check which resources or farms gain a bonus within
+  seven tiles. Only the strongest qualifying bonus applies. Mooch can also
+  see which buildings will count toward the next production bonus.
+- **Plan a route.** Hold Shift to queue orders. Select the units again to
+  see the route. Right-click with a production building selected to place
+  its rally flag. A villager who is only harvesting will start a new
+  construction order immediately, even with Shift held.
+
+| Action | Native Windows | Desktop and LAN |
+| --- | --- | --- |
+| Cycle through idle villagers | Period | Period |
+| Jump to the latest attack | J | J |
+| Show training and research | Q | Alt+P |
+
+Click a production row to select its building. Click a raid alert to
+look at the attack without losing your army selection. The minimap
+pulses at the threatened location. LAN shortcuts can be rebound in Controls.
+Start a fresh room with the updated LAN host so everyone runs the same rules.
+
+## Harvest & Siege
 
 Buildings, walls and gates now move together when you pan the camera.
 The native renderer keeps fractional positions through the final drawing
