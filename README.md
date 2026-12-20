@@ -10,6 +10,13 @@
 
 Build a town, raise an army and send a monk to steal a Bud Light. Age of Mook is a real-time strategy game for up to **six players**. Each clan is based on a friend. That’s why one army fights with a piano and another brings golf balls to a siege.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/gameplay/charge.webp">
+    <img src="docs/gameplay/charge.gif" width="100%" alt="Blue and orange cavalry charge across the field and clash in the center.">
+  </picture>
+</p>
+
 ## Pick your game
 
 | I want to… | Start here |
@@ -71,6 +78,12 @@ If the game doesn’t open automatically, open the private address in the host w
 Your villagers start gathering immediately. Select one and right-click a tree for wood. Build a house before you hit the population limit, then scout the enemy. **Spearmen beat riders, riders beat archers, and archers beat spearmen.**
 
 See a blue can in a gold ring? Send a monk to bring it back to your Monastery for steady income. In a standard match, destroy the enemy Town Centers and protect yours.
+
+| Steal the relic | Unleash Quakehorn |
+| :---: | :---: |
+| <picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gameplay/relic.webp"><img src="docs/gameplay/relic.gif" alt="An orange-robed monk snatches the Bud Light relic just ahead of the blue cavalry."></picture> | <picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gameplay/quakehorn.webp"><img src="docs/gameplay/quakehorn.gif" alt="Josh’s Quakehorn breathes fire across a line of enemy troops."></picture> |
+
+<sub>Gameplay clips from the Age of Mook v0.4.8 trailer.</sub>
 
 [Native Rust controls](native/README.txt) · [Desktop and LAN guide](offline/README.txt) · [Clan powers and research](docs/CLANS.md) · [Game notes](docs/GAME-NOTES.md)
 
