@@ -46,18 +46,38 @@ test('edge scrolling crosses the HUD and uses all four edges of the current view
   window.innerHeight=900
 })
 
-test('a flick into browser chrome pans briefly and cannot leave the camera moving',t=>{
-  t.mock.method(performance,'now',()=>1000)
+test('holding against browser chrome keeps scrolling until the cursor returns to the play area',()=>{
   const {events,move,step}=camera()
+  for(const [y,dy] of [[1,-8.8],[898,8.8]]){
+    move(620,y)
+    const start=performance.now()
+    for(let dt=0;dt<1000;dt+=20)assert.deepEqual(step(start+dt),[0,dy])
+    events.pointerout({pointerType:'mouse',relatedTarget:null})
+    for(let dt=1000;dt<4000;dt+=20)assert.deepEqual(step(start+dt),[0,dy])
+    events.pointerover({pointerType:'mouse',clientX:620,clientY:500,relatedTarget:null})
+    assert.equal(step(),undefined)
+  }
+  // A quick push may skip the strip in the last pointermove.
   move(620,40)
   events.pointerout({pointerType:'mouse',clientX:620,clientY:-2,relatedTarget:null})
-  assert.deepEqual(step(1100),[0,-8.8])
-  assert.equal(step(1300),undefined)
-  move(620,898)
-  events.pointerout({pointerType:'mouse',relatedTarget:null})
-  assert.deepEqual(step(1100),[0,8.8])
+  assert.deepEqual(step(performance.now()+3000),[0,-8.8])
   move(620,500)
-  assert.equal(step(1150),undefined)
+  assert.equal(step(),undefined)
+})
+
+test('an off-page edge hold stops on focus loss or a drag and cannot resume by itself',t=>{
+  const {events,move,step}=camera()
+  let focused=true
+  t.mock.method(document,'hasFocus',()=>focused)
+  move(620,899)
+  events.pointerout({pointerType:'mouse',relatedTarget:null})
+  focused=false
+  assert.equal(step(),undefined)
+  focused=true
+  assert.equal(step(),undefined)
+  move(620,899)
+  events.pointerout({pointerType:'mouse',buttons:1,relatedTarget:null})
+  assert.equal(step(),undefined)
 })
 
 test('drags, touch, menus, chat and loss of focus interrupt scrolling until a fresh mouse move',t=>{

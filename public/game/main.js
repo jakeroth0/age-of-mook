@@ -14,6 +14,7 @@ import {projectileReady} from './projectile-sheet.js'
 import {sides,seats,computerSeats,commonDifficulty,soloPlayers} from './single-player.js'
 import {soloOptions,bindComputers} from './single-player-ui.js'
 import {coachButton,bindCoach} from './coach-ui.js'
+import {startFullscreen} from './fullscreen-keys.js'
 
 const formats={ffa:'Free-for-all','2v2':'2v2','3v3':'3v3','2v2v2':'2v2v2','4v2':'4v2 co-op'}
 const computers=Array.from({length:5},()=>({faction:'',difficulty:'easy'}))
@@ -353,12 +354,17 @@ function showRoom(data){
   }
   if(room.host){
     $('#begin').disabled=n<2
-    $('#begin').onclick=async e=>{e.currentTarget.disabled=true;try{await session.start()}catch(err){if($('#begin'))$('#begin').disabled=false;notice(err.message)}}
+    $('#begin').onclick=async e=>{
+      e.currentTarget.disabled=true
+      if(!desktop)void startFullscreen()
+      try{await session.start()}catch(err){if($('#begin'))$('#begin').disabled=false;notice(err.message)}
+    }
     app.querySelectorAll('[data-kick]').forEach(b=>b.onclick=async()=>{try{await session.kick(+b.dataset.kick)}catch(e){notice(e.message)}})
   }
 }
 async function launch(g,pid){
   try{
+    if(!desktop)void startFullscreen()
     lobbyChat?.dispose()
     lobbyChat=null
     hideModal();notice('');sfx('start')

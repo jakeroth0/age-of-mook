@@ -833,8 +833,13 @@ export function representativeTrails(g,selected,pid,mask){
   for(const id of selected){
     const e=g.ids[id]
     if(!e||e.p!==pid)continue
-    const last=e.pending?.at(-1)||e.order
-    const end=destination(g,last,mask)
+    // Hold has no point, and a target may have disappeared into fog.
+    // Keep earlier known waypoints visible in both cases.
+    let last,end
+    for(let i=(e.pending?.length||0)-1;i>=-1&&!end;i--){
+      last=i<0?e.order:e.pending[i]
+      end=destination(g,last,mask)
+    }
     if(!end)continue
     const first=destination(g,e.order,mask)||end
     const near=(a,b)=>Math.abs(a.x-b.x)<span&&Math.abs(a.y-b.y)<span
@@ -852,9 +857,48 @@ export function representativeTrails(g,selected,pid,mask){
     return k.items.reduce((a,b)=>d(b)<d(a)?b:a).id
   }))
 }
+function hostileOrder(g,pid,order,spot){
+  return order.kind==='attack'||order.kind==='attackMove'||
+    (order.kind==='target'&&spot.p>=0&&spot.p!==pid&&!allied(g,pid,spot.p))
+}
+// One numbered route per squad, even if twenty villagers share a build
+// queue. Use only visible targets, never an enemy's location behind fog.
+export function queuedWaypoints(g,queued,pid,mask){
+  const points=[]
+  for(const id of representativeTrails(g,queued,pid,mask)){
+    const e=g.ids[id]
+    if(!e.pending?.length)continue
+    let step=0
+    for(let i=-1;i<e.pending.length;i++){
+      const order=i<0?e.order:e.pending[i]
+      const point=destination(g,order,mask)
+      if(!point)continue
+      points.push({x:point.x,y:point.y,step:++step,hostile:hostileOrder(g,pid,order,point)})
+    }
+  }
+  return points
+}
+function drawWaypoints(c,points,zoom){
+  c.save()
+  c.scale(1/zoom,1/zoom)
+  c.font='700 12px "DM Sans",sans-serif'
+  c.textAlign='center';c.textBaseline='middle';c.lineWidth=1.5
+  const drawn=[]
+  for(const point of points){
+    const x=sx(point.x,point.y)*zoom,y=sy(point.x,point.y)*zoom
+    // Keep dense wall lines and return trips readable at low zoom.
+    if(drawn.some(p=>(x-p.x)**2+(y-p.y)**2<22**2))continue
+    drawn.push({x,y})
+    const ink=point.hostile?'#ffad8a':point.step===1?'#ffe197':'#b0f4ff'
+    c.strokeStyle=ink
+    oval(c,x,y+12,10,10,'#091528f0');c.stroke()
+    c.fillStyle=ink;c.fillText(String(point.step),x,y+12)
+  }
+  c.restore()
+}
 function orders(c,g,selected,pid,mask,now,zoom,position) {
-  const flags=[]
-  if(!selected.size)return flags
+  const flags=[],queued=new Set()
+  if(!selected.size)return {flags,queued}
   c.save();c.lineCap='round'
   c.lineDashOffset=-now*.019/zoom
   const trails=selected.size>20?representativeTrails(g,selected,pid,mask):null
@@ -877,6 +921,7 @@ function orders(c,g,selected,pid,mask,now,zoom,position) {
     const n=e.pending?.length||0
     if(!e.order&&!n)continue
     if(trails&&!trails.has(id))continue
+    if(n)queued.add(id)
     if(e.order?.kind==='trade'){
       const home=g.ids[e.order.home],target=destination(g,e.order,mask)
       if(!home||!target)continue
@@ -890,7 +935,7 @@ function orders(c,g,selected,pid,mask,now,zoom,position) {
       const spot=destination(g,order,mask)
       if(!spot)continue
       const a=sx(spot.x,spot.y),b=sy(spot.x,spot.y)
-      const hostile=order.kind==='attack'||order.kind==='attackMove'
+      const hostile=hostileOrder(g,pid,order,spot)
       c.strokeStyle=hostile?'#ff927cce':j<0?'#fffaccaa':'#bcf7ffe5'
       c.lineWidth=1.4/zoom
       c.setLineDash(j<0?[4/zoom,7/zoom]:[2/zoom,6/zoom])
@@ -904,7 +949,7 @@ function orders(c,g,selected,pid,mask,now,zoom,position) {
     }
   }
   c.restore()
-  return flags
+  return {flags,queued}
 }
 function rallyFlag(c,spot,color,now,zoom) {
   c.save();c.translate(spot.x,spot.y);c.scale(1/zoom,1/zoom)
@@ -1081,7 +1126,7 @@ export function createWorld(canvas,mini) {
       selectionInfo(g,pid,g.ids[ui.selected[0]],mask):null)
     if(preview)constructionGrid(c,preview.point,mask,zoom,sx,sy)
     if(info)coverage(c,info,zoom)
-    const flags=orders(c,g,selected,pid,mask,now,zoom,position)
+    const {flags,queued}=orders(c,g,selected,pid,mask,now,zoom,position)
     for(let i=0;i<scene.length;i++) {
       const {e,x,y,level}=scene[i]
       if(e.type==='farm')continue
@@ -1185,6 +1230,7 @@ export function createWorld(canvas,mini) {
       const ghost={build:order.type}
       for(const tile of order.tiles)buildGhost(c,g,pid,ghost,time,zoom,tile)
     }
+    if(queued.size)drawWaypoints(c,queuedWaypoints(g,queued,pid,mask),zoom)
     if(ui.marker)pulse(c,ui.marker,now,zoom)
     if(preview){
       // Use exactly the same neighbor rule for a drag and its finished wall.

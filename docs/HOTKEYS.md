@@ -4,7 +4,7 @@ In a match, press **F9** to choose **Classic RTS** or **Mook original**. Search 
 
 ## Classic RTS in the browser
 
-**Click the game's fullscreen button** in the lobby or on the battlefield. In a match, the game asks supported browsers to send it all available keys. Look for **Fullscreen hotkeys on**. Browser fullscreen from F11 alone does not enable this feature.
+Starting a match requests fullscreen and game hotkeys automatically. If the host starts the match while you’re waiting in the lobby, or you rejoin after refreshing, your browser may require a click. Choose **Play fullscreen** on the battlefield or dismiss the reminder to stay windowed. You can also use the fullscreen button later. Look for **Fullscreen hotkeys on**. Browser fullscreen from F11 alone does not enable this feature.
 
 Select troops and press **Ctrl+1**. Select something else, then press **1** to recall your troops or double-tap **1** to center on them. **Ctrl+Shift+1** adds the current selection to group 1. The same controls work with digits 0 through 9.
 
@@ -16,7 +16,7 @@ The game can handle only keys the browser sends to the page. To save camera 4, h
 
 | Action | Default |
 | --- | --- |
-| Scroll the battlefield | Move the mouse to any edge of the game window, drag with the right button, or use the arrow keys |
+| Scroll the battlefield | Hold the pointer at any edge to keep moving. Move it back inside to stop. Right-drag and the arrow keys also pan |
 | Zoom the battlefield | Mouse wheel, + or −. Ctrl with + or − also works when the browser delivers it |
 | Select the same type in view | Double-click or Ctrl-click a unit. Hold Shift to add more |
 | Filter a mixed selection | Click a portrait to keep that type or Shift-click to remove it |
@@ -29,7 +29,7 @@ The game can handle only keys the browser sends to the page. To save camera 4, h
 | Seek shelter with selected villagers, then return everyone to work | G, then Shift+G |
 | Select all villagers, military or units | Ctrl+Shift+V, Ctrl+Shift+C or Ctrl+Shift+A |
 | Select military, economy, research or landmark buildings | F1, F2, F3 or F4 |
-| Cycle types in a selection | Tab, Shift+Tab to go back |
+| Cycle types or individual buildings of the same kind | Tab, Shift+Tab to go back. Keep cycling to return to the group |
 | Focus the selection or show players | F5 or F6 |
 | Save a control group or add to one | Alt+Shift+number or Ctrl+number saves. Ctrl+Shift+number adds |
 | Remove selected units from one or all groups | Ctrl+Alt+number or Ctrl+Backspace |
@@ -44,6 +44,14 @@ The game can handle only keys the browser sends to the page. To save camera 4, h
 | Network diagnostics | Click the ping reading or press Ctrl+Alt+N |
 | Run a macro | Alt+1 through Alt+9 |
 
+## Holding Shift for several tasks
+
+**Select a group.** Shift-click adds or removes a unit. Shift-drag adds a box of units. Double-click a building to select matching buildings in view. Use **All** in the building toolbar for matching sites across your whole base.
+
+**Queue the work.** Give the first order, then hold Shift for each additional order. For example, place a house, hold Shift, press **Q then A**, place a farm, and right-click a gold deposit before releasing Shift. Your villagers will build both foundations and then mine. Numbered markers show the sequence. A fresh right-click without Shift replaces the queue.
+
+**Plan an attack.** Shift-right-click successive waypoints on the field or minimap. Use Shift+A and click to add an attack-move, or Shift+V to hold at the end. A patrol with Hold queued stops at the next waypoint.
+
 ## Building with villagers
 
 Select a villager. On a desktop-sized screen you can click any building directly. Hover for costs and requirements. For keyboard play, press the group letter, then the building letter and click the ground. **Q then A** places a farm. **Esc** cancels placement or backs out of the group. Hold Shift to place several foundations. Compact windows show one group at a time.
@@ -54,7 +62,13 @@ Select a villager. On a desktop-sized screen you can click any building directly
 | W · Age II | Q blacksmith, W market, A archery range, S stable, X stone wall, C stone gate |
 | E · Age III | Q monastery, A siege workshop, Z castle, X Monument in Open victory |
 
-With one type of production building selected, **Q** trains its main unit. **W** trains its specialist where available. With mixed military buildings, use **Q** for spearmen, **W** for archers, **E** for riders and **T** for siege. Hold **Shift** to queue up to five paid units.
+## Managing production
+
+Select **F1** for military sites, **F2** for economy buildings, **F3** for research or **F4** for landmarks and Town Centers. Double-tap to center. Shift-click a category in the toolbar to add it. **H** cycles Town Centers. To set your own select-all or cycle shortcuts by type, open **F9 → Buildings**.
+
+On large screens, the command grid shows recruits on top and research below. Use the displayed keys or click the icons. **G** aims a rally point. You can also right-click a destination. Select a queue row to focus that building, or Shift-click to remove it from the selection.
+
+With one type of production building selected, **Q** trains its main unit. **W** trains its specialist where available. With mixed military buildings, use **Q** for spearmen, **W** for archers, **E** for riders and **T** for siege. Hold **Shift** while pressing a recruitment key or clicking a unit icon to queue up to five paid units. Training is spread across the shortest available queues.
 
 Some browser shortcuts can take priority. Use F9 to remap them. Mook original keeps M for the field map, R for clan power, G for defenses and F for specialists.
 

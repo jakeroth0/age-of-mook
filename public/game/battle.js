@@ -7,11 +7,12 @@ import {placementInfo} from './placement.js'
 import {battleActivity} from './activity.js'
 import {construction,emblem} from './command-grid.js'
 import {selectionInfo,selectionStyle} from './selection-info.js'
+import {buildingPanel,distributeTraining} from './building-panel.js'
 import {battleHud} from './battle-hud.js'
 import {createAutoVillagers} from './auto-villagers.js'
 import {battleKeys,edgeScrolling,fieldSelection,militaryGrid,plans,schoolChanges,buildBinding} from './controls.js'
 import {editKeys,binding,gridKey,gridText,textEntry} from './keymap.js'
-import {fullscreenKeys,guardShortcut} from './fullscreen-keys.js'
+import {fullscreenKeys,fullscreenReminder,guardShortcut} from './fullscreen-keys.js'
 import {editMacros} from './macros.js'
 import {editBalance} from './lab.js'
 import {TYPES,hasBehemoth,powerFor,applyTuning,statsFor,command,tick,cost,vision,schoolTime} from './sim.js'
@@ -31,7 +32,7 @@ import {wallTiles,capacity} from './defenses.js'
 import {farmer} from './harvest.js'
 import {monumentError} from './objectives.js'
 import {victoryText,victoryTracker,victoryStyle} from './victory-ui.js'
-import {ageFor as ageTarget} from './progression.js'
+import {ageFor as ageTarget,researchError} from './progression.js'
 import {isLandmark,landmarkInfo,landmarkError} from './landmarks.js'
 import {davisRank,davisRanks,davisTaxes} from './davis.js'
 import {fieldGuide} from './atlas.js'
@@ -313,12 +314,13 @@ export function battle(g,pid,session,exit,retry){
     '<div class="zoom">'+iconButton('zin','Plus','Zoom in')+iconButton('zout','Minus','Zoom out')+'</div>'+
     '<div id="instruction"></div><div id="hover" hidden></div></div>'+
     '<div class="bottombar"><div class="miniplate"><canvas id="mini" aria-label="Minimap"></canvas><button id="mini-size">'+I('Map')+'<span>+</span></button></div>'+
-    '<div id="selected"></div><div id="orders"></div>'+
+    '<div id="site-switch" role="group" aria-label="Building shortcuts" hidden></div><div id="selected"></div><div id="orders"></div>'+
     '<button id="power" data-tip="'+esc(power.desc+' '+power.cd/10+'s cooldown. (R)')+'">'+I(c.icon)+'<strong>'+power.name+'</strong><small>Ready</small><kbd>R</kbd></button></div><div id="tip" hidden></div></div>'
   const board=$('.battle'),map=$('#mapview'),mini=$('#mini'),world=createWorld(map,mini),cam=world.camera
   const dragbox=$('#rect'),orders=$('#orders'),selection=$('#selected'),tip=$('#tip'),hint=$('#instruction'),hover=$('#hover'),bar=$('#power')
   if(session)networkPanel(board,session,listen)
   const info=selectionInfo({pid,label,miniature,esc,selection,listen,at,select})
+  const facilities=buildingPanel({board,orders,listen,select,at,binding,gridKey,esc,miniature,draw:sprite,queueName,player:p,label})
   const hud=battleHud({board,g,p,listen,select,tree:()=>showTree(keep()),resource,binding,selection:()=>ui.selected,draw:sprite})
   const updateBook=spellbook(bar,p,{setMode,armCard,cycleCard:cycleSpell,toggle:toggleBook})
   const updateVictory=victoryTracker(g,p,$('#victory-clock'),interrupt,resume,!!session,center)
@@ -499,9 +501,19 @@ export function battle(g,pid,session,exit,retry){
     }
     issue({kind:['attackMove','patrol'].includes(mode)?mode:'move',ids,x,y,append},{x,y},mode==='attackMove'?'attack':'march')
   }
+  // Right-click normally cancels targeting. After a Shift placement the
+  // same gesture with Shift still down should add work to the queue, so
+  // building a house, then mining, takes just two clicks. The minimap and
+  // main field use the same rule.
+  function cancelTarget(ev){
+    if(ev.button!==2||(!mode&&!grid))return false
+    const nextOrder=ev.shiftKey&&repeating
+    setMode()
+    return !nextOrder
+  }
   function click(pos,ev){
     const e=world.hit(pos.x,pos.y),q=world.point(pos.x,pos.y)
-    if(ev.button===2&&(mode||grid)){setMode();return}
+    if(cancelTarget(ev))return
     if(ev.button===1)return
     // Touch uses one tap for both selection and contextual orders. On a PC
     // the left button inspects the target unless a command is already armed.
@@ -604,7 +616,7 @@ export function battle(g,pid,session,exit,retry){
   const miniPos=ev=>{let q=mapPos(ev,mini);return world.miniPoint(q.x,q.y)}
   listen(mini,'pointerdown',ev=>{
     ev.preventDefault()
-    if(ev.button===2&&(mode||grid)){setMode();return}
+    if(cancelTarget(ev))return
     const q=miniPos(ev)
     if(ev.button===2||['attackMove','move','power','spell','rally','patrol'].includes(mode)){goTo(q,null,true,ev.shiftKey);return}
     mini.setPointerCapture(ev.pointerId);minidrag=ev.pointerId;center(q.x,q.y)
@@ -645,7 +657,7 @@ export function battle(g,pid,session,exit,retry){
     if(err){notice(err);return}
     setMode(mode==='power'?'':'power')
   }
-  function useOrder(action){
+  function useOrder(action,append=ui.append){
     if(action==='cancel'){setMode();return}
     if(action==='autoVillagers'){
       const list=at(),id=list[0]?.id
@@ -677,8 +689,9 @@ export function battle(g,pid,session,exit,retry){
     if(action==='undo'||action==='abandon'){cancelTrain();return}
     if(action==='rally'){setMode('rally');return}
     if(!ownUnits().length){notice('Select units first.');return}
-    if(action==='hold'){issue({kind:'hold',ids:ownUnits().map(e=>e.id)},null,'tap');return}
+    if(action==='hold'){issue({kind:'hold',ids:ownUnits().map(e=>e.id),append},null,'tap');return}
     if(action==='stop'){issue({kind:'stop',ids:ownUnits().map(e=>e.id)},null,'cancel');return}
+    if(append&&repeating&&mode===action)return
     setMode(mode===action?'':action)
   }
   updateHints()
@@ -717,7 +730,8 @@ export function battle(g,pid,session,exit,retry){
     if(!b)return
     if(b.dataset.shortcut){$('#'+b.dataset.shortcut).click();return}
     if(mode==='build'&&b.dataset.act&&b.dataset.act!=='cancel')setMode()
-    if(b.dataset.act){useOrder(b.dataset.act);return}
+    if(b.dataset.act){useOrder(b.dataset.act,ev.shiftKey);return}
+    if(b.dataset.study){study(b.dataset.study);return}
     if(b.dataset.type)product(b.dataset.type,ev.shiftKey)
   }
   function cancelTrain(){
@@ -726,6 +740,11 @@ export function battle(g,pid,session,exit,retry){
     const b=producers().find(b=>b.queue.length)
     if(!b){notice('Nothing in the training queue.');return}
     issue({kind:'cancel',id:b.id},null,'cancel')
+  }
+  function study(type){
+    const error=researchError(g,p,type)
+    if(error){notice(error);return}
+    product(type)
   }
   function product(type,batch=false){
     if(type==='behemoth'){
@@ -760,23 +779,28 @@ export function battle(g,pid,session,exit,retry){
     // Permit surveying sites while saving up. Recheck funds at placement.
     if(TYPES[type].kind==='building'){setMode('build',type);sfx();return}
     if(missing.length){notice('Need '+missing.join(' and ')+' more.');return}
-    const sites=eligible.map(e=>({id:e.id,n:e.queue.length}))
-    if(!sites.length){notice('Select a finished production building.');return}
+    if(!eligible.length){notice('Select a finished production building.');return}
     let count=batch&&TYPES[type].kind==='unit'?5:1
     if(count>1){
       count=Math.min(count,Math.max(0,p.cap-p.pop-p.reserved),...price.map(([k,v])=>Math.floor(p[k]/v)))
       if(!count){notice(p.cap<200?'Build another house first.':'Population limit reached.');return}
     }
-    for(let i=0;i<count;i++){
-      sites.sort((a,b)=>a.n-b.n)
-      const next=sites[0]
-      if(next.n>=6){if(!i)notice('Training queue full.');break}
-      if(!issue({kind:'train',id:next.id,type},null,i?'power':'train'))break
-      next.n++
+    const queue=distributeTraining(eligible,count,ui.pendingOrders)
+    if(!queue.length){notice('Training queue full.');return}
+    for(const [i,id] of queue.entries()){
+      if(!issue({kind:'train',id,type},null,i?'power':'train'))break
     }
   }
   const capture=desktop?null:fullscreenKeys({board,signal:controls.signal,notice})
+  if(!desktop)fullscreenReminder({board,signal:controls.signal,icon:I,notice})
   const bindKey=battleKeys({g,pid,keys,cam,hasLock:capture?.active,
+    onBuildingKeys:facilities.bind,canRally:()=>producers().some(rallyEligible),
+    siteStudy(slot){
+      const button=orders.querySelector('.site-grid [data-study][data-cell="'+slot+'"]')
+      if(!button)return false
+      study(button.dataset.study)
+      return true
+    },
     onRelease(release){
       listen(window,'keyup',ev=>{if(ev.code==='Backquote')release()})
       listen(window,'blur',release)
@@ -816,7 +840,7 @@ export function battle(g,pid,session,exit,retry){
     el.textContent=text
     // Keep product costs and the key sequence legible over the battlefield.
     const button=el===tip?tipSource:null
-    if(button?.dataset.type&&orders.contains(button)&&hud.desktop){
+    if((button?.dataset.type||button?.dataset.study)&&orders.contains(button)&&hud.desktop){
       const {name,price,detail,lockedLabel,keys}=button.dataset
       const badge=keys?'<kbd>'+esc(keys)+'</kbd>':''
       el.innerHTML='<div class="order-help"><strong>'+esc(name)+badge+'</strong><div>'+esc(price)+'</div>'+
@@ -880,7 +904,7 @@ export function battle(g,pid,session,exit,retry){
   }
   const cmdButton=id=>{
     const [icon,label,desc,fallback]=actions[id]
-    const key=({attackMove:'attack',stop:'stop',hold:'hold',patrol:'patrol',undo:'cancelTrain',abandon:'cancelTrain',landmark:'tree',defend:'defend',unload:'unload',shelter:'shelter'})[id]
+    const key=({attackMove:'attack',stop:'stop',hold:'hold',patrol:'patrol',undo:'cancelTrain',abandon:'cancelTrain',landmark:'tree',defend:'defend',unload:'unload',shelter:'shelter',rally:classicKeys?'shelter':''})[id]
     const hotkey=key?binding(key):gridKey(fallback)
     const marker=hotkey&&hotkey!=='Unbound'?'<kbd>'+esc(hotkey==='Delete'?'Del':hotkey)+'</kbd>':''
     const position=classicKeys&&id==='back'?' data-slot="V"':''
@@ -924,10 +948,16 @@ export function battle(g,pid,session,exit,retry){
       }
     }
     if(t.base)text=t.hp+' HP · '+Math.round(t.damage)+' attack · '+t.range+' range. '+text
+    if(t.kind==='unit'&&!free&&type!=='behemoth')text=(text||'')+' Hold Shift to queue up to five.'
     if(ageTarget[type])text=(g.landmarks?'Choose a path and place its landmark. Villagers must finish construction. ':'Pick one of two clan paths. ')+text
     const title=[hotkey&&key,productName+kind,locked&&(locked==='Limit 1'?'Only one per player':'Requires '+locked),priceText,text].filter(Boolean).join(' · ')
     if(hud.desktop)extra+=' data-name="'+esc(productName+kind)+'" data-price="'+esc(priceText)+'" data-detail="'+esc(text||'')+
       '" data-locked-label="'+esc(locked)+'" data-keys="'+esc(hotkey?key:'')+'"'
+    if(!page&&t.kind==='unit')extra+=' data-train="true"'
+    if(!page&&hud.desktop&&classicKeys){
+      const cell=type==='age3'?'T':troops?['Q','W','E','T','Z'].find(pos=>gridKey(pos)===key):slot
+      if(cell)extra+=' data-cell="'+cell+'"'
+    }
     if(page&&type===ui.build)extra+=' aria-pressed="true"'
     if(page&&locked)extra+=' data-locked="true"'
     if(classicKeys&&(page||grid)){
@@ -941,6 +971,15 @@ export function battle(g,pid,session,exit,retry){
     const on=villagers.enabled(e.id)
     const text='Train one villager whenever this Town Center is idle and you have room and '+cost(p,'worker').food+' '+meal.name+'. Switching off keeps queued orders. Cancel last also switches this off.'
     return '<button type="button" class="cmd basic" data-act="autoVillagers" aria-pressed="'+on+'" aria-label="Auto villagers" aria-description="'+esc(text)+'" data-tip="Auto villagers · '+esc(text)+'">'+I('RotateCcw')+'<span>Auto villagers</span><small>'+(on?'On':'Off')+'</small></button>'
+  }
+  function studyButton(id,slot,key,icon){
+    const tech=TYPES[id],price=Object.entries(cost(p,id)).filter(([,v])=>v>0).map(([k,v])=>v+' '+resource(k)).join(', ')
+    const locked=researchError(g,p,id)||''
+    const description=[tech.name,price,tech.desc,locked].filter(Boolean).join(' · ')
+    return '<button class="cmd study" data-study="'+id+'" data-cell="'+slot+'" data-tip="'+esc(description)+
+      '" aria-label="'+esc(tech.name)+'" aria-description="'+esc(description)+'" data-name="'+esc(tech.name)+
+      '" data-price="'+esc(price+' · '+tech.time/10+'s')+'" data-detail="'+esc(tech.desc)+'" data-keys="'+esc(key)+
+      '" data-locked-label="'+esc(locked)+'"'+(locked?' data-locked="true"':'')+'>'+icon+'<kbd>'+esc(key)+'</kbd></button>'
   }
   function primaryAction(e){
     const placing=mode==='build'&&classicKeys&&hud.desktop&&e?.type==='worker'&&e.p===pid&&ownUnits().every(u=>u.type==='worker')
@@ -964,6 +1003,9 @@ export function battle(g,pid,session,exit,retry){
       const buttons=opts.map(type=>option(type)).join('')+villagerToggle(e)+(canRelease(e)?cmdButton('unload'):'')+
         (tech?cmdButton('research'):'')+(opts.some(t=>TYPES[t].kind==='unit')?cmdButton('rally'):'')+(producers().some(b=>b.queue.length)?cmdButton('undo'):'')
       if(e.type==='farm')return '<p class="empty-state" id="farm-work"></p>'
+      if(buttons&&hud.desktop&&classicKeys&&producers().length){
+        return facilities.panel({site:e,buttons,study:studyButton})
+      }
       if(!buttons&&e.upgraded)return '<p class="empty-state">Improved tools · +30% within 7 tiles</p>'
       return buttons||'<p class="empty-state">'+tips[e.type]+'</p>'
     }
@@ -1106,14 +1148,23 @@ export function battle(g,pid,session,exit,retry){
     if(!list.length)grid=''
     if(!list.length&&['trade','rally','move','attackMove','build'].includes(mode)){mode='';ui.build=null}
     const productionStamp=building(e)&&list.map(b=>[b.progress===1,b.autoType,b.paused,b.upgraded,!!canRelease(b),villagers.enabled(b.id)].join(':')).join('|')
+    // A second site can start or cancel the research displayed on this one.
+    let activeStudies=''
+    if(building(e)&&e.p===pid&&TYPES[e.type].trains.some(type=>TYPES[type].research)){
+      for(const site of g.entities){
+        if(site.type!==e.type||site.p!==pid||site.hp<=0)continue
+        for(const job of site.queue)if(TYPES[job.type].research)activeStudies+=job.type+','
+      }
+    }
     const studies=Object.keys(p.research)
-    const newStamp=[ui.selected.join('-'),mode,grid,ui.build,productionStamp,p.monument,p.faction==='josh'&&e?.type==='workshop'&&hasBehemoth(g,pid),p.productionBonus,p.age,studies.length,hud.desktop,e?.age,e?.garrison?.length,p.twins?.[2],p.twins?.[3],e?.carrying,e?.order?.returning,e?.hunted,e?.relics,e?.upgraded,building(e)&&producers().some(b=>b.queue.length),e?.progress<1,e?.queue?.some(q=>TYPES[q.type].kind==='upgrade'),gameOver()].join('/')
+    const newStamp=[ui.selected.join('-'),mode,grid,ui.build,productionStamp,p.monument,p.faction==='josh'&&e?.type==='workshop'&&hasBehemoth(g,pid),p.productionBonus,p.age,studies.length,activeStudies,hud.desktop,e?.age,e?.garrison?.length,p.twins?.[2],p.twins?.[3],e?.carrying,e?.order?.returning,e?.hunted,e?.relics,e?.upgraded,building(e)&&producers().some(b=>b.queue.length),e?.progress<1,e?.queue?.filter(q=>TYPES[q.type].kind==='upgrade').map(q=>q.type).join(','),gameOver()].join('/')
     if(stamp!==newStamp){
       stamp=newStamp
       tip.hidden=true;tipSource=null
       board.classList.toggle('unselected',!e&&!mode&&!gameOver())
       selection.innerHTML=info(list,e)
       orders.innerHTML=primaryAction(e)
+      facilities.navigation(hud.desktop&&classicKeys&&e?.p===pid&&building(e)&&!mode&&!gameOver()?e:null)
       for(const cv of board.querySelectorAll('canvas[data-sprite]')){
         const model=selection.contains(cv)?g.ids[cv.closest('[data-member]')?.dataset.member]||e:null
         const owner=model?.p>=0?g.players[model.p]:p
@@ -1195,7 +1246,8 @@ export function battle(g,pid,session,exit,retry){
       if(e.p>=0&&e.p!==pid)queue=ownerName(e)
       write($('#state'),status);write($('#queue'),queue)
       const site=$('#site-jobs')
-      if(site)siteQueue(site,e)
+      if(site&&!orders.querySelector('.site-panel'))siteQueue(site,e)
+      if(building(e)&&e.p===pid)facilities.update(producers())
     }
     // Show production at its command rather than opening the global queue.
     const jobs=building(e)&&e.p===pid?producers().flatMap(site=>site.queue):[]
@@ -1433,7 +1485,7 @@ export function battle(g,pid,session,exit,retry){
       // Track the poses visible this frame instead of jumping a full tick at a time.
       if(units.length){focus(units.map(world.interpolate(g,ui.alpha)));following=true}else following=false
     }
-    edge.update(dt,now)
+    edge.update(dt)
     if(!dialog.open&&keys.size){
       const d=Math.min(dt,48)*.68
       pan(((keys.has('d')||keys.has('arrowright'))-(keys.has('a')||keys.has('arrowleft')))*d,((keys.has('s')||keys.has('arrowdown'))-(keys.has('w')||keys.has('arrowup')))*d)

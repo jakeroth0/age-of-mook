@@ -1,3 +1,38 @@
+// Request from the launch gesture, before asynchronous room or art loading.
+// A guest may receive the start notification long after the last click.
+export async function startFullscreen(doc=document,activation=navigator.userActivation){
+  const root=doc.documentElement
+  if(doc.fullscreenElement||doc.webkitFullscreenElement)return true
+  if(doc.hidden||activation?.isActive===false)return false
+  const enter=root.requestFullscreen||root.webkitRequestFullscreen
+  if(!enter||doc.fullscreenEnabled===false&&!doc.webkitFullscreenEnabled)return false
+  try{
+    await enter.call(root)
+    return true
+  }catch{return false}
+}
+
+export function fullscreenReminder({board,signal,icon,notice,doc=document}){
+  if(doc.fullscreenElement||doc.webkitFullscreenElement||!(doc.fullscreenEnabled||doc.webkitFullscreenEnabled))return
+  const panel=doc.createElement('div')
+  panel.className='fullscreen-reminder'
+  panel.innerHTML='<button id="enable-fullscreen">'+icon('Maximize')+
+    '<span>Play fullscreen<small>Enable game hotkeys</small></span></button>'+
+    '<button aria-label="Stay windowed" title="Stay windowed">'+icon('X')+'</button>'
+  const close=()=>panel.remove()
+  const enter=panel.firstElementChild
+  enter.onclick=async()=>{
+    enter.disabled=true
+    const entered=await startFullscreen(doc)
+    if(!entered&&!signal.aborted)notice('Fullscreen was blocked. You can still save groups with Alt + Shift + number.',4000)
+    close()
+  }
+  panel.lastElementChild.onclick=close
+  for(const type of ['fullscreenchange','webkitfullscreenchange'])doc.addEventListener(type,close,{signal,once:true})
+  signal.addEventListener('abort',close,{once:true})
+  board.append(panel)
+}
+
 // Keyboard Lock belongs to the page. Tie its lifetime to one fullscreen
 // battle, including a match started after going fullscreen in the lobby.
 export function fullscreenKeys({board,signal,notice,doc=document,keyboard=navigator.keyboard}){
@@ -38,6 +73,7 @@ export function fullscreenKeys({board,signal,notice,doc=document,keyboard=naviga
   }
   function stop(){
     stopped=true
+    board.querySelector?.('.fullscreen-reminder')?.remove()
     release()
   }
   for(const event of ['fullscreenchange','webkitfullscreenchange','visibilitychange']){

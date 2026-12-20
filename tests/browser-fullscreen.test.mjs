@@ -1,6 +1,36 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fullscreenKeys,guardShortcut} from '../public/game/fullscreen-keys.js'
+import {fullscreenKeys,guardShortcut,startFullscreen} from '../public/game/fullscreen-keys.js'
+
+test('request fullscreen from the start gesture before waiting for the room',async()=>{
+  const calls=[]
+  const root={requestFullscreen(){calls.push(this)}}
+  const doc={documentElement:root,fullscreenEnabled:true}
+  const starting=startFullscreen(doc,{isActive:true})
+  assert.deepEqual(calls,[root])
+  assert.equal(await starting,true)
+  doc.fullscreenElement=root
+  assert.equal(await startFullscreen(doc,{isActive:false}),true)
+  assert.equal(calls.length,1)
+})
+
+test('an inactive, hidden or restricted guest waits for a click without interrupting play',async()=>{
+  let attempts=0
+  const doc={documentElement:{requestFullscreen(){attempts++;return Promise.reject(Error('blocked'))}}}
+  assert.equal(await startFullscreen(doc,{isActive:false}),false)
+  assert.equal(await startFullscreen({...doc,hidden:true},{isActive:true}),false)
+  assert.equal(await startFullscreen({...doc,fullscreenEnabled:false},{isActive:true}),false)
+  assert.equal(attempts,0)
+  assert.equal(await startFullscreen(doc,{isActive:true}),false)
+  assert.equal(attempts,1)
+})
+
+test('WebKit fullscreen with a synchronous entry point is supported',async()=>{
+  const doc={webkitFullscreenEnabled:true}
+  doc.documentElement={webkitRequestFullscreen(){doc.webkitFullscreenElement=this}}
+  assert.equal(await startFullscreen(doc,{}),true)
+  assert.equal(doc.webkitFullscreenElement,doc.documentElement)
+})
 
 function battle({full=false,lock=async()=>{},supported=true}={}){
   const doc=new EventTarget(),board={dataset:{}},controls=new AbortController()

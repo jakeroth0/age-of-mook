@@ -1,10 +1,20 @@
 import {dialog,showModal,hideModal,I,esc,read,save,desktop,classicKeys,useClassicKeys} from './common.js'
 
+// Optional per-building hotkeys share their type names with the selection
+// dispatcher. Leave them free so older layouts and browser keys keep working.
+export const siteNames={
+  keep:'Town Centers',barracks:'Barracks',range:'Archery Ranges',stable:'Stables',
+  workshop:'Workshops',school:'Military Schools',blacksmith:'Blacksmiths',
+  monastery:'Monasteries',market:'Markets',mill:'Mills',mine:'Mining Camps',
+  farm:'Farms',house:'Houses',tower:'Watchtowers',castle:'Castles',
+  palisade:'Palisades',gate:'Wooden Gates',wall:'Stone Walls',stonegate:'Stone Gates',
+  landmark:'Age Landmarks',monument:'Monuments'
+}
+
 // A grid letter denotes the same position across training and construction.
 // Those keys take priority only while the selected unit offers that option.
 const original = {
   Units: [
-    ['town','Go to Town Center','H'],
     ['idle','Cycle idle villagers','.'],
     ['allIdle','Select idle villagers','Ctrl+.'],
     ['scout','Cycle scouts','/'],
@@ -16,6 +26,17 @@ const original = {
     ['villagers','Select villagers','Ctrl+Shift+V'],
     ['screen','Select units on screen','Ctrl+A'],
     ['all','Select all units','Ctrl+Shift+A']
+  ],
+  Buildings: [
+    ['military','Select all military production buildings','F1'],
+    ['economy','Select all economy buildings','F2'],
+    ['tech','Select all research buildings','F3'],
+    ['landmarks','Select landmarks, monuments and Town Centers','F4'],
+    ['town','Cycle Town Centers','H'],
+    ...Object.entries(siteNames).flatMap(([type,name])=>[
+      ['allSite_'+type,'Select all '+name,null],
+      ...(type==='keep'?[]:[['cycleSite_'+type,'Cycle '+name,null]])
+    ])
   ],
   Orders: [
     ['attack','Attack-move','A'],
@@ -61,10 +82,6 @@ const original = {
     ['production','Global production queue','Alt+P'],
     ['raid','Jump to latest attack','J'],
     ['latest','Center on last event or selection','Space'],
-    ['military','Military buildings','F1'],
-    ['economy','Economy buildings','F2'],
-    ['tech','Technology buildings','F3'],
-    ['landmarks','Landmarks','F4'],
     ['focus','Center on selection','F5'],
     ['players','Player list','F6'],
     ['follow','Follow selection','Home'],
@@ -82,19 +99,21 @@ const classicOverrides={
     {attackPing:'Alt+C',defendPing:'Alt+V',returnWork:'Shift+G'})
 }
 const classic=Object.fromEntries(Object.entries(original).map(([category,items])=>[
-  category,items.filter(([id])=>id!=='defend').map(([id,label,key])=>[id,label,classicOverrides[id]??key])
+  category,items.filter(([id])=>id!=='defend').map(([id,label,key])=>[
+    id,id==='shelter'?'Seek shelter or set a building rally point':label,classicOverrides[id]??key
+  ])
 ]))
 classic.Grid=[
   ['gridQ','Age I, house, blacksmith, monastery or recruit','Q'],
   ['gridW','Age II, mill, market, scout or specialist','W'],
   ['gridE','Age III, Age II advance or monk','E'],
   ['gridR','Mining camp','R'],
-  ['gridA','Farm, archery range or siege workshop','A'],
-  ['gridS','Barracks or stable','S'],
-  ['gridD','Heron Military School','D'],
-  ['gridZ','Tower, castle, Monument or Quakehorn','Z'],
-  ['gridX','Palisade or stone wall','X'],
-  ['gridC','Wooden gate or stone gate','C'],
+  ['gridA','Farm, archery range, siege workshop or research','A'],
+  ['gridS','Barracks, stable or research','S'],
+  ['gridD','Heron Military School or research','D'],
+  ['gridZ','Tower, castle, Quakehorn or research','Z'],
+  ['gridX','Palisade, stone wall, Monument or research','X'],
+  ['gridC','Wooden gate, stone gate or research','C'],
   ['gridT','Siege in a mixed group','T']
 ]
 const classicBuildHelp=[
@@ -130,6 +149,8 @@ const fixed = [
     ['Age II buildings','E then A workshop · E then S market · E then D monastery']
   ]],
   ['Control groups',[
+    ['Cycle selection','Tab cycles types. With one building type selected, Tab cycles individual sites. Ctrl + Tab or Shift + Tab goes back.'],
+    ['Find buildings','Tap a category key once to select, twice to center. Assign individual building types under Buildings.'],
     ['Save selection',desktop?'Ctrl + number':'Ctrl + number in fullscreen. If the browser switches tabs, use Alt + Shift + number.'],
     ['Add to group','Ctrl + Shift + number'],
     ['Recall group','Number · double-tap to center'],
@@ -151,6 +172,7 @@ const fixed = [
 const sharedTopics=new Set(['Town Center','Training','Quakehorn','Mixed sites','Monastery','Market','Train five'])
 const classicHelp=[
   ...fixed.find(([heading])=>heading==='Current grid')[1].filter(([topic])=>sharedTopics.has(topic)),
+  ['Site upgrades','Use A S D or Z X C when those research slots appear at a building.'],
   ['Specialists','W at a barracks for a guard, workshop for a ram or archery range for a crossbow.'],
   ...classicBuildHelp
 ]

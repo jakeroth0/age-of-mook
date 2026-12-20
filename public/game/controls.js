@@ -2,7 +2,7 @@
 // Selection, camera memory, key assignments and macros are private to a seat.
 import {$,notice,dialog,sfx,classicKeys,desktop} from './common.js'
 import {isLandmark} from './landmarks.js'
-import {actionFor,binding,gridKey,canUseBackquote,gridSlot,textEntry} from './keymap.js'
+import {actionFor,binding,gridKey,canUseBackquote,gridSlot,siteNames,textEntry} from './keymap.js'
 import {runMacro} from './macros.js'
 
 // The command bar and the keyboard read the same layout. Paid production
@@ -74,26 +74,31 @@ const selectionType=e=>e.variant||e.type
 export function edgeScrolling({listen,blocked,pan}){
   let direction
   const reset=()=>{direction=null}
+  const inactive=()=>document.hidden||!document.hasFocus()||blocked()
   const axis=(position,size)=>position<10?-1:position>=size-10?1:0
   function track(ev){
-    if(ev.pointerType!=='mouse'||ev.buttons||document.hidden||!document.hasFocus()||blocked())return reset()
+    if(ev.pointerType!=='mouse'||ev.buttons||inactive())return reset()
     const x=axis(ev.clientX,window.innerWidth),y=axis(ev.clientY,window.innerHeight)
-    direction=x||y?{x,y,until:Infinity}:null
+    direction=x||y?{x,y}:null
   }
   const capture={capture:true,passive:true}
   listen(window,'pointermove',track,capture)
   listen(window,'pointerout',ev=>{
     if(ev.relatedTarget||ev.pointerType!=='mouse')return
-    // A fast push into the browser toolbar can skip the narrow edge zone.
-    // Let that push move the camera briefly, never indefinitely off-page.
+    // The browser may cover the edge with its toolbar and stop delivering
+    // motion. Keep panning while focused, even if the last move skipped
+    // the edge strip and only the exit event crossed it.
+    if(ev.buttons)return reset()
     if(!direction)track(ev)
-    if(direction)direction.until=performance.now()+220
+  },capture)
+  listen(window,'pointerover',ev=>{
+    if(!ev.relatedTarget&&direction)track(ev)
   },capture)
   for(const event of ['pointerdown','pointercancel','resize','blur'])listen(window,event,reset,capture)
   listen(document,'visibilitychange',reset)
-  function update(dt,now){
+  function update(dt){
     if(!direction)return
-    if(now>=direction.until||blocked())return reset()
+    if(inactive())return reset()
     const {x,y}=direction,d=Math.min(dt,40)*.44/(x&&y?Math.SQRT2:1)
     pan(x*d,y*d)
   }
@@ -153,6 +158,7 @@ export function battleKeys(api){
     }
     if(!stored.length){notice('Save a selection with '+(desktop||api.hasLock?.()?'Ctrl':'Alt + Shift')+' + '+d+'.');return}
     const now=performance.now(),double=lastGroup===d&&now-lastPress<435
+    tabState=null
     select(shift?[...new Set([...owned,...stored])]:stored,false,double)
     lastPress=now;lastGroup=d
   }
@@ -172,29 +178,78 @@ export function battleKeys(api){
     notice('Selection removed from '+(digit?'group '+digit:'all groups')+'.',1300)
   }
   api.onGroups?.(groups,group)
-  function tab(reverse){
-    const selected=at().filter(e=>e.p===pid)
+  const available=e=>e?.p===pid&&(e.hp==null||e.hp>0)
+  function tab(reverse=false){
+    const selected=at().filter(available)
     const tag=selected.map(u=>u.id).join('/')
-    if(!selected.length)return
+    if(!selected.length){tabState=null;return}
     if(!tabState||tag!==tabState.tag){
-      tabState={ids:selected.map(u=>u.id),types:[...new Set(selected.map(selectionType))],i:-1}
+      // Mixed armies and building groups cycle by type. A group of
+      // identical buildings can also be inspected one site at a time.
+      const buckets=new Map()
+      for(const e of selected){
+        const kind=selectionType(e)
+        if(!buckets.has(kind))buckets.set(kind,[])
+        buckets.get(kind).push(e.id)
+      }
+      const ids=selected.map(u=>u.id)
+      const groups=buckets.size===1&&selected.every(building)?ids.map(id=>[id]):[...buckets.values()]
+      if(groups.length<2){tabState=null;return}
+      tabState={groups:[ids,...groups],i:0,tag}
     }
-    const {ids,types}=tabState
-    if(types.length<2)return
-    tabState.i=(tabState.i+(reverse?-1:1)+types.length+1)%(types.length+1)
-    const type=types[tabState.i],list=ids.map(id=>g.ids[id]).filter(e=>e&&(!type||selectionType(e)===type))
-    tabState.tag=list.map(e=>e.id).join('/')
-    if(list.length)select(list)
+    const {groups}=tabState
+    // A production site can be destroyed while a different tab is active.
+    for(let step=0;step<groups.length;step++){
+      tabState.i=(tabState.i+(reverse?-1:1)+groups.length)%groups.length
+      const list=groups[tabState.i].map(id=>g.ids[id]).filter(available)
+      if(!list.length)continue
+      tabState.tag=list.map(e=>e.id).join('/')
+      select(list)
+      return
+    }
   }
   const noArmy='No idle military units.'
   const idleArmy=()=>army().filter(e=>!e.order&&!e.foe)
   const civilians=()=>mine().filter(u=>u.type==='worker')
   const gather=type=>()=>cycle(civilians().filter(e=>e.order?.resource===type),'No villagers gathering '+type+'.')
-  const buildings=(...types)=>()=>all(mine().filter(e=>types.includes(e.type)&&e.progress===1).sort((a,b)=>types.indexOf(a.type)-types.indexOf(b.type)),'No matching buildings.')
+  const categories={
+    military:militaryTypes,economy:['keep','market','monastery','mill','mine','house','farm'],
+    tech:['blacksmith','workshop'],landmarks:['keep','landmark','monument']
+  }
+  function matchingSites(types){
+    const rank=e=>types.indexOf(isLandmark(e.type)?'landmark':e.type)
+    return mine().filter(e=>available(e)&&e.progress===1&&rank(e)>=0).sort((a,b)=>rank(a)-rank(b))
+  }
+  let lastSiteKey='',lastSiteTime=0
+  function pickSites(key,list,append){
+    if(!list.length){notice('No matching finished buildings.');return}
+    const now=performance.now(),current=at()
+    const double=!append&&key===lastSiteKey&&now-lastSiteTime<435&&
+      current.length===list.length&&current.every((e,i)=>e.id===list[i].id)
+    lastSiteKey=append?'':key
+    lastSiteTime=now
+    tabState=null
+    select(append?[...new Set([...current.filter(available),...list])]:list,false,double)
+  }
+  function selectCategory(id,append=false){
+    if(Object.hasOwn(categories,id))pickSites(id,matchingSites(categories[id]),append)
+  }
+  function selectType(type,append=false){
+    if(Object.hasOwn(siteNames,type))pickSites(type,matchingSites([type]),append)
+  }
+  function cycleType(type,reverse=false){
+    if(!Object.hasOwn(siteNames,type))return
+    const sites=matchingSites([type])
+    if(reverse)sites.reverse()
+    tabState=null
+    cycle(sites,'No matching finished buildings.')
+  }
+  api.onBuildingKeys?.({selectType,cycleType,tab,selectCategory})
   const actions={
     ping:()=>api.ping?.(false),attackPing:()=>api.ping?.(false,'attack'),defendPing:()=>api.ping?.(false,'defend'),
     personalPing:()=>api.ping?.(true),lastPing:()=>api.lastPing?.(),
-    town:findKeep, idle:findIdle, allIdle:()=>all(idle(),'All villagers are busy.'), scout:findScout,
+    town:()=>matchingSites(['keep']).length>1?cycleType('keep'):findKeep(),
+    idle:findIdle, allIdle:()=>all(idle(),'All villagers are busy.'), scout:findScout,
     monk:()=>cycle(mine().filter(e=>e.type==='monk'),'Train a monk at a monastery or Town Center in Age II.'),
     trader:()=>cycle(mine().filter(e=>e.type==='trader').sort((a,b)=>Number(!!a.order)-Number(!!b.order)),'Train a trader at a market in Age II.'),
     age3:()=>{
@@ -215,35 +270,54 @@ export function battleKeys(api){
     unload:()=>{if(!mode()&&at()[0]?.type==='keep'&&at()[0].p===pid)useOrder('unload')},
     idleArmy:()=>cycle(idleArmy(),noArmy), idleTroops:()=>all(idleArmy(),noArmy),army:findArmy,
     villagers:()=>all(civilians()),screen:()=>all(mine().filter(e=>unit(e)&&inView(e))),
-    all:()=>all(mine().filter(unit)), military:buildings(...militaryTypes),economy:buildings('keep','market','monastery','mill','mine','house','farm'),
-    tech:buildings('blacksmith','workshop'),
-    landmarks:()=>all(mine().filter(e=>e.progress===1&&(e.type==='keep'||e.type==='monument'||isLandmark(e.type))),'No matching buildings.'),
+    all:()=>all(mine().filter(unit)),
     focus:()=>focus(at()),players:()=>$('#players').click(),minimap:()=>api.toggleMini?.(),
     follow,reset:startView,food:gather('food'),gold:gather('gold'),
     atlas:fieldMap,power:powerMode,pause:menu,attack:()=>useOrder('attackMove'),
     stop:()=>useOrder('stop'),hold:()=>useOrder('hold'),patrol:()=>useOrder('patrol'),cancelTrain,hotkeys:editBindings
   }
+  for(const id of Object.keys(categories))actions[id]=()=>selectCategory(id)
+  for(const type of Object.keys(siteNames)){
+    actions['allSite_'+type]=()=>selectType(type)
+    if(type!=='keep')actions['cycleSite_'+type]=()=>cycleType(type)
+  }
   function context(code,shift,macro){
     const selection=at(),head=selection[0]
-    if(!head||head.p!==pid||mode())return false
+    if(!head||head.p!==pid)return false
     const key=code.startsWith('Key')?code.slice(3):''
     const slot=gridSlot(key)
+    // In a Shift-mixed selection the first member determines which panel
+    // is shown. Extra buildings do not change a villager's construction grid.
+    const builders=head.type==='worker'&&selection.every(e=>e.p===pid&&(e.type==='worker'||building(e)))
+    if(mode()){
+      // The previous placement or attack tool stays armed while Shift is
+      // held. Let villagers switch plans without dropping that modifier.
+      if(!shift||!['Q','W','E'].includes(slot)||!['build','move','attackMove','patrol'].includes(mode())||
+          !builders)return false
+      clearMode()
+    }
     if(building(head)){
       const troops=militaryGrid(selection,g.players[pid].faction)
       if(troops){
         const choice=troops.units.find(t=>key===troops.keys[t])||
           (!classicKeys&&troops.units.find(t=>slot&&slot===troopKeys[t]))
-        if(!choice)return false
-        if(macro&&shift&&troops.automatic)notice('Select a paid production building to queue five.')
-        else product(choice,shift&&!troops.automatic)
-        return true
+        if(choice){
+          if(macro&&shift&&troops.automatic)notice('Select a paid production building to queue five.')
+          else product(choice,shift&&!troops.automatic)
+          return true
+        }
       }
+      // The panel knows which upgrades are displayed at this site. Leave
+      // training (including Quakehorn on Z) and saved macros unchanged.
+      if(classicKeys&&!shift&&!macro&&['A','S','D','Z','X','C'].includes(slot)&&
+        api.siteStudy?.(slot))return true
+      if(troops)return false
       const index=['Q','W','E'].indexOf(slot)
       if(index===-1)return false
       const type=({keep:['worker','scout',g.players[pid].age>=2?'monk':'age'],market:['trader'],monastery:['monk'],mill:['tools'],mine:['tools']})[head.type]?.[index]
       if(type){product(type,shift);return true}
     }
-    if(head.type==='worker'&&selection.every(e=>e.type==='worker')){
+    if(builders){
       if(grid()){
         const type=slot&&plans[grid()]?.[slot]
         setGrid('')
@@ -257,7 +331,7 @@ export function battleKeys(api){
       if(['Q','W','E'].includes(slot)){
         setGrid(slot.toLowerCase());sfx();return true
       }
-        }
+    }
     return false
   }
   // Browser tab shortcuts can be consumed before a page gets keydown.
@@ -348,13 +422,23 @@ export function battleKeys(api){
       e.preventDefault();return
     }
     if(!macro&&!action&&ctrl&&!alt&&!shift&&code==='Backspace'){fire(()=>removeFromGroups());return}
-    if(!shift&&ctrl&&!alt)action=code==='KeyH'?'town':code==='KeyM'?'army':action
+    if(!shift&&ctrl&&!alt&&code==='KeyH'){fire(findKeep);return}
+    if(!shift&&ctrl&&!alt&&code==='KeyM')action='army'
+    // The same remappable key shelters villagers or aims a production
+    // building's rally point. Existing shelter macros never arm a pointer.
+    if(classicKeys&&!macro&&action==='shelter'&&!mode()){
+      const selection=at(),head=selection[0]
+      if(head?.p===pid&&head.progress===1&&building(head)&&api.canRally?.()){
+        fire(()=>useOrder('rally'))
+        return
+      }
+    }
     if(!action&&!ctrl&&!shift&&!alt&&code==='KeyI'&&binding('idle')==='.')action='idle'
-    if(classicKeys&&!action&&shift&&!ctrl&&!alt){
+    if(!action&&shift&&!ctrl&&!alt){
       // Keep a held Shift available while arming the next waypoint. An
       // explicit binding such as Shift+Enter always wins over this fallback.
       const unshifted=actionFor({code,shiftKey:false})
-      if(unshifted==='attack'||unshifted==='patrol')action=unshifted
+      if(unshifted==='attack'||unshifted==='patrol'||unshifted==='hold')action=unshifted
     }
     if(macro&&['hotkeys','pause','atlas','minimap','players','follow','tree','production','raid','latest','deeds','spellbook','ping','attackPing','defendPing','personalPing','lastPing'].includes(action))return
     if(action&&Object.hasOwn(actions,action))fire(actions[action])
