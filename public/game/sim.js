@@ -4,7 +4,7 @@ import { isCampus, campusTile, campusResources } from './campus.js'
 import { scatterPosts, startTrade, runTrade } from './trade.js'
 import { gatherPercent } from './economy.js'
 import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, pickFarmer, starterHarvest, stationFor, takeHarvest, wildHarvest, yields } from './harvest.js'
-import { counters as report, milestone, sampleReport } from './results-data.js'
+import { counters as report, milestone, sampleReport, reportCasualty } from './results-data.js'
 import { normalizeTuning, counters as stockCounters } from './tuning.js'
 import { CARDS } from './cards.js'
 import { newBook, tickBook, cycleCard, castSpell, spendMana, botSpell } from './spells.js'
@@ -12,6 +12,7 @@ import { award } from './deeds.js'
 import { resolveColors } from './colors.js'
 import { createOrders } from './orders.js'
 import { monument, monumentError, objectiveTarget, updateObjectives } from './objectives.js'
+import { scatterSites, siteRadius, monkSite } from './sites.js'
 import { defenses, isFence, isGate, gateUpgrade, refreshPassage, movementGrid, clearStep,
   seekShelter, enterShelter, unload, fallOfTown, protectWorkers, guardApproach } from './defenses.js'
 import { ageFor, advanceError, registerResearch, researchError, upgradedStats, armoredHit,
@@ -584,6 +585,7 @@ export function createGame({seed=1,map='valley',difficulty='standard',players,fo
   } else wilderness(g)
   scatterRelics(g)
   scatterPosts(g,place,field)
+  if(g.objectives)scatterSites(g,field)
   updateSight(g)
   sampleReport(g)
   return g
@@ -634,6 +636,8 @@ function canPlace(g,p,type,x,y) {
     if(!inside(x+dx,y+dy) || g.masks[p.id][i]!==2 || g.blocked[i] || g.tiles[i]==='bridge') return false
   }
   // Don't trap troops under a new building or block a mine.
+  if(g.sites?.some(s=>sq(Math.max(0,Math.abs(x-s.x)-r-.5))+
+      sq(Math.max(0,Math.abs(y-s.y)-r-.5))<sq(siteRadius)))return false
   for (const e of g.entities) {
     if (!living(e)||(type==='farm'&&isUnit(e))) continue
     // The grid already checked static footprints above. A palisade must
@@ -750,7 +754,7 @@ export function clean(g,endOfTick=false) {
   if(alive.every(p=>p.team===alive[0].team)){
     if(g.objectives)g.races=[]
     g.winner=alive[0]?.id??-1
-  }else if(g.objectives)updateObjectives(g,endOfTick)
+  }else if(g.objectives)updateObjectives(g,endOfTick,isUnit)
 }
 function refreshCap(g,p){
   if(g.sandbox){p.cap=POP_LIMIT;return}
@@ -768,6 +772,7 @@ function damage(g,p,e,amount) {
   e.hp=Math.max(0,e.hp-amount)
   e.hurt=g.tick
   if(e.hp===0) {
+    reportCasualty(g,p,e)
     if(isUnit(e)) {
       p.kills++
       report(g.players[e.p]).lost++
@@ -1609,10 +1614,14 @@ function think(g,p,level) {
     if(!saving&&troops.length>=3)chooseResearch(g,p,all,troops,train)
     const monk=all.find(e=>e.type==='monk')
     const relic=closest(monk||keep,g.entities,e=>e.type==='relic' && living(e) && g.masks[p.id][at(e)]>0)
+    const site=g.objectives&&monkSite(g,p,monk||keep)
     if(monk && !monk.order){
       if(monk.carrying)order(monk,{kind:'deposit',target:keep.id})
+      else if(site){
+        if(d2(monk,site)>sq(siteRadius))march([monk],{kind:'move',x:site.x,y:site.y})
+      }
       else if(relic)order(monk,{kind:'collect',target:relic.id})
-    }else if(!saving&&!monk && relic && !keep.queue.length && p.gold>=110 && g.tick>=(p.monkRetry||0)){
+    }else if(!saving&&!monk && (relic||site) && !keep.queue.length && p.gold>=110 && g.tick>=(p.monkRetry||0)){
       if(!train(g,p,keep,'monk'))p.monkRetry=g.tick+600
     }
   }

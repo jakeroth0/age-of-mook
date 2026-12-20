@@ -6,6 +6,7 @@ import {quakeTile,quakePose,QUAKE_WIDTH,QUAKE_HEIGHT,QUAKE_X,QUAKE_Y} from './qu
 import {landSizes,drawLand} from './land-art.js'
 import { farmIcon } from './farms.js'
 import { paintMuster, frameFor } from './muster.js'
+import { bombardScale, drawPayload } from './munitions.js'
 import { frames } from './frames.js'
 // Age of Mook · painted miniatures. All coordinates are relative to the object's
 // feet in a 66×34 isometric tile. Only the small animated parts are redrawn.
@@ -46,11 +47,15 @@ function skinFor(e) {
 }
 const metrics = new Map()
 const quakeSize={width:144,height:88,radius:38}
+const cannonSize={width:40,height:38,radius:28}
+const bombardSize={width:40*bombardScale,height:38*bombardScale,radius:32}
 export function spriteSize(e) {
   if((e.variant||e.type)==='behemoth')return quakeSize
   const special=specialistSize(e)
   if(special)return special
   const key=frameFor(e)
+  if(key==='siege')return e.faction==='mooks'?bombardSize:cannonSize
+  if(key==='catapult')return cannonSize
   const frame=frames[key]
   if(!frame)return sizes[e.type]||sizes.worker
   if(!metrics.has(key))metrics.set(key,{width:frame[2]/3,height:frame[5]/3,radius:sizes[e.type].radius})
@@ -1648,8 +1653,7 @@ function projectile(c,fx,p,dx,dy) {
       line(c,'#ffe19d91',4,-29,0,-9,0)
       line(c,'#ffbb56',2,-20,-6,-10,-5)
       line(c,pale,1.6,-15,6,-9,5)
-      c.rotate(k*tau*2)
-      sesame(c,0,0,10)
+      drawPayload(c,'bagel',k,(fx.tick+fx.sourceId)&3)
     } else if(fx.type==='peanut') {
       c.rotate(k*tau*2)
       if(heavy) c.scale(1.55,1.55)

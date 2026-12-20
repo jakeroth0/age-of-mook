@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createGame,command,tick,TYPES,canBuild} from '../public/game/sim.js'
+import {createGame,command,tick,TYPES,canBuild,place} from '../public/game/sim.js'
 import {objectivesStatus,objectiveTarget} from '../public/game/objectives.js'
+import {siteCount} from '../public/game/sites.js'
 
 const advance=(g,n)=>{for(let i=0;i<n;i++)tick(g)}
 const own=(g,pid,type)=>g.entities.find(e=>e.p===pid&&e.type===type)
@@ -102,32 +103,98 @@ test('a Monument is locked until Age IV, costs resources once and must stand exa
   assert.equal(g.tick,end)
 })
 
-test('teammates can pool three relics. Losing a store resets the clock and drops the original can',()=>{
+test('Bud Light relics produce gold only, even when allies bank all five in Open victory',()=>{
   const g=match()
-  bank(g,0,1)
-  bank(g,2,2)
-  assert.deepEqual(objectivesStatus(g),[{pid:2,kind:'relics',remaining:120}])
+  bank(g,0,2)
+  bank(g,2,3)
+  const gold=g.players[2].gold
+  advance(g,1200)
+  assert.equal(g.players[2].gold,gold+360)
+  assert.deepEqual(objectivesStatus(g),[])
+  assert.equal(g.winner,null)
   const tc=own(g,0,'keep'),[stored]=tc.stored
-  g.tick+=1199
   tc.hp=0
   tick(g)
   assert.equal(g.winner,null)
   assert.equal(g.ids[stored.id].type,'relic')
   assert.deepEqual(objectivesStatus(g),[])
-  bank(g,2,1)
-  assert.equal(objectivesStatus(g)[0].remaining,120)
-  g.tick+=1199
-  tick(g)
-  assert.equal(g.winner,2)
-  assert.equal(g.victoryKind,'relics')
 })
 
-test('retaining three after a teammate falls preserves elapsed time and gives a living winner',()=>{
+test('three public, reachable, non-overlapping Sacred Sites in every Open victory map',()=>{
+  for(const map of ['valley','river','isles','campus','pond','woods']){
+    for(const n of [2,3,4,5,6])for(const seed of [1,42,10007]){
+      const g=createGame({map,objectives:true,seed,players:Array(n).fill({faction:'husky'})})
+      const tile=e=>Math.floor(e.x)+80*Math.floor(e.y)
+      const reachable=new Set([tile(own(g,0,'scout'))])
+      for(const i of reachable)for(const j of [i-80,i+80,i-1,i+1]){
+        if(j>=0&&j<6400&&Math.abs(j%80-i%80)<=1&&!g.blocked[j])reachable.add(j)
+      }
+      assert.equal(g.sites.length,3)
+      for(const s of g.sites){
+        assert.equal(s.owner,null)
+        assert.equal(g.tiles[tile(s)],'grass')
+        assert.ok(reachable.has(tile(s)))
+        assert.ok(g.sites.every(t=>t===s||Math.hypot(t.x-s.x,t.y-s.y)>=15))
+        assert.ok(g.starts.every(t=>Math.hypot(t.x-s.x,t.y-s.y)>=17))
+        g.masks[0].fill(2)
+        assert.equal(canBuild(g,0,'house',s.x,s.y),false)
+      }
+    }
+  }
+})
+
+function occupy(g){
+  const monks=g.sites.map(({x,y},i)=>place(g,'monk',i===0?0:2,x,y))
+  advance(g,49)
+  assert.equal(siteCount(g,g.players[0]),0)
+  assert.deepEqual(objectivesStatus(g),[])
+  tick(g)
+  assert.equal(siteCount(g,g.players[0]),3)
+  assert.deepEqual(objectivesStatus(g),[{pid:0,kind:'sites',remaining:120}])
+  return monks
+}
+
+test('teammates hold all three Sacred Sites for exactly two minutes, leaving the circle keeps ownership',()=>{
   const g=match()
-  bank(g,0,2)
-  bank(g,2,1)
+  const monks=occupy(g)
+  assert.ok(g.sites.includes(objectiveTarget(g,g.players[1],[],[])))
+  issue(g,0,{kind:'move',ids:[monks[0].id],x:14,y:18})
+  advance(g,1199)
+  assert.equal(g.winner,null)
+  assert.equal(objectivesStatus(g)[0].remaining,1)
+  tick(g)
+  assert.equal(g.winner,0)
+  assert.equal(g.victoryKind,'sites')
+})
+
+test('uncontested enemy troops neutralize a site, a monk can recapture it and restarts the clock',()=>{
+  const g=match()
+  const [monk]=occupy(g)
+  const s=g.sites[0]
+  const rival=place(g,'scout',1,s.x+1,s.y)
+  issue(g,1,{kind:'hold',ids:[rival.id]})
+  advance(g,5)
+  assert.equal(s.contested,true)
+  assert.equal(s.ticks,0)
+  monk.x+=6
+  advance(g,49)
+  assert.equal(s.owner,0)
+  tick(g)
+  assert.equal(s.owner,null)
+  assert.deepEqual(objectivesStatus(g),[])
+  advance(g,55)
+  assert.equal(s.owner,null)
+  rival.x+=8
+  issue(g,0,{kind:'move',ids:[monk.id],x:s.x,y:s.y})
+  until(g,()=>s.owner===0)
+  assert.equal(objectivesStatus(g)[0].remaining,120)
+})
+
+test('retaining three sites after a teammate falls preserves elapsed time and gives a living winner',()=>{
+  const g=match()
+  occupy(g)
   const since=g.tick
-  bank(g,2,2)
+  advance(g,200)
   issue(g,0,{kind:'surrender'})
   assert.equal(g.races[0].since,since)
   assert.equal(g.races[0].pid,2)
@@ -160,7 +227,7 @@ test('a destroyed first Monument cannot shorten an allied Monument timer or prev
 
 test('simultaneous elimination takes precedence over an expiring objective',()=>{
   const g=match()
-  bank(g,0,3)
+  occupy(g)
   g.tick+=1199
   own(g,0,'keep').hp=0
   own(g,2,'keep').hp=0
@@ -193,5 +260,12 @@ test('a late-game bot can pay for and complete a Monument on its own',()=>{
   Object.assign(p,{age:4,food:6000,wood:6000,gold:6000,bot:true})
   until(g,()=>g.ids[p.monument]?.progress===1,2800)
   assert.ok(p.stone<=750)
-  assert.equal(objectivesStatus(g)[0].kind,'monument')
+  assert.ok(objectivesStatus(g).some(r=>r.kind==='monument'))
+})
+
+test('a bot can train a monk and claim a site without a scouted relic',()=>{
+  const g=match(),p=g.players[0]
+  Object.assign(p,{age:2,bot:true})
+  until(g,()=>siteCount(g,p)>0,1600)
+  assert.ok(own(g,0,'monk'))
 })

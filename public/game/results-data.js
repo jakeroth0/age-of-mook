@@ -3,7 +3,77 @@ import { ARMIES, PALETTE } from './colors.js'
 // separate from game state, orders, fog, and the simulation's random sequence.
 const logs = new WeakMap()
 const history = new WeakMap()
+const battlefields = new WeakMap()
 const civilian = new Set(['worker','trader','monk'])
+
+// Group nearby enemy kills while they're happening. Tracking fatalities at
+// the source excludes surrender, cancellation and the rest of a fallen town.
+// Don't let long games or sandbox stress tests accumulate an unbounded log.
+const maxBattles=64
+const changes=['kills','lost','workers','buildings']
+export function reportCasualty(g,p,e){
+  const fights=battlefields.get(g)?.fights
+  if(!fights)return
+  let battle,nearest=8**2
+  for(const f of fights){
+    if(g.tick-f.end>150||g.tick-f.start>900)continue
+    const d=(f.x-e.x)**2+(f.y-e.y)**2
+    if(d<=nearest){nearest=d;battle=f}
+  }
+  if(!battle){
+    if(fights.length>=maxBattles){
+      const smallest=fights.reduce((a,b)=>a.size<=b.size?a:b)
+      fights.splice(fights.indexOf(smallest),1)
+    }
+    battle={start:g.tick,end:g.tick,x:e.x,y:e.y,size:0,
+      rows:g.players.map(()=>({kills:0,lost:0,workers:0,buildings:0}))}
+    fights.push(battle)
+  }
+  battle.end=g.tick
+  battle.size++
+  battle.x+=(e.x-battle.x)/battle.size
+  battle.y+=(e.y-battle.y)/battle.size
+  const defender=battle.rows[e.p]
+  if(e.queue)defender.buildings++
+  else{
+    battle.rows[p.id].kills++
+    defender.lost++
+    if(e.type==='worker')defender.workers++
+  }
+}
+
+// Retain the opening forest and terrain so the original battlefield survives
+// resource depletion. Only the final report may display rival positions.
+function recordField(g){
+  const tiles=g.tiles.map(tile=>({water:'w',sand:'s',bridge:'b'})[tile]||'.')
+  for(const e of g.entities)if(e.type==='wood')tiles[Math.floor(e.y)*80+Math.floor(e.x)]='t'
+  battlefields.set(g,{terrain:tiles.join(''),starts:g.starts.map(({x,y})=>[x,y]),fights:[]})
+}
+export function battleReport(g){
+  const field=battlefields.get(g)
+  if(g.winner===null||!field)return null
+  return {...field,sites:(g.sites||[]).map(({x,y})=>[x,y])}
+}
+
+// Elapsed time matters for decimated histories and irregular final samples.
+export function incomeRate(points,i,id){
+  let j=i
+  while(j>0&&points[i].tick-points[j].tick<600)j--
+  const elapsed=points[i].tick-points[j].tick
+  return elapsed?Math.round((points[i].rows[id].earned-points[j].rows[id].earned)*600/elapsed):0
+}
+
+export function battleWindow(points,fight){
+  const start=Math.max(0,points.findLastIndex(s=>s.tick<=fight.start-300))
+  const i=points.findIndex(s=>s.tick>=fight.end+300)
+  const end=i<0?points.length-1:i
+  const rows=points[start].rows.map((a,id)=>{
+    const b=points[end].rows[id]
+    return {pop:b.pop-a.pop,army:b.army-a.army,workers:b.workers-a.workers,
+      rate:incomeRate(points,end,id)-incomeRate(points,start,id)}
+  })
+  return {start,end,rows}
+}
 export function counters(p) {
   if (!logs.has(p)) logs.set(p, {
     food:0,wood:0,gold:0,stone:0,trade:0,bonus:0,stolen:0,
@@ -59,7 +129,10 @@ function snapshot(g) {
 }
 
 export function sampleReport(g) {
-  if (!history.has(g)) history.set(g,{step:50,points:[]})
+  if (!history.has(g)){
+    history.set(g,{step:50,points:[]})
+    recordField(g)
+  }
   const h=history.get(g)
   if (g.tick%h.step) return
   h.points.push(snapshot(g))
@@ -98,7 +171,28 @@ function unpack(values,keys){
 const valid=n=>Number.isFinite(n)&&n>=0&&n<=Number.MAX_SAFE_INTEGER
 const index=(n,limit)=>Number.isInteger(n)&&n>=0&&n<limit
 const word=s=>typeof s==='string'&&/^[A-Za-z0-9]+$/.test(s)&&s.length<=60
-function decode({date,map,format,winner,local,online,players,points}){
+function encodeField(field){
+  if(!field)return
+  const {terrain,starts,sites,fights}=field
+  return {terrain,starts,sites,fights:fights.map(f=>[f.start,f.end,f.x,f.y,...f.rows.map(row=>pack(row,changes))])}
+}
+function decodeField(field,count,duration){
+  if(!field)return null // Reports saved before battle tracking.
+  const {terrain,starts,sites,fights}=field
+  const pos=a=>Array.isArray(a)&&a.length===2&&a.every(n=>valid(n)&&n<80)
+  if(typeof terrain!=='string'||!/^([wbst.]{6400})$/.test(terrain)||
+    !Array.isArray(starts)||starts.length!==count||!starts.every(pos)||
+    !Array.isArray(sites)||sites.length>3||!sites.every(pos)||
+    !Array.isArray(fights)||fights.length>maxBattles)throw Error('Invalid battlefield')
+  return {terrain,starts,sites,fights:fights.map(([start,end,x,y,...values])=>{
+    if(!valid(start)||!valid(end)||start>end||end>duration||!pos([x,y])||values.length!==count)
+      throw Error('Invalid battle')
+    const rows=values.map(row=>unpack(row,changes))
+    const size=rows.reduce((n,r)=>n+r.lost+r.buildings,0)
+    return {start,end,x,y,rows,size}
+  })}
+}
+function decode({date,map,format,winner,local,online,players,points,field}){
   if(!valid(date)||date>8.64e15||!word(map)||!['ffa','2v2','3v3','2v2v2','4v2'].includes(format)||
     !Array.isArray(players)||players.length<2||players.length>6||!index(local,players.length)||
     !(winner===-1||index(winner,players.length))||!Array.isArray(points)||!points.length||points.length>361)return
@@ -123,6 +217,7 @@ function decode({date,map,format,winner,local,online,players,points}){
   const p=rows[local].player,teams=format!=='ffa',winningTeam=rows[winner]?.player.team
   if(teams)rows.sort((a,b)=>a.player.team-b.player.team)
   return {g:{map,format,winner,tick:prev},p,teams,rows,points:series,date,online:!!online,
+    field:decodeField(field,players.length,prev),
     won:player=>winner>=0&&(teams?player.team===winningTeam:player.id===winner)}
 }
 function readList(){
@@ -142,6 +237,7 @@ export function clearReports(){
 export function saveReport(g,p,online,points){
   if(g.winner===null||saved.has(g))return
   const item={date:Date.now(),map:g.map,format:g.format,winner:g.winner,local:p.id,online:!!online,
+    field:encodeField(battleReport(g)),
     players:g.players.map(player=>{
       const {name,faction,color,team,bot,deeds,paths}=player,r=counters(player)
       return {name,faction,color,team,bot,deeds,paths:[paths[2],paths[3],paths[4]],ages:r.ages,

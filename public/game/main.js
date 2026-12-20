@@ -8,22 +8,28 @@ import {pickMap,mapControl} from './atlas.js'
 import {connect,resumeCode} from './online.js'
 import {communications} from './communications.js'
 import {createSandbox} from './sandbox.js'
-import {currency,currencyIcon,food,foodIcon} from './currency.js'
+import {currency,currencyIcon,food,foodIcon,resourcesReady} from './currency.js'
+import {wildlifeReady} from './wildlife-sheet.js'
+import {projectileReady} from './projectile-sheet.js'
 import {sides,seats,computerSeats,commonDifficulty,soloPlayers} from './single-player.js'
 import {soloOptions,bindComputers} from './single-player-ui.js'
+import {coachButton,bindCoach} from './coach-ui.js'
 
 const formats={ffa:'Free-for-all','2v2':'2v2','3v3':'3v3','2v2v2':'2v2v2','4v2':'4v2 co-op'}
 const computers=Array.from({length:5},()=>({faction:'',difficulty:'easy'}))
 const soloSeats=()=>computerSeats(computers,format,bots,team)
 let soloPreset='easy'
-let format='ffa',team=1,objectives=false
+let format='ffa',team=1,objectives=true
 let lobbyChat
 let invite=(new URL(location.href).searchParams.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)
 let online=!!(invite||resumeCode()||location.hash==='#multiplayer'), current=read('clan','mooks'),map='campus',difficulty='easy',bots=1,onlineBots=0,name=read('name',''),mode=invite?'join':'host',room,session,stopGame,busy=false
 if(!factions.includes(current))current='mooks'
 const linkedColor='#'+new URLSearchParams(location.hash.slice(1)).get('color')
 let manualColor=PALETTE.includes(linkedColor)?linkedColor:undefined
-const ready=()=>import('./battle.js')
+// Load before the first battlefield draw. Terrain and resource emblems are
+// cached once and reused for the rest of the match.
+const artReady=Promise.all([resourcesReady,wildlifeReady,projectileReady()])
+const ready=async()=>{await artReady;return import('./battle.js')}
 // Short card lines remain visible even when nobody has opened the roster.
 const character={
   mooks:'Bagels, code and Star Trek', burd:'Writes code. Casts lines.',
@@ -34,7 +40,7 @@ const character={
 function header(lobby=false){
   return '<header class="nav"><div class="wordmark" role="img" aria-label="Age of Mook"><img src="/favicon.svg" width="47" height="50" alt=""/>Age <em>of</em> <span>Mook</span></div>'+
   (lobby?'<div class="waiting-title">'+I('UsersRound')+' Multiplayer</div>':'<nav><button id="solo" aria-pressed="'+!online+'">'+I('Swords')+'Single Player</button><button id="multi" aria-pressed="'+online+'">'+I('UsersRound')+'Multiplayer</button></nav>')+
-  '<div class="settings">'+(lobby?'':'<button id="dev-mode" aria-haspopup="dialog">'+I('SlidersHorizontal')+'Dev Mode<small hidden></small></button><button id="history" aria-haspopup="dialog" title="Match history" aria-label="Match history">'+I('Clock3')+'<span>History</span></button>')+'<button id="guide" aria-label="How to play">'+I('BookOpen')+'<span>How to play</span></button><em></em>'+soundControl()+fullControl()+'</div></header>'
+  '<div class="settings">'+(lobby?'':'<button id="dev-mode" aria-haspopup="dialog">'+I('SlidersHorizontal')+'Dev Mode<small hidden></small></button><button id="history" aria-haspopup="dialog" title="Match history" aria-label="Match history">'+I('Clock3')+'<span>History</span></button>')+coachButton('coach-setup')+'<button id="guide" aria-label="How to play">'+I('BookOpen')+'<span>How to play</span></button><em></em>'+soundControl()+fullControl()+'</div></header>'
 }
 function makeMain(){
   lobbyChat?.dispose()
@@ -47,6 +53,7 @@ function makeMain(){
     let c=clans[f]
     return '<button class="clan" data-clan="'+f+'" style="'+portrait(f)+'" aria-pressed="'+(current===f)+'"><span class="portrait"></span><span class="corners"></span><i class="clan-dye" title="Default color · '+colorName(c.accent)+'"></i><span class="chosen">'+I('Check')+'</span><span class="clan-title">'+c.name+'</span><span class="role"><i></i>'+c.role+'<i></i></span><span class="clan-flavor">'+character[f]+'</span></button>'
   }).join('')+'</div><div id="skills"></div><div id="army-picker"></div><div id="setup-controls"></div></section></div>'
+  bindCoach('coach-setup')
   $('#guide').onclick=()=>guide()
   $('#history').onclick=async()=>{const {showHistory}=await import('./results.js');showHistory()}
   $('#dev-mode').onclick=()=>{
@@ -138,7 +145,7 @@ function settings(){
     ? select('team','Your team','UsersRound',Object.fromEntries(sides(format).map(t=>[t,'Team '+t])),team)
     : select('bots',online?'Fill seats':'AI players','UsersRound',botOptions(),online?onlineBots:bots)
   const options=mapControl(map)+select('format','Match type','Swords',formats,format)+slots+select('difficulty','Difficulty','Shield',levels,difficulty)
-  const victory='<div class="win-options"><label title="Conquest always wins. Enable two extra paths to victory."><input type="checkbox" id="objectives" '+(objectives?'checked':'')+'>'+I('Trophy')+'Open victory</label><span id="win-description">Also win by holding three relics or defending a Monument for two minutes.</span></div>'
+  const victory='<div class="win-options"><label title="Conquest always wins. Enable two extra paths to victory."><input type="checkbox" id="objectives" '+(objectives?'checked':'')+'>'+I('Trophy')+'Open victory</label><span id="win-description">Also win by holding all three Sacred Sites or defending a Monument for two minutes.</span></div>'
   const teamHint=format==='4v2'
     ? online?'Bring up to three friends against two bots. Bots fill open spots on your team.':'You and three AI allies face two computer opponents.'
     : online?'Choose sides in the room. Bots fill empty seats when you start.':'Bots fill the other seats. Teammates share vision and can trade.'
@@ -309,6 +316,7 @@ function showRoom(data){
     }catch(e){menu.selectedIndex=0;notice(e.message)}
     finally{lobby.inert=false}
   })
+  bindCoach('coach-setup')
   $('#guide').onclick=()=>guide(hideModal,3)
   $('#leave').onclick=leaveLobby
   $('#copy').onclick=()=>copyInvite(false)

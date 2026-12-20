@@ -3,6 +3,7 @@
 // Keep the numbered slots stable. See docs/TAUNTS.md for the player guide.
 import {friendTaunts} from './friend-taunts.js'
 import {clipUrl} from './soundscape.js'
+import {periodLines} from './period-lines.js'
 const groups = [
   ['Banter', {
     1: 'Aye, I’m in.',
@@ -57,7 +58,7 @@ const groups = [
   }],
   ['Objectives', {
     48: 'Go for Conquest. Target their Town Centers!',
-    49: 'Let’s win on relics. We need three.',
+    49: 'Let’s hold all three Sacred Sites!',
     50: 'Let’s win with a Monument.',
     51: 'I’m bringing a relic home.',
     52: 'Guard the monastery! Protect our relics!',
@@ -276,8 +277,11 @@ function defaultCall(id,volume){
     const synth = globalThis.speechSynthesis
     const voices = synth?.getVoices().filter(v => v.localService && /^en(?:-|_|$)/i.test(v.lang))
     if (!voices?.length || !globalThis.SpeechSynthesisUtterance) return cue(id, volume)
-    const line = new globalThis.SpeechSynthesisUtterance(TAUNTS[id])
-    line.voice = voices[(id - 1) % voices.length]
+    const line = new globalThis.SpeechSynthesisUtterance(periodLines[id]||TAUNTS[id])
+    const preferred=id%2?/\b(Hazel|Susan|Zira|Sonia|Serena|Kate)\b/i:/\b(George|David|Mark|Daniel|Ryan)\b/i
+    const uk=voices.filter(v=>/^en[-_]GB/i.test(v.lang))
+    const pick=list=>list.find(v=>preferred.test(v.name||''))
+    line.voice=pick(uk)||pick(voices)||voices[(id-1)%voices.length]
     line.lang = line.voice.lang
     line.volume = volume
     line.pitch = id === 112 ? .9 : id === 11 ? 1.3 : 1

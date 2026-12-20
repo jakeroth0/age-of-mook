@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame, command, tick, TYPES } from '../public/game/sim.js'
 import { counters, timeline, sampleReport, reportPlayers,saveReport,readReports,clearReports } from '../public/game/results-data.js'
+import { battleReport, reportCasualty, incomeRate, battleWindow } from '../public/game/results-data.js'
 
 const match=(n=2)=>createGame({seed:42,format:n===6?'3v3':'ffa',players:
   ['mooks','davis','husky','josh','burd','mooch'].slice(0,n).map(faction=>({name:faction,faction}))})
@@ -63,6 +64,7 @@ test('kills, damage and losses exclude overkill and the rest of a forfeiting arm
   assert.equal(p.kills,1)
   assert.equal(counters(foe).lost,1)
   assert.equal(counters(p).powers,1)
+  assert.equal(battleReport(g),null)
   advance(g,50)
   issue(g,1,{kind:'surrender'})
   assert.equal(counters(foe).lost,1)
@@ -71,6 +73,47 @@ test('kills, damage and losses exclude overkill and the rest of a forfeiting arm
   assert.equal(row(g,1).army,0)
   assert.deepEqual(timeline(g).map(s=>s.tick),[0,50])
   assert.equal(counters(foe).events.at(-1).kind,'out')
+  const {fights}=battleReport(g)
+  assert.equal(fights.length,1)
+  assert.equal(fights[0].x,target.x)
+  assert.deepEqual(fights[0].rows.map(row=>[row.kills,row.lost]),[[1,0],[0,1]])
+})
+
+test('battle clusters preserve map position, duration and both sides of local losses without changing state',()=>{
+  const g=match(),a=g.players[0],b=g.players[1]
+  const casualty=(p,x,y,props={})=>{
+    const before=structuredClone(g)
+    reportCasualty(g,p,{p:1-p.id,x,y,...props})
+    assert.deepEqual(g,before)
+  }
+  casualty(a,10,12,{type:'worker'})
+  g.tick=25
+  casualty(b,12,10,{type:'spear'})
+  casualty(b,11,11,{queue:[]})
+  casualty(a,50,66)
+  g.tick=185
+  casualty(a,11,11)
+  assert.equal(battleReport(g),null)
+  issue(g,1,{kind:'surrender'})
+  const {fights,terrain,starts}=battleReport(g)
+  assert.equal(terrain.length,6400)
+  assert.equal(starts.length,2)
+  assert.equal(fights.length,3)
+  assert.deepEqual(fights[0],{size:3,start:0,end:25,x:11,y:11,rows:[
+    {kills:1,lost:1,workers:0,buildings:1},{kills:1,lost:1,workers:1,buildings:0}
+  ]})
+})
+
+test('battle comparisons use elapsed time, rolling earnings and global population changes',()=>{
+  const points=[0,150,300,450,600,750,900,975].map((tick,i)=>({tick,rows:[
+    {earned:Math.min(600,tick),pop:20-i,army:10-i,workers:10}
+  ]}))
+  assert.equal(incomeRate(points,0,0),0)
+  assert.equal(incomeRate(points,1,0),600)
+  assert.equal(incomeRate(points,6,0),300)
+  assert.equal(incomeRate(points,7,0),267)
+  assert.deepEqual(battleWindow(points,{start:450,end:600}),
+    {start:1,end:6,rows:[{pop:-5,army:-5,workers:0,rate:-300}]})
 })
 
 test('early elimination hides other players until the team result is final',()=>{
@@ -107,6 +150,7 @@ test('history retains the five most recent finished reports once, no chat, token
     const g=match(6),p=g.players[2]
     p.token='private-test-token'
     g.chat=['private-test-chat']
+    reportCasualty(g,p,{p:1,type:'worker',x:21,y:22})
     issue(g,p.id,{kind:'surrender'})
     saveReport(g,p,true,timeline(g))
     advance(g,i*10)
@@ -123,9 +167,18 @@ test('history retains the five most recent finished reports once, no chat, token
   assert.deepEqual(r.rows.map(row=>row.player.id),[0,2,4,1,3,5])
   assert.equal(r.points[0].rows[2].pop,6)
   assert.equal(r.points.at(-1).rows[2].pop,0)
+  assert.equal(r.field.fights[0].rows[1].workers,1)
+  assert.equal(r.field.fights[0].rows[2].kills,1)
+  assert.equal(r.field.fights[0].x,21)
   const key=Array.from(storage.keys()).find(k=>k!=='other')
   assert.doesNotMatch(storage.get(key),/private-test/)
   const items=JSON.parse(storage.get(key))
+  delete items[0].field // legacy report
+  items[1].field.fights[0][2]='"><img>'
+  items[2].field.terrain='invalid'
+  storage.set(key,JSON.stringify(items))
+  assert.equal(readReports().length,3)
+  assert.equal(readReports()[0].field,null)
   items[0].players[0].color='red;background:url(example)'
   items[1].points[0][1][0]='<img>'
   items[2].players[0].faction='constructor'

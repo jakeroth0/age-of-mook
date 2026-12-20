@@ -1,4 +1,9 @@
-# Age of Mook 0.5.0 · PC feature guide
+# Age of Mook · Windows 0.6.0 feature guide
+
+| In the match | How to use it |
+| --- | --- |
+| Beginner coach | Click the lightbulb or open the battle menu. Coach suggests resource assignments, housing and age-ups. Its button can select a villager or show a choice. You give all orders. Click X to dismiss a suggestion for one minute. |
+| Live standings | Click the crown. Player colors and ages match the end report. The setting stays in this browser. Each resource earned adds 0.1 point, rounded down across all income. Population adds 5 per slot, kills and completed buildings 10 each, technologies 15, enemy buildings destroyed 30, age advances 50. Score does not decide victory. |
 
 This guide covers the **desktop and LAN ZIP**. It uses Age of Empires IV as a reference for common strategy game features and quality-of-life tools. The separate native build and hosted service have different features. This is a guide to playing this release, without a patch-by-patch comparison or a claim of content parity.
 
@@ -44,17 +49,20 @@ AoE IV documents [team chat and map signals](https://news.xbox.com/en-us/2021/10
 
 ## Read the postgame report
 
-**All five tabs are included.** If you are eliminated early, your report shows your own numbers until the match ends. Choose **Spectate** to keep watching. Once the battle ends, compare all players or use **View map** to inspect the battlefield.
+If you are eliminated early, your report shows your own numbers until the match ends. Choose **Spectate** to keep watching. Once the battle ends, compare all players across six tabs or use **View map** to inspect the battlefield.
 
 | Tab | What it shows |
 | --- | --- |
-| Summary | Final age, peak population, units trained, slain and lost, buildings completed and resources gathered. |
+| Summary | Score, final age, peak population, units trained, slain and lost, buildings completed and resources gathered. |
 | Military | Troops trained, kills, enemy-caused losses, damage, buildings razed and lost, powers and spells. Troops include scouts and exclude villagers, traders and monks. |
 | Economy | Food, wood, gold and stone harvested, trade gold, bonuses, stolen resources and total income. Starting supplies and refunds are excluded. |
 | Progression | Times and paths for Ages II–IV, upgrades and deeds. Choose a player to see timed milestones including first recruits and buildings of each type, research, first power, first relic and elimination. |
-| Charts | Choose one of 18 measures. Toggle players in the legend and move the pointer or use the time slider with the keyboard to compare exact values at each sample. |
+| Charts | Choose one of 19 measures. Each line follows the player's army color. Toggle players, age markers and line patterns. Move the pointer or use the time slider with the keyboard. Click a time in Progression to jump to the nearest sample. |
+| Battles | Pick a hotspot, timeline bar or entry in the time list. Inspect local casualties and compare global changes in population, army, villagers and income per minute. **View in charts** highlights the battle on any graph. |
 
-The charts track population, military units, villagers, buildings standing, total income, total gathered, reserves, food, wood, gold, stone, trade gold, units slain, units lost, buildings razed, relics held, completed upgrades and age. Sampling starts at five-second intervals and becomes less frequent in long games. The final point includes the end of the battle.
+The charts track population, military units, villagers, buildings standing, total income, income per minute, total gathered, reserves, food, wood, gold, stone, trade gold, units slain, units lost, buildings razed, relics held, completed upgrades and age. Sampling starts at five-second intervals and becomes less frequent in long games. The final point includes the end of the battle.
+
+The map groups enemy kills within eight tiles of each fight's center. A gap over 15 seconds starts a new fight, as does reaching 90 seconds. Up to 64 battles are retained, favoring larger clashes. A numbered marker counts units and buildings lost. Select an overlapping fight from the time list. The comparison spans the nearest available samples at least 30 seconds before and after combat, bounded by match start and end. That change includes events elsewhere on the map. Income per minute measures resources earned over the preceding minute, using elapsed time for shorter openings.
 
 **History is partial.** Open **History** on the main menu for up to five completed reports in this browser at the same game address, when local storage permits. Clearing site data removes them. There is no account sync, cross-device progression, saved battle playback or replay sharing.
 
@@ -71,14 +79,16 @@ AoE IV references include [timeline and age markers](https://www.ageofempires.co
 | Trade and relics | Included | In Age II, route traders to a scouted trading post or allied market at least six tiles away. Monks bring relics home for one gold per second each. |
 | Scouting and combat | Included | Scout through fog and share vision with allies. Counter riders with spears, archers with riders and spears with archers. Use catapults or rams against defenses. |
 | Walls and shelter | Included | Drag up to 24 wall sections, add gates allies can use and build towers or castles. Right-click the Town Center with up to seven villagers for shelter. Use `Shift` + right-click for repairs or `X` at the Town Center to release villagers. |
-| Victory objectives | Partial | Destroy every rival Town Center while your side keeps at least one standing. With **Open victory**, hold three relics or protect a completed Age IV Monument for two minutes. Click the trophy to check timers. There are no sacred sites. |
+| Victory objectives | Included | Destroy every rival Town Center while your side keeps at least one standing. With **Open victory**, hold all three Sacred Sites or protect a completed Age IV Monument for two minutes. Monks capture neutral sites in five seconds. Troops or monks can neutralize a rival site in five uncontested seconds. Click the trophy to check timers. Bud Light relics earn gold only. |
 | Naval economy and warfare | Unavailable | Water shapes land routes. There are no fishing fleets, transports or warships. |
 
 Compare the AoE IV [economy and victory guide](https://www.ageofempires.com/news/quickstart-guide-age-of-empires-iv/) and [scouting, counters and naval tactics](https://www.ageofempires.com/news/age-of-empires-iv-tips-to-help-you-get-started/) with the [Mook in-game guide](../public/game/common.js).
 
 ## Controls and quality of life
 
-The following tools are **included**. Press `F9` to see your current bindings. Browser shortcuts can take priority.
+Press `F9` in battle or choose **How to play → Controls → Hotkeys** before starting. Search by action or key and select a row to change it. Choose **Changed** to review only your edits. Conflicting shortcuts offer a swap when possible. Changes save locally in this browser for the current game location. Browser shortcuts can take priority.
+
+**Grid** changes the letters shared by training and construction. For example, moving `Q` to `N` changes villager training to `N` and the house shortcut to `N N`. Hold Shift to train five. The command bar and the Hotkeys help tab show your updated keys. Custom macros use the exact keys you typed, so review them after changing bindings.
 
 | Task | Default controls |
 | --- | --- |
@@ -98,7 +108,7 @@ The following tools are **included**. Press `F9` to see your current bindings. B
 
 | Feature | Status | Scope |
 | --- | --- | --- |
-| Key remapping | Partial | Rebind named actions including team, private and latest ping. Production grids, group shortcuts and camera bookmarks have fixed combinations. See the [key list](../public/game/keymap.js). |
+| Key remapping | Included | Change named actions, training and construction grid slots, team and all chat, pings, and last event. Numbered control groups, camera bookmarks, panning and escape controls keep their fixed combinations. See the [key list](../public/game/keymap.js). |
 | Input and visual cues | Included | Mouse, keyboard and touch controls, fullscreen, selectable army colors, labeled ping icons and chart lines with different dash patterns. |
 | Audio and reading support | Partial | Sound, music, unit voices, ping sounds and taunt controls. No dedicated menu narration, general chat reader, high-contrast mode or configurable interface text size. |
 | Editing and mods | Partial | **Dev Mode** tunes balance in skirmishes and Sandbox. Compare matchups, try examples, review edits, save named presets or exchange codes. LAN matches always use standard rules. No map editor, custom multiplayer rules editor or mod marketplace. |

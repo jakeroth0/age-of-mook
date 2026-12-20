@@ -8,6 +8,22 @@ export function clipUrl(key) {
   return typeof url==='string'&&/^data:audio\/(?:mpeg|mp3);base64,/.test(url)?url:null
 }
 
+// Match the attack level of one-shot recordings before the normal distance,
+// voice and effect controls. Preserve the balance across stereo channels.
+export function balanceEffect(buffer) {
+  if(!buffer?.numberOfChannels)return
+  const data=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i))
+  let peak=0,energy=0
+  for(const channel of data)for(const v of channel){
+    peak=Math.max(peak,Math.abs(v))
+    energy+=v*v
+  }
+  if(peak<.001)return
+  const rms=Math.sqrt(energy/(data.length*buffer.length))
+  const gain=Math.min(42,.78/peak,.088/rms)
+  for(const channel of data)for(let i=0;i<channel.length;i++)channel[i]*=gain
+}
+
 const files = {
   peace:'/audio/peace.pcm',
   battle:'/audio/battle.pcm',
@@ -198,6 +214,7 @@ export function createSoundscape({read,save,load=fetchPCM}) {
     const fallback=async()=>files[name]?decode(owner,name,await load(files[name])):null
     const request=recording?fetchPCM(recording).then(bytes=>owner.decodeAudioData(bytes)).catch(fallback):fallback()
     waiting[name] = request.then(buffer=>{
+      if(recording&&name.startsWith('effect-'))balanceEffect(buffer)
       buffers[name] = buffer
     }).catch(()=>{}).finally(()=>{
       delete waiting[name]

@@ -1,7 +1,7 @@
 // Paint one recorded attack. Positions are projected pixels at 1× zoom.
 // Time is fractional simulation ticks, so slow motion, LAN replays and pauses
 // use the same launch, contact and recovery phases. No game RNG or timers.
-import { drawPayload, drawHook } from './munitions.js'
+import { drawPayload, drawHook, bombardScale } from './munitions.js'
 import { jaws } from './quake-art.js'
 const {sin,cos,PI,max,min,hypot,atan2}=Math
 const tau=2*PI
@@ -168,7 +168,20 @@ function shot(c,fx,t,ax,ay,tx,ty,tone,heavy,sparse){
     oval(c,'#ffe9be',-1.7,-2.7,1.4,1.2)
   }else if(heavy||fx.type==='peanut'){
     puff(c,fx.type==='golf'?'steel':'flame',0,0,12,12,.74)
-    drawPayload(c,fx.type,t)
+    // One hit, with two smaller rolls that spread out and meet again at impact.
+    // Launch time and shooter identity keep the recipe stable throughout a shot.
+    if(fx.type==='bagel'){
+      const recipe=(fx.tick+fx.sourceId)&3
+      if(!sparse)for(const sign of [-1,1]){
+        const spread=sin(PI*t)
+        c.save()
+        c.rotate(angle);c.translate(-17*spread,sign*13*spread);c.rotate(-angle)
+        c.scale(.56,.56)
+        drawPayload(c,'bagel',1-t,recipe+sign)
+        c.restore()
+      }
+      drawPayload(c,'bagel',t,recipe)
+    }else drawPayload(c,fx.type,t)
   }else{
     // All bows visibly launch a fletched shaft, including special ammunition.
     c.rotate(angle)
@@ -354,8 +367,9 @@ export function drawCombat(c,fx,age,dx,dy,z,sourceSeen,targetSeen,sparse=false){
   const dir=dx<0?-1:1
   const fort=fx.eType==='keep'||fx.eType==='tower'
   const t=age/fx.flight
-  const ax=dir*min(Math.abs(dx)*.43,fort?0:heavy?14:6)
-  const ay=fx.eType==='keep'?-72:fort?-55:fx.eType==='siege'?-24:-15
+  const scale=fx.type==='bagel'?bombardScale:1
+  const ax=dir*min(Math.abs(dx)*.43,fort?0:heavy?14*scale:6)
+  const ay=fx.eType==='keep'?-72:fort?-55:fx.eType==='siege'?-24*scale:-15
   c.save();c.lineCap='round';c.lineJoin='round'
   if(fx.type==='faultfire'){
     faultfire(c,fx,age,dx,dy,z,sourceSeen,targetSeen,sparse)

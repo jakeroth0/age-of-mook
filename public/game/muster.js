@@ -4,6 +4,9 @@ import {frames} from './frames.js'
 import {paintVillager} from './villagers.js'
 import {paintCadet} from './cadet-art.js'
 import {drawCan,storedRelics} from './relic-art.js'
+import {drawPennant} from './fabric.js'
+import {drawBagel} from './bagel-art.js'
+import {bombardScale,line,shape,oval} from './munitions.js'
 
 const units = new Set(['worker','scout','spear','archer','rider','siege','monk','trader'])
 const neutral = new Set(['wood','post','gold','food'])
@@ -52,8 +55,75 @@ function dye(ctx,color) {
   }
   ctx.putImageData(im,0,0)
 }
-function tile(key,color,clan) {
-  const id=key+color+clan
+// The painted atlas includes a permanent stack of sacks in both walking poses.
+// Replace only the bed, keeping the wheel, chassis, handles and merchant intact.
+// u follows the long rail, v runs across it, z is height above the bed.
+function tradeBed(c,moving,loaded){
+  c.save()
+  if(moving){c.translate(-1.45,-.8);c.scale(.89,.915)}
+  const point=(u,v,z=0)=>[-15.35+u+v,-19.1+u*.35-v*.53-z]
+  const path=(...points)=>points.flatMap(p=>point(...p))
+  const face=(fill,...points)=>shape(c,fill,null,...path(...points))
+  const edge=(paint,width,...points)=>line(c,paint,width,...path(...points))
+  const dark='#382015',iron='#3f3630',sun='#efc589'
+  c.lineJoin=c.lineCap='round'
+  c.save()
+  c.beginPath();c.moveTo(-18,-32);c.lineTo(-18,-18.8)
+  c.lineTo(...point(0,0,-.18));c.lineTo(...point(14.5,0,-.18))
+  c.lineTo(...point(20,0,5));c.lineTo(6.1,-19.6);c.lineTo(6.1,-32)
+  c.closePath();c.clip();c.clearRect(-19,-33,26,22);c.restore()
+  // A recessed, plank-lined tray with its far two sides in shade.
+  face(dark,[0,0],[0,6.6,1.7],[14.5,6.6,1.7],[14.5,0])
+  face('#674027',[0,0],[0,6.6,1.7],[0,6.6,-1.1],[0,0,-1.1])
+  face('#64371e',[14.5,0],[14.5,6.6,1.7],[14.5,6.6,-.5],[14.5,0,-1.7])
+  for(let i=0;i<5;i++){
+    const v=i*1.32
+    face(['#643a22','#805334','#8d5b35','#936339','#795133'][i],[0,v],[14.5,v],[14.5,v+1.32],[0,v+1.32])
+    edge('#462818',.29,[0,v],[14.5,v])
+    edge('#edb97788',.18,[1,v+.38],[13,v+.38])
+    edge('#50281388',.13,[2+i%3,v+.89],[8+i,v+.8])
+  }
+  function rail(a,b,d){
+    edge(dark,1.05,a,b,d);edge('#b8814c',.65,a,b,d)
+    edge('#f7d39a',.21,a,b,d)
+  }
+  rail([0,0],[0,6.6,1.7],[14.5,6.6,1.7])
+  if(loaded){
+    // The metal bands wrap around each crate and catch light on the lid.
+    function crate(u,v,z,w,d,h,oak,top){
+      const x=u+w,y=v+d,t=z+h
+      face('#53301b',[u,v,z],[x,v,z],[x,y,z],[x,y,t],[u,y,t],[u,v,t])
+      face(oak,[u,v,z],[x,v,z],[x,v,t],[u,v,t])
+      face(top,[u,v,t],[x,v,t],[x,y,t],[u,y,t])
+      for(let j=1;j<=2;j++){
+        const k=j/3
+        edge('#361a12bb',.24,[u,v,z+k*h],[x,v,z+k*h],[x,y,z+k*h])
+        edge('#87512f',.19,[u,v+k*d,t],[x,v+k*d,t])
+      }
+      edge(dark,.8,[u+.45,v,z+.48],[x-.45,v,t-.45])
+      edge('#d89754',.48,[u+.45,v,z+.48],[x-.45,v,t-.45])
+      edge(dark,.42,[u,v,z],[u,v,t],[u,y,t],[x,y,t],[x,y,z])
+      edge(sun,.29,[u,v,t],[x,v,t],[x,y,t])
+      for(const a of [u+.62,x-.68]){
+        edge(iron,.76,[a,v,z],[a,v,t],[a,y,t])
+        edge('#c1b097',.26,[a,v,t],[a,y,t])
+        for(const b of [z+.6,t-.55])oval(c,...point(a,v,b),.17,.17,sun)
+      }
+    }
+    crate(.45,.65,0,6.15,5.45,6.4,'#9b5830','#d79c5f')
+    crate(6.95,.6,0,7.1,5.8,4.7,'#b17640','#edbd79')
+    crate(7.48,1.35,4.7,5.55,4,3.35,'#885033','#d49956')
+  }
+  rail([0,0],[14.5,0],[14.5,6.6,1.7])
+  for(const u of [.22,14.26]){
+    edge(iron,.86,[u,0,.35],[u,0,-1.25])
+    oval(c,...point(u,0,-.14),.19,.19,sun)
+  }
+  c.restore()
+}
+
+function tile(key,color,clan,loaded) {
+  const id=key+color+clan+(loaded?':cargo':'')
   if(cache.has(id))return cache.get(id)
   const [x,y,w,h]=frames[key]
   const out=document.createElement('canvas')
@@ -62,10 +132,11 @@ function tile(key,color,clan) {
   c.drawImage(sheet,x,y,w,h,0,0,w,h)
   if(color)dye(c,color)
   if(clan&&key.startsWith('worker'))paintVillager(c,key,clan)
-  if(clan==='davis'){
+  if(clan==='davis'||key.startsWith('trader')){
     c.save()
     c.translate(frames[key][4],frames[key][5]);c.scale(3,3)
-    paintCadet(c,key)
+    if(clan==='davis')paintCadet(c,key)
+    if(key.startsWith('trader'))tradeBed(c,key==='trader1',loaded)
     c.restore()
   }
   cache.set(id,out)
@@ -80,6 +151,20 @@ function shadow(c,cx,y,w,h,opacity) {
   c.fillStyle=s;c.fillRect(-1,-1,2,2);c.restore()
 }
 
+// The pennants have dozens of stitched seams. Bake one per team color.
+function siegeFlag(c,color,cat){
+  const key='pennant:'+color+':'+cat
+  if(!cache.has(key)){
+    const flag=document.createElement('canvas')
+    flag.width=20*6;flag.height=32*6
+    const ctx=flag.getContext('2d')
+    ctx.scale(6,6)
+    drawPennant(ctx,color,4,cat?28:21,12.3,7.7,cat?23:16,{lean:-.045,wind:.42})
+    cache.set(key,flag)
+  }
+  c.drawImage(cache.get(key),cat?-19.7:-18.5,cat?-36:-40,20,32)
+}
+
 export function paintMuster(c,e,color,time,moving,tick) {
   if(!sheet)return false
   const t=e.type, unit=units.has(t), structure=!unit&&!neutral.has(t)
@@ -90,10 +175,11 @@ export function paintMuster(c,e,color,time,moving,tick) {
   const key=frameFor(e,pose)
   if(!Object.hasOwn(frames,key))return false
   const personal=t==='worker'||(unit&&e.faction==='davis')
-  const img=tile(key,neutral.has(t)?'':color,personal ? e.faction : '')
+  const img=tile(key,neutral.has(t)?'':color,personal ? e.faction : '',t==='trader'&&e.order?.returning)
   const [,,sw,sh,ax,ay]=frames[key]
   const w=sw/3,h=sh/3
-  const size=t==='wood'?(.89+((e.id||0)*13%9)*.028):1
+  const bombard=key==='siege'&&e.faction==='mooks'
+  const size=t==='wood'?(.89+((e.id||0)*13%9)*.028):bombard?bombardScale:1
   c.save()
   c.scale(size,size)
   // Anchor both shadows to the ground. Never mirror the light source.
@@ -111,16 +197,16 @@ export function paintMuster(c,e,color,time,moving,tick) {
       c.translate(0,-.9*Math.abs(Math.sin((time+(e.id||0)*.53)*5*Math.PI)))
     }
   }
-  // The gun carriage and the worker's leather apron otherwise hide most
-  // of the team fabric, especially at normal tactical zoom.
+  // The front and back wheels meet the ground at different depths.
   if(t==='siege'){
-    c.fillStyle='#553a22';c.fillRect(-15,-32,1.15,16)
-    c.fillStyle='#ecc983';c.fillRect(-14.8,-33,1.05,2)
-    c.beginPath();c.moveTo(-14,-31.6);c.lineTo(-4,-30.6);c.lineTo(-6.5,-27.5)
-    c.lineTo(-4,-25);c.lineTo(-14,-25.8);c.closePath()
-    c.fillStyle=color;c.fill()
-    c.strokeStyle='#3e2e20';c.lineWidth=.44;c.stroke()
-    c.fillStyle='#fff9dc55';c.fillRect(-14,-31,1.3,5)
+    const cat=key==='catapult'
+    shadow(c,1,-5.1,19,7,.47)
+    shadow(c,cat?-.8:-.3,-.3,7.5,1.9,.88)
+    shadow(c,cat?15:11,cat?-4.8:-7.1,6.6,1.75,.84)
+    if(cat)shadow(c,-15,-5.5,5,1.7,.79)
+    siegeFlag(c,color,cat)
+  }else if(t==='trader'){
+    shadow(c,-9.2,-3.8,6.8,1.7,.78)
   }
   const blit=()=>c.drawImage(img,-ax/3,-ay/3,w,h)
   if(structure && e.progress<1) {
@@ -143,13 +229,15 @@ export function paintMuster(c,e,color,time,moving,tick) {
   } else blit()
   if(t==='monk'&&e.carrying)drawCan(c,pose===3?6.5:-2.4,pose===3?-17:-8.5,7,e.flip)
   if(t==='monastery'&&e.relics&&e.progress===1)storedRelics(c,e.relics)
-  if(t==='worker') {
-    c.save()
-    c.translate(pose===3?-.4:pose===4?-.4:-.6,pose===3?-8.5:-10.5)
-    c.fillStyle=color
-    c.beginPath();c.moveTo(-3,-.7);c.lineTo(.4,0);c.lineTo(-1,4.9);c.lineTo(-4.2,4.2);c.closePath();c.fill()
-    c.fillStyle='#563a2b';c.fillRect(-3,-1,4,.85)
-    c.fillStyle='#ead699';c.fillRect(-1.65,-1,1,.9);c.restore()
+  if(bombard){
+    // Four ready rounds rest in a brass-edged cradle on the gun carriage.
+    shadow(c,-10.9,-19.5,7.3,1.9,.87)
+    for(const [x,y,flavor] of [[-14.3,-22.1,'everything'],[-10.4,-22.9,'plain'],[-7.6,-21.1,'cinnamon'],[-11.8,-20.6,'sesame']]){
+      drawBagel(c,x,y,2.64,flavor)
+    }
+    line(c,'#422319',1.38,-16.7,-20.4,-16.5,-19.6,-5.5,-18,-5.3,-18.9)
+    line(c,'#bb783c',.76,-16.7,-20.5,-16.5,-19.7,-5.5,-18.1,-5.3,-19)
+    line(c,'#f7d696',.25,-16.5,-20,-5.6,-18.4)
   }
   if (e.stun>0) {
     c.fillStyle='#ffdf7d'
@@ -158,7 +246,7 @@ export function paintMuster(c,e,color,time,moving,tick) {
       c.beginPath();c.arc(Math.cos(a)*9,1-ay/3+Math.sin(a)*2.8,1.65,0,Math.PI*2);c.fill()
     }
   }
-  const sparkle=t==='gold'||t==='post'||(t==='trader'&&e.order?.returning)
+  const sparkle=t==='gold'||t==='post'
   if(sparkle && Math.cos(time*3)>.67){
     c.fillStyle='#fff1b0';c.fillRect(-5,-h*.55,7,.8);c.fillRect(-2,-h*.55-3,.8,7)
   }

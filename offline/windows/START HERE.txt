@@ -1,10 +1,10 @@
-AGE OF MOOK    /    0.5.0    /    WINDOWS x64
+AGE OF MOOK    /    0.6.0    /    WINDOWS x64
 Seven clans. Up to six people, including the host.
 
 Right-click the ZIP, choose Extract All, then open the Age-of-Mook folder.
 Keep the Game folder next to the launchers. Use current Edge or Chrome.
 
-PLAY 0.5.0 WITH FRIENDS
+PLAY 0.6.0 WITH FRIENDS
 
 1. Connect to the same home network. If you live apart, connect to a
    shared private VPN first. See the instructions below.
@@ -40,6 +40,25 @@ to mark the location just for yourself. You can also click Ping next
 to Chat. Click a message with a ping to jump to it, or press Alt+J for
 the latest one. Skirmish and free-for-all pings are always private.
 
+BEGINNER COACH AND CONTROLS
+
+Use the lightbulb in the lobby or during battle to turn Coach on or off.
+Coach highlights resources, suggests villagers to assign and shows when
+you can afford to age up. Click a tip's button to select a worker or
+open a choice. You decide what to build and where to send your villagers.
+The X hides a tip for a minute. Other players cannot see your tips.
+
+Click the crown to show or hide everyone's score and age. Press F9 for
+Hotkeys. You can search for an action and swap or reset its key.
+
+OPEN VICTORY
+
+Use a monk to claim each neutral Sacred Site. Hold all three as a team
+for two minutes. Troops or monks can neutralize a rival site after five
+uncontested seconds. Click the trophy to find the sites and see timers.
+Each stored Bud Light earns one gold per second. Relics cannot win.
+Conquest and defending a finished Age IV Monument also remain available.
+
 ADVANCING TO THE NEXT AGE
 
 Select villagers and open the Tech Tree with B. Choose a path for the
@@ -55,15 +74,17 @@ to earn extra Medals. Open B to see the current income.
 AFTER THE BATTLE
 
 Compare military and economy totals, check Progression for age timings,
-or use Charts to compare 18 measures. Move the pointer along the graph
-to read the values. Click player names to toggle their lines. The clock
+or use Charts to compare 19 measures. Move the pointer along the graph
+to read the values. Click player names to toggle their lines. Select
+Battles to see the location of each fight and changes in army size,
+income and population around the same time across the map. The clock
 on the main menu opens History for the last five finished matches on
 this browser at the same game address, if local storage is available.
 Chat and pings stay out of saved reports.
 
 DIFFERENT HOMES
 
-For 0.5.0, use a trusted private network that lets each friend reach the
+For 0.6.0, use a trusted private network that lets each friend reach the
 host's private IPv4 address. For example, if you use Tailscale, share the
 host PC with each friend, have them accept, then choose the Tailscale
 adapter when hosting. Device sharing can allow access to other services

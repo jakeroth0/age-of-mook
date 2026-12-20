@@ -101,6 +101,65 @@ test('team, self and jump shortcuts leave the selection intact',()=>{
   assert.deepEqual(b.ids(),[1])
 })
 
+test('stored grid layouts, chat, and last-event bindings coexist with global orders',async t=>{
+  storage.set('aom.bindings.v1',JSON.stringify({gridQ:'N',gridW:'E',gridE:'W',chat:'Q',chatAll:'Shift+Q',latest:'Ctrl+Space'}))
+  t.after(()=>storage.clear())
+  const custom=await import('../public/game/keymap.js?grid-layout')
+  assert.equal(custom.gridText('Q Q house · W scout · E monk'),'N N house · E scout · W monk')
+  assert.equal(custom.gridSlot('N'),'Q')
+  assert.equal(custom.gridSlot('Q'),undefined)
+  assert.equal(custom.chatFor(key('Q')),'chat')
+  assert.equal(custom.chatFor(key('Shift+Q')),'chatAll')
+  assert.equal(custom.chatFor(key('Q',{repeat:true})),null)
+  assert.equal(custom.chatFor(key('Q',{target:{isContentEditable:true}})),null)
+  assert.equal(custom.chatFor(key('Enter')),null)
+  assert.equal(custom.actionFor(key('Q')),null)
+  assert.equal(custom.actionFor(key('Space')),null)
+  assert.equal(custom.actionFor(key('Ctrl+Space')),'latest')
+  assert.equal(custom.actionFor(key('A')),'attack')
+})
+
+test('a proposed swap or invalid edit never mutates the active shortcuts',async()=>{
+  const {proposeBinding}=await import('../public/game/keymap.js')
+  const swap=proposeBinding('town','A')
+  assert.equal(swap.conflict,'attack')
+  assert.equal(swap.layout.attack,'H')
+  assert.equal(swap.layout.town,'A')
+  assert.ok(swap.swap)
+  assert.equal(binding('town'),'H')
+  const grid=proposeBinding('gridW','Q')
+  assert.equal(grid.layout.gridW,'Q')
+  assert.equal(grid.layout.gridQ,'W')
+  assert.equal(binding('gridQ'),'Q')
+  for(const [id,combo] of [['gridE','Shift+E'],['gridQ',null],['gridQ','H'],['chat','W'],['town','Alt+D'],['town','Shift+E']]){
+    assert.ok(proposeBinding(id,combo).error,id+' '+combo)
+  }
+  assert.equal(proposeBinding('town',null).layout.town,null)
+})
+
+test('corrupted grid layouts cannot shadow other shortcuts or duplicate a production slot',async t=>{
+  t.after(()=>storage.clear())
+  for(const [n,layout] of [{gridW:'Q'},{gridQ:'H'},{gridE:'Ctrl+N'},{gridS:null},{chat:'W'}].entries()){
+    storage.set('aom.bindings.v1',JSON.stringify(layout))
+    const custom=await import('../public/game/keymap.js?invalid-grid-'+n)
+    assert.equal(custom.gridText('Q W E S'),'Q W E S')
+    assert.equal(custom.actionFor(key('H')),'town')
+    assert.equal(custom.chatFor(key('Enter')),'chat')
+  }
+})
+
+test('text fields, composition and handled events suppress both fixed and remapped battle keys',()=>{
+  const b=fixture()
+  b.choose(1)
+  for(const extra of [{target:{matches:()=>true}},{target:{isContentEditable:true}},{isComposing:true},{defaultPrevented:true},{getModifierState:()=>true}]){
+    for(const k of ['Q','Shift+Q','Escape','F9','F10','Alt+1','Alt+G','ArrowLeft','.','A'])b.press(k,extra)
+  }
+  assert.deepEqual(b.ids(),[1])
+  assert.deepEqual(b.calls,[])
+  assert.deepEqual(b.products,[])
+  assert.equal(b.keys.size,0)
+})
+
 test('selection shortcuts filter by ownership, activity, visibility, resource and construction progress',()=>{
   const b=fixture()
   const cases=[['H',[1]],['.',[2]],['.',[3]],['Ctrl+.',[2,3]],['/',[7]],["'",[8]],

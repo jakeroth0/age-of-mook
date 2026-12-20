@@ -1,5 +1,19 @@
 // Clan flavors are a presentation layer. Resource orders, prices and saves
 // continue to use food and gold. No player-supplied text is used in the SVG.
+import {resourceFrames,resourceThumbs} from './resource-sheet.js'
+const painted=new Map()
+export function installResource(id,image){
+  if(!Object.hasOwn(resourceFrames,id)||!image.width||!image.height)throw Error('Invalid resource image')
+  painted.set(id,image)
+}
+export const resourcesReady=typeof Image==='undefined'?Promise.resolve():Promise.all(
+  Object.entries(resourceFrames).map(([id,src])=>new Promise(resolve=>{
+    const image=new Image()
+    image.onload=()=>{installResource(id,image);resolve()}
+    image.onerror=()=>resolve()
+    image.src=src
+  }))
+)
 const currencies = {
   mooks:  ['PL', 'Planet Labs', '#75f1dc'],
   burd:   ['AMD', 'AMD', '#98d7ff'],
@@ -80,7 +94,41 @@ const stamps = {
   ],
   default:[[ink,'M16 7L23 15.5L16 24L9 15.5Z']]
 }
-const coin = clan => [
+// Tiny hammered gold reliefs. Layered paths keep the wet enamel and worn
+// highlights identical on the map and inside any number of inline HUD icons.
+const round=n=>Math.round(n*100)/100
+const dots=(n,at)=>Array.from({length:n},(_,i)=>at(i)).join('')
+function grain(cx,cy,rx,ry,n=48,paint='#72330860'){
+  return [paint,dots(n,i=>{
+    const a=i*2.39996,d=Math.sqrt((i+.2)/n)
+    return ellipse(round(cx+rx*d*Math.cos(a)),round(cy+ry*d*Math.sin(a)),.12+i%4*.05,.12)
+  })]
+}
+function minted(clan){
+  const [base,...stamp]=stamps[clan]
+  const studs=dots(36,i=>{
+    const a=i*Math.PI/18
+    return ellipse(round(16+12.5*Math.cos(a)),round(15+12.5*Math.sin(a)),.46,.46)
+  })
+  return [
+    ['#78451f',ellipse(16,17.1,15.2,14.7)],
+    ['#d18c35',ellipse(16,16.75,14.9,14.4)],
+    ['#80471e',dots(21,i=>'M'+(i*1.4+2)+' '+round(17+Math.sqrt(204-(i*1.4-14)**2))+'l-.1 -3'),.42],
+    ['#ffebb0',ellipse(16,15,15.2,14.95)],['#d99b43',ellipse(16.25,15.4,14.7,14.5)],
+    ['#9f5c21',ellipse(16,15.3,13.85,13.78)],['#facb6d',ellipse(16,15,13.5,13.5)],
+    ['#b76b24','M4 21Q24 22 29 11Q32 21 22 27Q11 31 4 21'],
+    ['#fff4bc','M3 11Q7 0 18 2L9 10Z'],['#8a5426',studs],
+    ['#fff0a1',studs,.16],['#f8dc90',ellipse(16,15.6,11.55,11.55)],
+    ['#865224',disc(11.3)],['#fae09a',disc(10.67)],base,
+    ['#16142664',disc(9.72)], [money[clan].color+'3d',ellipse(15.35,14.85,8.9,8.9)],
+    ['#fff2b533','M7 16Q6 8 14 6Q20 5 24 10Q16 9 7 16'],
+    ...stamp,grain(16,15.5,9.2,8.9,34,'#ffe7ae65'),
+    ['#fffce5bd','M8 5Q11 2.5 16 2.2M23.4 23Q26 21 26.7 17.4',.6],
+    ['#ffe4a7bd','M3.4 18Q4 22 7 25M16 27.7Q20 28 24 25',.54]
+  ]
+}
+
+const coin = clan => clan==='mooks'||clan==='default' ? [
   [ink, ellipse(16,16.8,15.6,15)],
   ['#a45a16',ellipse(16,17,14.5,14)],
   ['#ffcb4a',disc(14.5)],
@@ -91,7 +139,7 @@ const coin = clan => [
   ...stamps[clan],
   ['#ffffec','M7 8Q10 4 16 3.1',1.8],
   ['#fff3ae','M25 25L28 21',1.6]
-]
+] : minted(clan)
 const dishes = {
   mooks: [
     [ink,ellipse(16,17,15.5,13.3)],
@@ -112,64 +160,100 @@ const dishes = {
     ['#ffe3c2','M7 12L12 14L14 19M13 8L17 11L20 17M20 7L22 11L25 14',1.5],
     ['#96c1cb','M6 24L10 25',1.4]
   ],
-  mooch: [
-    [ink,ellipse(16,20,15.8,9.7)],
-    ['#abc4ca',ellipse(16,20,14.7,8.1)],
-    ['#fffce6',ellipse(16,18.5,14.7,7.6)],
-    ['#894021','M3 17Q4 6 15 7Q25 4 29 17C28 26 4 27 3 17Z'],
-    ['#efa52c',ellipse(16,15,11.8,7.4)],
-    ['#b45d18','M5 19Q17 23 26 15M6 15Q20 12 21 21M9 12Q14 17 13 21',2.9],
-    ['#ffe67c','M5 17C7 9 22 12 20 21M9 11Q18 11 11 21M6 18Q18 25 26 14M20 11Q26 12 25 19',2],
-    ['#f69526','M10 7L20 4L24 8V12L15 15L10 11Z'],
-    [light,'M10 7L20 4L24 8L15 11Z']
-  ],
+  mooch: pasta(),
   salmon: [
-    [ink,'M1 9L19 2L23 7L28 9L31 28L8 30L5 22Z'],
-    ['#df7b1a','M2.5 10L18 4L27 22L9 26Z'],
-    ['#ffe088','M3 10L18 4L10 21Z'],
-    ['#a9541a','M5 24L24 6L30 27L8 29Z'],
-    ['#ffcd45','M6 23L24 7L29 26L10 28Z'],
-    ['#ffed8a','M6 23L24 7L19 19Z'],
-    ['#bc6d19','M7 11L8 11M11 9L12 9M14 22L15 22M23 21L24 21M21 16L21 17',2.1]
+    ['#a75b1b','M1 9Q8 4 18 2L24 15L9 26Z'],
+    ['#e6a044','M1 9Q9 4 18 2L19 13L9 24Z'],
+    ['#ffdb85','M1 9Q10 4 18 2Q17 6 11 11L8 21Z'],
+    ['#faf0be','M2 9Q9 5 16 3',.64],grain(9,10,5,3,19),
+    ['#b7742d','M11 24Q15 14 26 5Q26 15 31 26L11 28Z'],
+    ['#ffcc65','M15 24Q22 15 26 6L30 25Z'],
+    ['#95541e','M4 23Q12 18 21 7Q23 6 23 8Q23 17 29 26L8 30Z'],
+    ['#e69a35','M4 23Q12 18 21 7Q23 6 23 8Q22 16 28 25L8 29Z'],
+    ['#ffcd62','M5 23Q12 19 22 7Q19 13 24 22Q18 25 10 28Z'],
+    ['#ffedaa','M4 23Q12 18 21 7L15 17Q11 22 4 23'],
+    ['#ffeea3','M8 27L19 25M22 9Q22 16 26 22',.7],
+    grain(17.5,20,5.6,5.2,37),grain(13,24,5,2,18,'#fff6c1c9'),
+    ['#b2762c',ellipse(20,15,.5,.9)+ellipse(17,23,.65,.41)+ellipse(12,22,.85,.55)]
   ],
   husky: [
-    [ink,'M4 6Q16 -2 28 6Q31 8 29 12L18 30Q16 32 14 30L3 12Q1 8 4 6Z'],
-    ['#cf5421','M4 10Q16 3 28 10L16 30Z'],
-    ['#ffcd43','M5 11Q16 5 27 11L16 29Z'],
-    ['#ffed94','M6 11Q11 7 16 9L11 17Z'],
-    ['#a54519','M4 7Q16 -1 28 7L28 12Q16 6 4 12Z'],
-    ['#f49937','M4 7Q16 -1 28 7L28 10Q16 4 4 10Z'],
-    [light,'M6 7Q10 4.5 15 4',1.7],
-    ['#c63224',ellipse(12,13.5,2.9,2.7)+ellipse(21,13,2.6,2.6)+ellipse(16.5,20.5,2.8,2.7)],
-    ['#f87742','M10.5 13L11.5 12M20 12L21 11.5M15 20L16.5 19',1.25]
+    ['#93461c','M2 8Q17 -2 30 8L29 13L17 31H15L2 12Z'],
+    ['#ad3c18','M3 10Q17 4 29 10L16 30Z'],
+    ['#f9b137','M4 11Q16 6 28 11L17 28L15 30L15 26L10 19L9 20L8.5 17Z'],
+    ['#ffe58d','M5 12L12 9L20 11L25 10L21 17L19 16L18 21L15 24L12 16L9 17Z'],
+    ['#ae5019','M2 11Q0 6 6 4Q15 -1 26 3Q32 5 30 11L29 13Q17 7 3 13Z'],
+    ['#dc8031','M2 10Q0 6 6 4Q15 -1 26 3Q31 5 30 10Q16 5 2 11Z'],
+    ['#ffcc73','M3 8Q9 0 21 3L27 5Q19 4 16 7Q9 5 3 8'],
+    ['#ffe8ac','M5 6Q8 4 13 3.5M17 4L22 4.5',.85],
+    grain(16,5,10,2.1,47),grain(16,15,6,4.5),
+    ...[[11.2,13.7,3.1],[21.1,12.9,2.91],[16.6,20.4,2.74]].flatMap(([x,y,r])=>[
+      ['#832819',ellipse(x,y,r,r*.94)],['#c84a20',ellipse(x-.19,y-.39,r*.94,r*.76)],
+      ['#f78341',ellipse(x-1.1,y-.91,.85,.7)+ellipse(x+.65,y+.15,.43,.45)],
+      grain(x,y,2,1.6,10,'#762811bd')
+    ]),
+    ['#61632c','M14 12L17 10L16 13ZM19 19L22 17L21 19ZM13 18L11 16L14 16Z']
   ],
   josh: [
-    [ink,ellipse(16,22,15.4,8)],
-    ['#eca34b',ellipse(16,21.5,14.1,7)],
-    ['#98411c',ellipse(16,20,14,6)],
-    ['#ffbd5b',ellipse(16,17,14.2,7)],
-    ['#91411c',ellipse(16,16,14,6)],
-    ['#ffcb6b',ellipse(16,12,14,7.2)],
-    ['#b85015','M6 12C10 4 26 7 26 11Q26 13 23 14L23 20Q21 24 20 20V16L14 17V23Q12 28 10 24V16Q5 15 6 12Z'],
-    ['#e77918',ellipse(15.5,11.4,9,3.8)],
-    ['#ffbc31','M10 7L18 4L23 7V10L15 13L10 10Z'],
-    [light,'M10 7L18 4L23 7L15 10Z']
+    ...[23,18,13].flatMap(y=>[
+      ['#863e1b',ellipse(16,y+.8,14,6.6)],['#c37532',ellipse(16,y,14.25,6.4)],
+      ['#f4b865',ellipse(15.8,y-.6,14.3,6.3)],['#fdd898',ellipse(15,y-1,13.55,6.1)],
+      ['#b3692b',ellipse(15.8,y-1.6,13.8,5.7)],['#e59c4c',ellipse(15,y-2,12.5,5.2)],
+      grain(16,y-1,12.2,4.8,49)
+    ]),
+    ['#7f310fb3','M6 12Q8 6 18 6Q29 7 26 13L24 15L24 20C24 24 20 24 20 20L20 16L14 17L14 24C14 28 10 28 10 25L10 16Q6 15 6 12'],
+    ['#a7480e','M6 12Q8 6 18 6Q29 7 26 13L23 15V20Q22 24 21 20V15L13 16V24Q11 27 10 24V15Z'],
+    ['#d87017',ellipse(16,11,9.8,4.6)],
+    ['#ffd88f','M7.5 11C8 14 10 12 11 16V23M21.6 16V19M23 13L24 11',.71],
+    ['#c68427','M10 6L19 3L23 6V11L15 14L10 10Z'],
+    ['#ffc246','M10 6L15 8V13L10 10Z'],['#ffe582','M15 8L23 6V10L15 13Z'],
+    ['#fff7bf','M10 6L18 3L23 6L15 9Z']
   ],
-  davis: [ // Sealed field ration with stencilled lettering
-    [ink,'M3 1H29L28 6L30 25L29 31H3L2 25L4 6Z'],
-    ['#b78347','M5 3H27L26 7L28 25L27 29H5L4 25L6 7Z'],
-    ['#eac180','M6 7H26L27 24H5Z'],
-    [light,'M6 7H26L19 9H9L5 22Z'],
-    ['#374129','M5 10H27V21H5Z'],
-    [light,'M7.5 18.5V12.5L10 16L12.5 12.5V18.5M15 18.5V12.5H18.5V15.5H15L19 18.5M24.5 12.5H21.5V18.5H24.5M21.5 15.5H24',1.65],
-    ['#71502c','M6 5H26M6 26H26',1.6],
-    ['#fed594','M8 28H21M9 3H23',1.2]
+  davis: [
+    ['#856339','M4 1L27 1L26 6L29 26L28 31H3L4 26L3 12L5 6Z'],
+    ['#b5955e','M4 1H27L26 6L28 26H4L3 12L5 6Z'],
+    ['#d6b87d','M5 6H24L26 23L7 26Z'],
+    ['#f3db99','M5 7L22 6L10 8L7 14ZM5 23L8 24L9 25L5 25ZM25 7L26 16L23 9Z'],
+    ['#7a5d38','M26 8L24 17L27 23L22 24L24 21L20 16ZM5 20L4 12L7 11Z'],
+    ['#614b2d','M5 5H26M4 26H28M7 29H24',.6],
+    ['#d8ba79',dots(16,i=>'M'+round(5+i*1.35)+' 2v2M'+round(5+i*1.35)+' 27v3'),.54],
+    ['#434327','M5 10L25 9L26 20L6 21Z'],
+    ['#303923','M7 11L24 10L25 19L7 20Z'],
+    [light,'M8 18V12.8L10.1 16L12.5 12.5V18M15 18V12.5H18.5V15H15L19 18M24 12H21V17.7H24M21.5 15H24',1.39],
+    ['#705330','M9 22H22M11 23H21M12 24H19',.48],
+    grain(15.5,15,10,8,50,'#fde4a337')
+  ]
+}
+
+function pasta(){
+  const plate=[
+    ['#746452',ellipse(16,20.5,15.7,8.5)],['#acb5b2',ellipse(16,19.8,15.8,8.3)],
+    ['#fef8df',ellipse(16,18.8,15.45,7.6)],['#7f9c9c',ellipse(16,18.3,14.6,7)],
+    ['#e8dac2',ellipse(16,18.2,14.05,6.6)],['#a95f21',ellipse(16,16,12,7.8)]
+  ]
+  // Shadows separate looping strands. Finish the nest with a pat of butter.
+  for(const d of [
+    'M5 17C8 4 24 5 27 17Q22 26 7 18','M6 20C1 10 28 8 26 18Q24 24 12 21',
+    'M24 20C31 10 9 2 6 15C5 20 13 21 23 18','M7 15C9 5 21 7 25 15Q23 21 15 22',
+    'M8 20C3 14 9 8 19 13C24 15 22 22 18 21','M5 17Q19 27 26 15',
+    'M11 22Q5 11 17 10Q26 10 26 19','M15 22C19 8 7 11 9 18',
+    'M19 21C23 14 17 10 13 13C9 16 13 21 8 20','M16 19Q19 11 24 16'
+  ])plate.push(['#995117',d,2.46],['#e6a337',d,1.93],['#ffda71',d,1.23],['#fff2b3',d,.38])
+  return [...plate,
+    ['#8a4a19b3',ellipse(17,12,6,2.6)],
+    ['#ffbe31','M10 7L20 4L24 7V11L15 14L10 11Z'],
+    ['#ffde67','M15 10L24 7V11L15 14Z'],[light,'M10 7L20 4L24 7L15 10Z'],
+    ['#71813d','M9 14L12 16L9 16ZM21 16L23 14L23 16ZM15 19L17 17L17 20Z']
   ]
 }
 dishes.default = dishes.mooks
 
 // Build strings once. All attributes come from the fixed tables above.
-function svg(label, layers) {
+function svg(label, layers, id) {
+  // Use the small copy in the HUD and price grid. Content is entirely
+  // embedded. The three approved icons keep their original drawings.
+  if(typeof Image!=='undefined'&&resourceThumbs[id]){
+    return '<svg class="icon resource-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 32 32" role="img" aria-label="'+label+'"><image width="32" height="32" href="'+resourceThumbs[id]+'"/></svg>'
+  }
   const paths = layers.map(([paint,d,width]) => width
     ? `<path d="${d}" fill="none" stroke="${paint}" stroke-width="${width}"/>`
     : `<path d="${d}" fill="${paint}"/>`).join('')
@@ -179,7 +263,7 @@ const art = {}
 for (const clan of Object.keys(money)) {
   const gold = coin(clan), food = dishes[clan]
   const {ticker,name} = money[clan]
-  art[clan] = {gold,food, coinSVG:svg(name===ticker ? name : name+' ('+ticker+')',gold), foodSVG:svg(meals[clan].name,food)}
+  art[clan] = {gold,food, coinSVG:svg(name===ticker ? name : name+' ('+ticker+')',gold,clan+'-gold'), foodSVG:svg(meals[clan].name,food,clan+'-food')}
 }
 export const currencyIcon = clan => art[key(clan)].coinSVG
 export const foodIcon = clan => art[key(clan)].foodSVG
@@ -192,6 +276,13 @@ export function drawResource(ctx,clan,type,x,y,size) {
   try {
     ctx.translate(x-size/2,y-size/2)
     ctx.scale(size/32,size/32)
+    const icon=painted.get(key(clan)+'-'+type)
+    if(icon){
+      ctx.imageSmoothingEnabled=true
+      ctx.imageSmoothingQuality='high'
+      ctx.drawImage(icon,0,0,32,32)
+      return
+    }
     ctx.lineJoin = ctx.lineCap = 'round'
     for (const [paint,d,width] of art[key(clan)][type]) {
       if (!paths.has(d)) paths.set(d,new Path2D(d))

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import {periodLines} from '../public/game/period-lines.js'
 import { TAUNTS, isTaunt, parseTaunt, tauntList, playTaunt, stopTaunts } from '../public/game/taunts.js'
 
 test('all 148 numbered lines agree across chat, relay and the picker', () => {
@@ -51,6 +52,23 @@ function mockGlobals(t, overrides) {
     })
   }
 }
+
+test('the spoken script keeps all numbers and alternates offline English voices',t=>{
+  assert.deepEqual(Object.keys(periodLines),Object.keys(TAUNTS))
+  for(const id of [7,17,112,115])assert.equal(periodLines[id],TAUNTS[id])
+  const spoken=[]
+  const voices=['Microsoft David','Microsoft Zira'].map(name=>({name,lang:'en-US',localService:true}))
+  mockGlobals(t,{
+    document:{hidden:false},
+    speechSynthesis:{getVoices:()=>voices,speak:line=>spoken.push(line),cancel(){}},
+    SpeechSynthesisUtterance:class {constructor(text){this.text=text}}
+  })
+  playTaunt(1);playTaunt(2);stopTaunts()
+  assert.equal(spoken[0].voice,voices[1])
+  assert.equal(spoken[1].voice,voices[0])
+  assert.equal(spoken[0].text,periodLines[1])
+  assert.equal(spoken[1].text,periodLines[2])
+})
 
 test('reads only fixed lines in local English voices and never queues stale speech', t => {
   const spoken = []

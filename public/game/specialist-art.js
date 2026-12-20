@@ -12,8 +12,7 @@ export function specialistSize(e){
   if(Object.hasOwn(sizes,type))return sizes[type]
 }
 
-const ink='#30221d', ebony='#211920', gold='#c08a45', glint='#ffde93'
-const iron='#514d51', steel='#a5a6a3', bright='#f8f1cd'
+const ink='#30221d', ebony='#211920', glint='#ffde93', iron='#514d51'
 const tau=Math.PI*2
 function path(c,coords) {
   c.beginPath()
@@ -44,7 +43,12 @@ function shadow(c,r){
   oval(c,g,0,0,1);c.restore()
 }
 function boss(c,x,y,r){
-  oval(c,ink,x,y,r);oval(c,gold,x,y-.1,r*.78);oval(c,glint,x-r*.18,y-r*.32,r*.42)
+  const shine=c.createRadialGradient(x-r*.28,y-r*.4,0,x,y,r)
+  for(const [p,color] of [[0,'#fff3c2'],[.22,'#edbd76'],[.56,'#996238'],[.79,'#613516'],[1,'#ebbb79']])shine.addColorStop(p,color)
+  oval(c,ink,x,y+r*.09,r*1.1);oval(c,shine,x,y,r*.94)
+}
+function brass(c,x,y,u,v){
+  return gradient(c,x,y,u,v,'#62351e','#d29353','#ffe19d','#a06831','#61361f','#d09c54')
 }
 
 // Clip out the longbow and its string. Keep the artist's boots, mail,
@@ -54,7 +58,14 @@ function footman(c,color,pose,guard){
   c.save()
   path(c,[-17,4,14,4,14,-3,4.7,-5.8,3,-9,3.3,-15,3.1,-25,guard?-2:-15,-26,guard?-2:-15,-19,-17,-14])
   c.closePath();c.clip()
-  const painted=paintMuster(c,{type:'archer',artPose:fighting?3:pose},color,0,false,0)
+  const body=artPose=>paintMuster(c,{type:'archer',artPose},color,0,false,0)
+  // Keep the braced legs, without the bowman's nocked drawing arm.
+  if(fighting){
+    c.save();c.beginPath();c.rect(-16,-9,30,14);c.clip()
+    body(3);c.restore()
+    c.beginPath();c.rect(-16,-27,30,18);c.clip()
+  }
+  const painted=body(fighting?0:pose)
   c.restore()
   if(!painted){
     const stride=fighting?7:pose===1?2:5
@@ -71,200 +82,303 @@ function footman(c,color,pose,guard){
 }
 
 function shield(c,color){
-  // Convex kite, brass edging, raised central boss and a split chevron.
-  poly(c,ebony,-5,-6.5,-1.3,-8.8,5,-7,5.2,-1,3.6,3.5,.6,7.7,-3.6,4,-5.2,.2)
-  poly(c,gold,-4.5,-6,-.9,-8,4.5,-6.5,4.5,-1,3,3,.6,6.5,-3,3.3,-4.5,.2)
-  poly(c,color,-3.9,-5.6,-.8,-7.2,3.9,-6.1,3.8,-1,2.4,2.6,.6,5.4,-2.4,2.8,-3.9,0)
-  poly(c,bright,-3.7,-2,-.4,-5.9,3.8,-3.4,3.8,-1.6,-.2,-3.5,-3.7,.2)
-  poly(c,'#2e131357',-.8,-7.3,3.9,-6.1,3.8,-1,2.4,2.6,.6,5.5)
-  line(c,glint,.55,-4.4,-.4,-4.4,-6,-1,-8,4,-6.6)
-  line(c,'#ffebb38a',.6,-.8,-6.8,.5,5)
-  boss(c,-.1,-.6,1.6)
-  for(const x of [-3,3])boss(c,x,-5,.45)
+  // The near face curves around the centre rib. The far rim shows a narrow
+  // section of the timber core under the metal binding.
+  function kite(s,x,y,paint){
+    c.save();c.translate(x,y);c.scale(s,s)
+    c.beginPath();c.moveTo(-5,-6.4)
+    c.quadraticCurveTo(-3.4,-8.05,-1,-8.6)
+    c.quadraticCurveTo(2,-8.25,4.8,-6.95)
+    c.bezierCurveTo(5.3,-.3,4,3.7,.5,7.05)
+    c.bezierCurveTo(-3.1,4.76,-5.6,1.7,-5,-6.4)
+    c.closePath();c.fillStyle=paint;c.fill();c.restore()
+  }
+  kite(1.05,.46,.32,ebony)
+  kite(1.02,.32,.17,'#805334')
+  kite(1,0,0,brass(c,-5,-4,5,-1))
+  kite(.91,0,-.14,ink)
+  kite(.85,0,-.23,color)
+  c.save();c.clip()
+  for(let i=-4;i<=4;i+=1.45){
+    line(c,'#30140973',.24,i-.42,-8,i+1.2,6)
+    line(c,'#fff3c83d',.17,i-.15,-8,i+1.47,6)
+  }
+  poly(c,'#f0dcae',-4,-2,-.4,-5.8,4,-3.4,4,-1.6,-.2,-3.85,-4,.2)
+  c.fillStyle=gradient(c,-4,-2,4,-3,'#130c0f95','#fed58527','#fff7df59','#56251a49','#271b1e8f','#190e15ca')
+  c.fillRect(-6,-9,12,18)
+  c.fillStyle=gradient(c,0,-8,0,7,'#38211263','#ffe4a11a','#21161d14','#13090e99')
+  c.fillRect(-6,-9,12,18)
+  line(c,'#402418',.91,-.82,-8,.62,6.3)
+  line(c,brass(c,0,-7,0,6),.54,-.86,-8,.58,6.3)
+  for(const [x,y] of [[-3,-1.1],[-1.2,2.1],[.8,-3.3],[1.9,.5],[-3.1,-4]]){
+    line(c,'#220b0b9c',.29,x,y,x+.67,y-1.08)
+    line(c,'#fff3d68a',.16,x+.15,y,x+.82,y-1.08)
+  }
+  c.restore()
+  line(c,glint,.36,-4.78,-3.4,-4.7,-6.3,-3.4,-7.33,-1,-8.27,2.3,-7.6)
+  oval(c,'#28130880',.08,-.31,2.25,2.04)
+  oval(c,metal(c,-2,-1,4),-.08,-.72,1.95,1.85)
+  boss(c,-.12,-.84,1.45)
+  for(const [x,y] of [[-3.6,-5.7],[3.45,-5.98],[-3.42,-.34],[3.16,-.64],[-2.14,2.19],[2.26,2.41],[.45,5.38]])boss(c,x,y,.39)
 }
 
 function guard(c,color,pose){
-  const strike=pose===3, ready=pose===4
+  const strike=pose===3,ready=pose===4
   footman(c,color,pose,true)
-  const x=pose>=3?0:1.2
-  c.save();c.translate(x,pose>=3?1:0)
-  // Plated breast and a layered shoulder under the helmet rim.
-  poly(c,ink,-4,-17,.4,-20,4,-16,3,-10,-3,-10)
-  poly(c,metal(c,-4,-16,8),-3,-17,1,-19,3.7,-16,2,-12,-2,-11)
-  for(let y=-15;y<-10;y+=1.5)line(c,'#463936a6',.55,-3,y,2,y-1)
-  oval(c,ink,-2.8,-16,3.2,2.3)
-  oval(c,metal(c,-5.8,-16,6),-2.8,-16.4,3,2)
-  line(c,glint,.46,-5.4,-16.8,-4,-18,-2,-18.3)
-  // Crest and slit visor with turned cheek pieces.
-  poly(c,ink,1,-24,-2,-27.5,-5,-27,-7,-24,-4,-25,-2,-23)
-  poly(c,color,.6,-24,-2,-27,-5,-26.6,-6.4,-24.6,-4,-25.7,-1,-23)
-  poly(c,ebony,-3,-20,-2.6,-23,-1,-25,2,-25,3.6,-23,4.2,-19,2,-17,-2,-18)
-  oval(c,metal(c,-3,-22,7),.35,-21.9,3.35,3)
-  line(c,ebony,1.35,-2,-21.6,3.7,-22)
-  line(c,glint,.52,-2.9,-22,-1,-22.7,3.5,-22.7)
-  poly(c,metal(c,-1,-19,5),-.8,-20.9,4,-21.2,3.2,-18.3,1,-17.5,-.4,-18.6)
-  line(c,bright,.4,.4,-21,3.7,-21.2)
-  for(const d of [1,2,3])line(c,iron,.38,d,-20.3,d-.2,-19)
-  boss(c,-1.6,-21,.65)
-  // Wrist rotates independently of the blocking arm.
-  const sx=strike?7:ready?4.8:4.3, sy=strike?-14:ready?-17:-12.8
-  line(c,ebony,3.5,2,-16,3.8,-13,sx,sy)
-  line(c,steel,2,2,-16,3.8,-13,sx,sy)
-  c.save();c.translate(sx,sy);c.rotate(strike?1.49:ready?-.14:pose===1?.2:pose===2?.59:.42)
-  line(c,ink,1.5,0,1.9,0,-2.8)
-  boss(c,0,1.9,.87)
-  poly(c,ebony,-1.35,-2,1.35,-2,1,-11,0,-14,-1.2,-11)
-  poly(c,steel,-.9,-2,.8,-2,.6,-11,0,-13,-.8,-11)
-  poly(c,bright,-.9,-2,0,-2,0,-12.9,-.8,-11)
-  line(c,ink,1.5,-2.2,-2,2.3,-2)
-  line(c,gold,.85,-2.2,-2,2.3,-2)
-  line(c,glint,.36,-2,-2.3,1,-2.3)
-  oval(c,iron,0,0,1.3,1.3);line(c,steel,.65,-.8,-.55,.9,-.65)
-  c.restore()
-  c.translate(strike?-2.6:ready?.8:-1.3,ready?-13:-11.1)
-  c.rotate(strike?-.21:ready?.12:-.05)
+  c.save()
+  c.translate(strike?1.6:pose===1?-1:0,pose===1||strike?1:0)
+  // Burnished half-plate over a padded jack. The shoulder, elbow and
+  // wrist pivot independently while the shield stays on the far arm.
+  const plate=(x,y,w)=>gradient(c,x,y,x+w,y+.7,'#574f44','#a3957f','#ece3c7','#87898a','#554f4e','#342e29')
+  const dome=(x,y,r,h)=>{
+    const g=c.createRadialGradient(x-r*.35,y-h*.68,0,x,y,r)
+    for(const [a,v] of [[0,'#faf2d6'],[.31,'#b4b1a4'],[.58,'#807971'],[.83,'#4b4947'],[1,'#3e312e']])g.addColorStop(a,v)
+    oval(c,g,x,y,r,h)
+  }
+  // Backplate, gorget, rolled breast and hip lames.
+  poly(c,'#473930',-4,-18,1,-20,4,-18,4,-14,2,-11,3.9,-8,-4,-8)
+  dome(0,-15.8,4.4,4.25)
+  for(let j=0;j<3;j++){
+    const v=-14+j*1.1
+    poly(c,plate(-3,v,7),-3.5,v,2,v+.5,4,v-.7,3.4,v+1,1.7,v+1.65,-3.2,v+1.3)
+    line(c,'#fbebb467',.27,-2.4,v+1,.9,v+1.4,3.4,v+.85)
+  }
+  for(let j=0;j<4;j++){
+    const v=-10.9+j*.94
+    poly(c,plate(-3.6,v,8),-3.2-j*.38,v,2.9+j*.3,v-.65,3.6+j*.32,v+.42,-3.85-j*.36,v+1.27)
+    line(c,'#352821bc',.28,-3.7-j*.35,v+1.2,3.6+j*.3,v+.4)
+    boss(c,2.8+j*.24,v+.04,.19)
+  }
+  line(c,'#482b1f',1.17,-3.9,-10.9,1.7,-11.3,3.3,-12)
+  line(c,'#bb8353',.31,-3,-11.35,2,-11.6)
+  boss(c,1.7,-11.35,.57)
+  // Close-fitting sallet, flared nape, hinged visor and vented bevor.
+  oval(c,'#54433a',.6,-18.7,3,1.55)
+  line(c,'#a4957b',.55,-1.8,-18.8,.7,-18.1,3,-18.9)
+  dome(.8,-21.1,2.73,2.93)
+  poly(c,plate(-2.6,-20.8,6),-1.6,-22,-3.1,-19.6,-.3,-19.9,1.5,-21.5)
+  line(c,'#c8b799',.3,-2.9,-19.75,-.35,-20)
+  poly(c,'#211d1d',.1,-21.6,3.48,-21.9,3.75,-20.97,.72,-20.42)
+  poly(c,plate(.2,-21,3.9),.18,-21.04,3.8,-21.24,4.1,-20.35,3,-18.67,.98,-18.98)
+  for(let i=0;i<3;i++)line(c,'#4d4135',.22,1.74+i*.61,-20.52,1.99+i*.61,-19.63)
+  line(c,'#ead9b5',.29,-.3,-21.6,2.8,-21.93,3.74,-21.68)
+  line(c,'#eed6a0',.28,-1.2,-23,.42,-24.13,2,-23.87)
+  boss(c,.02,-21.16,.49)
+  c.save();c.translate(strike?5:6,-13)
+  c.transform(.6,-.12,.19,.83,0,0)
   shield(c,color);c.restore()
+  // The cloak catches on the pauldron behind the articulated arm.
+  const fold=[-5.2,-17.4,-1.9,-19.2,-.45,-18.6,-3.8,-16,-6.72,-12.3,-8.7,-11.74]
+  poly(c,color,...fold)
+  poly(c,gradient(c,-5,-17,-3,-15,'#e7cda33d','#3a1c1480','#fff6cb1c','#2617129c'),...fold)
+  boss(c,-2.2,-18.24,.4)
+  // Short articulated vambrace, leather straps, and ridged gauntlet.
+  const elbow=strike?[-.4,-15.1]:ready?[-5,-15.1]:[-4.4,-12.65]
+  const hand=strike?[4.1,-15.1]:ready?[-1.4,-17.3]:[-2.4,-9.55]
+  line(c,'#45362f',3.1,-3.5,-16.6,...elbow,...hand)
+  line(c,plate(-5,-14,4),2.45,-3.5,-16,...elbow,...hand)
+  dome(-3.36,-16.35,2.54,2.37)
+  for(let j=0;j<3;j++){
+    const y=-16+j*.74
+    line(c,'#483928',1.05,-5.67,y,-4.35,y-.52,-2.72,y-.46,-1.71,y+.04)
+    line(c,plate(-5.8,y,4),.73,-5.67,y,-4.35,y-.52,-2.72,y-.46,-1.71,y+.04)
+    boss(c,-5.26,y-.12,.2)
+  }
+  dome(...elbow,1.52,1.35)
+  line(c,'#bcac8a',.37,elbow[0]-.62,elbow[1]+.6,hand[0]-.62,hand[1]+.6)
+  c.save();c.translate(...hand);c.rotate(strike?1.53:ready?.7:pose===1?1.78:2.1)
+  line(c,'#553922',1,0,1.95,0,-2.1)
+  boss(c,0,2.19,.61)
+  // Long flat-ground blade and brass quillons pick up different light.
+  poly(c,gradient(c,0,-14,0,-2,'#b6c1c1','#736f6d','#c6c5b8','#777672','#534943'),-.76,-1.8,.82,-1.8,.57,-11.4,0,-14.2,-.57,-11.4)
+  poly(c,gradient(c,0,-14,0,-2,'#fdf4cf','#b0ad9f','#e2dcc8','#898c8a'),-.72,-1.8,-.1,-1.8,0,-14,-.57,-11.4)
+  line(c,'#ffeabe',.23,-.81,-2,-.6,-11.45,0,-14)
+  line(c,brass(c,-2,-2,2,-2),.71,-2.18,-1.57,-.4,-1.94,2.11,-1.56)
+  dome(0,0,1.2,1.2)
+  for(let i=0;i<3;i++)line(c,'#604d42',.22,-.76,-.42+i*.44,.94,-.65+i*.44)
+  c.restore();c.restore()
 }
 
 function crossbow(c,color,pose){
-  const shot=pose===3, reload=pose===4
+  const shot=pose===3,reload=pose===4
   footman(c,color,pose,false)
-  const y=shot?-16.6:reload?-12:-13.9
-  // The stock sits across the forward hand. Its far limb runs behind it.
-  line(c,ink,3.1,1,-16,3,-12.5,6,y+1)
-  line(c,'#886140',2.1,1,-16,3,-12.5,6,y+1)
-  c.save();c.translate(shot?-1:-.5,y)
-  c.rotate(shot?-.05:reload?.56:pose===1?.05:pose===2?.3:.19)
-  const brace=shot?11:reload?6:2
-  line(c,ink,.65,6,-6.8,brace,-1.3,12.8,5.5)
-  line(c,'#ecdbab',.36,6,-6.8,brace,-1.3,12.8,5.5)
-  poly(c,ebony,-4,-.8,1,-2.2,12,-2.1,12,.2,3,.6,.6,1.6,-3,1)
-  poly(c,'#9b542d',-3,-.2,1,-1.8,11,-1.7,11,-.1,3,.1,-1,.8)
-  line(c,'#edbb71',.56,-2,-.4,2,-1.4,11,-1.5)
-  line(c,ink,1.1,3,-1.4,3,.7,4,1.5)
-  const limb=[6,-6.8,9.7,-5.5,12,-2.9,13.6,.1,14,3.7,12.8,5.5]
-  line(c,ebony,2.3,...limb)
-  line(c,steel,1.25,...limb)
-  line(c,bright,.49,6,-7,9.7,-5.9,12,-3.3,13.7,-.2,14.3,3.5)
-  line(c,ink,1.25,10,-.3,10,-2.5)
-  boss(c,10.5,-1,1)
+  const y=shot?-16.7:reload?-12.1:-14.3
+  const inclination=shot?-.08:reload?.44:pose===1?.12:pose===2?.28:.18
+  // A sleeved arm supports the walnut tiller behind the stirrup.
+  const cuff=[6.55*Math.cos(inclination),y+6.55*Math.sin(inclination)+.68]
+  line(c,gradient(c,2,-17,3,-11,'#b39165','#77503b','#503626'),1.97,1.7,-16.1,3,-12.9,...cuff)
+  c.save();c.translate(-.6,y);c.rotate(inclination)
+  const latch=shot?10.1:reload?6:1.38
+  const tips=shot?[7.84,12.3]:[6,10.83]
+  // Thin linen string and a bent spring-steel prod tapering at the ears.
+  line(c,'#d4c19b',.24,tips[0],-5.83,latch,-1.3,tips[1],4.37)
+  c.beginPath();c.moveTo(tips[0],-5.83)
+  c.bezierCurveTo(10,-5.25,11.9,-3.65,12.21,-.43)
+  c.bezierCurveTo(12.46,1.38,11.93,3.58,tips[1],4.37)
+  c.bezierCurveTo(11.88,2.96,11.33,.28,10.58,-1.51)
+  c.bezierCurveTo(9.56,-3.78,8.1,-4.74,tips[0],-5.83)
+  c.fillStyle=gradient(c,8,-5,12,4,'#b7a78b','#776c61','#c4c1b5','#68615b','#827667','#604b3a')
+  c.fill()
+  line(c,'#ecdfc2',.24,tips[0],-5.83,8.5,-5,10.18,-4.01,11.41,-2.45)
+  line(c,'#bfb199',.32,12.1,-.71,12.05,1.42,tips[1],4.37)
+  for(const [x,z] of [[tips[0],-5.83],[tips[1],4.37]])oval(c,'#c19963',x,z,.36,.27)
+  line(c,gradient(c,11,-2,14,.5,'#675c4f','#bcb59c','#62564e'),.45,11.2,-1.1,13.39,-1.18,14,-.22,13.2,.33,11,.1)
+  poly(c,gradient(c,1,-1.68,1,.58,'#e3ab65','#b17546','#805237','#60402d','#4b3427'),-3.54,-.25,.8,-1.8,11.68,-1.59,11.88,.09,3,.18,-2.76,1)
+  line(c,'#5e321fc0',.21,-2.72,.25,2,-.63,6.9,-.54,10,-.8)
+  line(c,'#f5ca86',.19,1.12,-1.72,10.72,-1.55)
+  for(const x of [2.7,9.28,10.04,10.68])line(c,x<4?'#9e9b8b':'#d6ad76',.37,x,-.02,x-.3,-1.54)
+  oval(c,'#aa8e60',2.4,-1,.64,.57)
   if(!shot){
-    line(c,ebony,.97,1,-2.3,15,-2.3)
-    line(c,bright,.44,1,-2.5,15,-2.5)
-    poly(c,steel,14,-3.5,17,-2.5,14,-1.6)
-    line(c,bright,.46,14,-3.4,16.7,-2.5)
-    poly(c,color,.3,-3.5,2,-3.5,3,-2.5,1,-2.4)
+    line(c,'#dda969',.4,1,-1.95,14.8,-1.89)
+    poly(c,'#736c60',13.28,-2.42,15.64,-1.89,13.28,-1.29)
+    line(c,'#d8d5be',.24,13.28,-2.42,15.64,-1.89)
+    poly(c,'#b6a986',.8,-2.66,2.2,-2.66,3,-1.85,1,-1.96)
   }
-  oval(c,ink,6,.5,1.7,1.2);oval(c,'#d99a69',6,.4,1.2,.8)
+  const grip=gradient(c,7,-.28,7,1.24,'#e7bb8a','#bc865e','#714833')
+  for(let i=-1;i<=1;i++)oval(c,grip,7+i*.55,.3,.3,.76)
   c.restore()
-  const hand=reload?4:1
-  line(c,ink,3.7,-3,-15,-3.6,y+2,hand,y)
-  line(c,'#765137',2.8,-3,-15,-3.6,y+2,hand,y)
-  line(c,'#c18954',.56,-3,-16,-3.8,y+1,hand,y-.75)
-  oval(c,metal(c,-6,-16,5),-3.6,-15.5,2.5,2.1)
-  line(c,glint,.46,-5.5,-15,-4,-16.7,-2,-16.5)
-  oval(c,'#c17f4f',hand,y,1.35,1)
+  const hand=reload?3.04:.73
+  const d=shot?-14.63:y+2.2
+  line(c,gradient(c,-3,-16,-2,d,'#6f563d','#96775b','#52372a'),2.33,-2.81,-15,-3.91,d,hand,y)
+  line(c,'#b69971',.37,-3.7,-15,-4.7,d-.2,hand-.8,y-.49)
+  line(c,'#4a3025',.44,-4,d+.95,hand-.46,y+1.03)
+  oval(c,gradient(c,-3.9,-16.8,-2.75,-13.55,'#cda471','#915d3e','#583922'),-3.39,-15.3,1.23,1.56)
+  for(let i=0;i<3;i++){
+    const x=-2.97+i*.71
+    line(c,gradient(c,x,y,x,y+2.37,'#c4a47a','#865837','#553626'),.52,x,y+.18,x+.65,y+2.05)
+    oval(c,gradient(c,hand,y-.91,hand,y+1,'#dba576','#af704c','#69422f'),hand-.53+i*.6,y,.35,.86)
+  }
 }
 
-function wheel(c,x,y,phase){
-  c.save();c.translate(x,y);c.transform(.83,-.2,0,1,0,0)
-  oval(c,ebony,-1,0,5.1)
-  oval(c,'#603c24',0,0,5)
-  oval(c,ink,0,0,3.8)
-  for(let j=0;j<8;j++){
-    c.save();c.rotate(phase+j*tau/8)
-    line(c,'#a77245',.82,0,0,0,4)
-    line(c,'#d19d65',.27,-.2,.5,-.2,3.4)
-    oval(c,'#3e3028',0,4.52,.28)
+// The frame, wheel axles, chains and ram use one oblique projection.
+// U runs forward along the chassis, V across it, Z up from the road.
+function ram(c,color,pose){
+  const point=([u,v,z])=>[-6+.9*u+.69*v,-3+.36*u-.47*v-z]
+  const path3=(...pts)=>pts.flatMap(point)
+  const edge=(color,w,...pts)=>line(c,color,w,...path3(...pts))
+  const face=(fill,...pts)=>poly(c,fill,...path3(...pts))
+  const grain=(a,b,...stops)=>gradient(c,...point(a),...point(b),...stops)
+  const plank=(a,b,w=1.8)=>{
+    const [x,y]=point(a),[u,v]=point(b)
+    const n=Math.hypot(u-x,v-y),dx=(y-v)*w/n,dy=(u-x)*w/n
+    line(c,gradient(c,x-dx/2,y-dy/2,x+dx/2,y+dy/2,'#d2a472','#936344','#67412a','#4b3223'),w,x,y,u,v)
+    line(c,'#49271487',.23,x+.12,y,u-dx*.16,v-dy*.16)
+  }
+  const shift=pose===3?4.6:pose===4?-3:0
+  const phase=pose===1?.23:pose===2?.48:0
+  function axle(u,v){
+    c.save()
+    c.translate(...point([u,v,4.45]))
+    c.transform(.9,.36,0,1,0,0)
+    oval(c,'#463226',1,-.97,4.49)
+    oval(c,gradient(c,-2,-4,3,4,'#a78a69','#775034','#553a27','#825336'),0,0,4.5)
+    oval(c,'#3c2c22',0,0,3.51)
+    for(let j=0;j<8;j++){
+      c.save();c.rotate(phase+j*tau/8)
+      line(c,gradient(c,-.53,1,.53,1,'#63452e','#c59967','#774828','#452c20'),.93,0,0,0,3.77)
+      oval(c,'#b69673',0,4,.19)
+      c.restore()
+    }
+    c.beginPath();c.arc(0,0,4.4,0,tau)
+    c.lineWidth=.54;c.strokeStyle=gradient(c,0,-4,0,5,'#dcc599','#736c65','#524339');c.stroke()
+    oval(c,iron,0,0,1.62)
+    boss(c,-.18,.19,1.14)
     c.restore()
   }
-  c.beginPath();c.arc(0,0,4.95,0,tau);c.lineWidth=.65
-  c.strokeStyle=gradient(c,0,-5,0,5,bright,'#887260',ink);c.stroke()
-  oval(c,iron,.15,0,1.9);boss(c,.5,0,1.5)
-  c.restore()
-}
-function beam(c,x,y,u,v,w=2){
-  line(c,ink,w+1,x,y,u,v)
-  line(c,'#89532f',w,x,y,u,v)
-  line(c,'#d69958',w*.29,x,y-w*.3,u,v-w*.3)
-}
-function ram(c,color,pose){
-  const strike=pose===3, windup=pose===4
-  const phase=pose===1?.26:pose===2?.5:0
-  const dx=strike?4.8:windup?-2:0
-  // The open gable exposes the slung log, its chains and iron-bound tip.
-  wheel(c,12,-10,phase)
-  poly(c,ebony,-18,-8,-15,-20,12,-26,18,-17,17,-9,-8,-1)
-  beam(c,-8,-8,17,-14,3)
-  beam(c,8,-8,17,-13,2.3)
-  beam(c,17,-11,17,-21)
-  for(const x of [10,15]){
-    line(c,ebony,1.2,x,-22,x+dx,-14)
-    line(c,steel,.45,x-.2,-22,x+dx-.2,-14)
+  for(const u of [-10,10])axle(u,6.8)
+  face('#493222',[-14,6,4],[14,6,4],[14,6,15],[-14,6,15])
+  face('#2b211c',[-14,-6,4],[14,-6,4],[14,6,4],[-14,6,4])
+  face('#392b22',[-14,-6,15],[14,-6,15],[14,6,15],[-14,6,15])
+  for(const u of [-12,0,13])plank([u,6,4],[u,6,15])
+  plank([14,-6,4],[14,6,4],2.3)
+  // The suspended log and forged head are cylinders, shaded by facet.
+  for(const u of [-6,13])for(const v of [-1.7,1.7]){
+    for(let j=0;j<6;j++){
+      const pt=point([u+shift*j/6,v,15.8-j*.9])
+      oval(c,'#332c29',...pt,.51,.82)
+      oval(c,'#b0a28a',...pt,j%2?.36:.21,.61)
+      if(j%2)oval(c,'#4d433a',...pt,.17,.4)
+    }
   }
-  c.save();c.translate(dx,-dx*.22)
-  const timber=gradient(c,0,-17,1,-11,'#faaf5c','#995630','#3d261b')
-  poly(c,ink,0,-12,20,-18,21,-11,1,-5)
-  poly(c,timber,2,-12,20,-17.4,20,-11.4,2,-6.5)
-  line(c,'#e3a961',.63,8,-12.1,20,-15.9)
-  line(c,'#592d1b',.5,10,-10.2,20,-13.3)
-  for(const x of [15.2,18,20.3]){
-    const y=-13.4-(x-15)*.29
-    oval(c,ebony,x,y,2.4,3.8)
-    oval(c,metal(c,x-2.2,y,4.4),x+.34,y-.1,2.2,3.55)
+  const cyl=(u,d,r,t,iron)=>{
+    const rim=(s,r,a)=>[s+shift,r*Math.cos(a),8.65+r*Math.sin(a)]
+    const wood=['#462d20','#835838','#c9965b','#b17a43','#845735','#664129','#4e301f','#40281c']
+    const steel=['#534b45','#948c7b','#ebd9b8','#aba590','#766f65','#58504b','#40393a','#352e2b']
+    for(let i=0;i<8;i++){
+      const a=i*tau/12,b=a+tau/12
+      face((iron?steel:wood)[i],rim(u,r,a),rim(u+d,t,a),rim(u+d,t,b),rim(u,r,b))
+      edge((iron?'#f8edcb40':'#39200e60'),.19,rim(u,r,a),rim(u+d,t,a))
+    }
+    face(iron?'#736758':'#674936',...Array.from({length:12},(_,i)=>rim(u+d,t,i*tau/12)))
   }
-  oval(c,iron,21.2,-14.9,2.1,3.3)
-  oval(c,steel,21.7,-15,1.8,2.8)
-  poly(c,iron,21.5,-17.4,24,-15.6,24,-14.2,21.5,-12.6)
-  line(c,bright,.6,20.8,-16.7,21.4,-17.5,23.9,-15.6)
-  c.restore()
-
-  // Timber truss, side boarding and the near pair of spoked wheels.
-  poly(c,ink,-19,-16,9,-22,9,-7,-19,-1)
+  cyl(-9,35,2.56,2.63,false)
+  for(const u of [17,21,24.6]){
+    cyl(u,1.65,3,3,true)
+    for(const z of [8.3,9.8])boss(c,...point([u+.8+shift,-2.9,z]),.31)
+  }
+  cyl(26,1.7,3.18,3.45,true)
+  cyl(27.7,1.65,3.45,3.08,true)
+  const cap=29.35+shift
+  const nose=Array.from({length:12},(_,j)=>[cap,3.05*Math.cos(j*tau/12),8.65+3.05*Math.sin(j*tau/12)])
+  face(grain(nose[3],nose[9],'#bbb29d','#72675b','#453b32'),...nose)
+  edge('#dbcfb8',.25,...nose.slice(1,6))
+  for(const v of [-1.84,0,1.84]){
+    edge('#473e38',.31,[cap,v,7.37],[cap,v,10.19])
+    edge('#cfc29c',.19,[cap,v+.28,7.37],[cap,v+.28,10.19])
+  }
+  // Side wall, mortised braces and wheels on the near axle ends.
+  face('#573924',[-14,-6,4],[14,-6,4],[14,-6,15],[-14,-6,15])
+  for(let k=0;k<4;k++){
+    const z=4.92+k*2.48
+    plank([-14,-6,z],[14,-6,z],2.54)
+    edge('#3e261979',.23,[-12+k,-6,z-.21],[4+k,-6,z+.2])
+  }
+  for(const u of [-13,0,13]){
+    plank([u,-6,14.6],[u,-6,4],2)
+    boss(c,...point([u,-6,13]),.33)
+  }
+  plank([-13,-6,13],[0,-6,4.9])
+  plank([0,-6,4.9],[13,-6,13])
+  plank([-14,-6,4],[14,-6,4],2.7)
+  for(const u of [-10,10])axle(u,-7.7)
+  // A gable end facing the viewer and two distinct pitches. Thin,
+  // offset highlights separate planks without a drawn outer contour.
+  face('#795137',[14,-7,15],[14,7,15],[14,0,21.3])
   for(let j=0;j<4;j++){
-    const y=-14+j*2.5
-    line(c,j%2?'#82502c':'#945e37',2.2,-18,y,8,y-6)
-    line(c,'#ffdc8b5e',.5,-18,y-.7,8,y-6.7)
-    line(c,'#3c1d154f',.42,-16+j,y+.1,6-j,y-4.9+j*.4)
+    const v=6.65-j*1.68
+    edge('#53331e',.24,[14,-v,15+j*1.49],[14,v,15+j*1.49])
   }
-  beam(c,-18,-3,8,-9,2.7)
-  for(const x of [-17,-5,7]){
-    const y=-4-(x+17)*.23
-    beam(c,x,y,x,y-11)
-    boss(c,x,y-8.3,.74)
+  plank([14,-7,14.9],[14,7,14.9],1.45)
+  const roof=(u,v)=>[u,v,21.2-.86*Math.abs(v)]
+  face('#926543',roof(-15,0),roof(-15,7),roof(15,7),roof(15,0))
+  face('#66422a',roof(-15,0),roof(-15,-7),roof(15,-7),roof(15,0))
+  const tones=['#b28251','#ba8855','#a37344','#a27246','#ae7e51']
+  for(let i=0;i<15;i++){
+    const u=-15+i*2,a=roof(u,0),b=roof(u,-7)
+    face(grain(a,b,'#735032',tones[i%5],'#d6a767',tones[(i+2)%5],'#805638'),a,roof(u+1.93,0),roof(u+1.93,-7),b)
+    edge('#f6cd8e89',.32,roof(u+.15,-.25),roof(u+.15,-6.9))
+    edge('#3620106b',.19,roof(u+.7,-.7-i%4*.6),roof(u+1.1,-4.2),roof(u+.85,-6.4))
   }
-  beam(c,-16,-12,-6,-7,1.45);beam(c,-4,-7,6,-17,1.45)
-  wheel(c,-13,-3.2,phase);wheel(c,4,-7,phase)
-  // Staggered planks converge on a ridge. Three iron straps cap the eaves.
-  poly(c,ink,-20,-14,-12,-25,12,-30.6,20,-22,7,-20)
-  poly(c,'#6b4228',8,-20,12.4,-29,18.8,-22)
-  beam(c,12,-29,19,-21,1.6)
-  poly(c,ink,-21,-14,6,-20,13,-31,-13.5,-25)
-  const tones=['#ad7544','#ba8150','#966038','#a0683d']
-  for(let i=0;i<12;i++){
-    const x=-20+i*2.16,y=-15-i*.48
-    poly(c,tones[i%4],x,y,x+1.94,y-.43,x+8.1,y-9.82,x+6.15,y-9.39)
-    line(c,'#fbd18877',.51,x+.15,y-.24,x+6.21,y-9.12)
-    line(c,'#693e297d',.33,x+1.5,y-1.42,x+4.2,y-5.37)
+  for(const u of [-13,12]){
+    face(grain(roof(u,0),roof(u,-7),'#514942','#bab09b','#62594e','#9d9584','#433a31'),
+      roof(u,0),roof(u+1.6,0),roof(u+1.6,-7),roof(u,-7))
+    edge('#5e4b3e',.38,roof(u,0),roof(u,-7))
+    edge('#403937',.45,roof(u+1.62,0),roof(u+1.62,-7))
+    for(const v of [-1,-4,-6.2])boss(c,...point(roof(u+.8,v)),.31)
   }
-  for(const x of [-18.5,-7.6,3.5]){
-    const y=-14.5-(x+19)*.222
-    line(c,ink,2.6,x,y,x+6.4,y-10)
-    line(c,iron,1.95,x,y,x+6.4,y-10)
-    line(c,steel,.61,x-.55,y,x+5.85,y-10)
-    for(const d of [1,5,9])oval(c,'#d4b483',x+d*.64,y-d,.38)
+  plank(roof(15,-7),roof(15,0),1.28)
+  plank(roof(15,0),roof(15,7),1.28)
+  plank(roof(-15,-7),roof(15,-7),1.2)
+  const cloth=[roof(-6,0),roof(4,0),roof(4,-7),roof(-6,-7)]
+  const drape=[roof(-6,-7),roof(4,-7),[4,-7,9],[-1,-7,6],[-6,-7,9]]
+  for(const pts of [cloth,drape]){
+    face(color,...pts)
+    face(grain(pts[0],pts[1],'#2913098c','#ffe3ab6b','#5d2f2356','#fffbd838','#75391c5f','#260e1680'),...pts)
+    face(grain(pts[0],pts.at(-1),'#39140f92','#efb5731e','#50271678'),...pts)
+    edge('#f7ce87',.37,...pts,pts[0])
   }
-  beam(c,-13,-24.8,12,-30.4,1.3)
-  line(c,'#f3bb76',.7,-20,-14.5,5,-20)
-  // Clan cloth hangs over the central bay and across the pitched roof.
-  poly(c,ink,-13,-16,-6.5,-26.2,4,-28.6,-2.5,-18,-2.5,-11,-7.3,-6.3,-13,-8.4)
-  poly(c,color,-12.2,-16,-6,-25.7,3,-27.7,-3.1,-18,-3.1,-11.4,-7.5,-7.2,-12.2,-9)
-  poly(c,'#fff2be42',-12.2,-16,-6,-25.7,3,-27.7,-3.1,-18)
-  poly(c,'#24170c49',-12.2,-16,-3.1,-18,-3.1,-16.8,-12.2,-14.9)
-  line(c,bright,.7,-11.3,-11,-7.7,-13.9,-4.3,-12.3)
-  line(c,glint,.7,-11.9,-9.5,-7.5,-7.8,-3.5,-11.8)
-  line(c,'#ffe3ab',.54,-11.6,-16.2,-5.9,-25.2,2.6,-27.1)
-  boss(c,-7.6,-11.6,1.33)
+  boss(c,...point([-1,-7,10.75]),1.22)
+  plank(roof(-15,0),roof(15,0),1.59)
 }
 
 const cache=new Map()
@@ -307,6 +421,11 @@ export function drawSpecialist(c,e,color,time,moving,tick){
   c.save()
   shadow(c,type==='ram'?23:11)
   if(e.flip)c.scale(-1,1)
+  if(type==='ram'){
+    for(const [x,y] of [[-20,-3],[4,4],[7,-3]]){
+      c.save();c.translate(x+2,y);shadow(c,5.8);c.restore()
+    }
+  }
   if(e.artPose===undefined&&type!=='ram'){
     if(hit)c.translate((type==='guard'?3:-1)*(age<1?age:1-(age-1)/4),0)
     else if(moving)c.translate(0,-.9*Math.abs(Math.sin(t*Math.PI)))

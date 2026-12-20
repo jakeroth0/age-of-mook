@@ -12,7 +12,7 @@ function multiplayer(){
     <button id="web-play" aria-selected="false">Online</button></div>
     <section id="internet" hidden>
       <h3>Play from different homes</h3>
-      <p>Online opens the separate public edition. For all seven clans in version 0.5.0, use Host LAN or Join LAN on the same home network or private VPN.</p>
+      <p>Online opens the separate public edition. For all seven clans in version 0.6.0, use Host LAN or Join LAN on the same home network or private VPN.</p>
       <div class="internet-actions">
         <button id="open-online" class="action gold">${I('UsersRound')} Host online</button>
         <form id="web-connect">

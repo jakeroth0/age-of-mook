@@ -1,5 +1,6 @@
 // Optional land victories. Time is counted in simulation ticks, never in
 // frames, elapsed wall time or client clock values.
+import {updateSites,nearestRivalSite} from './sites.js'
 export const monument={name:'Monument',kind:'building',age:4,wood:350,gold:300,stone:250,
   time:300,radius:1.5,hp:2200,sight:11,trains:[]}
 const duration=1200,required=3
@@ -19,10 +20,10 @@ export function objectivesStatus(g){
   }))
 }
 
-// Run after destroyed stores have dropped their relics. Mid-tick powers can
-// interrupt a hold but only the final cleanup of the tick can award a win.
-export function updateObjectives(g,endOfTick){
-  const races=[],teams=new Map()
+// Only the final cleanup of the tick can advance a claim or award a win.
+export function updateObjectives(g,endOfTick,isUnit){
+  updateSites(g,endOfTick,isUnit)
+  const races=[]
   for(const p of g.players){
     if(p.dead)continue
     const m=g.ids[p.monument]
@@ -31,16 +32,11 @@ export function updateObjectives(g,endOfTick){
       // survive its full two minutes if the original one falls.
       races.push({pid:p.id,kind:'monument',since:m.completedTick})
     }
-    if(!p.relics)continue
-    let row=teams.get(p.team)
-    if(!row)teams.set(p.team,row={count:0,leader:p})
-    row.count+=p.relics
-    if(p.relics>row.leader.relics)row.leader=p
   }
-  for(const [team,{count,leader}] of teams){
-    if(count<required)continue
-    const held=g.races?.find(r=>r.kind==='relics'&&g.players[r.pid].team===team)
-    races.push({pid:leader.id,kind:'relics',since:held?.since??g.tick})
+  const pid=g.sites[0].owner,teamId=g.players[pid]?.team
+  if(pid!==null&&g.sites.length===required&&g.sites.every(s=>g.players[s.owner]?.team===teamId)){
+    const held=g.races?.find(r=>r.kind==='sites'&&g.players[r.pid].team===teamId)
+    races.push({pid,kind:'sites',since:held?.since??g.tick})
   }
   // Keep one public Monument timer per team. Earliest deadlines are shown
   // first, and player IDs break display ties consistently across all peers.
@@ -54,13 +50,11 @@ export function updateObjectives(g,endOfTick){
   if(!draw)g.victoryKind=first.kind
 }
 
-// Answer a rival's earliest deadline. Seek a visible store or Monument;
-// if the prize is still in fog, pressure its owner's usual Town Center.
+// Site positions are public. A Monument must be scouted first.
 export function objectiveTarget(g,p,enemies,known){
   const rival=g.races?.find(r=>g.players[r.pid].team!==p.team)
   if(!rival)return
-  const seen=known.filter(e=>e.p===rival.pid)
-  const objective=rival.kind==='monument'?seen.find(e=>e.type==='monument'):
-    seen.filter(e=>e.relics>0).sort((a,b)=>b.relics-a.relics)[0]
+  if(rival.kind==='sites')return nearestRivalSite(g,p,g.players[rival.pid].team)
+  const objective=known.find(e=>e.p===rival.pid&&e.type==='monument')
   return objective||enemies.find(e=>e.type==='keep'&&e.p===rival.pid)
 }

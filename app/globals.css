@@ -1049,6 +1049,49 @@ dialog:has(.deed-book){width:min(94vw,770px);max-height:94dvh;padding:26px 30px 
 .battle #spellbook{grid-template-columns:auto}
 .battle .arcana-controls #power kbd,.battle #spellbook kbd{bottom:auto;top:50%;transform:translateY(-50%)}
 .battle #roster.fold{width:max-content}
+/* Opt-in coaching stays on the player's own display. */
+.settings .coach-switch{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.coach-switch[aria-pressed=true]{color:#ffda84;border-color:#ccaa65;background:#e8aa321c}
+#coach-toggle span{display:none}
+#coach-card:not([hidden]){display:flex;align-items:center;position:absolute;z-index:3;bottom:10px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(510px,calc(100vw - 510px));padding:10px 10px 10px 15px;gap:12px;border:1px solid #aa915c;border-left:3px solid #f0cc7a;background:linear-gradient(115deg,#1b3544fa,#081727fa);box-shadow:0 4px 12px #020c1855;border-radius:4px}
+.coach-copy{display:grid;gap:3px;line-height:1.28;min-width:0}
+.coach-copy b{color:#ffda84;font-size:.96rem}
+.coach-copy span{color:#e2edf7;font-size:.85rem}
+#coach-act{color:#1b1c1c;background:linear-gradient(#f4d695,#d5aa63);border:1px solid #ffe4a5;border-radius:3px;font-size:.82rem;font-weight:700;padding:8px;white-space:nowrap}
+#coach-skip{display:grid;place-items:center;padding:3px;color:#b6c6d3}
+#coach-skip svg{width:16px;height:16px}
+#coach-act:hover{filter:brightness(1.12)}
+#coach-skip:hover{color:#fff}
+.battle #instruction.important~#coach-card,.battle .fieldview:has(.radio-card:not([hidden]),.radio-signals:not([hidden])) #coach-card{display:none}
+.battle .coach-highlight{outline:2px solid #ffdb82;outline-offset:-2px;background-color:#ce92222c;box-shadow:inset 0 0 15px #ffcf5733;border-radius:3px;color:#ffe199}
+.battle .resources .coach-highlight{outline-offset:3px}
+#coach-marker{position:absolute;pointer-events:none;inset:0 auto auto 0;z-index:1;aspect-ratio:2;border:2px solid #ffdf86;border-radius:50%;box-shadow:0 0 0 1px #553611bb,0 0 10px #ffce5c77,inset 0 0 9px #ffe37e55}
+#coach-marker:before{content:"";position:absolute;left:calc(50% - 5px);top:-14px;border:6px solid transparent;border-top:7px solid #ffe39f;filter:drop-shadow(0 1px 2px #412000)}
+@media(max-width:1240px){#coach-setup span{display:none}}
+@media(max-width:990px){
+  #coach-card:not([hidden]){bottom:51px;max-width:min(460px,76vw);padding:7px;gap:7px}
+  .coach-copy b{font-size:.82rem}
+  .coach-copy span,#coach-act{font-size:.76rem}
+}
+@media(max-width:630px){
+  #coach-toggle{display:none}
+  #coach-card:not([hidden]){max-width:92vw}
+  #coach-act{white-space:normal}
+}
+.battle #roster:not(.fold){width:clamp(235px,19vw,295px);max-width:46vw}
+.battle #roster .score-head{margin-left:auto;letter-spacing:.045em;font-size:.71rem;text-transform:uppercase}
+.battle #roster.fold .score-head{display:none}
+.battle #roster:not(.fold) #players svg:last-child{margin-left:1px}
+.battle #names>div{gap:6px}
+.battle #names span{flex:1}
+.battle #names .live-score{font-variant-numeric:tabular-nums;min-width:3.4em;text-align:right;color:#fff4dd}
+.battle #names .live-age{flex:none;text-align:center;width:1.8em;color:#f6d78a;font-family:Georgia,serif}
+@media(max-width:760px){
+  .battle #roster:not(.fold){padding-inline:6px}
+  .battle #roster .score-head,.battle #names small{display:none}
+  .battle #names>div,.battle #names:has(.side-tag)>div{gap:3px;padding-left:3px}
+  .battle #names .live-score{min-width:2.6em}
+}
 .battle #names{max-height:calc(100dvh - var(--bottom) - var(--top) - 60px);overflow:auto}
 .battle .fieldview #victory-clock{top:10px;padding-block:5px;font-size:.82rem}
 @media(min-width:921px){

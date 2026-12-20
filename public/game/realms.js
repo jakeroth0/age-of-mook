@@ -2,6 +2,7 @@
 // the standard use the player's dye, even in mirrors and shared-team games.
 import {realmFrames} from './realm-frames.js'
 import {storedRelics} from './relic-art.js'
+import {drawPennant} from './fabric.js'
 
 let sheet
 const tiles = new Map()
@@ -44,17 +45,42 @@ function fabric(c,color){
   c.putImageData(im,0,0)
 }
 
-function pennant(c,x,y,s,color) {
-  c.save();c.translate(x,y);c.scale(s,s)
-  c.fillStyle='#4f3920';c.fillRect(-.85,-3,1.7,29)
-  c.fillStyle='#edbc6a';c.fillRect(-.65,-3,.6,26)
-  c.beginPath();c.arc(0,-2.75,1.55,0,2*Math.PI);c.fill()
-  c.beginPath();c.moveTo(0,0);c.bezierCurveTo(8,-2,14,3,22,1)
-  c.lineTo(18.5,6.25);c.lineTo(22,11.5);c.bezierCurveTo(14,13,8,8,0,10.5);c.closePath()
-  c.lineWidth=.85;c.strokeStyle='#392318';c.stroke();c.fillStyle=color;c.fill()
-  c.strokeStyle='#ffe8b0';c.lineWidth=.75;c.beginPath();c.moveTo(.5,.7);c.bezierCurveTo(8,-1,14,4,21,1.8);c.stroke()
-  c.fillStyle='#160d2136';c.fillRect(1,1,1,8.6)
-  c.restore()
+// Individual sockets measured on the painted ridge, cupola or battlement.
+// Leave the atlas flags alone where they already identify the army.
+const sockets={
+  mooks:{house:[-2,-41],university:[-30,-69],monastery:[-5,-94]},
+  burd:{house:[-9,-40],university:[-37,-66],monastery:[24,-90]},
+  mooch:{house:[-6,-41]},
+  salmon:{stable:[4,-78],blacksmith:[-2.5,-66]},
+  husky:{house:[-10,-37],barracks:[-8,-72],stable:[-18,-63],range:[-18,-65],
+    workshop:[-14,-69],blacksmith:[-3,-53],university:[-37,-51],market:[-8,-57]},
+  josh:{house:[-11,-34],barracks:[-39,-64],stable:[-31,-64],range:[-26,-68],
+    workshop:[-32,-73],blacksmith:[-26,-61],university:[-34,-53],market:[-26,-60]},
+  davis:{house:[-8,-40],university:[-38,-60],monastery:[-20,-70]}
+}
+// Mooch's ceremonial flags stay rainbow under every army dye. The painted
+// wall hangings and awnings still identify the owner in a mirror match.
+const pride={
+  keep:[[-37,-95,24,14],[46,-104,28,13]],
+  castle:[[-50,-114,30,16],[44,-111,31,16]],
+  university:[[-39,-75,21],[40,-76,26]],
+  monument:[[30,-89,29]],market:[[4.5,-82,26]],monastery:[[36.5,-110,24]],
+  barracks:[[-41,-64,22]],stable:[[13,-74,23]],range:[[5,-73,23]],
+  workshop:[[26,-85,23]],blacksmith:[[-5.5,-75,18]]
+}
+function banners(c,faction,type,color){
+  const site=type==='school'?'barracks':type
+  if(faction==='mooch'&&pride[site]){
+    for(const [x,y,w,pole=w*.64] of pride[site]){
+      drawPennant(c,color,x,y,w,w*.5,pole,{pride:true,wind:x<0 ? .35 : -.45})
+    }
+    return
+  }
+  const anchor=sockets[faction]?.[site]
+  if(!anchor)return
+  const [x,y]=anchor
+  const w=site==='house'?14:site==='university'?21:18
+  drawPennant(c,color,x,y,w,w*.42,w*.68,{wind:Math.sin(x+y)*.84})
 }
 
 function bake(faction,type,color){
@@ -66,7 +92,7 @@ function bake(faction,type,color){
   ctx.drawImage(sheet,x,y,sw,sh,0,0,sw,sh)
   fabric(ctx,color)
   const tile=document.createElement('canvas')
-  const left=Math.ceil(w*.70),top=h+8
+  const left=Math.ceil(w*.70),top=h+16
   tile.width=6*left;tile.height=3*(top+apron+16)
   const c=tile.getContext('2d')
   c.scale(3,3);c.translate(left,top)
@@ -83,13 +109,7 @@ function bake(faction,type,color){
     const t=tower.getContext('2d');t.drawImage(sheet,u,v,a,b,0,0,a,b);fabric(t,color)
     c.drawImage(tower,-66,-97,49,114)
   }
-  // A short independent herald's pole keeps the swatch legible on dark
-  // roofs and on the open work yards with little fabric of their own.
-  if(type!=='tower'){
-    const side=type==='mill'||type==='monastery'||type==='market'?-1:1
-    const s=w<70?.59:w>=135?1.15:1
-    pennant(c,side*w*.29,-h*.72,s,color)
-  }
+  banners(c,faction,type,color)
   return {tile,left,top}
 }
 
@@ -131,7 +151,7 @@ export function drawRealm(c,e,color,time){
       }
       c.restore()
     }
-    if(e.type==='monastery'&&e.relics)storedRelics(c,e.relics)
+    if(e.type==='monastery'&&e.relics)storedRelics(c,e.relics,e.faction)
   }
   return true
 }

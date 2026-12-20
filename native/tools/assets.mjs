@@ -7,17 +7,23 @@ import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { installMuster } from '../../public/game/muster.js'
+import { installWildlife, wildlifeBase64 } from '../../public/game/wildlife-sheet.js'
 import { installRealms } from '../../public/game/realms.js'
 import { drawSprite } from '../../public/game/sprites.js'
 import { drawStandard } from '../../public/game/standards.js'
-import { drawResource } from '../../public/game/currency.js'
+import { drawResource, installResource } from '../../public/game/currency.js'
+import { resourceFrames } from '../../public/game/resource-sheet.js'
 import { ARMIES, PALETTE } from '../../public/game/colors.js'
 
 const { createCanvas, loadImage, Path2D } = createRequire(import.meta.url)('@napi-rs/canvas')
 globalThis.document = { createElement: () => createCanvas(1, 1) }
 globalThis.Path2D = Path2D
 installMuster(await loadImage(fileURLToPath(new URL('../../public/muster.webp', import.meta.url))))
+installWildlife(await loadImage(Buffer.from(wildlifeBase64,'base64')))
 installRealms(await loadImage(fileURLToPath(new URL('../../public/realms.webp', import.meta.url))))
+for(const [id,url] of Object.entries(resourceFrames)){
+  installResource(id,await loadImage(Buffer.from(url.split(',')[1],'base64')))
+}
 
 // Keep these indexes in sync with the native game. All troop poses face right.
 const factions = ['mooks', 'burd', 'mooch', 'salmon', 'husky', 'josh', 'davis']

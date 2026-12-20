@@ -4,7 +4,7 @@ Open chat and type a slash followed by a number. Try **`/112`** for the tutorial
 
 The desktop and LAN game includes 148 original calls. On Windows, a local English speech voice can read them aloud. If one is unavailable, the game plays a short cue and shows the words. Only numbered calls can be spoken, so regular chat stays text-only.
 
-The calls use this game's maps and armies. Relics and Monuments are the optional victory objectives. Water calls refer to the shore or crossings. There are seven banner colors, so the extra attack and defense calls mark a gold mine.
+The calls use this game's maps and armies. Sacred Sites and Monuments are the optional victory objectives. Water calls refer to the shore or crossings. There are seven banner colors, so the extra attack and defense calls mark a gold mine.
 
 ## Banter
 
@@ -68,7 +68,7 @@ The calls use this game's maps and armies. Relics and Monuments are the optional
 | Command | Call |
 | --- | --- |
 | `/48` | Go for Conquest. Target their Town Centers! |
-| `/49` | Let’s win on relics. We need three. |
+| `/49` | Let’s hold all three Sacred Sites! |
 | `/50` | Let’s win with a Monument. |
 | `/51` | I’m bringing a relic home. |
 | `/52` | Guard the monastery! Protect our relics! |

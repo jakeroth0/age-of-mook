@@ -1,6 +1,7 @@
 // Isometric scenery in logical pixels, also sampled into the Windows atlas.
 // One tile spans (33,17) or (-33,17). The origin is the center of its base.
 import {paintMuster} from './muster.js'
+import {paintWildlife} from './wildlife-sheet.js'
 export const landSizes={
   stone:[60,32,29],deer:[40,39,19],farm:[70,33,33],
   gate:[51,54,25],stonegate:[55,63,28],palisade:[47,37,24],wall:[52,44,25],
@@ -52,7 +53,9 @@ function paint(c,e,color,time){
     c.restore()
   }
   if(t==='stone'){
-    oval(shadow,-2,1,30,10)
+    oval('#35261630',1,4,29,9)
+    oval('#251f1870',0,5,26,6.5)
+    if(paintWildlife(c,'stone',0,10,59,39))return
     for(const [x,y,w,h] of [[-12,-5,14,15],[6,-2,13,26],[17,2,11,13],[-18,3,9,9],[-5,7,12,15],[12,8,9,9],[-21,7,5,6],[2,11,4,4],[24,7,4,4]]){
       poly('#30363a',x-w,y,x-w*.77,y-h*.81,x+w*.3,y-h,x+w*.85,y-h*.7,x+w,y,x+.2*w,y+3)
       poly('#78868c',x-w+1,y-.4,x-w*.74,y-h*.8,x+w*.21,y-h+.6,x+w*.33,y-h*.5,x,y+2)
@@ -63,7 +66,17 @@ function paint(c,e,color,time){
     }
   }else if(t==='deer'){
     if((e.id||0)%2)c.scale(-1,1)
-    oval(shadow,-2,0,18,4)
+    const stag=(e.id||0)%3!==0
+    // Switch independently painted grazing and watchful poses at different
+    // times within a herd. Native single-frame exports keep the raised head.
+    const grazing=e.artPose==null&&(time+(e.id||0)*2.93)%16>10
+    oval('#30201028',-1,0,18,4.2)
+    oval('#29170949',-2,.45,15.5,2.6)
+    if(e.hunted){
+      if(paintWildlife(c,'venison',0,2,40,15))return
+    }else if(grazing){
+      if(stag?paintWildlife(c,'stagLow',2,1,39,28):paintWildlife(c,'doeLow',1,1,33,27))return
+    }else if(stag?paintWildlife(c,'stag',1,1,35,41):paintWildlife(c,'doe',1,1,32,34))return
     if(e.hunted){c.translate(0,-2);c.scale(1,.72);c.rotate(.08)}
     else {
       for(const [x,b,d] of [[-10,0,-4],[5,0,3],[-8,1,1],[8,1,-1]]){
@@ -252,7 +265,7 @@ export function drawLand(c,e,color,time){
   if(!size)return false
   c.save()
   c.lineJoin='round';c.lineCap='round'
-  if(e.type==='deer')paint(c,e,color,time)
+  if(e.type==='deer'||e.type==='stone')paint(c,e,color,time)
   else{
     const [w,h,r]=size
     const key=e.type+color+(e.faction||'')+(e.axis==='y'?'y':'x')

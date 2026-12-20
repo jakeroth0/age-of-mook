@@ -21,6 +21,7 @@ import { drawDucks } from './ducks.js'
 import { isCampus } from './campus.js'
 import { drawCampusTurf, paintCampus } from './grounds.js'
 import { createWear } from './trails.js'
+import { siteRadius } from './sites.js'
 
 const N = 80
 const X = 33, Y = 17
@@ -452,6 +453,7 @@ function smallMap(canvas,camera) {
     // Keep relics legible even in a crowded army. An explored can stays
     // marked, but its carrier is revealed only by current vision.
     for(const relic of relics)relicMarker(m,relic.x,relic.y,relic.owner)
+    g.sites?.forEach((s,i)=>siteMarker(m,g,s,i,px(s.x,s.y),py(s.x,s.y),6))
     m.restore()
   }
   function selectionChanged(selected) {
@@ -502,6 +504,61 @@ function smallMap(canvas,camera) {
     ctx.restore()
   }
   return {draw,miniPoint}
+}
+
+function siteMarker(c,g,s,index,x,y,r){
+  c.save()
+  c.translate(x,y)
+  const banner=s.owner===null?'#374042':colorOf(g,s.owner)
+  oval(c,0,0,r+1.5,r+1.5,'#071420')
+  oval(c,0,0,r,r,banner)
+  c.lineWidth=1.35;c.strokeStyle=s.contested?'#ff9b71':'#ffe6a0';c.stroke()
+  c.font='bold '+Math.round(r*1.55)+'px sans-serif'
+  c.textAlign='center';c.textBaseline='middle'
+  c.lineWidth=2;c.strokeStyle='#111a26';c.strokeText(index+1,0,.6)
+  c.fillStyle='#fff8df';c.fillText(index+1,0,.6)
+  c.restore()
+}
+
+// Inset stone compass with team-colored inlay. The circle always matches the
+// actual capture radius, even at maximum zoom. Its owner is public in fog.
+function drawSites(c,g,zoom,mouse){
+  g.sites?.forEach((s,i)=>{
+    const x=sx(s.x,s.y),y=sy(s.x,s.y),r=X*Math.SQRT2*siteRadius
+    const color=s.owner===null?'#efd99e':colorOf(g,s.owner)
+    c.save();c.translate(x,y);c.scale(1,Y/X)
+    oval(c,0,0,r,r,'#1b202743')
+    c.lineWidth=6;c.strokeStyle='#1d231f88';c.stroke()
+    c.lineWidth=2.4;c.strokeStyle=color;c.stroke()
+    c.setLineDash([9,10])
+    oval(c,0,0,r-7,r-7);c.lineWidth=1.3;c.strokeStyle='#fff1b6a8';c.stroke()
+    c.setLineDash([])
+    // Shallow stone dais and alternating paving stones.
+    oval(c,0,6,51,51,'#302b25cb')
+    oval(c,0,0,51,51,'#4f4d41')
+    for(let k=0;k<16;k++){
+      c.beginPath();c.arc(0,0,49,k*TAU/16+.018,(k+1)*TAU/16-.018)
+      c.arc(0,0,39,(k+1)*TAU/16-.018,k*TAU/16+.018,true)
+      c.closePath();c.fillStyle=['#aaa38c','#c3baa3','#968e7b','#afa896'][k%4];c.fill()
+    }
+    oval(c,0,0,36,36,'#27373c');c.strokeStyle='#dbc181';c.lineWidth=2;c.stroke()
+    for(let k=0;k<8;k++){
+      c.rotate(TAU/8)
+      polygon(c,[0,-32,7,-7,0,0,-7,-7],color)
+      polygon(c,[0,-32,7,-7,0,0],'#1e171e77')
+    }
+    c.restore()
+    const top=y-r*Y/X
+    siteMarker(c,g,s,i,x,top,10/zoom)
+    if(s.progress>0)bar(c,x,top+15/zoom,68/zoom,5/zoom,s.progress,colorOf(g,s.claim))
+    const hover=mouse&&Math.hypot(mouse.x-s.x,mouse.y-s.y)<=siteRadius
+    if(hover||s.contested||s.claim!==null){
+      const owner=g.players[s.owner]
+      const title=s.contested?'Contested':s.claim!==null?(owner?'Neutralizing':'Capturing'):
+        owner?owner.name:'Move a monk here'
+      caption(c,'Sacred Site '+(i+1)+' · '+title,x,top-25/zoom,zoom)
+    }
+  })
 }
 
 function ring(ctx,x,y,r,color,width) {
@@ -1014,6 +1071,7 @@ export function createWorld(canvas,mini) {
     c.beginPath();c.moveTo(0,0);c.lineTo(half,end);c.lineTo(0,end*2)
     c.lineTo(-half,end);c.closePath();c.stroke()
     drawDucks(c,g,mask,time,zoom)
+    drawSites(c,g,zoom,ui.mouse)
     // A matching resource can move a station's foundation to an open tile.
     // Use the same snapped point for its production radius and its ghost.
     const aiming=active&&ui.mouse&&inside(ui.mouse.x,ui.mouse.y)

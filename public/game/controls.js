@@ -1,7 +1,7 @@
 // Input stays local. Only ordinary game commands pass through the relay.
 // Selection, camera memory, key assignments and macros are private to a seat.
 import {$,notice,dialog,sfx} from './common.js'
-import {actionFor,binding} from './keymap.js'
+import {actionFor,binding,gridKey,gridSlot,textEntry} from './keymap.js'
 import {runMacro} from './macros.js'
 
 // The command bar and the keyboard read the same layout. Paid production
@@ -22,6 +22,7 @@ export function militaryGrid(selection,faction){
   const extra=!automatic&&units.length===1&&specialist[units[0]]
   if(extra){units.push(extra);keys[extra]='F'}
   if(extra==='ram'&&faction==='josh'){units.push('behemoth');keys.behemoth='Z'}
+  for(const type of units)keys[type]=gridKey(keys[type])
   return {automatic,units,keys}
 }
 export const plans={
@@ -38,9 +39,9 @@ export function buildBinding(type,grid,defend){
   if(!path)return ''
   const key=Object.keys(plans[path]).find(k=>plans[path][k]===type)
   if(!key)return ''
-  if(grid)return key
-  const prefix=path==='g'?defend:path.toUpperCase()
-  return prefix==='Unbound'?'':prefix+' '+key
+  if(grid)return gridKey(key)
+  const prefix=path==='g'?defend:gridKey(path.toUpperCase())
+  return prefix==='Unbound'?'':prefix+' '+gridKey(key)
 }
 // Schools run independently. When their choices differ, synchronize to the
 // requested unit without pausing schools already training it or losing time.
@@ -106,6 +107,7 @@ export function battleKeys(api){
     spellbook:()=>{if(g.players[pid].book)api.spellbook()},
     production:()=>api.production(),
     raid:()=>api.raid(),
+    latest:()=>{const last=latest();if(last)center(last.x,last.y);else focus(at())},
     tree:()=>useOrder('tree'),
     defend:()=>{if(!mode()&&at().length&&at().every(e=>e.type==='worker'&&e.p===pid))useOrder('defend')},
     unload:()=>{if(!mode()&&at()[0]?.type==='keep'&&at()[0].p===pid)useOrder('unload')},
@@ -120,23 +122,25 @@ export function battleKeys(api){
   function context(code,shift,macro){
     const selection=at(),head=selection[0]
     if(!head||head.p!==pid||mode())return false
+    const key=code.startsWith('Key')?code.slice(3):''
+    const slot=gridSlot(key)
     if(building(head)){
       const troops=militaryGrid(selection,g.players[pid].faction)
       if(troops){
-        const choice=troops.units.find(t=>code==='Key'+troops.keys[t]||code==='Key'+troopKeys[t])
+        const choice=troops.units.find(t=>key===troops.keys[t]||slot&&slot===troopKeys[t])
         if(!choice)return false
         if(macro&&shift&&troops.automatic)notice('Select a paid production building to queue five.')
         else product(choice,shift&&!troops.automatic)
         return true
       }
-      const key=['KeyQ','KeyW','KeyE'].indexOf(code)
-      if(key===-1)return false
-      const type=({keep:['worker','scout',g.players[pid].age>=2?'monk':'age'],market:['trader'],monastery:['monk'],mill:['tools'],lumber:['tools'],mine:['tools']})[head.type]?.[key]
+      const index=['Q','W','E'].indexOf(slot)
+      if(index===-1)return false
+      const type=({keep:['worker','scout',g.players[pid].age>=2?'monk':'age'],market:['trader'],monastery:['monk'],mill:['tools'],lumber:['tools'],mine:['tools']})[head.type]?.[index]
       if(type){product(type,shift);return true}
     }
     if(head.type==='worker'&&selection.every(e=>e.type==='worker')){
       if(grid()){
-        const type=code.startsWith('Key')&&plans[grid()]?.[code.slice(3)]
+        const type=slot&&plans[grid()]?.[slot]
         setGrid('')
         if(type==='monument'&&!g.objectives)return false
         if(type){
@@ -145,13 +149,14 @@ export function battleKeys(api){
           return true
         }
       }
-      if(['KeyQ','KeyW','KeyE'].includes(code)){
-        setGrid(code.slice(3).toLowerCase());sfx();return true
+      if(['Q','W','E'].includes(slot)){
+        setGrid(slot.toLowerCase());sfx();return true
       }
     }
     return false
   }
   function handle(e,macro=false){
+    if(textEntry(e))return
     const code=e.code||'',shift=e.shiftKey,ctrl=e.ctrlKey||e.metaKey,alt=e.altKey
     if(dialog.open){
       if(!macro&&!e.repeat&&(
@@ -204,7 +209,6 @@ export function battleKeys(api){
     if(code==='Tab'&&!alt){fire(()=>tab(ctrl||shift));return}
     if(code==='Escape'&&!macro){fire(()=>{if(mode()||grid())clearMode();else if(at().length)select([]);else menu()});return}
     if(code==='F10'&&!macro){fire(menu);return}
-    if(code==='Space'){fire(()=>{const last=latest();if(last)center(last.x,last.y);else focus(at())});return}
     if(!ctrl&&!alt&&['Minus','Equal','NumpadAdd','NumpadSubtract'].includes(code)){
       fire(()=>zoom(code==='Minus'||code==='NumpadSubtract'?.86:1.17));return
     }
@@ -216,7 +220,7 @@ export function battleKeys(api){
     let action=actionFor(e)
     if(!shift&&ctrl&&!alt)action=code==='KeyH'?'town':code==='KeyM'?'army':action
     if(!action&&!ctrl&&!shift&&!alt&&code==='KeyI'&&binding('idle')==='.')action='idle'
-    if(macro&&['hotkeys','pause','atlas','players','follow','tree','production','raid','deeds','spellbook','ping','personalPing','lastPing'].includes(action))return
+    if(macro&&['hotkeys','pause','atlas','players','follow','tree','production','raid','latest','deeds','spellbook','ping','personalPing','lastPing'].includes(action))return
     if(action&&Object.hasOwn(actions,action))fire(actions[action])
   }
   return e=>handle(e)

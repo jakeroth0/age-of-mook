@@ -25,7 +25,7 @@ The names and icons change with the clan. All seven economies use food, wood, go
 The Virginia Beach Eagles fan rides a Penny board to the bakery. He wires microcontrollers into the ovens and watches Star Trek between batches. His most disruptive invention is a burp.
 
 - **Play.** Bagel Ovens feed the army while Military Schools train free troops. The school limit rises from two in Age I to five in Age IV. Send a fast Penny Scout ahead, stun a cluster with Sonic Burp and let the Age III Bagel Bombard break the gates. Eagle Pike, Pulse Bow and Star Rider round out the patrol.
-- **Look and sound.** A bagel sits at the center of a circuit on the Town Center. Follow the ring-shaped shot in flight. A rising electronic chirp gives way to a low rumble.
+- **Look and sound.** Look for the hanging sesame bagel on the house and the cooling rack beside the mill. The Age III Bagel Bombard fires a mix of sesame, everything, plain and cinnamon bagels. The volley counts as one attack. A rising electronic chirp gives way to a low rumble.
 
 ## Mook Burd
 
@@ -43,7 +43,7 @@ A Florida developer from a military family, Burd scripts his fishing routes and 
 A Chicago Bears fan runs a Chicago-to-Philly snack ring. His agents find the buttered noodles. The Pride Guard leads the parade while the caravan leaves with everyone’s dinner.
 
 - **Play.** Snack Thief turns successful raids into food. Use the preview ring around the Town Center. Finish three buildings within 12 tiles to speed up production and research by 10%, or six for 20%. Walls and gates do not count. Send a Field Agent ahead of the camelCase riders, then hit a tight formation with Bear Blitz. Prism Bow and Cookie Maw cover the raid.
-- **Look and sound.** Keep the striped rainbow crest, noodle shop sign and chocolate chip siege rounds. Whistles and cheering announce the tackle. A cookie lands with a crunch.
+- **Look and sound.** Pride flags fly over the Town Center, castle, university and landmarks even when you change army colors. Look for the noodle shop sign and chocolate chip siege rounds. Whistles and cheering announce the tackle. A cookie lands with a crunch.
 
 ## Mook Salmon
 
@@ -51,8 +51,8 @@ A Chicago Bears fan runs a Chicago-to-Philly snack ring. His agents find the but
 
 The bard loads a piano, a collection of tiny beasts and a bag of plain tortilla chips onto his donkey. When the contacts come out and the glasses go on, game night lasts until sunrise.
 
-- **Play.** Plain Chips cuts unit costs by 15%. A mill costs 35 wood. Hover over a recruitment button to see the savings after rounding. At Age II, Glasses On extends Piano Bard range and turns a Chipkin into a hardier Chipking. Drop Chip Chord across a wide enemy line.
-- **Look and sound.** A chip sits over piano keys on the Town Center banner. Each bow shot contributes a note, the glasses change gets a chime and the power resolves in a piano chord.
+- **Play.** Plain Chips cuts unit costs by 15%. A mill costs 35 wood. At a Town Center, switch on **Auto villagers** to train one villager whenever the queue is empty and you have enough food and housing. **Cancel last** stops automatic training at that Town Center. Hover over a recruitment button to see the savings after rounding. At Age II, Glasses On extends Piano Bard range and turns a Chipkin into a hardier Chipking. Drop Chip Chord across a wide enemy line.
+- **Look and sound.** A keyboard sits beneath the Town Center lyre. A miniature wooden piano stands beside the chips at the mill. Each bow shot contributes a note, the glasses change gets a chime and the power resolves in a piano chord.
 
 ## Mook Husky
 

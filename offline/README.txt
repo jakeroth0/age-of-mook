@@ -1,4 +1,4 @@
-AGE OF MOOK   /   SEVEN CLANS, FOUR AGES   /   0.5.0
+AGE OF MOOK   /   SEVEN CLANS, FOUR AGES   /   0.6.0
 
 START HERE
 
@@ -42,8 +42,12 @@ Alt+click the map or minimap to ping your team. Alt+drag to choose a
 signal. Hold Shift as well for a private ping. Alt+J jumps to the most
 recent ping. In a free-for-all or solo battle all pings are private.
 
-After the match, explore Military, Economy, Progression and Charts.
-Select a measure, move along the graph and toggle individual players.
+After the match, select a time in Progression to inspect it in Charts.
+Compare any of 19 measures, move along the graph, toggle players and
+turn on age markers or line patterns. Select a key battle or open
+Battles to inspect local losses on the map. The table also compares
+each player's army, villagers, population and income across the map.
+Use View in charts to highlight that battle on the graph.
 Open History from the main menu for your five most recent completed
 reports in this browser at the same game address, when storage permits.
 
@@ -229,8 +233,13 @@ wins. Team options include 2v2, 3v3 and three teams of two. Allies
 share vision and can trade. Empty team seats fill with bots. If your
 Town Center falls, you are out, but your team can still win.
 
-Choose Open victory at setup to add two ways to win. Hold three relics
-as a team for two minutes, or defend a completed Monument for two minutes.
+Open victory adds two ways to win. Hold all three Sacred Sites as a
+team for two minutes, or defend a completed Monument for two minutes.
+Look for the numbered circles on the minimap. From Age II, move an
+empty-handed monk into a neutral circle for five seconds to capture it.
+The site stays yours after the monk leaves. Hold a rival circle with
+troops or monks for five uncontested seconds to turn it neutral and
+reset their countdown. Bud Light relics earn gold only.
 
 Age I    Right-click food, deer, trees, stone or gold with villagers. Each
          clan sees its own food and currency. A mill near food, lumber

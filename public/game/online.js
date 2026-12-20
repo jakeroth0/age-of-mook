@@ -98,7 +98,7 @@ export async function connect({
   let serverTime = -1000, readAt = 0, lead = 3, status = ''
   const outbox = [], events = []
   const playerRef = pid => (room || first).players[pid]?.ref
-  const session = { code, pid:first.pid, advance, send, signal, onSignal, playerRef, start, kick, changeTeam, changeColor, changeClan, leave, close }
+  const session = { code, pid:first.pid, advance, send, canAutoTrain, signal, onSignal, playerRef, start, kick, changeTeam, changeColor, changeClan, leave, close }
   // Notifications have their own cursor. A retry, rejoin, chat flood or
   // muted taunt must not affect the ordered stream of simulation actions.
   let signalAfter = first.signalCursor || 0, localSeq = 0
@@ -221,6 +221,13 @@ export async function connect({
     if (outbox.length >= 48) { onError('Waiting for the game server.'); return }
     outbox.push(cmd)
     if (!busy && !failures) schedule(0)
+  }
+  // An empty queue can be stale while orders are in transit, awaiting their
+  // turn or still being replayed after reconnecting. Manual input stays live.
+  function canAutoTrain() {
+    return !stopped && !!game && !failures && !more && !!readAt &&
+      performance.now()-readAt < 1400 && serverTime-game.tick*100 < 300 &&
+      !pending && !outbox.length && !events.some(event=>event.pid===session.pid)
   }
 
   async function poll() {

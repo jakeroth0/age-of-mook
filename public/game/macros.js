@@ -1,10 +1,21 @@
 // A macro is a short list of in-game button presses. Never dispatch browser
 // keyboard events, interpret source text, or hand a sequence to another app.
 import { dialog, showModal, hideModal, read, save, notice, I } from './common.js'
-import { actionFor, binding } from './keymap.js'
+import { actionFor, binding, gridKey, gridSlot } from './keymap.js'
 
 const storage='macros.v1'
-const defaults=['H Q Q','. Q S','F1 Shift+Q','','','','','','']
+// The three built-in sequences follow the player's layout. Saved custom
+// sequences remain literal key presses, just as typed in the macro editor.
+function defaults(){
+  const q=gridKey('Q')
+  const sequence=(id,steps)=>{
+    const key=binding(id)
+    if(!actionKey(key))return ''
+    const text=key+' '+steps
+    return parse(text).steps?text:''
+  }
+  return [sequence('town',q+' '+q),sequence('idle',q+' '+gridKey('S')),sequence('military','Shift+'+q),'','','','','','']
+}
 const notes=new Map([
   ['H Q','Queue a villager'],['H Q Q','Queue two villagers'],['H W','Queue a scout'],
   ['H E','Advance or train a monk'],['. Q S','Place a barracks'],['. Q Q','Place a house'],
@@ -21,7 +32,7 @@ const notes=new Map([
 ])
 const punctuation={'.':'Period',',':'Comma','/':'Slash',"'":'Quote'}
 const digits=[...'123456789']
-const fixed=new Set(['Q','W','E','R','T','A','S','D','Z','F','C','Shift+Q','Shift+W','Shift+E','Shift+T','Ctrl+H','Ctrl+M'])
+const fixed=new Set(['Ctrl+H','Ctrl+M'])
 const allowed=new Set(['town','idle','allIdle','scout','monk','age3','trader','idleArmy','idleTroops','army',
   'villagers','screen','all','attack','stop','hold','patrol','power','cancelTrain',
   'food','wood','gold','stone','defend','unload','military','economy','tech','landmarks','focus'])
@@ -38,7 +49,9 @@ function actionKey(token){
   const key=base.length===1 && !shiftKey ? base.toLowerCase() : base
   const step={label,key,code,shiftKey,ctrlKey}
   const action=actionFor(step)
-  if(action ? !allowed.has(action) : !digits.includes(base)&&!fixed.has(label))return null
+  const slot=gridSlot(base)
+  const grid=slot&&!ctrlKey&&(!shiftKey||['Q','W','E','T','F','Z'].includes(slot))
+  if(action ? !allowed.has(action) : !digits.includes(base)&&!fixed.has(label)&&!grid)return null
   return step
 }
 
@@ -60,12 +73,12 @@ let temporary=null, running=false
 function load(){
   if(temporary)return temporary
   const stored=read(storage,null)
-  if(stored===null)return defaults
+  if(stored===null)return defaults()
   try{
     const rows=JSON.parse(stored)
     if(Array.isArray(rows)&&rows.length===9)return rows.map(row=>typeof row==='string'&&row.length<=128?row:'')
   }catch{}
-  return defaults.map(()=>'')
+  return digits.map(()=>'')
 }
 
 // Validate the full list before issuing even the first command. Invalid
@@ -130,7 +143,7 @@ export function editMacros(close=hideModal){
     const n=result.steps?.length
     const first=result.steps?.[0]?.label
     const expected={H:'town','.':'idle',F1:'military','Ctrl+Shift+C':'army'}[first]
-    const description=expected&&binding(expected)===first&&notes.get(result.text)
+    const description=expected&&binding(expected)===first&&result.steps.slice(1).every(s=>!s.code.startsWith('Key')||gridKey(s.code.slice(3))===s.code.slice(3))&&notes.get(result.text)
     row.querySelector('.macro-tip').textContent=result.error||description||(n?n+' key'+(n===1?'':'s'):'')
     return result
   }
@@ -146,8 +159,8 @@ export function editMacros(close=hideModal){
       input.value='';input.oninput();input.focus()
     }
   }
-  editor.querySelector('[data-defaults]').onclick=()=>fill(defaults)
-  editor.querySelector('[data-empty]').onclick=()=>fill(defaults.map(()=>''))
+  editor.querySelector('[data-defaults]').onclick=()=>fill(defaults())
+  editor.querySelector('[data-empty]').onclick=()=>fill(digits.map(()=>''))
   commit.onclick=()=>{
     const rows=inputs.map(validate)
     const bad=rows.findIndex(row=>row.error)

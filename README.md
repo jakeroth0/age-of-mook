@@ -1,9 +1,9 @@
 <h1 align="center"><img src="public/favicon.svg" width="34" alt=""> Age of Mook</h1>
 
 <p align="center">
-  <strong>Seven friends. One relic.</strong><br>
+  <strong>Seven clans. Three Sacred Sites.</strong><br>
   <a href="https://age-of-mook.dampgrass5.chatgpt.site/"><strong>Play in your browser</strong></a> ·
-  <a href="https://github.com/jakeroth0/age-of-mook/releases/download/v0.5.0/Age-of-Mook-0.5.0-Windows-x64.zip"><strong>Download for Windows</strong></a> ·
+  <a href="https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.0/Age-of-Mook-0.6.0-Windows-x64.zip"><strong>Download for Windows 0.6.0</strong></a> ·
   <a href="#host-a-lan-game">LAN night</a> ·
   <a href="docs/CLANS.md">Meet the clans</a>
 </p>
@@ -31,12 +31,15 @@ Build a town, raise an army and send a monk to steal a Bud Light. Age of Mook is
 
 **Windows x64 · Single Player, Sandbox and local multiplayer**
 
-1. [Download Age of Mook 0.5.0 for Windows](https://github.com/jakeroth0/age-of-mook/releases/download/v0.5.0/Age-of-Mook-0.5.0-Windows-x64.zip) or find the **Windows-x64.zip** under [Release assets](https://github.com/jakeroth0/age-of-mook/releases/tag/v0.5.0).
+1. [Download Age-of-Mook-0.6.0-Windows-x64.zip](https://github.com/jakeroth0/age-of-mook/releases/download/v0.6.0/Age-of-Mook-0.6.0-Windows-x64.zip) or find it under [Release assets](https://github.com/jakeroth0/age-of-mook/releases/tag/v0.6.0).
 2. Right-click the ZIP in File Explorer and choose **Extract All**. Keep the **Game** folder beside the launchers.
 3. Run **Host-Age-of-Mook.cmd** to [host a room](#host-a-lan-game). For solo play, run **Play-Age-of-Mook.cmd** or open **Age-of-Mook.html**.
 4. In **Single Player**, use **Edit AI players** to choose a clan and difficulty for each computer. **Start battle** plays a normal game. **Sandbox** lets you set up both armies and step forward one second at a time.
+5. For help with your first game, turn on **Coach** with the lightbulb. Click the crown to see scores and ages. Press **F9** to change shortcuts.
 
 **Can’t find the game?** GitHub’s **Code → Download ZIP** and **Source code** links contain developer files. The playable Windows build is under **Assets**.
+
+The Windows ZIP includes original music and recorded voices and sound effects by [elevenlabs.io](https://elevenlabs.io/) for noncommercial play. Builds from source use the fallback audio by default.
 
 ## Play online
 
@@ -65,7 +68,7 @@ If the game doesn’t open automatically, open the private address in the host w
 | Ping a location | Alt+click the battlefield or minimap. Alt+drag to pick a signal. Add Shift for a private marker. |
 | Find the last ping | Alt+J or click the ping in chat. |
 | Age up | Press B, choose a path, and click clear ground. Villagers build your landmark. Davis can build both to earn a promotion. |
-| Review a battle | Compare totals, inspect milestones and scrub 18 chart metrics. History stores up to five finished reports in this browser. |
+| Review a battle | Compare scores, inspect milestones and explore 19 charts. Choose **Battles** to see where soldiers fell and how each army and economy changed. **History** saves up to five finished reports here. |
 
 [Features and shortcuts](docs/FEATURES.md) · [Taunt book](docs/TAUNTS.md) · [Ideas for game night](docs/GAME-NIGHT.md)
 
@@ -77,7 +80,7 @@ If the game doesn’t open automatically, open the private address in the host w
 
 Your villagers start gathering immediately. Select one and right-click a tree for wood. Build a house before you hit the population limit, then scout the enemy. **Spearmen beat riders, riders beat archers, and archers beat spearmen.**
 
-See a blue can in a gold ring? Send a monk to bring it back to your Monastery for steady income. In a standard match, destroy the enemy Town Centers and protect yours.
+See a blue can in a gold ring? Send a monk to bring it back to your Monastery for steady income. Bud Lights earn gold only. With **Open victory** enabled, use monks to claim all three Sacred Sites and hold them as a team for two minutes. You can also defend a completed Age IV Monument for two minutes or destroy all enemy Town Centers.
 
 | Steal the relic | Unleash Quakehorn |
 | :---: | :---: |

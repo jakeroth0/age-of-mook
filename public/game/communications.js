@@ -1,6 +1,7 @@
 import {I,esc,read,save,notice,sfx,soundEnabled,dialog} from './common.js'
 import {TAUNTS,parseTaunt,playTaunt,tauntList,stopTaunts} from './taunts.js'
 import {mapSignals,signals} from './pings.js'
+import {binding,chatFor} from './keymap.js'
 
 const bubble='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 4h18v13H9l-6 4zM7 9h10M7 13h6"/></svg>'
 const labels={team:'Team',all:'All',self:'Only me'}
@@ -170,6 +171,13 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
     if(hear){speak(Number(hear));return}
     if(choose){input.value='/'+choose;section('');previewTaunt()}
   }
+  function chatHint(){
+    const key=binding('chat')
+    toggle.title='Chat'+(key==='Unbound'?'':' ('+key+')')
+    toggle.setAttribute('aria-label',toggle.title)
+  }
+  chatHint()
+  on(window,'aom-hotkeys',chatHint)
   on(window,'keydown',e=>{
     if(dialog.open||e.isComposing)return
     if(e.key==='Escape'&&(!card.hidden||markers?.busy())){
@@ -180,10 +188,10 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
       if(e.target===input&&e.key==='Enter'&&e.shiftKey&&!local)channel.value='all'
       return
     }
-    if(e.target?.matches?.('input,textarea,select,[contenteditable="true"]'))return
-    if(e.key==='Enter'&&!e.repeat&&!e.ctrlKey&&!e.altKey){
+    const chat=chatFor(e)
+    if(chat){
       e.preventDefault();e.stopImmediatePropagation()
-      if(!local)channel.value=(!battle||e.shiftKey||!teams)?'all':'team'
+      if(!local)channel.value=(!battle||chat==='chatAll'||!teams)?'all':'team'
       open()
     }
   },true)

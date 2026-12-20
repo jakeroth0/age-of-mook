@@ -1,5 +1,6 @@
 // Wildlife is cosmetic. Derive little swimming lanes from the actual pond
 // outline once, without touching the simulation's random stream or entities.
+import {paintWildlife} from './wildlife-sheet.js'
 const ponds = {campus:[[13,43],[21,40]], pond:[[24,43],[53,37]]}
 const routes = new WeakMap()
 const tau = Math.PI*2
@@ -62,6 +63,19 @@ function duck(c,x,y,dx,dy,time,kind) {
   const head=chick?'#ffe495':drake?'#095747':'#c9a16d'
   c.translate(0,-.5+.28*Math.sin(time*5))
   c.scale(forward<0?-1:1,1)
+  // The waterline is at y=0. Keep the wake and reflection independent so
+  // they follow the direction of travel even while the birds turn.
+  const species=drake?'drake':chick?'duckling':'hen'
+  if(paintWildlife(c,species,0,.4,19+side*2.5,chick?12.2:drake?12:11.4)){
+    const glint=.48+.17*Math.cos(time*5)
+    c.beginPath()
+    c.ellipse(0,.2,7.7,1.65,0,.12,Math.PI-.27)
+    c.lineWidth=.72
+    c.strokeStyle='rgba(227,243,222,'+glint+')'
+    c.stroke()
+    c.restore()
+    return
+  }
   const hx=side*5,hy=-8+depth*1.5+Math.pow(Math.max(0,Math.cos(time*.79)),22)*2
   if(side>.2) {
     c.beginPath();c.moveTo(-3,-1);c.lineTo(-4-5*side,-6);c.lineTo(1,-3)
