@@ -2,7 +2,7 @@
 // so a preview follows the real foundation, including a snapped resource site.
 import {TYPES,statsFor,buildSite,buildRequirement,constructionMargin,canBuild,cost,DISTRICT_RADIUS,districtCount,districtBonus,inDistrict} from './sim.js'
 import {currency,food} from './currency.js'
-import {isFence,isGate} from './defenses.js'
+import {isFence,isGate,buildingSegment} from './defenses.js'
 import {planWall,wallJoin} from './wall-plan.js'
 import {wallAccess} from './wall-builders.js'
 import {stationFor,pickFarmer} from './harvest.js'
@@ -40,7 +40,7 @@ function siteReason(g,p,type,{x,y,ring},mask) {
     if(Math.abs(x-e.x)>=margin||Math.abs(y-e.y)>=margin)continue
     if(isGate(type)&&isFence(e.type)){
       const base=type==='gate'?'palisade':'wall'
-      if(e.p===p.id&&e.type===base)return 'Finish the '+TYPES[base].name.toLowerCase()+' first'
+      if(g.ids[g.fences?.[cell(x,y)]]?.type===type)return 'A gate is already here'
       return 'Needs your '+TYPES[base].name.toLowerCase()+' or clear ground'
     }
     if(stationFor(e.type)===type&&cell(x,y)===cell(e.x,e.y))return 'No clear site beside this resource'
@@ -96,7 +96,10 @@ export function selectionInfo(g,pid,e,mask){
 // The real simulation still validates each command as it arrives. Pending
 // foundations participate in ordinary footprint, farm and landmark checks.
 function pendingView(g,p,orders){
-  const paid={...p},sites=[],jobs=new Map()
+  // The renderer inherits game and player data from the live simulation.
+  // Spreading those views loses the players, terrain and current resources.
+  const paid=Object.create(p),sites=[],jobs=new Map()
+  const fences={...g.fences},ids=Object.create(g.ids)
   for(const cmd of orders){
     if(cmd.kind!=='build'&&cmd.kind!=='train')continue
     if(cmd.kind==='train'&&g.ids[cmd.id]?.type==='school')continue
@@ -104,13 +107,21 @@ function pendingView(g,p,orders){
     if(!count)continue
     for(const [key,value] of Object.entries(cost(p,cmd.type)))paid[key]-=count*value
     if(cmd.kind!=='build')continue
+    const first=cmd.tiles[0]
+    const base=isGate(cmd.type)&&first.replace?ids[fences[cell(first.x,first.y)]]:null
     for(const {x,y} of cmd.tiles){
-      sites.push({type:cmd.type,p:p.id,x,y,hp:1,progress:0,id:g.next+sites.length})
+      const site={type:cmd.type,p:p.id,x,y,hp:1,progress:0,id:g.next+sites.length,workers:cmd.ids}
+      sites.push(site)
+      if(isFence(site.type)){
+        ids[site.id]=site
+        fences[cell(x,y)]=site.id
+      }
     }
     for(const id of cmd.ids||[]){
       // A fresh order replaces existing waypoints and starts the first
       // construction immediately. Each additional wall segment is queued.
       const prev=jobs.get(id)??g.ids[id]?.pending?.length??0
+      if(base&&(base.workers?.includes(id)||buildingSegment(g.ids[id]||{},base.id)))continue
       jobs.set(id,cmd.append?prev+count:count-1)
     }
   }
@@ -121,7 +132,8 @@ function pendingView(g,p,orders){
     const r=Math.floor(TYPES[site.type].radius)
     for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++)blocked[cell(site.x+x,site.y+y)]=1
   }
-  return {game:{...g,entities:g.entities.concat(sites),blocked},paid,jobs,sites}
+  const game=Object.assign(Object.create(g),{entities:g.entities.concat(sites),blocked,ids,fences})
+  return {game,paid,jobs,sites}
 }
 
 // Repeated clicks can otherwise surround an earlier foundation with eight
@@ -212,7 +224,6 @@ export function placementInfo(g,pid,ui,mask) {
     if(blocked)points.push(point)
   }else{
     let site=!requirement&&buildSite(view,pid,type,x,y,attempt)
-    if(site?.replace&&pending?.sites.some(e=>e.x===site.x&&e.y===site.y))site=null
     if(!site&&ui.append&&!requirement&&!isFence(type)){
       site=nearestPlot(view,pid,type,ui.mouse,mask)
       snapped=!!site
@@ -232,7 +243,11 @@ export function placementInfo(g,pid,ui,mask) {
   if(!reason){
     const workers=ui.selected.map(i=>g.ids[i]).filter(w=>w?.type==='worker'&&w.p===pid&&w.hp>0&&!w.sheltered)
     if(!workers.length)reason='Select a villager first'
-    else if(ui.append&&workers.some(w=>(pending?.jobs.get(w.id)??w.pending?.length??0)+count>24))reason='Order queue full'
+    else if(workers.some(w=>{
+      if(point.replace&&(buildingSegment(w,point.replace)||view.ids[point.replace]?.workers?.includes(w.id)))return false
+      const preserve=point.replace&&w.order?.kind==='build'&&isFence(g.ids[w.order.target]?.type)
+      return (ui.append||preserve)&&(pending?.jobs.get(w.id)??w.pending?.length??0)+count>24
+    }))reason='Order queue full'
     else if(type==='farm'&&!pickFarmer(g,workers,point,ui.append))reason='Choose another villager'
     else if(drag&&count)reason=wallAccess(view,pid,workers,points)
   }

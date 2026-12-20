@@ -203,7 +203,7 @@ test('stone defenses require Age II, a gate replaces an existing segment and a c
   assert.ok(!canBuild(g,0,'castle',13,23))
   build('wall',12,20,{x2:15,y2:20})
   assert.equal(p.gold,232)
-  assert.ok(!canBuild(g,0,'stonegate',14,20))
+  assert.ok(canBuild(g,0,'stonegate',14,20))
   advance(g,230)
   const wall=own('wall')[2]
   assert.equal(buildSite(g,0,'stonegate',14,20).replace,wall.id)

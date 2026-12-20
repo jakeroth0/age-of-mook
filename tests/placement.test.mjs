@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createGame,command,vision,statsFor,buildSite,districtCount,tick} from '../public/game/sim.js'
+import {colorView} from '../public/game/colors.js'
 import {placementInfo,selectionInfo} from '../public/game/placement.js'
 import {cardBox} from '../public/game/placement-hud.js'
 import {representativeTrails} from '../public/game/world.js'
@@ -180,7 +181,8 @@ test('wall budgets, terrain, queue limits and finished gate upgrades match comma
   assert.equal(wall().reason,undefined)
   assert.equal(issue(),undefined);assert.equal(p.food,76)
   const segment=g.ids[g.fences[idx]]
-  assert.match(preview('gate',segment).reason,/Finish/)
+  assert.equal(preview('gate',segment).point.replace,segment.id)
+  assert.equal(preview('gate',segment).reason,undefined)
   segment.progress=1;p.age=2
   assert.match(preview('stonegate',segment).reason,/stone wall/)
   assert.equal(preview('gate',segment).point.replace,segment.id)
@@ -426,4 +428,54 @@ test('a long span over water consumes only new sections and an impossible route 
   assert.match(build('palisade',start,{x2:end.x,y2:end.y}),/continuous wall/)
   assert.deepEqual(g,before)
   assert.equal(p.food,1000)
+})
+
+test('the team-color renderer can convert a pending wall immediately and reserves both purchases once',()=>{
+  const {g,p,mask,worker}=setup()
+  const ids=[worker.id],mouse=spot(41)
+  p.food=48
+  const pendingOrders=[{kind:'build',ids,type:'palisade',tiles:[spot(),mouse,spot(42)]}]
+  const preview=()=>placementInfo(colorView(g,0),0,{selected:ids,build:'gate',mouse,pendingOrders},mask)
+  assert.equal(preview().price[0].need,1)
+  assert.match(preview().reason,/Need 1 more/)
+  p.food=49
+  const gate=preview()
+  assert.equal(gate.reason,undefined)
+  assert.ok(gate.point.replace)
+  assert.equal(gate.price[0].total,25)
+  pendingOrders.push({kind:'build',type:'gate',ids,tiles:gate.points})
+  assert.ok(preview().reason)
+  assert.equal(p.food,49)
+  assert.equal(g.blocked[cell(mouse)],0)
+  assert.equal(g.ids[gate.point.replace],undefined)
+  assert.equal(g.fences?.[cell(mouse)],undefined)
+})
+
+test('gates preserve an active wall job, invested work, damage and the queue with or without Shift',()=>{
+  for(const append of [false,true]){
+    const {g,p,worker,build}=setup()
+    Object.assign(worker,{x:40.5,y:39.5})
+    const first=spot(),last=spot(45)
+    assert.equal(build('palisade',first,{x2:last.x,y2:last.y}),undefined)
+    const pieces=g.entities.slice(-6)
+    for(let n=0;n<5;n++)tick(g)
+    const initial=pieces[0],spent=Math.round(initial.progress*statsFor(initial).time)
+    assert.ok(spent>0&&initial.progress<1)
+    initial.hp-=7
+    const before=structuredClone(worker),food=p.food
+    assert.equal(build('gate',first,{append}),undefined)
+    assert.equal(initial.type,'gate')
+    assert.equal(Math.round(initial.progress*statsFor(initial).time),spent)
+    assert.equal(build('gate',last,{append}),undefined)
+    assert.deepEqual(worker,before)
+    assert.equal(p.food,food-50)
+    assert.equal(pieces.at(-1).type,'gate')
+    const peer=structuredClone(g)
+    assert.ok(build('gate',last,{append}))
+    assert.deepEqual(g,peer)
+    for(let i=0;i<350;i++){tick(g);tick(peer)}
+    assert.deepEqual(g,peer)
+    assert.ok(pieces.every(e=>e.progress===1))
+    assert.equal(initial.hp,initial.maxHp-7)
+  }
 })

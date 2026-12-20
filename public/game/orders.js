@@ -2,6 +2,7 @@
 // through issue(). A local symbol lets us reuse the simulator's target/build
 // validation without ever treating a field from a network packet as trusted.
 import { tradePartner, tradeOrigin, tradeGold } from './trade.js'
+import { buildingSegment, gateUpgrade, isFence } from './defenses.js'
 import { planWall } from './wall-plan.js'
 import { wallJobs } from './wall-builders.js'
 import { farmPlan } from './harvest.js'
@@ -94,21 +95,25 @@ export function createOrders({TYPES,order,cost,canBuild,foundation,command,march
     e.pending.push(item)
   }
   const busyBuilder=e=>e.pending?.length||(e.order&&e.order.kind!=='gather')
-  function queueBuild(g,pid,c,units){
+  function queueBuild(g,pid,c,units,wall){
     const workers=units.filter(e=>e.type==='worker')
-    if(workers.some(e=>e.pending?.length>=limit))return 'Order queue full'
+    const assigned=e=>wall&&buildingSegment(e,wall.id)
     // A lone harvest can run indefinitely on a farm. Start paid construction
     // immediately in that case, keeping explicit waypoint sequences intact.
-    const busy=workers.filter(busyBuilder)
-      .map(e=>({e,previous:e.order,foe:e.foe,moving:e.moving}))
+    // A gate conversion edits an existing line even without Shift.
+    const busy=workers.filter(e=>c.append?busyBuilder(e):
+      assigned(e)||e.order?.kind==='build'&&isFence(g.ids[e.order.target]?.type))
+      .map(e=>({e,previous:e.order,foe:e.foe,moving:e.moving,scheduled:assigned(e)}))
+    if(busy.some(({e,scheduled})=>!scheduled&&e.pending?.length>=limit))return 'Order queue full'
     // Placement, validation and payment all happen exactly once. Idle
     // workers start now. Busy workers resume their interrupted task and
     // later target the foundation as an ordinary construction order.
     const error=direct(g,pid,c)
     if(error)return error
-    for(const {e,previous,foe,moving} of busy){
+    if(!c.append)for(const e of workers)if(!busy.some(job=>job.e===e))clear(e)
+    for(const {e,previous,foe,moving,scheduled} of busy){
       if(e.order===previous)continue // Unchosen villagers keep their queues.
-      append(e,{kind:'target',target:e.order.target})
+      if(!scheduled)append(e,{kind:'target',target:e.order.target})
       Object.assign(e,{order:previous,foe,moving})
     }
   }
@@ -148,7 +153,10 @@ export function createOrders({TYPES,order,cost,canBuild,foundation,command,march
       return
     }
     if(c.kind==='build'||(c.kind==='target'&&!c.append)){
-      if(c.kind==='build'&&c.append)return queueBuild(g,pid,c,units)
+      if(c.kind==='build'){
+        const wall=gateUpgrade(g,pid,c.type,c.x,c.y)
+        if(c.append||wall)return queueBuild(g,pid,c,units,wall)
+      }
       const before=units.map(e=>e.order)
       const error=direct(g,pid,c)
       // A mixed selection can leave some units doing their previous tasks.

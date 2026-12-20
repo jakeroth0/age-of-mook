@@ -955,8 +955,16 @@ function foundation(g,p,type,site){
   let target
   if(site.replace){
     target=g.ids[site.replace]
-    const maxHp=statsFor(p,type).hp
-    Object.assign(target,{type,maxHp,hp:Math.round(maxHp*.12),progress:0})
+    const {hp:maxHp,time}=statsFor(p,type)
+    // Transfer the actual work done on a foundation to the longer gate job.
+    // A completed wall still uses the normal full gate construction time.
+    const unfinished=target.progress<1
+    const work=unfinished?Math.round(target.progress*statsFor(target).time):0
+    const progress=Math.min(time-1,work)/time
+    const builtHp=(hp,fraction)=>Math.round(hp*.12)+Math.floor((hp-Math.round(hp*.12))*fraction)
+    const damage=unfinished?Math.max(0,builtHp(target.maxHp,target.progress)-target.hp):0
+    const hp=Math.max(1,builtHp(maxHp,progress)-damage)
+    Object.assign(target,{type,maxHp,hp,progress})
   }else target=place(g,type,p.id,site.x,site.y,0,0)
   // Live cost edits only affect future placements. A cancellation always
   // refunds the resources paid when the foundation was placed.

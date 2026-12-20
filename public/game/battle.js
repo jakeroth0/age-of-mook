@@ -67,9 +67,9 @@ const tips={
   farm:'One villager grows food indefinitely. Click a mill to fill one of eight nearby plots.',
   deer:'Send a villager to hunt and gather food.',
   palisade:'Shift-click corners to connect palisades, or drag up to 24 sections.',
-  gate:'Build on clear ground or replace one of your completed palisades. Allies can pass.',
+  gate:'Place on clear ground or your palisade, even during construction. Opens for your team when finished.',
   wall:'Shift-click corners to connect stone walls, or drag up to 24 sections.',
-  stonegate:'Build on clear ground or replace one of your completed stone walls. Allies can pass.',
+  stonegate:'Place on clear ground or your stone wall, even during construction. Opens for your team when finished.',
   monument:'Defend this Monument for two minutes after construction to win. One per player.',
   castle:'Fortify a pass or protect your town with a strong defensive building.',
   blacksmith:'Research weapons and armor for your army.',
@@ -1211,7 +1211,7 @@ export function battle(g,pid,session,exit,retry){
       return ui.wallAnchor?'Click the next corner · Shift to continue · Esc to cancel':
         'Drag a line or Shift-click corners · Blue tiles already block troops'
     }
-    if(mode==='build'&&gateBase[ui.build])return 'Replace a finished '+TYPES[gateBase[ui.build]].name.toLowerCase()+' or place a gate on clear ground'
+    if(mode==='build'&&gateBase[ui.build])return 'Click your '+TYPES[gateBase[ui.build]].name.toLowerCase()+' at any stage or clear ground · Opens for your team when finished'
     if(mode==='build')return 'Place '+TYPES[ui.build].name+' · Shift-click to repeat on nearest clear ground'
     if(mode==='spell')return CARDS[ui.spell.card].name+' · '+CARDS[ui.spell.card].desc
     if(mode==='book')return 'Choose a spell'

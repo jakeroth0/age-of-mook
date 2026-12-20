@@ -41,7 +41,14 @@ export function nextWallStart(anchor,end){
 export function gateUpgrade(g,pid,type,x,y){
   if(!isGate(type)||!inside(x)||!inside(y))return
   const wall=g.ids[g.fences?.[tile({x,y})]]
-  if(wall?.type===(type==='gate'?'palisade':'wall')&&wall.p===pid&&wall.hp>0&&wall.progress===1)return wall
+  if(wall?.type===(type==='gate'?'palisade':'wall')&&wall.p===pid&&wall.hp>0)return wall
+}
+
+// Construction and Shift queues refer to the foundation by ID. Converting
+// it to a gate doesn't require a second trip or a second queue slot.
+export function buildingSegment(worker,id){
+  return worker.order?.kind==='build'&&worker.order.target===id||
+    worker.pending?.some(job=>(job.kind==='target'||job.kind==='build')&&job.target===id)
 }
 
 // The two teams on opposite sides of a gate must never share a movement field.

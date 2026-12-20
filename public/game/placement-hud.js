@@ -24,7 +24,8 @@ function lines({point,price,points,anchor,joins,detour,range,gather,mill,distric
     const text=price&&!qualifies?'Outside district':next?count+' → '+projected+' buildings':count+' in district'
     rows.push([text,'+'+bonus+'% production',blue])
   }
-  if(point.replace)rows.push(['Replaces '+TYPES[point.type==='gate'?'palisade':'wall'].name,'',mint])
+  if(point.replace)rows.push(['Converts '+TYPES[point.type==='gate'?'palisade':'wall'].name,'',mint])
+  if(point.type==='gate'||point.type==='stonegate')rows.push(['Opens on completion','Your team',blue])
   if(anchor&&!reason)rows.push(['Solid barrier','Click to connect',blue])
   else if(joins&&points.length&&price?.length){
     rows.push([points.length+' new section'+(points.length===1?'':'s'),detour?'Rerouted':'',reason?red:mint])
