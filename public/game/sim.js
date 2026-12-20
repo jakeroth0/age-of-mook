@@ -174,7 +174,8 @@ export const POWERS = {
   mooch:{name:'Bear Blitz',desc:'Hurl a Chicago tackle for 72 damage in a tight area.',passive:'Troops steal up to 3 food per hit. Camels steal up to 6.',cd:550,radius:3.5,damage:72},
   salmon:{name:'Chip Chord',desc:'Shower enemies with tortilla chips for 43 damage in a wide area.',passive:'Collect your squad for 15% less food, wood and gold per unit.',cd:480,radius:5.5,damage:43},
   husky:{name:'Camera Flash',desc:'Blind troops for 2 seconds and defenses for 6 seconds.',passive:'Archers and catapults fire peanuts for 25% more damage.',cd:500,radius:5,stun:60},
-  josh:{name:'Coconut Charge',desc:'Heal your units for 30 HP and grant 35% more movement speed for 8 seconds.',passive:'Villagers build 25% faster. Each house grows 1 food every 2 seconds.',cd:500,radius:6,heal:30,haste:35,duration:80}
+  josh:{name:'Coconut Charge',desc:'Heal your units for 30 HP and grant 35% more movement speed for 8 seconds.',passive:'Villagers build 25% faster. Each house grows 1 food every 2 seconds.',cd:500,radius:6,heal:30,haste:35,duration:80},
+  davis:{name:'Fore!',desc:'Rain golf balls on enemies for 43 damage in a wide area.',passive:'Range Cards give Iron Archers one extra tile of reach.',cd:480,radius:5.5,damage:43}
 }
 // Shared stat records keep upgrades local to the owner, including when two
 // players use the same clan but only one has reached Age II.
@@ -182,6 +183,7 @@ const penny={...TYPES.scout,speed:TYPES.scout.speed*1.2}
 const agent={...TYPES.scout,sight:TYPES.scout.sight+3}
 const mounted={...TYPES.rider,hp:TYPES.rider.hp+20}
 const glasses={...TYPES.archer,range:TYPES.archer.range+1.4,sight:10}
+const longBow={...TYPES.archer,range:TYPES.archer.range+1}
 const wizard={...TYPES.archer,damage:TYPES.archer.damage*1.25}
 const boltStats={
   husky:{...TYPES.crossbow,damage:TYPES.crossbow.damage*1.25},
@@ -194,7 +196,7 @@ const boulder={...TYPES.siege,damage:TYPES.siege.damage*1.25}
 const heronCannon={...TYPES.siege,range:10.5,damage:53,delay:45,speed:1.45,sight:11}
 const lodge=[null,TYPES.keep,{...TYPES.keep,range:7.5},{...TYPES.keep,range:8.5},{...TYPES.keep,range:9.5}]
 const joshStats={
-  archer:{...TYPES.archer,range:6.6},
+  archer:longBow,
   scout:{...TYPES.scout,damage:10},
   rider:{...TYPES.rider,hp:114,speed:4.37},
   siege:{...TYPES.siege,hp:TYPES.siege.hp+20}
@@ -238,6 +240,7 @@ function describePower(key,s){
     case 'power.burd':return 'Pull enemies together for '+s.damage+' damage.'+stun
     case 'power.mooch':return 'Tackle enemies in a tight area for '+s.damage+' damage.'
     case 'power.salmon':return 'Shower enemies with chips for '+s.damage+' damage.'
+    case 'power.davis':return 'Rain golf balls on enemies for '+s.damage+' damage.'
     case 'power.husky':return s.stun?'Blind troops for '+Math.round(s.stun/3)/HZ+' s and defenses for '+s.stun/HZ+' s.':'Blind effect disabled.'
     case 'power.josh':return 'Heal your units for '+s.heal+' HP.'+
       (s.haste&&s.duration?' Gain '+s.haste+'% movement speed for '+s.duration/HZ+' s.':'')
@@ -316,6 +319,7 @@ function clanStats(owner,type) {
   if(type==='rider' && (owner.faction==='burd' || (owner.faction==='salmon' && owner.age>=2)))return mounted
   if(type==='archer' && owner.faction==='salmon' && owner.age>=2)return glasses
   if(type==='archer' && owner.faction==='husky')return wizard
+  if(type==='archer' && owner.faction==='davis')return longBow
   if(type==='siege' && owner.faction==='husky')return boulder
   return TYPES[type]
 }
@@ -770,6 +774,10 @@ function cast(g,p,c,castTick=g.tick) {
         break
       case 'mooch': powerDamage(g,p,e,spec.damage); break
       case 'salmon': powerDamage(g,p,e,spec.damage); break
+      case 'davis':
+        award(p,'birdie')
+        powerDamage(g,p,e,spec.damage)
+        break
       case 'husky':
         if(g.masks[p.id][at(e)]!==2)break
         if(!isUnit(e)&&!['tower','castle','keep'].includes(e.type))break
@@ -1128,7 +1136,7 @@ function acquire(g,space,e) {
   return best
 }
 const archerShots={mooks:'pulse',burd:'round',mooch:'arrow',salmon:'note',husky:'disc'}
-const siegeShots={mooch:'cookie',husky:'boulder',josh:'crag'}
+const siegeShots={mooch:'cookie',husky:'boulder',josh:'crag',davis:'golf'}
 function matchup(p,key,base=stockCounters[key]){
   const pct=p.tuning?.['counter.'+key]
   return pct===undefined?base:base*pct/100
@@ -1192,6 +1200,7 @@ function fire(g,p,e,b,space){
       if(p.faction==='mooch')award(p,'cookie')
       if(p.faction==='husky')award(p,'peanut')
       if(p.faction==='josh')award(p,'titan')
+      if(p.faction==='davis')award(p,'drive')
     }else if(charge)award(p,'charge')
     else if(climb)award(p,'climb')
     else if(e.type==='scout')award(p,'tony')
@@ -1348,6 +1357,7 @@ function spawnUnit(g,p,b,type){
   if(!spawn)return
   const recruit=place(g,type,p.id,spawn.x,spawn.y)
   if(type==='trader')recruit.home=b.id
+  if(type==='archer')award(p,'practice')
   orders.rally(g,b,recruit)
   p.pop++
   return true

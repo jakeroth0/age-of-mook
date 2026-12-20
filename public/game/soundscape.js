@@ -43,7 +43,7 @@ export const warClips={
 const weapons={
   hit:'clash',spear:'clash',ram:'clash',rope:'clash',guard:'clash',
   arrow:'bow',archer:'bow',crossbow:'bow',disc:'bow',pulse:'bow',note:'bow',
-  round:'shot',stone:'boom',siege:'boom',bagel:'boom',boulder:'boom',
+  round:'shot',stone:'boom',siege:'boom',bagel:'boom',boulder:'boom',golf:'boom',
   faultfire:'boom',crag:'boom',cookie:'boom',rider:'hooves',scout:'hooves',charge:'hooves'
 }
 

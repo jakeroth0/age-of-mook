@@ -39,7 +39,12 @@ impl Game {
         let solo = self.players.iter().filter(|q| q.team == me.team).count() == 1;
         let Some(target) = foes()
             .filter(|e| e.kind == Keep)
-            .min_by_key(|e| (solo && e.p != 5 - p, e.dist2(home.0, home.1) as u32))
+            .min_by_key(|e| {
+                (
+                    solo && seat(e.p) != SEATS - 1 - seat(p),
+                    e.dist2(home.0, home.1) as u32,
+                )
+            })
             .map(pos)
         else {
             return;
@@ -73,7 +78,7 @@ impl Game {
             .filter(|e| combat(e.kind) && distance2(pos(e), home) < 225.0)
             .min_by(|a, b| distance2(pos(a), home).total_cmp(&distance2(pos(b), home)))
             .map(pos);
-        let first = [Barracks, Stable, Stable, Range, Barracks, Range][p];
+        let first = [Barracks, Stable, Stable, Range, Barracks, Range, Range][p];
         let has = |kind| {
             buildings
                 .iter()
@@ -603,11 +608,11 @@ mod tests {
 
     #[test]
     fn every_clan_pays_for_its_opening_and_resumes_an_abandoned_site() {
-        for (p, kind) in [Barracks, Stable, Stable, Range, Barracks, Range]
+        for (p, kind) in [Barracks, Stable, Stable, Range, Barracks, Range, Range]
             .into_iter()
             .enumerate()
         {
-            let mut game = Game::new((p + 3) % 6, 3);
+            let mut game = Game::new(p, 3);
             let before = &game.players[p];
             let funds = [before.food, before.wood, before.gold];
             game.think(p);

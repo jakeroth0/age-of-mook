@@ -74,6 +74,7 @@ const client = buildSync({
   .replaceAll('/realms.webp',embed('/realms.webp'))
   .replaceAll('/quake.webp',embed('/quake.webp'))
   .replaceAll('/tony.webp',embed('/tony.webp'))
+  .replaceAll('/davis.webp',embed('/davis.webp'))
   .replaceAll('/relic.webp',embed('/relic.webp'))
   .replaceAll('/audio/peace.pcm',embed('/audio/peace.pcm'))
   .replaceAll('/audio/battle.pcm',embed('/audio/battle.pcm'))

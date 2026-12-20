@@ -2,7 +2,7 @@
 // --check is deliberately read-only for CI and project tests.
 import {readFileSync,writeFileSync} from 'node:fs'
 import {DEEDS} from '../public/game/deeds.js'
-const keys=['mooks','burd','mooch','salmon','husky','josh']
+const keys=['mooks','burd','mooch','salmon','husky','josh','davis']
 const quote=s=>{
   if(typeof s!=='string'||!/^[ -~]+$/.test(s))throw Error('Use the native printable glyph set: '+s)
   return JSON.stringify(s)
@@ -34,7 +34,7 @@ pub struct Story {
 }
 
 #[rustfmt::skip]
-pub const STORIES: [Story; 6] = [
+pub const STORIES: [Story; ${keys.length}] = [
 ${stories}
 ];
 

@@ -1,4 +1,4 @@
-// Bake the shared crop tiles and the six mill workshops. These never require a JavaScript runtime in Windows.
+// Bake the shared crop tiles and mill workshops. These never require a JavaScript runtime in Windows.
 import { createCanvas } from '@napi-rs/canvas'
 import { writeFileSync } from 'node:fs'
 import { farmArt } from '../../public/game/farms.js'
@@ -17,7 +17,7 @@ for(let n=0;n<9;n++){
 writeFileSync(new URL('../assets/atlas/farms.bin',import.meta.url),Buffer.concat(parts))
 
 
-// 940..945 sit at (+24, -3) relative to the mill. Retain the signed
+// 940..946 sit at (+24, -3) relative to the mill. Retain the signed
 // mill anchor so its ornament uses the same subpixel sampling as its walls.
 const yards=[]
 for(const [n,clan] of Object.keys(ARMIES).entries()){

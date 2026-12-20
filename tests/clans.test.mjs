@@ -87,8 +87,8 @@ test('Penny runs 20% faster, and the Agent sees exactly three more tiles',()=>{
   assert.equal(mask[cell(agent.x,agent.y+18)],0)
 })
 
-test('Sonic Burp and Chip Chord retain their damage and effect identities',()=>{
-  for(const [clan,name,amount,stun] of [['mooks','Sonic Burp',46,15],['salmon','Chip Chord',43,0]]){
+test('Sonic Burp, Chip Chord and Fore! retain their damage and effect identities',()=>{
+  for(const [clan,name,amount,stun] of [['mooks','Sonic Burp',46,15],['salmon','Chip Chord',43,0],['davis','Fore!',43,0]]){
     const g=game(clan)
     const foe=own(g,'scout',1)
     Object.assign(foe,{x:19,y:19})
@@ -174,7 +174,7 @@ test('clan projectiles preserve attack identity, artillery splash and Husky pean
   for(const [clan,type,shot,damage] of [
     ['mooks','archer','pulse',9],['burd','archer','round',9],['mooch','archer','arrow',9],
     ['salmon','archer','note',9],['husky','archer','disc',11],
-    ['husky','siege','boulder',43],['mooch','siege','cookie',34],['burd','siege','stone',34]
+    ['husky','siege','boulder',43],['mooch','siege','cookie',34],['burd','siege','stone',34],['davis','siege','golf',34]
   ]){
     const g=game(clan)
     const shooter=recruit(g,type)
@@ -413,12 +413,12 @@ test('Mooch camels hit opposing cavalry 50% harder while retaining their normal 
   }
 })
 
-test('Josh watchtowers and archers can reach targets outside their ordinary ranges',()=>{
-  for(const faction of ['josh','burd']){
+test('Josh and Davis archers reach farther, but only Josh gains watchtower range',()=>{
+  for(const faction of ['josh','burd','davis']){
     const g=game(faction)
     const ranger=recruit(g,'archer')
     const foe=strike(g,ranger,6.5)
-    assert.equal(foe.maxHp-foe.hp,faction==='josh'?TYPES.archer.damage:0)
+    assert.equal(foe.maxHp-foe.hp,faction==='burd'?0:TYPES.archer.damage)
     issue(g,{kind:'build',type:'tower',ids:[own(g,'worker').id],x:10.5,y:21.5})
     advance(g,180)
     const tower=own(g,'tower')

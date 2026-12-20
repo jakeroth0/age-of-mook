@@ -52,22 +52,59 @@ for (const map of ['valley', 'river', 'isles', 'campus', 'pond', 'woods']) {
   })
 }
 
-test('each possible host gets the other five clans as bots, including Josh and Heron',async t=>{
+test('each of seven hosts gets five different bot clans across launch and reconnect',async t=>{
   const {db,api}=database()
   t.after(()=>db.close())
-  const names={mooks:'Heron',burd:'Burd',mooch:'Mooch',salmon:'Salmon',husky:'Husky',josh:'Josh'}
-  for(const i of factions.keys()){
-    const host=player(i)
+  const names={mooks:'Heron',burd:'Burd',mooch:'Mooch',salmon:'Salmon',husky:'Husky',josh:'Josh',davis:'Davis'}
+  for(const faction of Object.keys(names)){
+    const host={...player(0),faction,autoName:true}
     const room=await api({...host,...settings,map:'campus',op:'create'})
     assert.equal(room.bots,5)
-    assert.deepEqual(new Set(room.players.map(p=>p.faction)),new Set(factions))
+    assert.equal(room.players.length,6)
+    assert.equal(room.players[0].name,'Mook '+names[faction])
+    assert.equal(new Set(room.players.map(p=>p.faction)).size,6)
     for(const p of room.players.slice(1)){
       assert.equal(p.bot,true)
+      assert.ok(Object.hasOwn(names,p.faction))
       assert.equal(p.name,'Bot '+names[p.faction])
     }
     const started=await api({op:'start',code:room.code,...host})
     assert.deepEqual(started.players,room.players)
+    assert.deepEqual((await api({op:'lobby',code:room.code,...host})).players,room.players)
   }
+})
+
+test('a new room can field a Davis bot, then seat two human captains with distinct colors',async t=>{
+  const {db,api}=database()
+  t.after(()=>db.close())
+  const random=crypto.getRandomValues.bind(crypto)
+  t.mock.method(crypto,'getRandomValues',bytes=>bytes instanceof Uint32Array?bytes.fill(6):random(bytes))
+  const host=player(0),guest={...player(1),faction:'davis',autoName:true}
+  const {code,players}=await api({...host,...settings,op:'create',format:'3v3'})
+  assert.equal(players[1].name,'Bot Davis')
+  const joined=await api({...guest,code,op:'join',color:'#dc3545'})
+  assert.equal(joined.players[1].name,'Mook Davis')
+  assert.equal(joined.players.filter(p=>p.faction==='davis').length,1)
+  const switched=await api({...host,code,op:'clan',faction:'davis'})
+  assert.equal(switched.players[0].faction,'davis')
+  assert.equal(switched.players[1].color,'#dc3545')
+  assert.equal(new Set(switched.players.map(p=>p.color)).size,6)
+  await api({...host,code,op:'color',color:'#dc3545'},409)
+  assert.deepEqual((await api({...host,code,op:'start'})).players,switched.players)
+})
+
+test('pre-Davis rooms preserve their saved six-clan order',async t=>{
+  const {db,api}=database()
+  t.after(()=>db.close())
+  const host=player(0),guest={...player(1),faction:'davis'}
+  const {code}=await api({...host,...settings,op:'create'})
+  const old=['mooks','burd','mooch','salmon','husky','josh']
+  db.prepare("UPDATE rooms SET lobby=json_set(lobby,'$.pool',json(?)) WHERE code=?").run(JSON.stringify(old),code)
+  await api({...guest,op:'join',code},409)
+  await api({...host,op:'clan',code,faction:'davis'},400)
+  const active=await api({...host,op:'start',code})
+  assert.deepEqual(active.players.map(p=>p.faction),old)
+  assert.deepEqual((await api({op:'lobby',token:host.token,code})).players,active.players)
 })
 
 test('pre-Josh lobbies keep their original bot factions across launch and reconnect',async t=>{
@@ -312,7 +349,7 @@ test('a lost join response can recover the sixth seat after reload and launch',a
   assert.equal(reload.resumeCode(),code)
 })
 
-test('six simulated tabs use all six clans on campus, recover lost responses, reload and finish a match',async t=>{
+test('six tabs switch to Davis, recover lost responses, reload and finish a campus match',async t=>{
   const { connect, resumeCode }=await import('../public/game/online.js')
   const { createGame, tick, command }=await import('../public/game/sim.js')
   const {db,d1}=database()
@@ -362,15 +399,18 @@ test('six simulated tabs use all six clans on campus, recover lost responses, re
     sessions.push(tab)
   }
   await until(()=>active?.bots===0)
+  await sessions[2].changeClan('davis')
+  await until(()=>active?.players[2].faction==='davis')
+  const chosen=factions.with(2,'davis')
   await sessions[0].start()
   await until(()=>games.filter(g=>g?.tick>=1).length===6)
   for(let i=0;i<6;i++){
     assert.equal(games[i].map,'campus')
-    assert.deepEqual(games[i].players.map(p=>p.faction),factions)
+    assert.deepEqual(games[i].players.map(p=>p.faction),chosen)
     const own=games[i].entities.filter(e=>e.p===i)
     const keep=own.find(e=>e.type==='keep'), scout=own.find(e=>e.type==='scout')
     sessions[i].send({kind:'train',id:keep.id,type:'worker'})
-    if (factions[i]==='josh') sessions[i].send({kind:'power',x:scout.x,y:scout.y})
+    if (chosen[i]==='josh'||chosen[i]==='davis') sessions[i].send({kind:'power',x:scout.x,y:scout.y})
     sessions[i].send({kind:'move',ids:[scout.id],x:40,y:40})
   }
   sessions[3].send({kind:'train',id:games[3].entities.find(e=>e.p===1&&e.type==='keep').id,type:'worker'})

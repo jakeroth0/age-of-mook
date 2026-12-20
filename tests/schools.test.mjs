@@ -69,7 +69,7 @@ test('each specialized building accepts its own unit and duplicate buildings tra
 })
 
 test('only Heron can place schools, and foundations count toward the 2 / 3 / 4 / 5 limits',()=>{
-  for(const clan of ['burd','mooch','salmon','husky','josh']){
+  for(const clan of ['burd','mooch','salmon','husky','josh','davis']){
     const {g,foundation}=setup(clan)
     assert.equal(canBuild(g,0,'school',...sites[0]),false)
     assert.match(command(g,0,foundation('school',0)),/Only Heron/)

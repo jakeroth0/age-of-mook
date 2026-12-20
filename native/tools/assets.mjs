@@ -20,7 +20,7 @@ installMuster(await loadImage(fileURLToPath(new URL('../../public/muster.webp', 
 installRealms(await loadImage(fileURLToPath(new URL('../../public/realms.webp', import.meta.url))))
 
 // Keep these indexes in sync with the native game. All troop poses face right.
-const factions = ['mooks', 'burd', 'mooch', 'salmon', 'husky', 'josh']
+const factions = ['mooks', 'burd', 'mooch', 'salmon', 'husky', 'josh', 'davis']
 assert.deepEqual(factions.map(name => ARMIES[name]), PALETTE)
 const kinds = [
   'worker', 'scout', 'spear', 'archer', 'rider', 'siege', 'monk', 'trader',
@@ -32,10 +32,10 @@ const ids = new Set()
 const palette = Buffer.alloc(4 * PALETTE.length)
 PALETTE.forEach((hex, i) => palette.writeUInt32LE(parseInt(hex.slice(1), 16), 4 * i))
 // Store complete records by clan so regenerating one army leaves the others
-// untouched in Git. build.rs assembles the same AOM3 stream before compilation.
+// untouched in Git. build.rs assembles the same AOM4 stream before compilation.
 const atlasDir = new URL('../assets/atlas/', import.meta.url)
 mkdirSync(atlasDir, { recursive: true })
-const chunks = [Buffer.from('AOM3'), palette]
+const chunks = [Buffer.from('AOM4'), palette]
 let atlasBytes = 0
 function savePart(name) {
   const part = Buffer.concat(chunks)
@@ -45,9 +45,9 @@ function savePart(name) {
 }
 savePart('header')
 
-// Only the pixels that actually change get alternatives. Repainting all six
+// Only the pixels that actually change get alternatives. Repainting all seven
 // swatches preserves shadows and antialiasing without tinting stone, skin or
-// clan-specific ornament. Each patch has a u16 pixel index and six RGB values.
+// clan-specific ornament. Each patch has a u16 pixel index and seven RGB values.
 function accents(id, variants) {
   if (!variants) return Buffer.alloc(0)
   const base = variants[0]
@@ -71,7 +71,7 @@ function accents(id, variants) {
   return Buffer.from(patches.subarray(0, count * size))
 }
 
-// AOM3: six u32 swatches then records until EOF. Little-endian headers:
+// AOM4: seven u32 swatches then records until EOF. Little-endian headers:
 // u16 id, width, height; i16 anchorX, anchorY; u8 clan (255 = neutral);
 // u16 patch count. Tightly packed top-down RGBA, then the sparse patches.
 // getImageData gives straight alpha. Canvas.data() would be premultiplied.
@@ -134,7 +134,7 @@ function sprite(id, clan, type, pose, age = 3, scenery = {}) {
     ctx.translate(x, y)
     ctx.imageSmoothingQuality = 'high'
     drawSprite(ctx, entity, color, time, walking, 0)
-    // The six mill ornaments use their own 2x farm layer.
+    // Mill ornaments use their own 2x farm layer.
     if (type !== 'mill') drawStandard(ctx, entity, color, time)
     return ctx
   }
@@ -164,7 +164,8 @@ if (!process.argv.includes("--land")) {
 
   savePart('scenery')
   const asset = name => loadImage(fileURLToPath(new URL('../../public/' + name + '.webp', import.meta.url)))
-  const [portraits, tony, valley] = await Promise.all(['clans', 'tony', 'valley'].map(asset))
+  const [portraits, tony, davis, valley] = await Promise.all(['clans', 'tony', 'davis', 'valley'].map(asset))
+  const individual = { josh: tony, davis }
 
   function card(id, source, w, h, column = 0, columns = 1, zoom = 1) {
     const ctx = createCanvas(w, h).getContext('2d')
@@ -180,8 +181,8 @@ if (!process.argv.includes("--land")) {
   }
 
   for (let clan = 0; clan < factions.length; clan++) {
-    const solo = factions[clan] === 'josh'
-    const sheet = solo ? tony : portraits, column = solo ? 0 : clan, total = solo ? 1 : 5
+    const solo = individual[factions[clan]]
+    const sheet = solo || portraits, column = solo ? 0 : clan, total = solo ? 1 : 5
     card(1000 + clan, sheet, 320, 432, column, total)
     // Small HUD and council badges show a tighter head-and-shoulders crop.
     card(1060 + clan, sheet, 99, 135, column, total, 1.65)
@@ -196,7 +197,9 @@ if (!process.argv.includes("--land")) {
       emit(base + clan, ctx)
     }
   }
-  assert.equal(ids.size, 295 + grove.length + factions.length*9)
+  // Five resources, catapult, valley and trees. Per clan: 8 troops with 5
+  // poses each, 13 buildings, 2 portraits and 2 resource icons.
+  assert.equal(ids.size, 7 + grove.length + factions.length * (8 * 5 + 13 + 2 + 2))
   savePart('currency')
 }
 
@@ -204,17 +207,24 @@ if (!process.argv.includes("--land")) {
 // and neutral resources are shared. Bake each clan's masonry, gates and civic
 // buildings before applying the player's independently chosen cloth dye.
 const land = ['farm','stone','deer','palisade','gate','wall','stonegate','castle','blacksmith','university','monument']
-for (let clan = 0; clan < factions.length; clan++) {
-  for (const [kind, type] of land.entries()) {
-    if (kind < 3 && clan !== 0) continue
-    sprite(1300 + clan * land.length + kind, clan, type, 0, 3, {id:2})
+const civicStart = land.indexOf('castle')
+function landscape(first, end) {
+  for (let clan = 0; clan < factions.length; clan++) {
+    for (let kind = first; kind < end; kind++) {
+      if (kind < 3 && clan !== 0) continue
+      sprite(1300 + clan * land.length + kind, clan, land[kind], 0, 3, {id:2})
+    }
   }
 }
-sprite(1366,0,'deer',0,3,{hunted:true})
-sprite(1367,0,'deer',0,3,{id:0})
+landscape(0, civicStart)
+// Keep both neutral variants past Davis's farm at 1366.
+sprite(1377,0,'deer',0,3,{hunted:true})
+sprite(1378,0,'deer',0,3,{id:0})
 // Three specialists, five poses each, tinted per owner by the native renderer.
 for (const [index, [type,variant]] of [['spear','guard'],['archer','crossbow'],['siege','ram']].entries()) {
   for (let pose=0;pose<5;pose++) sprite(1400+index*5+pose,0,type,pose,3,{variant})
 }
 savePart('land')
+landscape(civicStart, land.length)
+savePart('civic')
 console.log('Wrote native/assets/atlas with', ids.size, 'images in', atlasBytes, 'bytes.')

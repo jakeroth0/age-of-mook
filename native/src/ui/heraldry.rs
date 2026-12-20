@@ -1,22 +1,24 @@
 // The geometry encodes clan identity. Only the enamel follows the player's dye.
 use crate::draw::{blend, Canvas, H, INK, PAPER, W};
 
-pub(super) const TRAIT: [&str; 6] = [
+pub(super) const TRAIT: [&str; 7] = [
     "Bagel Ovens",
     "Fishing Script",
     "Snack Thief",
     "Plain Chips",
     "Peanut Ammo",
     "Civil Engineering",
+    "Range Cards",
 ];
 
-pub(super) const FLAVOR: [&str; 6] = [
+pub(super) const FLAVOR: [&str; 7] = [
     "Bagels, code and Star Trek",
     "Writes code. Casts lines.",
     "Bears fan and snack thief",
     "Plain chips and midnight piano",
     "Trail photos and spell decks",
     "Tony runs the job site",
+    "ROTC at dawn. Golf by noon.",
 ];
 
 // Draw in a 64-unit square so the same charges read on cards and in the HUD.
@@ -106,6 +108,17 @@ fn charge(p: usize, x: f32, y: f32) -> Option<u32> {
                 || a < 7. && (-14.5..-9.).contains(&y)
             {
                 return Some(if disc(-14., -5.5, 1.7) { INK } else { PAPER });
+            }
+        }
+        6 => {
+            // Crossed gold irons with a white ball above the grips.
+            if disc(0., -10., 5.5) {
+                return Some(if y > -8.5 { 0xbed3e8 } else { PAPER });
+            }
+            if (a - (y - 2.).abs() * 0.78).abs() < 2. && (-14.0..15.).contains(&y)
+                || oval(13. * x.signum(), 13., 6., 3.5)
+            {
+                return Some(if y < -7. { PAPER } else { GILT });
             }
         }
         _ => {

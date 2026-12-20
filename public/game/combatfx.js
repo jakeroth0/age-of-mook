@@ -6,7 +6,7 @@ import { jaws } from './quake-art.js'
 const {sin,cos,PI,max,min,hypot,atan2}=Math
 const tau=2*PI
 const white='#fffbdc', gold='#ffca68', amber='#ff8938'
-const tint={pulse:'#8ffffa',note:'#ffbfda',disc:'#9ee3ff',rope:'#defaff'}
+const tint={pulse:'#8ffffa',note:'#ffbfda',disc:'#9ee3ff',rope:'#defaff',golf:'#fff9df'}
 const clamp=x=>max(0,min(x,1))
 const ease=x=>1-(1-clamp(x))**3
 const sheets=new Map()
@@ -167,7 +167,7 @@ function shot(c,fx,t,ax,ay,tx,ty,tone,heavy,sparse){
     oval(c,'#68615b',-.6,-.9,3.4,3.6)
     oval(c,'#ffe9be',-1.7,-2.7,1.4,1.2)
   }else if(heavy||fx.type==='peanut'){
-    puff(c,'flame',0,0,12,12,.74)
+    puff(c,fx.type==='golf'?'steel':'flame',0,0,12,12,.74)
     drawPayload(c,fx.type,t)
   }else{
     // All bows visibly launch a fletched shaft, including special ammunition.

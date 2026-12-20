@@ -4,10 +4,22 @@ This snapshot contains two playable editions. The Windows game runs natively in
 Rust and includes skirmishes against computer opponents. For six human players
 on a local network, use the desktop ZIP edition and its Node.js host.
 
+## Mook Davis · 0.4.8
+
+Pick **Davis** in either edition to command Fort Fairway. His Army ROTC cadets
+pack MREs, collect Medals and practice their shots on the green. Iron Archers
+get one extra tile of range. Use **Fore!** to break up a packed formation.
+See [the Captain’s guide](docs/CLANS.md#mook-davis) for his troops and deeds.
+
+The roster has seven clans and matches still have up to six players. Start a
+fresh LAN room with all players on 0.4.8. The native atlas now stores seven
+team colors. Rebuild the full set together with `node native/tools/assets.mjs`,
+`node native/tools/farms.mjs` and `node native/tools/quake.mjs`.
+
 ## Clan architecture · 0.4.7
 
-All six clans have [distinct architecture](docs/CLANS.md#recognize-a-base-by-its-skyline).
-The desktop and Windows versions share 96 painted cutouts in
+All seven clans have [distinct architecture](docs/CLANS.md#recognize-a-base-by-its-skyline).
+The desktop and Windows versions share 112 painted cutouts in
 `public/realms.webp`. The sheet uses the rectangles in `public/game/realm-frames.js`.
 `public/game/realms.js` places the cutouts at their ground anchors and dyes the
 fabric, while `land-art.js` handles the joining walls and gates. The Military
@@ -147,7 +159,7 @@ You can also start in open ground. Adjoining fields share paths and
 leave fences at the outer edges. Select a working farm to check its
 mill bonus, 15% with a finished mill or 30% after the tools upgrade.
 
-See [the six clan profiles](docs/CLANS.md) for the friends behind the
+See [the seven clan profiles](docs/CLANS.md) for the friends behind the
 armies, their interests, emblems, units, powers and research paths.
 Their new lobby lines stay with them when the player changes color.
 
@@ -177,7 +189,7 @@ Both downloads use these rules. The public online service is separate.
   rules across every player and the host.
 
 The shared balance table in `public/game/paths.js` defines 22 common and
-36 path-specific research options across the six clans. Regenerate
+42 path-specific research options across the seven clans. Regenerate
 `native/src/paths.rs` with `node scripts/paths.mjs` after editing it.
 
 ## Animation and color
@@ -203,6 +215,7 @@ the match if you want to override it. Windows calls the reset button
 | Mooch | Orange | #F58224 |
 | Salmon | Teal | #14B8A6 |
 | Josh | Purple | #974BE3 |
+| Davis | Scarlet | #DC3545 |
 
 The lobby keeps manual picks unique, reserves available clan defaults,
 and assigns remaining colors to duplicate or displaced seats. The roster
@@ -214,7 +227,7 @@ colors on standards, roof pennants, awnings, shields, cloaks and equipment.
 The small clan emblems keep their own designs. Set colors in
 `public/game/colors.js` and regenerate the atlas after changes. The
 Windows renderer stores just the pixels affected by each color change.
-Run the headless check below to compare all six armies in armies.ppm.
+Run the headless check below to compare all seven armies in armies.ppm.
 
 ## Open the source
 

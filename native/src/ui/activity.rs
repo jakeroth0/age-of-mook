@@ -574,7 +574,7 @@ mod tests {
         let other = a.game.spawn(0, Spear, 33., 36.);
         let enemy = a.game.spawn(3, Worker, 51., 60.);
         let tower = a.game.spawn(0, Tower, 61., 46.);
-        let gold = a.game.spawn(6, Gold, 34., 35.);
+        let gold = a.game.spawn(NEUTRAL, Gold, 34., 35.);
         a.game
             .order(&[worker as u32], 34., 35., Some(gold as u32), false)
             .unwrap();

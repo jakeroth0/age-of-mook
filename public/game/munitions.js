@@ -37,6 +37,18 @@ function peanut(c) {
   for(let x=-3;x<=3;x+=3)line(c,'#ab6228',.9,x-.6,-1.5,x+.6,1.5)
   line(c,ivory,1,-4,-1.5,3,-1.5)
 }
+function golfBall(c,t) {
+  // The dimples spin while the sunlit portion stays on the top left.
+  oval(c,0,0,7.1,7.1,'#9b9b8e','#4c3c2a',1.15)
+  oval(c,-.9,-1,6.25,6.1,'#ebe9d5')
+  oval(c,-2.2,-2.3,4.3,4.1,'#fffdf2')
+  c.rotate(t*TAU*1.35)
+  for(let j=0;j<8;j++){
+    c.rotate(TAU/8)
+    oval(c,4.95,0,.63,.94,'#5c594e87')
+    if(j%2===0)oval(c,2.12,1,.81,.83,'#645e5075')
+  }
+}
 export function card(c,n) {
   shape(c,n%2?'#553c96':'#1b6384',gold,-5,-7,5,-7,5,7,-5,7)
   line(c,'#ffe2a0',.75,-3.2,-5,3.2,-5,3.2,5,-3.2,5,-3.2,-5)
@@ -143,6 +155,8 @@ export function drawPayload(c,type,t) {
     c.rotate(.21*sin(t*8));c.scale(.63,.63);note(c,'#ffb8ee')
   } else if(type==='cookie') {
     c.scale(.65,.65);cookie(c,t)
+  } else if(type==='golf') {
+    golfBall(c,t)
   } else if(type==='boulder') {
     c.scale(.73,.73);boulder(c,t)
   } else if(type==='crag') {

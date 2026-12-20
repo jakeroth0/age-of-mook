@@ -232,6 +232,71 @@ fn stone(x: f32, y: f32, hot: bool) -> Option<u32> {
     }
 }
 
+// Fixed light from upper left. Only the pattern of dimples rolls in flight.
+fn golf_ball(c: &mut Canvas, at: Pt, scale: f32, phase: f32, alpha: f32) {
+    paint(c, at, scale, 0., alpha, |x, y| {
+        let r2 = x * x + y * y;
+        if r2 > 76. {
+            return None;
+        }
+        let v = y + 7.;
+        let u = x + phase + (v / 3.).floor() * 1.5;
+        let dimple = (u.rem_euclid(3.) - 1.5).powi(2) + (v.rem_euclid(3.) - 1.5).powi(2);
+        Some(if r2 > 58. {
+            EDGE
+        } else if x + y > 6. {
+            0x8499ac
+        } else if dimple < 0.75 {
+            0xaabed0
+        } else if x + y > 1. {
+            0xd1e3ee
+        } else {
+            0xfffef6
+        })
+    });
+}
+
+// The pin marks the center of the commanded circle. Each round hits inside it,
+// with staggered arrival and a small first bounce along the line of flight.
+fn volley(c: &mut Canvas, center: Pt, radius: f32, t: f32, z: f32, alpha: f32) {
+    let pole = (center.0, center.1 - 43. * z);
+    streak(c, center, pole, CREAM, 250. * alpha);
+    let scarlet = c.player_color(6);
+    for row in 0..=(12. * z) as i32 {
+        let f = row as f32 / (12. * z);
+        let a = (pole.0, pole.1 + row as f32);
+        let width = (1. - (2. * f - 1.).abs()) * 24. * z;
+        streak(c, a, (a.0 + width, a.1), scarlet, 255. * alpha);
+    }
+    for i in 0..16 {
+        let (sn, cs) = (2.4 * i as f32).sin_cos();
+        let r = radius * 0.85 * ((i + 1) as f32 / 16.).sqrt();
+        let target = (center.0 + cs * r, center.1 + sn * r * 0.515);
+        let u = (t - (i * 7 % 16) as f32 * 0.024) / 0.34;
+        if !(0.0..=1.8).contains(&u) {
+            continue;
+        }
+        let height = if u < 1. {
+            135. * (1. - u * u)
+        } else {
+            16. * ((u - 1.) * PI / 0.8).sin()
+        };
+        let at = (target.0 + (u - 1.) * 37. * z, target.1 - height * z);
+        if u < 1. {
+            streak(
+                c,
+                (at.0 - 4. * z, at.1 - 25. * u * z),
+                at,
+                PAPER,
+                150. * alpha,
+            );
+        } else if u < 1.24 {
+            flare(c, target, 9. * z, HONEY, alpha);
+        }
+        golf_ball(c, at, 0.66 * z, u * 13., alpha * ((1.8 - u) * 3.).min(1.));
+    }
+}
+
 pub(super) fn siege(c: &mut Canvas, shot: &Strike, head: Pt, t: f32, z: f32) -> bool {
     let scale = z.max(0.78);
     let angle = t * TAU * 1.25;
@@ -243,6 +308,7 @@ pub(super) fn siege(c: &mut Canvas, shot: &Strike, head: Pt, t: f32, z: f32) -> 
             });
         }
         2 => paint(c, head, scale, angle, 1., cookie),
+        6 => golf_ball(c, head, scale, angle * 2., 1.),
         4 | 5 => paint(c, head, scale, angle, 1., |x, y| {
             stone(x, y, shot.player == 5)
         }),
@@ -313,6 +379,9 @@ pub(super) fn cast(c: &mut Canvas, owner: usize, center: Pt, radius: f32, t: f32
     let alpha = (t * 10.).min(1.) * ((1. - t) * 2.5).clamp(0., 1.);
     if alpha <= 0. {
         return;
+    }
+    if owner == 6 {
+        return volley(c, center, radius, t, z, alpha);
     }
     if owner == 2 {
         // Pride ribbons follow the back half of Bear Blitz, behind the action.

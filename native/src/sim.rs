@@ -74,7 +74,19 @@ pub enum Kind {
 use self::Kind::*;
 use crate::deeds::Event;
 
-const NEUTRAL: usize = 6;
+// Clan IDs remain stable across menus, research, deeds and the battlefield.
+// Davis occupies Heron's seat when selected, keeping the same six spawn sites.
+const CLANS: usize = crate::paths::PATHS.len();
+pub(crate) const NEUTRAL: usize = CLANS;
+const SEATS: usize = 6;
+const DAVIS: usize = 6;
+fn seat(p: usize) -> usize {
+    if p == DAVIS {
+        0
+    } else {
+        p
+    }
+}
 const HZ: f32 = 10.;
 const GROUPS: usize = 20;
 const BOUNDS: f32 = 80.;
@@ -200,16 +212,16 @@ const FX_TICKS: u32 = 15;
 
 pub struct Game {
     pub(crate) strikes: std::collections::VecDeque<Strike>,
-    pub(crate) casts: [Option<PowerCast>; 6],
-    pub spell_fx: [Option<SpellCast>; 6],
+    pub(crate) casts: [Option<PowerCast>; CLANS],
+    pub spell_fx: [Option<SpellCast>; CLANS],
     pub tick: u32,
     pub players: Vec<Player>,
     pub entities: Vec<Entity>,
     pub winner: Option<usize>,
     pub victory: Option<Kind>,
     pub objectives: bool,
-    relic_ticks: [u32; 6],
-    monument_ticks: [u32; 6],
+    relic_ticks: [u32; CLANS],
+    monument_ticks: [u32; CLANS],
     pub tuning: [u16; 8],
     // Rows follow Kind::Worker through Kind::Trader. Columns are movement,
     // attack damage, health, attack interval, and paid training duration.
@@ -423,8 +435,10 @@ fn scale(n: u32, pct: u16, unit: u16) -> u32 {
 
 impl Game {
     pub fn new(human: usize, mode: usize) -> Self {
-        let human = human.min(5);
-        let players = (0..6)
+        let human = if human < CLANS { human } else { 0 };
+        let benched = if human == DAVIS { 0 } else { DAVIS };
+        let rival = (seat(human) + SEATS / 2) % SEATS;
+        let players = (0..CLANS)
             .map(|p| Player {
                 food: 160,
                 wood: 210,
@@ -440,10 +454,10 @@ impl Game {
                 deeds: 0,
                 cooldown: 0,
                 book: Book::default(),
-                dead: mode == 3 && p != human && p != (human + 3) % 6,
+                dead: p == benched || (mode == 3 && p != human && p != rival),
                 team: match mode {
-                    1 => p / 3,
-                    2 => p / 2,
+                    1 => seat(p) / 3,
+                    2 => seat(p) / 2,
                     _ => p,
                 },
                 relics: 0,
@@ -455,16 +469,16 @@ impl Game {
             .collect();
         let mut game = Self {
             strikes: std::collections::VecDeque::with_capacity(64),
-            casts: [None; 6],
-            spell_fx: [None; 6],
+            casts: [None; CLANS],
+            spell_fx: [None; CLANS],
             tick: 0,
             players,
             entities: Vec::with_capacity(1024),
             winner: None,
             victory: None,
             objectives: false,
-            relic_ticks: [0; 6],
-            monument_ticks: [0; 6],
+            relic_ticks: [0; CLANS],
+            monument_ticks: [0; CLANS],
             tuning: [100; 8],
             units: [[100; 5]; 8],
             human,
@@ -472,7 +486,7 @@ impl Game {
             buildings: Vec::new(),
             barriers: frontier::Barriers::new(),
         };
-        let starts = [
+        let starts: [(f32, f32); SEATS] = [
             (12.5, 12.5),
             (39.5, 12.5),
             (67.5, 12.5),
@@ -480,7 +494,12 @@ impl Game {
             (39.5, 67.5),
             (12.5, 67.5),
         ];
-        for (p, (x, y)) in starts.into_iter().enumerate() {
+        for (slot, (x, y)) in starts.into_iter().enumerate() {
+            let p = if slot == 0 && human == DAVIS {
+                DAVIS
+            } else {
+                slot
+            };
             if game.players[p].dead {
                 continue;
             }
@@ -633,7 +652,11 @@ impl Game {
         if values == self.tuning && units == self.units {
             return;
         }
-        for e in self.entities.iter_mut().filter(|e| e.hp > 0 && e.p < 6) {
+        for e in self
+            .entities
+            .iter_mut()
+            .filter(|e| e.hp > 0 && e.p < NEUTRAL)
+        {
             if e.kind.unit() {
                 let row = e.kind as usize;
                 let hp = scale(
@@ -672,14 +695,18 @@ impl Game {
     }
     fn owned(&self, p: usize, n: usize) -> bool {
         self.winner.is_none()
-            && !self.players[p].dead
+            && self.players.get(p).is_some_and(|owner| !owner.dead)
             && self
                 .entities
                 .get(n)
                 .is_some_and(|e| e.hp > 0 && !e.sheltered && e.p == p)
     }
     fn enemy(&self, p: usize, e: &Entity) -> bool {
-        e.p < 6 && e.hp > 0 && !e.sheltered && self.players[e.p].team != self.players[p].team
+        p < CLANS
+            && e.p < NEUTRAL
+            && e.hp > 0
+            && !e.sheltered
+            && self.players[e.p].team != self.players[p].team
     }
     fn alive(&self, id: u32) -> bool {
         self.entities
@@ -869,7 +896,7 @@ impl Game {
                 *cast = None;
             }
         }
-        for p in 0..6 {
+        for p in 0..CLANS {
             if self.players[p].dead {
                 continue;
             }
@@ -886,7 +913,7 @@ impl Game {
             bucket.clear()
         }
         for (n, e) in self.entities.iter().enumerate() {
-            if e.p < 6 && e.hp > 0 && !e.sheltered {
+            if e.p < NEUTRAL && e.hp > 0 && !e.sheltered {
                 self.grid[grid_coord(e.x) + GROUPS * grid_coord(e.y)].push(n);
             }
         }
@@ -895,7 +922,7 @@ impl Game {
             if e.shield > 0 && e.shield_until < self.tick {
                 e.shield = 0;
             }
-            if e.hp <= 0 || e.p == NEUTRAL || e.sheltered {
+            if e.hp <= 0 || e.p >= NEUTRAL || e.sheltered {
                 continue;
             }
             e.moving = false;
@@ -933,7 +960,7 @@ impl Game {
     }
     fn check_win(&mut self) {
         let mut winner = None;
-        for p in 0..6 {
+        for p in 0..CLANS {
             if self.players[p].dead {
                 continue;
             }

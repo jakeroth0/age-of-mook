@@ -1,18 +1,24 @@
 AGE OF MOOK
-Windows skirmish preview 0.4.7  |  64-bit Windows 10 and 11
+Windows skirmish preview 0.4.8  |  64-bit Windows 10 and 11
 
 Extract the folder and open Age-of-Mook.exe. This is an unsigned preview.
 The game runs locally and has no installer or extra runtime to download.
 Choose a clan, choose the match type, then press Enter to begin.
 You control one seat. Bots take the other seats, including your allies.
 For a match with friends on your home network, use the separate
-Age-of-Mook-0.4.7-LAN.zip edition. The host needs Node.js 24.
+Age-of-Mook-0.4.8-LAN.zip edition. The host needs Node.js 24.
+
+MOOK DAVIS
+
+Choose from seven clans in matches of up to six players. Davis starts
+in scarlet. Collect MREs and Medals, use the extra reach of Iron Archers
+and aim Fore! at a group of enemies. His Long Drive fires golf balls.
 
 CLAN ARCHITECTURE
 
 Your clan determines the shape of the buildings and the materials in
 your walls and gates. Your chosen army color appears on the banners.
-Look for the eagle, fish, bear paw, musical notes, lens or golden arch
+Look for the eagle, fish, bear paw, musical notes, lens, arch or crossed irons
 on the Town Center. See CLANS.md for each clan’s skyline.
 
 BUILDING ON THE MAP
@@ -52,12 +58,13 @@ while the book is open. Scores reset for every match.
 
 ARMY COLORS
 
-Pick a clan or press 1 through 6, then click a color or press C to cycle.
+Pick a clan or press 1 through 7, then click a color or press C to cycle.
 Default restores each clan's color. Choosing a different clan also resets
 your choice. If you take a bot's color, it takes your clan's default.
 
 Mook Heron   Lime green       Burd     Navy blue      Mooch   Orange
 Salmon       Teal             Husky    Pink           Josh    Purple
+Davis        Scarlet
 
 Look for your flags, banners, shields, capes and equipment. A color change
 does not affect your team, clan abilities or unit stats.

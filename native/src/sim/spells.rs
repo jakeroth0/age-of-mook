@@ -125,7 +125,7 @@ impl Game {
             .iter()
             .enumerate()
             .filter_map(|(i, e)| {
-                if e.p >= 6
+                if e.p >= NEUTRAL
                     || e.hp <= 0
                     || e.sheltered
                     || (self.players[e.p].team == self.players[p].team) != friendly

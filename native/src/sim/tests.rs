@@ -20,7 +20,7 @@ fn bank(g: &mut Game, p: usize) {
 
 #[test]
 fn initial_towns_and_passive_gathering() {
-    for p in 0..6 {
+    for p in 0..CLANS {
         let mut g = Game::new(p, 0);
         let s = &g.players[p];
         assert_eq!(
@@ -41,9 +41,120 @@ fn initial_towns_and_passive_gathering() {
             .order(&[first(&g, p, Scout) as u32], f32::NAN, 20., None, false)
             .is_err());
         assert!(g
-            .train(first(&g, (p + 1) % 6, Keep) as u32, Worker)
+            .train(first(&g, (p + 1) % SEATS, Keep) as u32, Worker)
             .is_err());
     }
+}
+
+#[test]
+fn seven_clans_share_six_spawns_and_keep_team_sizes() {
+    for human in 0..CLANS {
+        for (mode, size) in [1, 3, 2, 1].into_iter().enumerate() {
+            let g = Game::new(human, mode);
+            let live: Vec<_> = g.players.iter().filter(|q| !q.dead).collect();
+            assert_eq!(live.len(), if mode == 3 { 2 } else { SEATS });
+            assert_eq!(
+                g.entities.iter().filter(|e| e.kind == Keep).count(),
+                live.len()
+            );
+            assert_eq!(g.human, human);
+            assert!(!g.players[human].dead);
+            assert_eq!(g.players[DAVIS].dead, human != DAVIS);
+            for (p, owner) in g.players.iter().enumerate() {
+                if owner.dead {
+                    assert!(g.entities.iter().all(|e| e.p != p));
+                    continue;
+                }
+                assert_eq!(g.entities[owner.keep].p, p);
+                assert_eq!(live.iter().filter(|q| q.team == owner.team).count(), size);
+            }
+            if human == DAVIS {
+                assert!(g.players[0].dead && !g.players[3].dead);
+                assert_eq!(
+                    g.entities[g.players[DAVIS].keep].x,
+                    if mode == 3 { 14.5 } else { 12.5 }
+                );
+            }
+        }
+    }
+    let mut g = Game::new(usize::MAX, 0);
+    assert_eq!(g.human, 0);
+    for id in [NEUTRAL, usize::MAX] {
+        assert!(g.power_for(id, 10., 10.).is_err());
+        assert!(g.order_for(id, &[0], 10., 10., None, false).is_err());
+        assert!(!g.point_in_sight(id, 10., 10.));
+    }
+}
+
+#[test]
+fn davis_archer_opens_at_extended_range_but_crossbow_does_not() {
+    let mut g = Game::new(DAVIS, 3);
+    let archer = g.spawn(DAVIS, Archer, 40., 40.);
+    let crossbow = g.spawn_specialist(DAVIS, Variant::Crossbow, 40., 40.);
+    let victim = g.spawn(3, Rider, 46.5, 40.);
+    let hp = g.entities[victim].hp;
+    assert!(g.point_in_sight(DAVIS, 46.5, 40.));
+    g.order(
+        &[archer as u32, crossbow as u32],
+        46.5,
+        40.,
+        Some(victim as u32),
+        false,
+    )
+    .unwrap();
+    g.combat(crossbow);
+    assert_eq!(g.entities[victim].hp, hp);
+    g.combat(archer);
+    assert!(g.entities[victim].hp < hp);
+    assert_eq!(g.players[DAVIS].deeds, 0);
+}
+
+#[test]
+fn fore_volley_respects_radius_allies_neutrals_and_worker_scaling() {
+    let mut g = Game::new(DAVIS, 1);
+    let edge = g.spawn(3, Rider, 45.5, 40.);
+    let worker = g.spawn(4, Worker, 43., 40.);
+    let outside = g.spawn(3, Rider, 45.51, 40.);
+    let ally = g.spawn(1, Spear, 42., 40.);
+    let own = g.spawn(DAVIS, Archer, 41., 40.);
+    let tree = g.spawn(NEUTRAL, Wood, 41., 41.);
+    g.power(40., 40.).unwrap();
+    assert_eq!(g.casts[DAVIS].unwrap().radius, 5.5);
+    assert_eq!(g.players[DAVIS].cooldown, 480);
+    assert!(g.power(40., 40.).is_err());
+    for (id, loss) in [
+        (edge, 43),
+        (worker, 24),
+        (outside, 0),
+        (ally, 0),
+        (own, 0),
+        (tree, 0),
+    ] {
+        let e = &g.entities[id];
+        assert_eq!(e.max_hp - e.hp, loss);
+        assert_eq!(e.stun, 0);
+    }
+    assert_eq!(g.players[DAVIS].deeds, 2);
+    g.step();
+    assert_eq!(g.players[DAVIS].cooldown, 479);
+}
+
+#[test]
+fn davis_can_win_by_objectives_and_lose_by_elimination() {
+    let mut g = Game::new(DAVIS, 0);
+    g.objectives = true;
+    g.players[DAVIS].relics = 3;
+    g.relic_ticks[DAVIS] = HOLD_TICKS - 2;
+    g.step();
+    assert_eq!(g.countdowns(), [(DAVIS, Relic, 1)]);
+    g.step();
+    assert_eq!(g.winner, Some(DAVIS));
+
+    let mut g = Game::new(DAVIS, 3);
+    g.hurt(g.players[DAVIS].keep, i32::MAX);
+    g.step();
+    assert_eq!(g.winner, Some(3));
+    assert!(g.players[DAVIS].dead);
 }
 #[test]
 fn burd_oil_pays_only_after_five_full_seconds_in_age_two() {
@@ -306,12 +417,15 @@ fn counters_across_every_available_clan_pair() {
             if weak == Siege && age == 1 {
                 continue;
             }
-            for p in 0..6 {
-                for q in 0..6 {
+            for p in 0..CLANS {
+                for q in 0..CLANS {
                     if p == q {
                         continue;
                     }
-                    let mut g = Game::new(p, 0);
+                    if (p == DAVIS && q == 0) || (q == DAVIS && p == 0) {
+                        continue;
+                    }
+                    let mut g = Game::new(if q == DAVIS { q } else { p }, 0);
                     g.players[p].age = age;
                     g.players[q].age = age;
                     let a = g.spawn(p, strong, 30., 37.);
@@ -718,7 +832,7 @@ fn full_match_bots_can_afford_new_technologies() {
 #[test]
 fn each_age_branch_unlocks_only_its_own_research() {
     use crate::paths::RESEARCH;
-    let mut coverage = [[[false; 2]; 3]; 6];
+    let mut coverage = [[[false; 2]; 3]; CLANS];
     for (i, tech) in RESEARCH.iter().enumerate() {
         let Some((p, side)) = tech.path else {
             continue;
@@ -745,7 +859,7 @@ fn each_age_branch_unlocks_only_its_own_research() {
         assert!(g.can_research(n, i).is_err());
         coverage[p][age_index][side] = true;
     }
-    assert_eq!(coverage, [[[true; 2]; 3]; 6]);
+    assert_eq!(coverage, [[[true; 2]; 3]; CLANS]);
 }
 
 #[test]
@@ -851,7 +965,7 @@ fn allied_pathing_detours_through_a_gate_and_enemy_workers_wait() {
 
 #[test]
 fn specialists_validate_costs_training_tuning_and_cancellation() {
-    for p in 0..6 {
+    for p in 0..CLANS {
         for v in [Variant::Guard, Variant::Crossbow, Variant::Ram] {
             let mut g = Game::new(p, 3);
             bank(&mut g, p);
@@ -1313,8 +1427,25 @@ mod deeds {
     }
 
     #[test]
+    fn davis_deeds_require_training_a_volley_hit_and_a_long_drive() {
+        let mut g = match_for(DAVIS);
+        let range = g.spawn(DAVIS, Range, 20., 20.);
+        g.train(range as u32, Archer).unwrap();
+        assert_eq!(g.players[DAVIS].deeds, 0);
+        for _ in 0..Archer.ticks() {
+            g.produce(range);
+        }
+        assert_eq!(g.players[DAVIS].deeds, 1);
+        power(&mut g, Spear);
+        assert_eq!(g.players[DAVIS].deeds, 3);
+        g.players[DAVIS].age = 2;
+        attack(&mut g, Siege, House);
+        assert_eq!(g.players[DAVIS].deeds, 7);
+    }
+
+    #[test]
     fn casting_on_your_starting_party_and_hitting_with_another_clans_weapon_do_not_count() {
-        for p in 0..6 {
+        for p in 0..CLANS {
             let mut g = match_for(p);
             let home = &g.entities[first(&g, p, Keep)];
             g.power(home.x, home.y).unwrap();

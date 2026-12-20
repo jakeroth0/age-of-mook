@@ -510,7 +510,7 @@ mod tests {
     #[test]
     fn preview_and_live_trees_expose_matching_path_technologies() {
         let mut app = App::new();
-        for clan in 0..6 {
+        for clan in 0..NAMES.len() {
             app.me = clan;
             for preview in [true, false] {
                 app.back = if preview { Page::Home } else { Page::Play };

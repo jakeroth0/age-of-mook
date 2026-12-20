@@ -22,7 +22,8 @@ const ready=()=>import('./battle.js')
 const character={
   mooks:'Bagels, code and Star Trek', burd:'Writes code. Casts lines.',
   mooch:'Bears fan and snack thief',salmon:'Plain chips and midnight piano',
-  husky:'Trail photos and spell decks',josh:'Tony runs the job site'
+  husky:'Trail photos and spell decks',josh:'Tony runs the job site',
+  davis:'ROTC at dawn. Golf by noon.'
 }
 function header(lobby=false){
   return '<header class="nav"><div class="wordmark" role="img" aria-label="Age of Mook"><img src="/favicon.svg" width="47" height="50" alt=""/>Age <em>of</em> <span>Mook</span></div>'+

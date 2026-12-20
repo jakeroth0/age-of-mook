@@ -38,6 +38,12 @@ Source of truth for the design team, reconstructed from Jake's original three me
 - Tony runs the job site. Use tiny scouts and a quick pack, survey marks, black and gold trim on purple, two school streamers, gardens, a workshop laptop and coconut hoofbeats. The Crag Titan is our original moving mountain and seismic siege piece. Quakehorn is a separate giant creature. Its swept horns, overlapping weathered scales, fire breath and surveyor’s divider combine Josh’s love of monster films and civil engineering. Tony is still in charge.
 - Purple, Man Cakes and Castar.
 
+## Davis · Mook Davis
+
+- An Army and ROTC guy and an excellent golfer. MREs are his food.
+- Fort Fairway doubles as an officers’ academy and a golf club. Carry the joke through the range cards, the drill field, the practice green and a siege crew that hits a very long drive.
+- His default color is scarlet. Keep the olive mantle, brass chevrons and crossed clubs when team colors change. Medals are his gold.
+
 ## Portrait continuity
 
 Use the approved roster order everywhere. Paint each leader with a steady gaze and a closed, unsmiling mouth across the lobby, roster, portraits and match HUD. These are likeness cues for our painted medieval characters. Keep the source photos, other people and social media details out of shipped assets.
@@ -50,6 +56,7 @@ Use the approved roster order everywhere. Paint each leader with a steady gaze a
 | Salmon | Dark wavy hair, glasses, fine mustache, teal archer |
 | Husky | Short sandy hair, mustache, pink cloak and spell cards |
 | Josh | Swept dark hair, strong brows, short stubble, purple builder’s apron |
+| Davis | Short swept brown hair, square jaw, trimmed stubble, olive mantle, golf iron over one shoulder |
 
 ## Preserve the distinction between inspiration and implementation
 

@@ -1,7 +1,7 @@
 // Small ornaments for completed buildings, painted at the same local origin
 // as drawSprite. The central standard sits below the keep's roof and flag.
 const ink='#211d27', brass='#ffc953', pale='#fff2c3', walnut='#48291e'
-const cloth={mooks:'#114b50',burd:'#174576',mooch:'#651e45',salmon:'#562666',husky:'#302d57',josh:'#121119'}
+const cloth={mooks:'#114b50',burd:'#174576',mooch:'#651e45',salmon:'#562666',husky:'#302d57',josh:'#121119',davis:'#2b3b26'}
 const rainbow=['#f65e54','#f79232','#ffe15d','#48c26e','#4185df','#a45ada']
 const cache=new Map()
 
@@ -71,6 +71,14 @@ function crest(c,clan){
       line(c,ink,.42,x,2,x,6.5)
       if(i!==3){c.fillStyle=ink;c.fillRect(x-.64,1.6,1.28,3)}
     }
+  }else if(clan==='davis'){
+    // Ivory irons in saltire beneath the cadets' brass chevron.
+    line(c,brass,1.7,-4,-5,0,-7,4,-5)
+    for(const s of [-1,1]){
+      line(c,pale,1.45,-6.6*s,-6,4.6*s,4.6)
+      shape(c,'#fffbdf',null,3.8*s,4.8,6.7*s,1.7,7.8*s,3.8,6.9*s,5.6,4.5*s,5.6)
+    }
+    oval(c,0,5.4,1.9,1.9,'#fffbe7')
   }else if(clan==='josh'){
     // A golden stone arch with a spiral rising inside the doorway.
     c.beginPath();c.moveTo(-6.3,5.1);c.lineTo(-6.3,-.8)
@@ -125,6 +133,20 @@ function garden(c) {
     line(c,'#cadf6d',.85,x,y-.7,x+1.45,y-3.6)
     if(y>=-1)oval(c,x-1,y-1.3,1.75,1.65,'#ff5940','#713722')
   }
+}
+
+function rationCrate(c) {
+  oval(c,0,4,12.5,3.9,'#281a136b')
+  shape(c,'#474d31',walnut,-11,-6,2,-9,10,-6,10,3,-3,7,-11,3)
+  shape(c,'#a3a05c',null,-11,-6,2,-9,10,-6,-3,-2)
+  shape(c,'#656e40',null,-3,-2,10,-6,10,3,-3,7)
+  for(const x of [-9,-4]){
+    line(c,'#373320',1.8,x,-5+(x+9)*.5,x,3.5+(x+9)*.5)
+    line(c,'#b99447',1,x,-5+(x+9)*.5,x+12,-8+(x+9)*.5)
+  }
+  line(c,'#2d3325',1,-3,.4,10,-3.6)
+  for(const x of [-1,8])line(c,'#c6a45d',1.4,x,-2-(x+1)*.31,x,6-(x+1)*.31)
+  shape(c,'#f2d79a',null,3.5,-.5,4.3,1,6,.3,4.8,2,5.3,3.6,3.5,3.1,1.7,4.7,2.2,2.8,1,1.8,2.7,1.5)
 }
 
 function laptop(c) {
@@ -255,6 +277,20 @@ function millYard(c,clan){
     oval(c,5.5,2,5.2,5.2,'#123664',ink)
     oval(c,6.6,3,2.9,2.7,'#387aab')
     glint(c,3.9,-.5,3.5)
+  }else if(clan==='davis'){
+    // An elevated practice green in the mill yard, with a pin and a near miss.
+    oval(c,0,2,15,6.5,'#46532a',walnut)
+    oval(c,0,1,14,6,'#7e9b40','#acc262')
+    oval(c,-1,0,11.5,4.4,'#92b653')
+    oval(c,-4,0,3.3,1.65,ink,'#dcda89')
+    line(c,ink,2.6,-4,0,-4,-14)
+    line(c,pale,1.35,-4,0,-4,-14)
+    shape(c,'#ad2132',walnut,-3.9,-14,10,-10,-3.9,-6)
+    shape(c,'#f24d40',null,-3,-13,7,-10,-3,-9)
+    oval(c,-4,-14.6,1.45,1.45,brass,walnut)
+    oval(c,5.5,4,3.5,1.2,'#27311a73')
+    oval(c,5,1.7,2.8,2.8,'#bfcdd2',walnut)
+    oval(c,4.4,.9,2.1,1.95,'#fffce8')
   }else{
     // A muddy little surveyor has just crossed the chalked property line.
     shape(c,'#bc772d',ink,-13,-8,7,-12,13,6,-7,11)
@@ -351,6 +387,10 @@ export function drawStandard(c,e,color,time=0){
       c.translate(42,49)
       pumpjack(c,t,color)
     }
+    c.restore()
+  }else if(clan==='davis'&&e.type==='house'){
+    c.save();c.translate(16,5)
+    paint(c,'ration',rationCrate,clan)
     c.restore()
   }else if(clan==='josh'&&(e.type==='house'||e.type==='workshop')){
     c.save()

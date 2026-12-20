@@ -41,6 +41,11 @@ export const PATHS={
     2:pair(['Survey Lodge','stone',14],['Glen Bowyers','archer',2]),
     3:pair(['Hill Bastion','tower',6],['Terrace Fields','food',22]),
     4:pair(['Vale Fortress','tower',10],['Ranger Guild','speed',30])
+  },
+  davis:{
+    2:pair(['Drill Field','speed',16],['Mess Hall','food',16]),
+    3:pair(['Yardage Book','archer',3],['Bunker School','plates',2]),
+    4:pair(['Driving Range','siege',13],['Parade Ground','melee',5])
   }
 }
 function tech(name,building,age,food,wood,gold,time,effect,value,requires){
@@ -104,6 +109,11 @@ const legacies={
     ['Deep footings','mine','tower',3], ['Long shafts','range','archer',2],
     ['Stone dressing','mine','stone',16], ['Glen harvest','mill','food',16],
     ['Keep engines','workshop','tower',6], ['Hidden volleys','range','archer',3]
+  ],
+  davis:[
+    ['Close order','barracks','spear',2], ['Field rations','mill','food',10],
+    ['Wind reading','range','archer',2], ['Sand traps','mine','stone',16],
+    ['Club fitting','workshop','siege',8], ['Color guard','barracks','armor',2]
   ]
 }
 for(const [faction,entries] of Object.entries(legacies)){

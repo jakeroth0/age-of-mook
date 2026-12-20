@@ -5,7 +5,7 @@ pub struct Choice { pub name: &'static str, pub desc: &'static str, pub effect: 
 #[derive(Clone, Copy, Debug)]
 pub struct Tech { pub name: &'static str, pub desc: &'static str, pub effect: &'static str, pub value: i32, pub building: Kind, pub age: u8, pub cost: [i32; 3], pub ticks: u32, pub requires: Option<usize>, pub path: Option<(usize,usize)> }
 #[rustfmt::skip]
-pub const PATHS: [[[Choice; 2]; 3]; 6] = [
+pub const PATHS: [[[Choice; 2]; 3]; 7] = [
     [
         [Choice { name: "Drill Academy", desc: "16% faster training and research", effect: "speed", value: 16 }, Choice { name: "Bagel Guild", desc: "+16 food every 10s", effect: "food", value: 16 }],
         [Choice { name: "Brass Foundry", desc: "+8 siege damage", effect: "siege", value: 8 }, Choice { name: "Boardwalk Mint", desc: "+16 gold every 10s", effect: "gold", value: 16 }],
@@ -36,9 +36,14 @@ pub const PATHS: [[[Choice; 2]; 3]; 6] = [
         [Choice { name: "Hill Bastion", desc: "+6 defense damage", effect: "tower", value: 6 }, Choice { name: "Terrace Fields", desc: "+22 food every 10s", effect: "food", value: 22 }],
         [Choice { name: "Vale Fortress", desc: "+10 defense damage", effect: "tower", value: 10 }, Choice { name: "Ranger Guild", desc: "30% faster training and research", effect: "speed", value: 30 }],
     ],
+    [
+        [Choice { name: "Drill Field", desc: "16% faster training and research", effect: "speed", value: 16 }, Choice { name: "Mess Hall", desc: "+16 food every 10s", effect: "food", value: 16 }],
+        [Choice { name: "Yardage Book", desc: "+3 archer damage", effect: "archer", value: 3 }, Choice { name: "Bunker School", desc: "+2 ranged armor", effect: "plates", value: 2 }],
+        [Choice { name: "Driving Range", desc: "+13 siege damage", effect: "siege", value: 13 }, Choice { name: "Parade Ground", desc: "+5 melee damage", effect: "melee", value: 5 }],
+    ],
 ];
 #[rustfmt::skip]
-pub const RESEARCH: [Tech; 58] = [
+pub const RESEARCH: [Tech; 64] = [
     Tech { name: "Veteran spears", desc: "+2 spearman damage", effect: "spear", value: 2, building: Kind::Barracks, age: 2, cost: [80, 0, 40], ticks: 135, requires: None, path: None },
     Tech { name: "Veteran bows", desc: "+2 archer damage", effect: "archer", value: 2, building: Kind::Range, age: 2, cost: [0, 80, 40], ticks: 135, requires: None, path: None },
     Tech { name: "Veteran riders", desc: "+3 rider damage", effect: "rider", value: 3, building: Kind::Stable, age: 2, cost: [90, 0, 50], ticks: 150, requires: None, path: None },
@@ -97,4 +102,10 @@ pub const RESEARCH: [Tech; 58] = [
     Tech { name: "Glen harvest", desc: "+16 food every 10s", effect: "food", value: 16, building: Kind::Mill, age: 3, cost: [110, 0, 110], ticks: 165, requires: None, path: Some((5, 1)) },
     Tech { name: "Keep engines", desc: "+6 defense damage", effect: "tower", value: 6, building: Kind::Workshop, age: 4, cost: [160, 0, 160], ticks: 220, requires: None, path: Some((5, 0)) },
     Tech { name: "Hidden volleys", desc: "+3 archer damage", effect: "archer", value: 3, building: Kind::Range, age: 4, cost: [160, 0, 160], ticks: 220, requires: None, path: Some((5, 1)) },
+    Tech { name: "Close order", desc: "+2 spearman damage", effect: "spear", value: 2, building: Kind::Barracks, age: 2, cost: [65, 0, 65], ticks: 110, requires: None, path: Some((6, 0)) },
+    Tech { name: "Field rations", desc: "+10 food every 10s", effect: "food", value: 10, building: Kind::Mill, age: 2, cost: [65, 0, 65], ticks: 110, requires: None, path: Some((6, 1)) },
+    Tech { name: "Wind reading", desc: "+2 archer damage", effect: "archer", value: 2, building: Kind::Range, age: 3, cost: [110, 0, 110], ticks: 165, requires: None, path: Some((6, 0)) },
+    Tech { name: "Sand traps", desc: "+16 stone every 10s", effect: "stone", value: 16, building: Kind::Mine, age: 3, cost: [110, 0, 110], ticks: 165, requires: None, path: Some((6, 1)) },
+    Tech { name: "Club fitting", desc: "+8 siege damage", effect: "siege", value: 8, building: Kind::Workshop, age: 4, cost: [160, 0, 160], ticks: 220, requires: None, path: Some((6, 0)) },
+    Tech { name: "Color guard", desc: "+2 melee armor", effect: "armor", value: 2, building: Kind::Barracks, age: 4, cost: [160, 0, 160], ticks: 220, requires: None, path: Some((6, 1)) },
 ];

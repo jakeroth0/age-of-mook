@@ -680,6 +680,9 @@ impl App {
                 );
             }
             munitions::cast(c, owner, point(center), radius, t, z);
+            if owner == 6 {
+                continue; // Fore! has individual impacts instead.
+            }
             // Distinct particles for each clan, distributed on the same
             // isometric circle as the real power area.
             for i in 0..28 {
@@ -764,9 +767,12 @@ mod tests {
                 .copied()
                 .collect::<Vec<_>>()
         };
-        for (kind, players) in [(Archer, [0, 1, 2, 3, 4]), (Siege, [0, 1, 2, 4, 5])] {
+        for (kind, players) in [
+            (Archer, &[0, 1, 2, 3, 4][..]),
+            (Siege, &[0, 1, 2, 4, 5, 6][..]),
+        ] {
             let mut frames = std::collections::HashSet::new();
-            for p in players {
+            for &p in players {
                 let frame = render(sample(kind, p));
                 assert!(frame.iter().any(|&pixel| pixel != INK));
                 assert!(
@@ -821,7 +827,7 @@ mod tests {
     fn cast_motifs_animate_and_clip_at_zoom_limits() {
         let mut c = Canvas::new();
         for s in [0.62, 2.] {
-            for p in 0..6 {
+            for p in 0..NAMES.len() {
                 for at in [(-1., -1.), (W as f32, H as f32)] {
                     munitions::cast(&mut c, p, at, 150. * s, 0.32, s);
                 }

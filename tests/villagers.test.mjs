@@ -38,6 +38,24 @@ test('a cached worker keeps the clan face through all poses and player colors',(
         assert.notEqual(other.uniform,first.uniform,clan+' uniform lost dye on pose '+pose)
       }
     }
-    assert.equal(faces.size,6,'clans sharing one color must keep six faces on pose '+pose)
+    assert.equal(faces.size,Object.keys(ARMIES).length,'clans sharing one color must keep distinct faces on pose '+pose)
+  }
+})
+
+test('Davis field kit survives shared colors, walking and attack poses without leaking into the other armies',()=>{
+  function render(type,artPose,faction,color){
+    const c=createCanvas(180,156).getContext('2d')
+    c.translate(81,142);c.scale(3,3)
+    assert.ok(paintMuster(c,{type,artPose,faction},color,0,false,0))
+    return Buffer.from(c.getImageData(0,0,180,156).data)
+  }
+  for(const type of ['worker','scout','spear','archer','rider','siege','monk','trader']){
+    for(let pose=0;pose<5;pose++){
+      const plain=render(type,pose,'burd',ARMIES.davis)
+      const dressed=render(type,pose,'davis',ARMIES.davis)
+      assert.ok(!plain.equals(dressed),type+' missing kit in pose '+pose)
+      assert.ok(!render(type,pose,'davis',ARMIES.burd).equals(dressed),type+' lost player color')
+      assert.ok(render(type,pose,'burd',ARMIES.davis).equals(plain),type+' cache collision')
+    }
   }
 })

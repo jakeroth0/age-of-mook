@@ -1,4 +1,4 @@
-# Age of Mook · The six clans
+# Age of Mook · The seven clans
 
 Give a friend a different army color and turn off the sound. Can you still tell who is attacking? Look for the shape of the shot, the crest on the shield and the way the army fights.
 
@@ -12,10 +12,11 @@ These are the characters in the game. The names, jokes and play styles below com
 | Mook Salmon | The Bard | Teal #14B8A6 | Tortilla Chips | V-Bucks | Chip Chord |
 | Mook Husky | The Warden | Pink #F472B6 | Pizza Slices | GME | Camera Flash |
 | Mook Josh | The Builder | Purple #974BE3 | Man Cakes | Castar | Coconut Charge |
+| Mook Davis | The Captain | Scarlet #DC3545 | MREs | Medals | Fore! |
 
 **Mook Heron** is Carter’s bagel clan, called Mook for short. **Mooch** is the orange spaghetti clan. Keep them distinct. PL means Planet Labs, AXSM means Axsome Therapeutics and GME means GameStop. Man Cakes are protein pancakes.
 
-The names and icons change with the clan. All six economies use food, wood, gold and stone. A renewable farm costs 65 wood and supports one farmer. Look for a small blue can in a thin gold ring. Send a monk to carry it back to a monastery. Each banked Bud Light brings in passive gold under the owner’s label. Army colors can change independently of clan, team and bonuses. Dye the fabric, pennants and shields. Keep the clan emblem recognizable under every color. Each profile opens with the lobby line and the native shield design. In Windows, select one soldier or field to see its clan shield and trait. Select your Town Center to see the seven shelter slots instead.
+The names and icons change with the clan. All seven economies use food, wood, gold and stone. A renewable farm costs 65 wood and supports one farmer. Look for a small blue can in a thin gold ring. Send a monk to carry it back to a monastery. Each banked Bud Light brings in passive gold under the owner’s label. Army colors can change independently of clan, team and bonuses. Dye the fabric, pennants and shields. Keep the clan emblem recognizable under every color. Each profile opens with the lobby line and the native shield design. In Windows, select one soldier or field to see its clan shield and trait. Select your Town Center to see the seven shelter slots instead.
 
 ## Mook Heron
 
@@ -98,6 +99,15 @@ Select a finished **Workshop** in **Age III** or later. Press **3** on native Wi
 
 Look for the high shoulders, swept horns and overlapping dark scales. A gold surveyor’s divider marks its flank. The jaw flares before a jet of faultfire hits a target and splashes up to four nearby enemies for half damage. Its 5.5-tile reach and four-second reload leave openings for riders and crossbows. Screen it with Vale Guards. Keep your Crag Titans for long-range sieges and the Seismic survey deed.
 
+## Mook Davis
+
+**“ROTC at dawn. Golf by noon.”** · Two irons crossed above the captain’s chevrons.
+
+Davis gets the whole Army ROTC company onto the practice green before breakfast. Every Cadet carries MREs and a spare nine iron. By the time the Quartermaster has counted the Medals, Davis has already read the wind.
+
+- **Play.** Send a Range Scout ahead. With Range Cards, regular Iron Archers can reach an extra tile. Screen them with the Honor Guard, then send a Fairway Rider around the flank. Aim **Fore!** at a cluster of enemies for a 43-damage shower of golf balls. Follow up with a Long Drive from the Workshop. Your Chaplain can hunt down the relic while the other side looks for cover.
+- **Look and sound.** Follow the scarlet standards back to Fort Fairway. The brick academy has olive roofs, brass trim and a golden golf ball on the monument. Listen for the strike of a club.
+
 ## Clan deeds
 
 Press **L** during a match to see three optional deeds. Each time you earn one, the army has something to say. Complete them in any order. Every player keeps a separate record, even if two players pick the same clan. A new match clears the record. LAN battles keep running while you read.
@@ -110,6 +120,7 @@ Press **L** during a match to see three optional deeds. Each time you earn one, 
 | Salmon | Fire a Piano Bard shot | Reach Age II for Glasses On | Hit with a Chipking |
 | Husky | Flash a unit or defense | Strike a structure with a Crag Pike | Fire Rockfall |
 | Josh | Attack with Tony | Use Coconut Charge on a Tony Pack rider | Fire the Crag Titan |
+| Davis | Train an Iron Archer | Hit an enemy with Fore! | Fire a Long Drive |
 
 The jokes are only for fun. The deeds give no combat or resource bonuses. Use the regular unit for these feats. For example, a ram cannot earn a siege crew's deed.
 
@@ -145,6 +156,9 @@ Mooch can turn the stolen dinner into a business. Pantry Wing brings in 16 food 
 | Josh | II | Survey Lodge → Deep footings (Mining Camp) | Glen Bowyers → Long shafts (Archery Range) |
 | Josh | III | Hill Bastion → Stone dressing (Mining Camp) | Terrace Fields → Glen harvest (Mill) |
 | Josh | IV | Vale Fortress → Keep engines (Workshop) | Ranger Guild → Hidden volleys (Archery Range) |
+| Davis | II | Drill Field → Close order (Barracks) | Mess Hall → Field rations (Mill) |
+| Davis | III | Yardage Book → Wind reading (Archery Range) | Bunker School → Sand traps (Mining Camp) |
+| Davis | IV | Driving Range → Club fitting (Workshop) | Parade Ground → Color guard (Barracks) |
 
 ## Recognize a base by its skyline
 
@@ -158,6 +172,7 @@ Change your cloth color in the lobby and the stone, roof tiles and clan symbols 
 | Salmon | Chorus Hall | Green copper bell towers flank a gilded pipe organ. The cottages have a keyboard beneath the eaves. Find the lyres on the halls and the chip on the mill. |
 | Husky | Spellbound Peak | Enchanted crystals crown tiered cedar temples. Look for the amber lanterns, climbing tents, and lens on the mill beside the fields. |
 | Josh | Deep Vale | Stepped basalt buttresses, gold bridge trusses and little grass roofs mark the fortress district. The gardens belong to Tony, who also left tracks beside the mill. |
+| Davis | Fort Fairway | An officers’ academy in red brick and pale stone with olive roofs, crossed clubs and a trophy above the monument. |
 
 ## Look closely at the mills
 
@@ -171,10 +186,11 @@ Zoom in on a finished mill. Each crew leaves a clue in the yard beside the crops
 | Salmon | Piano keys beneath a triangular chip |
 | Husky | A coil of climbing rope with a lens catching the sunlight |
 | Josh | Tony’s pawprints crossing a surveyor’s chalk line beside the mill |
+| Davis | A practice green and flag at the edge of the drill field |
 
 ## Keeping the characters consistent
 
-Keep the first five portraits in roster order in `public/clans.webp`. Josh’s portrait comes from `public/tony.webp`. Keep the [lobby lines](../public/game/main.js) aligned with the [native shields and captions](../native/src/ui/heraldry.rs).
+Keep the first five portraits in roster order in `public/clans.webp`. Josh’s portrait comes from `public/tony.webp` and Davis’s from `public/davis.webp`. Keep the [lobby lines](../public/game/main.js) aligned with the [native shields and captions](../native/src/ui/heraldry.rs).
 
 Keep the [original character references](FRIENDS.md) private. The [clan deeds](../public/game/deeds.js) are shared with Rust through `node scripts/deeds.mjs`. The [roster](../public/game/lineups.js) defines the characters and unit names. The [simulation](../public/game/sim.js) defines their powers. The [standards](../public/game/standards.js), [projectiles](../public/game/munitions.js) and [sound cues](../public/game/clansound.js) describe the desktop edition’s presentation. Effects can differ on Windows. The [research paths](../public/game/paths.js) feed both editions. Run `node scripts/paths.mjs` after changing them.
 

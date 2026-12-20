@@ -132,7 +132,7 @@ test('each gathering rate scales independently with exact fractional banking and
 })
 
 test('all attack powers scale damage, stun, radius and cooldown without changing other clans',()=>{
-  for(const faction of ['mooks','burd','husky','salmon','mooch']){
+  for(const faction of ['mooks','burd','husky','salmon','mooch','davis']){
     const {p,find,tune,issue,advance}=game(faction)
     const enemy=find('scout',1),power=POWERS[faction],prefix='power.'+faction+'.'
     tune({[prefix+'cd']:50,[prefix+'radius']:200,[prefix+'damage']:50,[prefix+'stun']:200})

@@ -33,6 +33,9 @@ impl Entity {
 }
 impl Game {
     pub(crate) fn build_requirements(&self, p: usize, kind: Kind) -> Outcome {
+        if p >= CLANS || self.players[p].dead {
+            return Err("No active Town Center");
+        }
         let age = self.players[p].age;
         if age < kind.min_age() {
             return Err(match kind.min_age() {
@@ -577,6 +580,9 @@ impl Game {
         }
         if self.entities[i].kind == School {
             self.players[p].deeds |= Event::Graduate.mark(p);
+        }
+        if p == DAVIS && kind == Archer && variant.is_none() {
+            self.players[p].deeds |= Event::Practice.mark(p);
         }
         self.follow_rally(i, n);
     }

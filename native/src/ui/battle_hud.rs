@@ -123,7 +123,7 @@ impl App {
             };
             self.button(c, r, Power, &text, if wait == 0 { 2 } else { 0 });
             if wait > 0 {
-                let max = [520, 450, 550, 480, 500, 500][self.me];
+                let max = [520, 450, 550, 480, 500, 500, 480][self.me];
                 c.rect(
                     (
                         r.0 + 2,

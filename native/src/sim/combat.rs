@@ -150,7 +150,7 @@ impl Game {
     }
     pub(super) fn hurt(&mut self, i: usize, damage: i32) {
         let e = &mut self.entities[i];
-        if e.hp <= 0 || e.p >= 6 || damage <= 0 {
+        if e.hp <= 0 || e.p >= NEUTRAL || damage <= 0 {
             return;
         }
         let absorbed = if self.tick <= e.shield_until {
@@ -242,7 +242,7 @@ impl Game {
                 },
                 if p == 3 && age >= 2 {
                     7.
-                } else if p == 5 {
+                } else if p == 5 || (p == DAVIS && e.variant.is_none()) {
                     6.6
                 } else {
                     5.6
@@ -522,6 +522,7 @@ impl Game {
                 (4, Siege) => Some(Event::Peanut),
                 (5, Scout) => Some(Event::Tony),
                 (5, Siege) => Some(Event::Titan),
+                (DAVIS, Siege) => Some(Event::Drive),
                 _ => None,
             };
             if let Some(deed) = event {
@@ -570,7 +571,7 @@ impl Game {
         self.power_for(self.human, x, y)
     }
     pub(super) fn power_for(&mut self, p: usize, x: f32, y: f32) -> Outcome {
-        if self.winner.is_some() || self.players[p].dead {
+        if self.winner.is_some() || p >= CLANS || self.players[p].dead {
             return Err("No active Town Center");
         }
         if !valid(x, y) {
@@ -585,15 +586,24 @@ impl Game {
             }
             self.players[p].book.spend(5)?;
         }
-        let radius = [4.5, 5.5, 3.5, 5.5, 5., 6.][p];
+        // Fore! shares Chip Chord's balance, including worker protection.
+        let (radius, cooldown, effect_ticks, damage) = match p {
+            0 => (4.5, 520, 15, 46.),
+            1 => (5.5, 450, 30, 32.),
+            2 => (3.5, 550, 0, 72.),
+            3 | DAVIS => (5.5, 480, 0, 43.),
+            4 => (5., 500, 60, 0.),
+            5 => (6., 500, 80, 0.),
+            _ => return Err("Unknown clan"),
+        };
         self.casts[p] = Some(PowerCast {
             tick: self.tick,
             at: (x, y),
             radius,
         });
-        self.players[p].cooldown = [520, 450, 550, 480, 500, 500][p];
+        self.players[p].cooldown = cooldown;
         let strength = self.tuning[6] as f32 / 100.;
-        let duration = ([15, 30, 0, 0, 60, 80][p] * self.tuning[7] as u32 + 50) / 100;
+        let duration = (effect_ticks * self.tuning[7] as u32 + 50) / 100;
         for i in 0..self.entities.len() {
             let e = &self.entities[i];
             if e.hp <= 0 || e.sheltered || e.dist2(x, y) > radius * radius {
@@ -621,11 +631,11 @@ impl Game {
             if e.kind.unit() || matches!(e.kind, Tower | Castle | Keep) {
                 self.players[p].deeds |= Event::Flash.mark(p);
             }
+            if p == DAVIS {
+                self.players[p].deeds |= Event::Birdie.mark(p);
+            }
             let worker = if e.kind == Worker { 0.55 } else { 1. };
-            self.hurt(
-                i,
-                ([46., 32., 72., 43., 0.][p] * strength * worker).round() as i32,
-            );
+            self.hurt(i, (damage * strength * worker).round() as i32);
             let t = &mut self.entities[i];
             if t.kind.unit() {
                 // Camera Flash is strongest against static defenses. Keep a

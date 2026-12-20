@@ -5,10 +5,10 @@ import {fileURLToPath} from 'node:url'
 import {DEEDS} from '../public/game/deeds.js'
 import {createGame, command, tick, TYPES} from '../public/game/sim.js'
 
-test('the six Rust stories and 18 event positions use the LAN catalog',()=>{
+test('the seven Rust stories and 21 event positions use the LAN catalog',()=>{
   execFileSync(process.execPath,[fileURLToPath(new URL('../scripts/deeds.mjs',import.meta.url)),'--check'])
-  assert.equal(Object.keys(DEEDS).length,6)
-  assert.equal(new Set(Object.values(DEEDS).flatMap(book=>book.goals.map(g=>g.id))).size,18)
+  assert.equal(Object.keys(DEEDS).length,7)
+  assert.equal(new Set(Object.values(DEEDS).flatMap(book=>book.goals.map(g=>g.id))).size,21)
 })
 
 // Give both seats the same clan. Only the player who earned a deed may see it.
@@ -158,8 +158,23 @@ test('Josh earns Tony, Coconut Charge on a Tony Pack rider and a Crag Titan shot
   check('tony','coconut','titan')
 })
 
+test('Only the Iron Archer and Long Drive earn Davis training and artillery deeds',()=>{
+  const {check,train,hit,power}=match('davis')
+  train('age')
+  train('age3')
+  train('crossbow')
+  hit(train('ram'))
+  check()
+  train('archer')
+  check('practice')
+  power()
+  check('practice','birdie')
+  hit(train('siege'))
+  check('practice','birdie','drive')
+})
+
 test('an empty cast or Coconut Charge on only the starting party earns nothing',()=>{
-  for(const clan of ['mooks','burd','husky','josh']){
+  for(const clan of ['mooks','burd','husky','josh','davis']){
     const {check,issue}=match(clan)
     issue({kind:'power',x:14.5,y:14.5})
     check()

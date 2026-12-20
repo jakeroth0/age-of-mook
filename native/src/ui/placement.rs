@@ -229,7 +229,7 @@ impl App {
             return None;
         }
         let e = self.selected()?;
-        if e.p >= 6 || !self.visible(e) || !e.kind.structure() {
+        if e.p >= NEUTRAL || !self.visible(e) || !e.kind.structure() {
             return None;
         }
         let range = self.game.structure_range(e.p, e.kind);
@@ -784,7 +784,7 @@ mod tests {
         a.start();
         a.seen.fill(2);
         for e in &mut a.game.entities {
-            if e.p == 6 {
+            if e.p == NEUTRAL {
                 e.hp = 0;
             }
         }
@@ -883,7 +883,7 @@ mod tests {
     #[test]
     fn snapped_mine_checks_both_ends_before_payment() {
         let mut a = scenario(4);
-        let node = a.game.spawn(6, Gold, AT.0, AT.1) as u32;
+        let node = a.game.spawn(NEUTRAL, Gold, AT.0, AT.1) as u32;
         a.cursor = Some(Build(Mine));
         let site = a.inspect_site(Some(node)).unwrap();
         assert!(site.error.is_none());
@@ -914,11 +914,11 @@ mod tests {
         let plan = a.single_site(Mill, AT, None);
         assert_eq!(plan.costs, [("35 wood".into(), false)]);
         let farm = a.game.spawn(3, Farm, 37.5, 30.5) as u32;
-        let deer = a.game.spawn(6, Deer, 27.5, 30.5) as u32;
+        let deer = a.game.spawn(NEUTRAL, Deer, 27.5, 30.5) as u32;
         a.game.spawn(3, Farm, 30.5, 37.6);
         a.game.spawn(4, Farm, 32.5, 30.5);
-        a.game.spawn(6, Wood, 33.5, 32.5);
-        a.game.spawn(6, Food, 31.5, 34.5);
+        a.game.spawn(NEUTRAL, Wood, 33.5, 32.5);
+        a.game.spawn(NEUTRAL, Food, 31.5, 34.5);
         a.seen[tile(31.5, 34.5)] = 1;
         let targets = |a: &App| {
             a.camp_targets(&plan)

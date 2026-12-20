@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createGame, command, tick, vision, POWERS, statsFor } from '../public/game/sim.js'
 
 const clans=Object.keys(POWERS)
-assert.equal(clans.length,6)
+assert.equal(clans.length,7)
 const cell=e=>Math.floor(e.x)+80*Math.floor(e.y)
 
 // Use the two starting scouts as clean unit records, rebuilding each one's
@@ -43,7 +43,7 @@ function duel(side0,side1,age,gap){
 }
 
 function verifyCounter(counter,opponent,age,gap){
-  test('Age '+age+': '+counter+' defeats '+opponent+' across 36 clan pairs in both seat orders',()=>{
+  test('Age '+age+': '+counter+' defeats '+opponent+' across '+clans.length**2+' clan pairs in both seat orders',()=>{
     const failures=[]
     for(const a of clans)for(const b of clans){
       const left=[a,counter],right=[b,opponent]

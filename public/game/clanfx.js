@@ -1,7 +1,7 @@
 // Draw in local, projected world pixels. The world renderer supplies visibility,
 // origin and destination. Return false to keep the shared power animation.
 import {drawCombat} from './combatfx.js'
-import {note,card,glint,shape,oval,line} from './munitions.js'
+import {note,card,glint,shape,oval,line,drawPayload} from './munitions.js'
 const {PI,cos,sin}=Math
 const TAU=2*PI,ivory='#fff7d8',gold='#ffd365'
 const accents=new Set(['mooks','mooch','salmon','husky'])
@@ -16,11 +16,12 @@ export function drawClanEffect(c,fx,color,progress,dx=0,dy=0) {
     drawCombat(c,shot,progress*duration,dx,dy,fx.type==='rope'?25:14,true,true)
     return true
   }
-  const handled=fx.type==='josh'
+  const handled=fx.type==='josh'||fx.type==='davis'
   if(progress<0||progress>=1||(!handled&&!accents.has(fx.type)))return handled
   c.save()
   c.lineJoin='round';c.lineCap='round'
-  if(handled)coconutCharge(c,fx,color,progress)
+  if(fx.type==='davis')fore(c,fx,color,progress)
+  else if(handled)coconutCharge(c,fx,color,progress)
   else accent(c,fx,progress)
   c.restore()
   return handled
@@ -83,6 +84,47 @@ function accent(c,fx,p) {
       else note(c,i%2?ivory:'#ffb6ee')
       c.restore()
     }
+  }
+}
+
+// Eighteen drives. Every ball lands inside the marked radius, throws up
+// a small divot, then skips forward. Replay time alone determines the shot.
+function fore(c,fx,color,p) {
+  const r=(fx.radius||5.5)*46.66
+  c.globalAlpha*=Math.min(1,p*10,(1-p)*5)
+  oval(c,0,0,r,r*.515,'#ffdf7321',color,2.5)
+  oval(c,0,0,r*.985,r*.507,null,'#ffecae',1.25)
+  oval(c,0,0,9,4,'#241b14bc',ivory,1.3)
+  line(c,'#3e2a1c',3.8,0,0,0,-62)
+  line(c,ivory,1.8,-.5,0,-.5,-62)
+  const lift=3*sin(p*16)
+  shape(c,color,'#432918',0,-61,12,-60,29,-54+lift,11,-48,0,-46)
+  line(c,'#ffecad',1.3,1,-60,12,-59,27,-54+lift)
+  oval(c,0,-63,2.4,2.4,gold,'#543719')
+  for(let i=0;i<18;i++){
+    const t=(p-(i%6)*.092)*2
+    if(t<0||t>=1)continue
+    const a=i*2.4,d=r*(.15+.73*((i*.47)%1))
+    const x=d*cos(a),y=d*sin(a)*.515, fall=(.63-t)/.63, hop=(t-.63)/.37
+    const h=.68*r*(1-(1-fall)**2), dx=fall*r*.21
+    c.save();c.translate(x,y)
+    oval(c,0,1,8,3,'#2b1b1766')
+    if(fall>0){
+      line(c,'#fff7c83d',5,-dx,-h,-dx-9,-h-32)
+      line(c,'#fffff6d9',1.6,-dx,-h,-dx-7,-h-24)
+      c.translate(-dx,-h)
+    }else{
+      c.globalAlpha*=1-hop
+      oval(c,0,0,27*hop,14*hop,null,'#ffe4a8c9',2)
+      for(let j=0;j<6;j++){
+        const u=a+j*1.047, w=29*hop*cos(u),v=13*hop*sin(u)-54*hop*(1-hop)
+        line(c,j%2?'#937731':'#c7cf67',2,w,v,w+4*cos(u),v-3)
+      }
+      glint(c,0,-4,14*(1-hop))
+      c.translate(12*hop,-64*hop*(1-hop))
+    }
+    drawPayload(c,'golf',t)
+    c.restore()
   }
 }
 

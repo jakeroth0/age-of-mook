@@ -25,14 +25,14 @@ test('all 16 building types and four barriers retain distinct clan art with iden
   for(const type of [...kinds,'wall','palisade','gate','stonegate']){
     for(const clan of clans)assert.deepEqual(Object.keys(realmFrames[clan]),kinds)
     const set=new Set(clans.map(f=>digest(pixels(type,f,PALETTE[2]))))
-    assert.equal(set.size,6,type)
+    assert.equal(set.size,clans.length,type)
   }
 })
 test('switching sides restores the exact local colors, including in construction previews',()=>{
   for(const type of ['school','castle','monastery','keep','house','wall']){
     for(const progress of [.48,1]){
       const dyes=PALETTE.map(color=>pixels(type,'mooks',color,progress))
-      assert.equal(new Set(dyes.map(digest)).size,6,type)
+      assert.equal(new Set(dyes.map(digest)).size,PALETTE.length,type)
       assert.equal(digest(pixels(type,'mooks',PALETTE[0],progress)),digest(dyes[0]))
       for(let i=3;i<dyes[0].length;i+=4){
         if(dyes[0][i]!==dyes[3][i])assert.fail(type+' changed its outline')

@@ -2,10 +2,10 @@
 // skirmish palette so both editions use the same fallback for a claimed color.
 export const ARMIES=Object.freeze({
   mooks:'#a3e635', burd:'#183b78', mooch:'#f58224',
-  salmon:'#14b8a6', husky:'#f472b6', josh:'#974be3'
+  salmon:'#14b8a6', husky:'#f472b6', josh:'#974be3', davis:'#dc3545'
 })
 export const PALETTE=Object.freeze(Object.values(ARMIES))
-const labels=['Lime green','Navy blue','Orange','Teal','Pink','Purple']
+const labels=['Lime green','Navy blue','Orange','Teal','Pink','Purple','Scarlet']
 export const defaultColor=faction=>Object.hasOwn(ARMIES,faction)?ARMIES[faction]:ARMIES.mooks
 export const colorName=color=>labels[PALETTE.indexOf(color)]
 

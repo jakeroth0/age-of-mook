@@ -27,7 +27,7 @@ pub(super) struct Wear {
 }
 
 pub(super) fn harvestable(e: &Entity) -> bool {
-    e.p == 6 && matches!(e.kind, Wood | Gold | Stone)
+    e.p == NEUTRAL && matches!(e.kind, Wood | Gold | Stone)
 }
 
 fn distance2(a: (f32, f32), b: (f32, f32)) -> f32 {
@@ -69,7 +69,7 @@ impl Wear {
                 *memory
             } else if visibility == 2
                 && e.hp > 0
-                && e.p < 6
+                && e.p < NEUTRAL
                 && e.kind.structure()
                 && !matches!(e.kind, Farm | Gate | StoneGate)
             {
@@ -109,7 +109,7 @@ impl Wear {
         // ID order, so adding an outpost never redirects older approaches.
         let mut older: Vec<Site> = Vec::new();
         for &s in &self.sites {
-            if s.owner == 6 || s.kind.barrier() {
+            if s.owner == NEUTRAL || s.kind.barrier() {
                 continue;
             }
             let mut best = None;
@@ -163,7 +163,7 @@ impl App {
             if s.kind.barrier() {
                 continue;
             }
-            if s.owner < 6 {
+            if s.owner < NEUTRAL {
                 let level = s.stage as f32 / BUILT as f32;
                 self.worn_soil(
                     c,
@@ -179,7 +179,7 @@ impl App {
             }
         }
         for &s in &wear.sites {
-            if s.owner == 6 {
+            if s.owner == NEUTRAL {
                 self.tailings(c, s);
             }
         }
@@ -221,7 +221,7 @@ impl App {
                     continue;
                 }
                 let visibility = self.seen[tile(x, y)];
-                if visibility == 0 || visibility == 1 && s.owner < 6 {
+                if visibility == 0 || visibility == 1 && s.owner < NEUTRAL {
                     continue;
                 }
                 let center = if path {
@@ -383,7 +383,7 @@ mod tests {
         let mut app = plain();
         let mut c = Canvas::new();
         for (i, kind) in [Wood, Stone, Gold].into_iter().enumerate() {
-            app.game.spawn(6, kind, 38. + 2. * i as f32, 40.);
+            app.game.spawn(NEUTRAL, kind, 38. + 2. * i as f32, 40.);
         }
         app.clean_field(&mut c);
         app.seen.fill(1);

@@ -4,7 +4,7 @@ export const units=['spear','archer','rider','siege','scout','worker','monk','tr
 export const unitFields=type=>['hp','speed',...(['monk','trader'].includes(type)?[]:['damage','delay','range']),'time','cost']
 export const powers={
   mooks:['damage','stun'],burd:['damage','stun'],mooch:['damage'],
-  salmon:['damage'],husky:['stun'],josh:['heal','haste','duration']
+  salmon:['damage'],husky:['stun'],josh:['heal','haste','duration'],davis:['damage']
 }
 export const counters={spear:3,archer:2.25,rider:2.25,antiSiege:2.5,siege:3.5}
 export const minimums=Object.freeze(Object.fromEntries([

@@ -60,6 +60,16 @@ export const DEEDS={
       {id:'coconut',title:'A very small cavalry',task:'Catch one of your Tony Pack riders in Coconut Charge.',quote:"Two coconut shells, four tiny paws and a very serious quest."},
       {id:'titan',title:'Seismic survey',task:'Train a Crag Titan at the Workshop and fire a shot.',quote:"The hillside stood up. I'm revising the foundation plan."}
     ]
+  },
+  davis:{
+    title:'The dawn tee time',
+    bio:"Davis runs Army ROTC drills before sunrise. At noon he trades his field pack for a golf bag. His cadets still argue over which takes more nerve, a live exercise or a four-foot putt.",
+    age:'Train a Long Drive at the Workshop. Aim for a crowd.',
+    goals:[
+      {id:'practice',title:'First formation',task:'Train an Iron Archer at the Archery Range.',quote:"Count off in pairs. One holds the flag, one takes the shot."},
+      {id:'birdie',title:'Birdie',task:'Catch an enemy in a volley of Fore!',quote:"I did yell fore. Ask anyone on the other fairway."},
+      {id:'drive',title:'Longest drive',task:'Fire a shot with a Long Drive from the Workshop.',quote:"Three hundred yards, dead straight. Who put a wall there?"}
+    ]
   }
 }
 

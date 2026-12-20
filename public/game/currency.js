@@ -7,6 +7,7 @@ const currencies = {
   salmon: ['V-Bucks', 'V-Bucks', '#acdcff'],
   husky:  ['GME', 'GameStop', '#ff9f97'],
   josh:   ['Castar', 'Castar', '#ffda77'],
+  davis:  ['Medals', 'Medals', '#ffe0a0'],
   default:['Gold', 'Gold', '#ffda77']
 }
 const foods = {
@@ -16,6 +17,7 @@ const foods = {
   salmon: ['Tortilla Chips', '#ffcf65'],
   husky:  ['Pizza Slices', '#ffb966'],
   josh:   ['Man Cakes', '#ffc374'],
+  davis:  ['MREs', '#e9ca83'],
   default:['Food', '#ff998e']
 }
 const key = clan => typeof clan === 'string' && Object.hasOwn(currencies, clan) ? clan : 'default'
@@ -68,6 +70,13 @@ const stamps = {
     ['#ffc741','M7 20L12 12L14 15L18 8L25 20Z'],
     ['#fff9d7','M14 15L18 8L22 15L18 13L17 15L16 13Z'],
     ['#ad6418','M18 13L22 15L25 20H21Z']
+  ],
+  davis: [ // Parade ribbon and a five-pointed brass service star
+    ['#2a3823',disc(9.8)],
+    ['#ffefcd','M10 8H22V13L16 16L10 13Z'],
+    ['#c53239','M12 8H15V15L12 13.5ZM17 8H20V13.5L17 15Z'],
+    ['#ffce50','M16 11L18 15L22.7 15.5L19.2 18.6L20.2 23L16 20.8L11.8 23L12.8 18.6L9.3 15.5L14 15Z'],
+    [light,'M16 11V17L9.3 15.5L14 15ZM16 17L22.7 15.5L19.2 18.6Z']
   ],
   default:[[ink,'M16 7L23 15.5L16 24L9 15.5Z']]
 }
@@ -145,6 +154,16 @@ const dishes = {
     ['#e77918',ellipse(15.5,11.4,9,3.8)],
     ['#ffbc31','M10 7L18 4L23 7V10L15 13L10 10Z'],
     [light,'M10 7L18 4L23 7L15 10Z']
+  ],
+  davis: [ // Sealed field ration with stencilled lettering
+    [ink,'M3 1H29L28 6L30 25L29 31H3L2 25L4 6Z'],
+    ['#b78347','M5 3H27L26 7L28 25L27 29H5L4 25L6 7Z'],
+    ['#eac180','M6 7H26L27 24H5Z'],
+    [light,'M6 7H26L19 9H9L5 22Z'],
+    ['#374129','M5 10H27V21H5Z'],
+    [light,'M7.5 18.5V12.5L10 16L12.5 12.5V18.5M15 18.5V12.5H18.5V15.5H15L19 18.5M24.5 12.5H21.5V18.5H24.5M21.5 15.5H24',1.65],
+    ['#71502c','M6 5H26M6 26H26',1.6],
+    ['#fed594','M8 28H21M9 3H23',1.2]
   ]
 }
 dishes.default = dishes.mooks

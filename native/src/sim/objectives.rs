@@ -6,8 +6,8 @@ pub const HOLD_TICKS: u32 = 1200;
 
 impl Game {
     pub(super) fn tick_objectives(&mut self) {
-        let mut relics = [0; 6];
-        let mut monuments = [false; 6];
+        let mut relics = [0; CLANS];
+        let mut monuments = [false; CLANS];
         for p in &self.players {
             if !p.dead {
                 relics[p.team] += p.relics;
@@ -21,7 +21,7 @@ impl Game {
         }
         // Each team shares its relic tally. Monuments must survive separately,
         // even if a second teammate finishes a monument while one is burning.
-        for index in 0..6 {
+        for index in 0..CLANS {
             self.relic_ticks[index] = if relics[index] >= 3 {
                 self.relic_ticks[index] + 1
             } else {
@@ -56,7 +56,7 @@ impl Game {
             return vec![];
         }
         let mut out = vec![];
-        for team in 0..6 {
+        for team in 0..CLANS {
             let time = self.relic_ticks[team];
             if time > 0 {
                 out.push((team, Relic, HOLD_TICKS.saturating_sub(time)));

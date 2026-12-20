@@ -94,7 +94,7 @@ function bake(faction,type,color){
 }
 
 // Anchored to each painted chimney mouth. The atlas captures only the masonry.
-const forge={mooks:[-8,-83],burd:[19,-83],mooch:[23,-83],salmon:[23,-83],husky:[-11,-71],josh:[13,-83]}
+const forge={mooks:[-8,-83],burd:[19,-83],mooch:[23,-83],salmon:[23,-83],husky:[-11,-71],josh:[13,-83],davis:[18,-83]}
 export function drawRealm(c,e,color,time){
   if(!sheet || !Object.hasOwn(profile,e.type) || !Object.hasOwn(realmFrames,e.faction))return false
   const key=e.faction+':'+e.type+':'+color

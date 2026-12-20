@@ -17,7 +17,7 @@ const requiredAge=t=>TYPES[t].minAge||(['siege','monk','trader'].includes(t)?2:1
 const school={behemoth:'Workshop · Age III',guard:'Barracks · Age II',crossbow:'Archery Range · Age III',ram:'Workshop · Age II',worker:'Town Center',monk:'Monastery or TC · Age II',scout:'Town Center',spear:'Barracks',archer:'Archery Range',rider:'Stable',siege:'Workshop · Age II',trader:'Market · Age II'}
 const sampleShot={
   josh:{siege:'crag',behemoth:'faultfire'},mooks:{archer:'pulse'},burd:{archer:'round'},mooch:{siege:'cookie'},
-  salmon:{archer:'note'},husky:{spear:'rope',archer:'disc',siege:'boulder'}
+  salmon:{archer:'note'},husky:{spear:'rope',archer:'disc',siege:'boulder'},davis:{siege:'golf'}
 }
 export function cameo(el,type,faction,age=1,color=defaultColor(faction)){
   if(!el)return
@@ -32,6 +32,7 @@ export function cameo(el,type,faction,age=1,color=defaultColor(faction)){
 const detail=(n,v)=>'<div><small>'+n+'</small><b>'+v+'</b></div>'
 export function roster(f,close=hideModal,running=false,color=defaultColor(f),player=null,preview=null){
   const c=clans[f],power=POWERS[f]
+  const opponent=color===defaultColor('davis')?defaultColor('burd'):'#ed685c'
   const schoolUnits=f==='josh'?[...specialists,'behemoth']:specialists
   let unit=preview?.unit||c.featured,age=preview?.age||1
   const button=(t)=>'<button data-unit="'+t+'"><canvas width="180" height="138"></canvas><span></span><small>'+TYPES[t].name+'</small></button>'
@@ -60,7 +61,7 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f),pla
         ctx.save();ctx.translate(76,100);ctx.scale(s,s)
         drawSprite(ctx,e,color,dt,false,dt*10)
         ctx.save();ctx.translate(140,0)
-        drawSprite(ctx,{type:'spear',flip:true,id:5,hit:-100},'#ed685c',dt,false,20)
+        drawSprite(ctx,{type:'spear',flip:true,id:5,hit:-100},opponent,dt,false,20)
         ctx.restore()
         drawCombat(ctx,quakeShot,dt*10-e.hit,140,0,12,true,true)
         ctx.restore()
@@ -108,7 +109,7 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f),pla
       if(!powerCast){
         const target={p:1,type:shot==='rope'||unit==='ram'?'tower':unit==='crossbow'?'rider':'spear',id:5,flip:true,hit:-100,hp:100,maxHp:100,queue:[],progress:1}
         ctx.save();ctx.translate(212,y);ctx.scale(target.type==='tower'?1.1:1.78,target.type==='tower'?1.1:1.78)
-        drawSprite(ctx,target,'#ed685c',dt,false,20);ctx.restore()
+        drawSprite(ctx,target,opponent,dt,false,20);ctx.restore()
       }
       ctx.save();ctx.translate(x,y);ctx.scale(s,s)
       drawSprite(ctx,e,color,dt,!powerCast&&progress<.3&&melee,powerCast?20:progress<.25?10:Math.floor(progress*20)+1);ctx.restore()
@@ -158,6 +159,7 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f),pla
     else if(f==='josh'&&unit==='siege')clanSound('crag')
     else if(unit==='archer'&&f==='salmon')clanSound('note')
     else if(unit==='siege'&&f==='mooch')clanSound('cookie')
+    else if(unit==='siege'&&f==='davis')clanSound('golf')
     else if(unit==='rider'&&f==='burd')clanSound('charge')
     else sfx('tap')
     update()

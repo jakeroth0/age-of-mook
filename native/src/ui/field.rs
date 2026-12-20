@@ -176,7 +176,7 @@ impl App {
             return;
         }
         for e in &self.game.entities {
-            if e.p >= 6 || e.hp <= 0 || e.sheltered || self.game.players[e.p].team != team {
+            if e.p >= NEUTRAL || e.hp <= 0 || e.sheltered || self.game.players[e.p].team != team {
                 continue;
             }
             let r = e.sight_radius(self.game.players[e.p].age);
@@ -198,7 +198,7 @@ impl App {
             && !e.sheltered
             && (e.p == self.me
                 || self.seen[tile(e.x, e.y)] == 2
-                || e.p >= 6 && self.seen[tile(e.x, e.y)] == 1)
+                || e.p >= NEUTRAL && self.seen[tile(e.x, e.y)] == 1)
     }
     pub(super) fn world_position(&self, e: &Entity) -> (f32, f32) {
         if !troop(e.kind) {
@@ -373,7 +373,7 @@ impl App {
         for (_, _, id, at) in sprites {
             let (x, y) = (at.0.round() as i32, at.1.round() as i32);
             let e = &self.game.entities[id as usize];
-            let owned = e.p < 6;
+            let owned = e.p < NEUTRAL;
             let selected = !clean && self.selected.contains(&id);
             let team = if owned { c.player_color(e.p) } else { GOLD };
             let unit = troop(e.kind);
@@ -439,9 +439,9 @@ impl App {
             } else if e.kind == Relic {
                 970
             } else if e.kind == Deer && e.hunted {
-                1366
+                1377
             } else if e.kind == Deer && id % 3 == 0 {
-                1367
+                1378
             } else if e.kind == Wood {
                 910 + (id as usize % 12)
             } else if e.kind == Siege && e.p == 0 && self.game.players[0].age < 3 {
@@ -505,7 +505,8 @@ impl App {
                         (23., -83.),
                         (-11., -71.),
                         (13., -83.),
-                    ][e.p % 6];
+                        (18., -83.),
+                    ][e.p % NAMES.len()];
                     for n in 0..4 {
                         let t = ((self.game.tick % 80) as f32 + self.phase + n as f32 * 20.) % 80.
                             / 80.;
@@ -615,7 +616,7 @@ impl App {
                     Build(_) | Grimoire => {}
                     Spell(_, card) => self.spell_target(c, card),
                     Power => {
-                        let r = ([4.5, 5.5, 3.5, 5.5, 5., 6.][self.me] * 46.7 * z) as i32;
+                        let r = ([4.5, 5.5, 3.5, 5.5, 5., 6., 5.5][self.me] * 46.7 * z) as i32;
                         c.oval(self.pos.0, self.pos.1, r, r / 2, GOLD, 33, false);
                         c.oval(self.pos.0, self.pos.1, r, r / 2, GOLD, 204, true)
                     }
@@ -627,7 +628,7 @@ impl App {
             let e = &self.game.entities[id as usize];
             self.hint = format!(
                 "{}   /   {}   /   {}",
-                if e.p < 6 { NAMES[e.p] } else { "Wild" },
+                if e.p < NEUTRAL { NAMES[e.p] } else { "Wild" },
                 e.variant
                     .map_or(self.unit_label(e.p, e.kind), Variant::name),
                 if e.p == self.me && e.kind == Keep && e.hp < e.max_hp {
@@ -639,7 +640,7 @@ impl App {
                     )
                 } else if e.p == self.me && e.kind == Farm {
                     "Right-click with a villager to harvest".into()
-                } else if e.p < 6 {
+                } else if e.p < NEUTRAL {
                     format!("{} HP", e.hp)
                 } else if settlement::harvestable(e) && self.seen[tile(e.x, e.y)] < 2 {
                     "Last seen   /   Scout to check reserves".into()
@@ -688,12 +689,12 @@ impl App {
             }
             let (x, y) = map_point(e.x, e.y);
             if e.kind == Relic || e.carrying {
-                let owner = (e.p < 6).then(|| c.player_color(e.p));
+                let owner = (e.p < NEUTRAL).then(|| c.player_color(e.p));
                 relics.push((x.clamp(l + 5, l + w - 6), y.clamp(t + 5, t + h - 6), owner));
                 continue;
             }
             let r = if e.kind == Keep { 3 } else { 1 };
-            let col = if e.p < 6 {
+            let col = if e.p < NEUTRAL {
                 c.player_color(e.p)
             } else {
                 match e.kind {
@@ -707,7 +708,7 @@ impl App {
             };
             if e.kind == Keep {
                 c.border((x - 4, y - 4, 9, 9), PAPER)
-            } else if e.p < 6 {
+            } else if e.p < NEUTRAL {
                 // Contrast outline so navy is visible on dark terrain and
                 // lime stays distinct from nearby trees.
                 c.border(
@@ -732,7 +733,7 @@ impl App {
 }
 
 // Headless art check. Render from the actual native atlas on the battlefield
-// surface, at playable scale, so accents can be reviewed across all six clans.
+// surface, at playable scale, so accents can be reviewed across all clans.
 impl App {
     pub(crate) fn review_armies(&self, c: &mut Canvas) {
         c.set_swatches(self.swatches);
@@ -740,23 +741,26 @@ impl App {
         c.text(26, 46, "Age of Mook", 32, GOLD, 2);
         c.text(1060, 42, "CLAN COLORS", 17, SOFT, 1);
         for (p, name) in NAMES.iter().enumerate() {
-            let (x, y) = (24 + 415 * (p as i32 % 3), 72 + 318 * (p as i32 / 3));
+            let row = p / 4;
+            let columns = (NAMES.len() - 4 * row).min(4) as i32;
+            let x = (W - 312 * columns) / 2 + 6 + 312 * (p % 4) as i32;
+            let y = 72 + 318 * row as i32;
             let tint = c.player_color(p);
-            c.rect((x, y, 401, 303), PANEL);
+            c.rect((x, y, 300, 303), PANEL);
             c.rect((x + 17, y + 14, 20, 20), tint);
             c.border((x + 17, y + 14, 20, 20), PAPER);
-            c.text(x + 50, y + 33, name, 23, PAPER, 2);
+            c.text(x + 47, y + 32, name, 20, PAPER, 2);
             let label = COLOR_NAMES[self.swatches[p]];
             c.text(
-                x + 382 - Canvas::width(label, 16, 1),
+                x + 285 - Canvas::width(label, 15, 1),
                 y + 31,
                 label,
-                16,
+                15,
                 SOFT,
                 1,
             );
             for j in 48..303 {
-                for i in 0..401 {
+                for i in 0..300 {
                     let u = ((i + x) & 511) as usize;
                     let v = ((2 * j + y) & 511) as usize;
                     let base = self.terrain.tile[512 * v + u].rgb();
@@ -770,9 +774,11 @@ impl App {
                 (913, 353, 124, 1.07),
                 (912, 313, 136, 1.1),
             ] {
-                c.sprite(id, x + tx, y + ty, size, false, 256);
+                c.sprite(id, x + tx * 3 / 4, y + ty, size * 0.75, false, 256);
             }
-            let mut place = |k, dx, dy, z| c.sprite(sprite(p, k), x + dx, y + dy, z, false, 256);
+            let mut place = |k, dx, dy, z: f32| {
+                c.sprite(sprite(p, k), x + dx * 3 / 4, y + dy, z * 0.75, false, 256)
+            };
             place(Keep, 136, 195, 1.04);
             place(House, 293, 149, 1.12);
             place(Worker, 356, 195, 1.23);
@@ -782,7 +788,7 @@ impl App {
             place(Rider, 205, 275, 1.33);
             place(Monk, 280, 275, 1.33);
             place(Trader, 348, 275, 1.33);
-            c.border((x, y, 401, 303), BORDER);
+            c.border((x, y, 300, 303), BORDER);
         }
     }
 }
@@ -796,7 +802,7 @@ mod relic_tests {
         let mut app = App::new();
         app.game.entities.clear();
         app.cam = (40., 40.);
-        let id = app.game.spawn(6, Relic, 40., 40.) as u32;
+        let id = app.game.spawn(NEUTRAL, Relic, 40., 40.) as u32;
         for zoom in [0.62, 1., 2.] {
             app.zoom = zoom;
             let (x, y) = app.project(40., 40.);

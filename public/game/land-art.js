@@ -14,7 +14,8 @@ const masonry={
   mooch:['#d2a25e','#ffe19b','#cf8a24','#af763b'],
   salmon:['#c5b69e','#fff1c9','#277667','#80624a'],
   husky:['#817268','#bfb6a7','#393848','#883d26'],
-  josh:['#52545b','#b2945e','#2e3038','#554739']
+  josh:['#52545b','#b2945e','#2e3038','#554739'],
+  davis:['#a25739','#f8d5a6','#525331','#735439']
 }
 function paint(c,e,color,time){
   const {type:t}=e
@@ -161,6 +162,13 @@ function paint(c,e,color,time){
         for(let i=-14;i<=14;i+=7)poly('#208784',i-3,-26,i,-23,i+3,-26)
       }else if(e.faction==='josh'){
         for(const a of [-13,12])poly('#bea068',a-1,-28,a+1,-28,a+3,1,a-3,1)
+      }else if(e.faction==='davis'){
+        square(roof,-17,-25,34,3)
+        for(const x of [-11,11]){
+          square(trim,x-2.5,-29,5,29)
+          square('#955c3b',x+1,-27,1.5,27)
+          square(roof,x-3,-31,6,3)
+        }
       }else if(e.faction==='burd'){
         for(const a of [-10,10])square('#343138',a,-22,2,7)
       }else line('#a25327',1.8,-17,-24,17,-24)
@@ -174,6 +182,13 @@ function paint(c,e,color,time){
       for(const x of [-14,14]){
         square('#413420',x-3,-36,6,37);square(stone?brick:timber,x-2.5,-36,4,36)
         square('#f2d59d',x-2.5,-36,1,34);poly(roof,x-5,-36,x,-43,x+5,-36)
+      }
+    }
+    if(e.faction==='davis'){
+      // A pair of brass chevrons, like the captain’s sleeve.
+      for(const x of [-10,10])for(const y of [-10,-13]){
+        line('#edc771',1.3,x-2.5,y,x,y-1.8)
+        line('#edc771',1.3,x,y-1.8,x+2.5,y)
       }
     }
     c.restore()

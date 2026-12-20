@@ -1,7 +1,7 @@
 import {ARMIES} from './colors.js'
 import {TYPES} from './sim.js'
 
-// Clan titles and heraldry vary. All six armies share the same unit classes.
+// Clan titles and heraldry vary. All armies share the same unit classes.
 export const clans={
   mooks:{
     name:'Mook Heron',role:'The Engineer',icon:'Waves',trait:'Bagel Ovens',sigil:'Cpu',accent:ARMIES.mooks,
@@ -78,6 +78,23 @@ export const clans={
       archer:['Glen Ranger','A hooded marksman who can shoot from 6.6 tiles away.'],
       rider:['Tony Pack','The terrier’s cavalry moves 15% faster than other riders but has 18 fewer HP.'],
       siege:['Crag Titan','A reinforced carriage gives this siege engine 20 extra HP.']
+    }
+  },
+  davis:{
+    name:'Mook Davis',role:'The Captain',icon:'Flag',trait:'Range Cards',sigil:'Target',accent:ARMIES.davis,
+    bio:'Davis leads Army ROTC drills at dawn and sinks a long putt on the golf course by noon. His cadets pack MREs, a compass and a spare nine iron. On his range cards every hill has a yardage and every bunker has a flag.',
+    economy:'Gather MREs and Medals. Choose the Mess Hall in Age II to feed a larger formation.',
+    featured:'archer',highlight:'Range Cards give Iron Archers one extra tile of reach. Put Honor Guards in front to keep riders at bay.',
+    age:'Build a Workshop to train a Long Drive. Keep a Range Scout ahead to spot targets for Fore!',
+    units:{
+      worker:['Cadet','Packs MREs for the march and raises the camp.'],
+      scout:['Range Scout','Checks the wind and marks targets for the battery.'],
+      spear:['Honor Guard','Holds the line with a ceremonial pike.'],
+      archer:['Iron Archer','Uses a range card to hit targets up to 6.6 tiles away.'],
+      rider:['Fairway Rider','Sweeps the rough to catch isolated bowmen.'],
+      siege:['Long Drive','Launches a giant golf ball at the enemy line.'],
+      monk:['Chaplain','Leads the dawn service before the first tee time.'],
+      trader:['Quartermaster','Runs the supply route between camps.']
     }
   }
 }

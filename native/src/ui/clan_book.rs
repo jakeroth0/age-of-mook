@@ -228,7 +228,7 @@ mod tests {
     fn journal_is_local_and_rematches_clear_all_deeds() {
         let mut a = App::new();
         let mut c = Canvas::new();
-        for p in 0..6 {
+        for p in 0..NAMES.len() {
             a.key(49 + p);
             a.key(76);
             assert_eq!(a.page, Page::Journal);

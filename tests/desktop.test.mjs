@@ -99,7 +99,7 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
   assert.ok(files.get('README.txt').toString().includes('https://age-of-mook.dampgrass5.chatgpt.site'))
   assert.ok(!/<(?:img|link|script)\b[^>]*(?:src|href)="(?!data:)/.test(html))
   assert.ok(!html.includes('type="module"'))
-  for(const file of ['muster.webp','realms.webp','clans.webp','valley.webp','tony.webp','quake.webp','relic.webp','favicon.svg','fonts/Cinzel.woff2','game/macros.css']){
+  for(const file of ['muster.webp','realms.webp','clans.webp','valley.webp','tony.webp','davis.webp','quake.webp','relic.webp','favicon.svg','fonts/Cinzel.woff2','game/macros.css']){
     assert.ok(html.includes(files.get('public/'+file).toString('base64')),file)
   }
   const script=html.match(/<script>([\s\S]*?)<\/script>/)?.[1]
@@ -129,7 +129,7 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
   assert.ok(element('#setup-controls').innerHTML.includes('Start battle'))
   const palette=element('#army-picker').innerHTML
   assert.ok(palette.includes('Army color'))
-  assert.equal([...palette.matchAll(/class="army-swatch"/g)].length,6)
+  assert.equal([...palette.matchAll(/class="army-swatch"/g)].length,7)
   assert.match(palette,/data-color="#a3e635"[^>]+aria-pressed="true"/)
   assert.match(palette,/data-color="auto"[^>]+aria-pressed="true"/)
   assert.ok(element('#app').innerHTML.includes('Dev Mode'), 'Dev Mode missing from skirmish setup')

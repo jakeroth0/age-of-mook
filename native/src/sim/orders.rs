@@ -190,8 +190,11 @@ impl Game {
     }
 
     pub fn point_in_sight(&self, p: usize, x: f32, y: f32) -> bool {
+        if p >= CLANS || !valid(x, y) {
+            return false;
+        }
         self.entities.iter().any(|e| {
-            if e.p >= 6
+            if e.p >= NEUTRAL
                 || e.hp <= 0
                 || e.sheltered
                 || self.players[e.p].team != self.players[p].team

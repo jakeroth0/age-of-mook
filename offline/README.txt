@@ -1,4 +1,4 @@
-AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.7
+AGE OF MOOK   /   SEVEN CLANS, FOUR AGES   /   0.4.8
 
 START HERE
 
@@ -13,11 +13,17 @@ On Mac, Brave also works. Other setups use the default browser. This
 edition uses web technology. If the launcher cannot open, double-click
 Age-of-Mook.html directly in a modern browser. No sign-in is required.
 
+MOOK DAVIS
+
+Choose from seven clans in matches of up to six players. Davis starts
+in scarlet. Collect MREs and Medals, use the extra reach of Iron Archers
+and aim Fore! at a group of enemies. His Long Drive fires golf balls.
+
 CLAN ARCHITECTURE
 
 Your clan determines the shape of the buildings and the materials in
 your walls and gates. Your chosen army color appears on the banners.
-Look for the eagle, fish, bear paw, musical notes, lens or golden arch
+Look for the eagle, fish, bear paw, musical notes, lens, arch or crossed irons
 on the Town Center. See CLANS.md for each clan’s skyline.
 
 SKIRMISH   /   PLAY OFFLINE
@@ -65,8 +71,8 @@ ARMY COLORS
 
 Select a shield under Army color to change the accents on your troops
 and buildings. Auto starts with your clan's color. Mook Heron has lime
-green, Burd navy blue, Husky pink, Mooch orange, Salmon teal and Josh
-purple. Choosing a different clan resets your color to Auto.
+green, Burd navy blue, Husky pink, Mooch orange, Salmon teal, Josh purple
+and Davis scarlet. Choosing a different clan resets your color to Auto.
 
 In a LAN room, you can change your clan or color until the host starts.
 Manual picks take priority. Auto assigns an unused color if two players

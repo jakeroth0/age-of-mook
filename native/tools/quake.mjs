@@ -1,4 +1,4 @@
-// Bake Quakehorn's shared animation as AOM3 records at two pixels per map pixel.
+// Bake Quakehorn's shared animation as AOM4 records at two pixels per map pixel.
 // The runtime can recolor the cloth and enamel without affecting hot rock or brass.
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'

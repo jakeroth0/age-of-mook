@@ -5,7 +5,6 @@ use std::f32::consts::FRAC_1_SQRT_2;
 use std::io::{self, Write};
 
 const FRAMES: usize = 180;
-const NEUTRAL: usize = 6;
 const SHOTS: [&str; 16] = [
     "fields",
     "woods",
@@ -656,7 +655,7 @@ fn setup(app: &mut App, shot: &str) -> Site {
         _ => unreachable!(),
     }
     // Provide housing for pre-positioned troops, including the HUD's counter.
-    for p in 0..6 {
+    for p in 0..NAMES.len() {
         if let Some(keep) = g.entities.iter().find(|e| e.p == p && e.kind == Keep) {
             let town = Site(keep.x, keep.y);
             let count = g

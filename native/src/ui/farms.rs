@@ -228,7 +228,7 @@ mod tests {
         app.me = 4;
         app.start();
         for e in &mut app.game.entities {
-            if e.p == 6 {
+            if e.p == NEUTRAL {
                 e.hp = 0;
             }
         }

@@ -31,7 +31,8 @@ test('every clan has its own profile with the right interests, trait, power and 
     mooch: ['Chicago Bears', 'buttered noodles', 'parade'],
     salmon: ['piano', 'donkey', 'glasses', 'game night'],
     husky: ['camera', 'climbing rope', 'deck of spells', 'CDs'],
-    josh: ['Hokie', 'Cavalier', 'gaming laptop', 'terrier']
+    josh: ['Hokie', 'Cavalier', 'gaming laptop', 'terrier'],
+    davis: ['Army', 'ROTC', 'golf', 'MREs']
   }
   for (const [key, clan] of Object.entries(clans)) {
     const profile = profiles.get(clan.name)

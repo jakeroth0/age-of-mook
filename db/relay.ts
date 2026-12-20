@@ -5,7 +5,7 @@ import { PALETTE, colorName, resolveColors } from "../public/game/colors.js";
 import { RESEARCH } from "../public/game/paths.js";
 
 const botNames: Record<string, string> = {
-  mooks: "Heron", burd: "Burd", mooch: "Mooch", salmon: "Salmon", husky: "Husky", josh: "Josh",
+  mooks: "Heron", burd: "Burd", mooch: "Mooch", salmon: "Salmon", husky: "Husky", josh: "Josh", davis: "Davis",
 };
 const clans = Object.keys(botNames);
 const originalClans = ["mooks", "burd", "mooch", "salmon", "husky"];
@@ -104,7 +104,7 @@ function info(code: string, lobby: Lobby, pid: number, started: boolean) {
   const remaining = capacity(lobby) - players.length;
   const count = teams(lobby).length ? remaining : Math.min(lobby.bots, remaining);
   // Bot factions are part of the replay. Never substitute a newly introduced
-  // clan for a bot already playing in an older, five-clan room.
+  // clan for a bot already playing in an older room.
   const pool = lobby.pool ?? originalClans;
   const choices = pool.filter(c => !players.some(p => p.faction === c)).concat(pool.filter(c => players.some(p => p.faction === c)));
   for (let i = 0; i < count; i++) {
@@ -201,9 +201,13 @@ async function create(db: D1Database, token: string, data: Data) {
   const format = data.format === undefined ? "ffa" : data.format;
   if (typeof format !== "string" || !Object.hasOwn(formats, format)) throw new Issue("Choose a match type.");
   if(data.objectives !== undefined && typeof data.objectives !== "boolean")throw new Issue("Choose victory rules.");
+  // With more clans than seats, a fixed order would never field Davis as
+  // a bot. Rotate once at creation and keep this order across reconnects.
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
+  const offset = seed % clans.length;
+  const pool = clans.slice(offset).concat(clans.slice(0, offset));
   const lobby: Lobby = {
-    objectives: data.objectives === true, format: format as Format, members: [member(data, token)], bots: data.bots, pool: clans, map: data.map, difficulty: data.difficulty,
-    seed: crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff,
+    objectives: data.objectives === true, format: format as Format, members: [member(data, token)], bots: data.bots, pool, map: data.map, difficulty: data.difficulty, seed,
   };
   lobby.members[0].team = chooseSide(lobby, [], data.team);
   // Expired rooms are inaccessible immediately. Reclaim a small number

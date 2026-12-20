@@ -37,8 +37,10 @@ function setup(factions=['josh','josh']){
 }
 
 test('every clan chooses and stacks one of two paths in each of three advances',()=>{
-  for(const branch of [0,1]){
-    const {g,own,step,train}=setup(Object.keys(PATHS))
+  // Exercise every clan in two games within the six-seat limit.
+  const clans=Object.keys(PATHS)
+  for(const branch of [0,1])for(const seats of [clans.slice(0,4),clans.slice(4)]){
+    const {g,own,step,train}=setup(seats)
     for(const [type,age] of Object.entries(ageFor)){
       for(const p of g.players){
         const tc=own('keep',p.id)[0]

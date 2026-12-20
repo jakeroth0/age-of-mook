@@ -3,7 +3,7 @@ import {writeFileSync} from 'node:fs'
 import {PATHS,RESEARCH} from '../public/game/paths.js'
 const fields='pub name: &\'static str, pub desc: &\'static str, pub effect: &\'static str, pub value: i32'
 const fmt=t=>['name','desc','effect','value'].map(k=>k+': '+JSON.stringify(t[k])).join(', ')
-const factions=['mooks','burd','mooch','salmon','husky','josh']
+const factions=['mooks','burd','mooch','salmon','husky','josh','davis']
 const effects=factions.map(f=>Object.values(PATHS[f]).map(pair=>'        ['+pair.map(t=>'Choice { '+fmt(t)+' }').join(', ')+'],').join('\n'))
 const technologies=Object.values(RESEARCH).map(t=>{
   const name=t.building[0].toUpperCase()+t.building.slice(1)
@@ -18,7 +18,7 @@ pub struct Choice { ${fields} }
 #[derive(Clone, Copy, Debug)]
 pub struct Tech { ${fields}, pub building: Kind, pub age: u8, pub cost: [i32; 3], pub ticks: u32, pub requires: Option<usize>, pub path: Option<(usize,usize)> }
 #[rustfmt::skip]
-pub const PATHS: [[[Choice; 2]; 3]; 6] = [
+pub const PATHS: [[[Choice; 2]; 3]; ${factions.length}] = [
     [
 ${effects.join('\n    ],\n    [\n')}
     ],

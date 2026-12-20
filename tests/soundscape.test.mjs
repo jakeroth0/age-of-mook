@@ -190,7 +190,7 @@ test('a massed volley triggers one effect per weapon family, and hidden or muted
   await nextTurn()
   for(let i=0;i<1200;i++)state.impact('arrow')
   assert.equal(ctx.sources.length,3)
-  for(const effect of ['hit','stone','round','bagel','boulder','death'])state.impact(effect)
+  for(const effect of ['hit','golf','stone','round','bagel','boulder','death'])state.impact(effect)
   assert.equal(ctx.sources.length,6)
   for(const s of ctx.sources.slice(2))assert.ok(s.buffer.data.some(x=>Math.abs(x)>.02))
   ctx.currentTime++
@@ -203,7 +203,7 @@ test('a massed volley triggers one effect per weapon family, and hidden or muted
   assert.equal(ctx.sources.length,7)
 })
 
-test('the three magic schools and Quakehorn use distinct, bounded clips on the clan bus',async()=>{
+test('the three magic schools, Quakehorn and Davis use distinct, bounded clips on the clan bus',async()=>{
   const {playClanSound}=await import('../public/game/clansound.js')
   const ctx=context()
   ctx.createWaveShaper=()=>({connect(){}})
@@ -212,10 +212,12 @@ test('the three magic schools and Quakehorn use distinct, bounded clips on the c
     const data=new Float32Array(n)
     return {data,getChannelData:()=>data}
   }
-  for(const key of ['emberRune','groveRune','frostRune','faultfire','faultfire'])playClanSound(ctx,key)
+  for(const key of ['emberRune','groveRune','frostRune','faultfire','faultfire','davis','golf','golf'])playClanSound(ctx,key)
   const clips=ctx.sources.map(s=>s.buffer.data)
-  assert.equal(new Set(clips).size,4)
+  assert.equal(new Set(clips).size,6)
   assert.equal(clips[3],clips[4])
+  assert.equal(clips[6],clips[7])
+  assert.ok(clips[5].length>clips[6].length)
   for(const pcm of clips){
     assert.ok(pcm.every(v=>Math.abs(v)<.7))
     assert.ok(pcm.some(v=>Math.abs(v)>.03))

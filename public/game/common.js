@@ -13,11 +13,12 @@ export function save(k,v){try{localStorage.setItem('aom.'+k,v)}catch{}}
 export const factions=Object.keys(clans)
 export const maps={campus:'Drillfield',pond:'Duck Pond',woods:'Stadium Woods',valley:'Green Valley',river:'Split River',isles:'The Isles'}
 export const levels={easy:'Easy',standard:'Standard',hard:'Hard'}
-export const portrait=f=>(f==='josh'?'--art:url(/tony.webp);--crop:cover;--offset:50%':'--offset:'+(factions.indexOf(f)*25)+'%')+';--tone:'+clans[f].accent
+const portraits={josh:'/tony.webp',davis:'/davis.webp'}
+export const portrait=f=>(portraits[f]?'--art:url('+portraits[f]+');--crop:cover;--offset:50%':'--offset:'+(factions.indexOf(f)*25)+'%')+';--tone:'+clans[f].accent
 // The small badge zooms in on the face. The five-person strip is 800%
 // wide, so the left edge for each centered crop is 30 + 160 * column.
 export const badge=f=>{
-  const solo=f==='josh'
+  const solo=!!portraits[f]
   const center=solo?50:(30+160*factions.indexOf(f))/7
   return '<span class="badge" style="'+portrait(f)+';--face:'+(solo?160:800)+'%;--center:'+center+'%"></span>'
 }

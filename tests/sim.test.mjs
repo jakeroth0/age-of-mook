@@ -359,7 +359,7 @@ test('a catapult can break a keep from beyond arrow range and end the match',()=
 })
 
 test('clan powers are available from the start but cannot eliminate healthy workers in one cast',()=>{
-  const damage={mooks:46,burd:32,mooch:72,salmon:43,husky:0,josh:0}
+  const damage={mooks:46,burd:32,mooch:72,salmon:43,husky:0,josh:0,davis:43}
   for(const faction of Object.keys(POWERS)){
     const g=match('valley',2,{first:faction})
     const workers=g.entities.filter(e=>e.type==='worker'&&e.p===1)

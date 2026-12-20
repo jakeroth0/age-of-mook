@@ -11,8 +11,9 @@ pub const PAPER: u32 = 0xfff6df;
 pub const SOFT: u32 = 0xb2c3cb;
 pub const SEA: u32 = 0x80dfcd;
 pub const RED: u32 = 0xff9384;
-pub const DEFAULT_SWATCHES: [usize; 6] = [0, 1, 2, 3, 4, 5];
-const PATCH_SIZE: usize = 2 + 3 * DEFAULT_SWATCHES.len();
+pub const DEFAULT_SWATCHES: [usize; 7] = [0, 1, 2, 3, 4, 5, 6];
+const CLANS: usize = DEFAULT_SWATCHES.len();
+const PATCH_SIZE: usize = 2 + 3 * CLANS;
 const FONT: &[u8] = include_bytes!("../assets/fonts.bin");
 #[derive(Clone, Default)]
 pub struct Image {
@@ -161,8 +162,8 @@ pub struct Canvas {
     world: Vec<Option<Vec<Texel>>>,
     pub pixels: Vec<u32>,
     pub images: Vec<Image>,
-    pub palette: [u32; 6],
-    swatches: [usize; 6],
+    pub palette: [u32; CLANS],
+    swatches: [usize; CLANS],
 }
 #[inline]
 pub fn blend(dst: u32, src: u32, a: u32) -> u32 {
@@ -180,13 +181,13 @@ pub fn inside((x, y, w, h): Rect, (a, b): (i32, i32)) -> bool {
 }
 impl Canvas {
     pub fn new() -> Self {
-        let mut images = vec![Image::default(); 1490];
-        // See tools/assets.mjs for the AOM3 format. Neutral art has no patches.
+        let mut images = vec![Image::default(); 1400 + 15 * CLANS];
+        // See tools/assets.mjs for the AOM4 format. Neutral art has no patches.
         let mut raw = &include_bytes!(concat!(env!("OUT_DIR"), "/atlas.bin"))[..];
         assert_eq!(
             &raw[..4],
-            b"AOM3",
-            "Regenerate atlas with node native/tools/assets.mjs"
+            b"AOM4",
+            "Regenerate atlas with node native/tools/assets.mjs, farms.mjs and quake.mjs"
         );
         raw = &raw[4..];
         let palette = std::array::from_fn(|_| {
@@ -201,12 +202,13 @@ impl Canvas {
             let count = u16::from_le_bytes([raw[11], raw[12]]) as usize;
             let next = end + count * PATCH_SIZE;
             let id = n(0) as usize;
+            assert!(images[id].data.is_empty(), "duplicate sprite {id}");
             // The last four slots of each clan's landscape block contain
             // castle, blacksmith, university and monument at 1x density.
-            let civic = (1300..1366).contains(&id) && (id - 1300) % 11 >= 7;
+            let civic = (1300..1300 + 11 * CLANS).contains(&id) && (id - 1300) % 11 >= 7;
             let density = if (1000..1200).contains(&id) || civic {
                 1.0 // UI images and the largest land buildings
-            } else if id < 624 && (8..21).contains(&((id / 4) % 26)) {
+            } else if id < 4 * 26 * CLANS && (8..21).contains(&((id / 4) % 26)) {
                 1.25
             } else {
                 2.0
@@ -225,7 +227,11 @@ impl Canvas {
         }
         // Only the farm and specialist poses share a base silhouette. Leave
         // every clan's prebaked default art borrowed from the executable.
-        for p in 1..6 {
+        for p in 1..CLANS {
+            assert!(
+                images[1300 + p * 11].data.is_empty(),
+                "occupied farm slot for clan {p}"
+            );
             images[1300 + p * 11] = images[1300].for_owner(p);
             for pose in 0..15 {
                 images[1400 + p * 15 + pose] = images[1400 + pose].for_owner(p);
@@ -245,7 +251,7 @@ impl Canvas {
     }
     // Repaint only the two armies affected by a swap. There is no per-pixel
     // color math in the frame loop or allocation for default/neutral sprites.
-    pub fn set_swatches(&mut self, swatches: [usize; 6]) {
+    pub fn set_swatches(&mut self, swatches: [usize; CLANS]) {
         if self.swatches == swatches {
             return;
         }
@@ -547,7 +553,7 @@ mod tests {
             c.pixels.clone()
         };
         let original = render(&mut canvas);
-        canvas.set_swatches([1, 0, 2, 3, 4, 5]);
+        canvas.set_swatches([1, 0, 2, 3, 4, 5, 6]);
         let swapped = render(&mut canvas);
         for offset in [0, 400] {
             assert!((0..400).any(|y| {
@@ -637,8 +643,8 @@ mod tests {
     #[test]
     fn every_swatch_has_a_visible_area_on_every_pose_and_structure() {
         let mut c = Canvas::new();
-        for shift in 0..6 {
-            c.set_swatches(DEFAULT_SWATCHES.map(|i| (i + shift) % 6));
+        for shift in 0..CLANS {
+            c.set_swatches(DEFAULT_SWATCHES.map(|i| (i + shift) % CLANS));
             for (id, image) in c.images.iter().enumerate() {
                 if image.patches.is_empty() {
                     continue;
@@ -664,8 +670,8 @@ mod tests {
                 // Small figures need proportionally more color at game zoom.
                 let troop = id == 900
                     || id >= 1400
-                    || (1200..1250).contains(&id)
-                    || (id < 624 && (id / 4) % 26 < 8);
+                    || (1200..1200 + 8 * CLANS).contains(&id)
+                    || (id < 4 * 26 * CLANS && (id / 4) % 26 < 8);
                 let required = if troop {
                     24.max(solid * 3 / 100)
                 } else {
@@ -680,13 +686,49 @@ mod tests {
     }
 
     #[test]
-    fn matching_dyes_preserve_all_six_clans_architecture() {
+    fn roster_cards_currencies_and_landscape_slots_are_distinct() {
+        let c = Canvas::new();
+        for p in 0..CLANS {
+            for (base, w, h) in [
+                (1000, 320, 432),
+                (1060, 99, 135),
+                (1020, 40, 40),
+                (1030, 40, 40),
+                (940, 64, 64),
+            ] {
+                let image = &c.images[base + p];
+                assert_eq!((image.w, image.h), (w, h));
+                assert!(
+                    image.data.chunks_exact(4).any(|pixel| pixel[3] > 0),
+                    "empty sprite {}",
+                    base + p
+                );
+                for prior in 0..p {
+                    assert!(
+                        image.data != c.images[base + prior].data,
+                        "sprite {} duplicates {}",
+                        base + p,
+                        base + prior
+                    );
+                }
+            }
+        }
+        // The shared farm copy for Davis used to fall on the hunted deer ID.
+        assert_eq!(c.images[1366].owner, 6);
+        for id in [1377, 1378] {
+            assert_eq!(c.images[id].owner, 255);
+            assert!(!c.images[id].data.is_empty());
+        }
+    }
+
+    #[test]
+    fn matching_dyes_preserve_every_clans_architecture() {
         let mut c = Canvas::new();
-        c.set_swatches([0; 6]);
+        c.set_swatches([0; CLANS]);
         // Compare each building with the same building in every other clan.
         // Exclude Heron's exclusive military school (15) and the shared farm.
         let unique = |base: usize, stride: usize, density: f32| {
-            for clan in 0..6 {
+            for clan in 0..CLANS {
                 let id = base + clan * stride;
                 let image = &c.images[id];
                 assert_eq!(image.owner, clan);
@@ -714,10 +756,10 @@ mod tests {
         let mut c = Canvas::new();
         assert_eq!(
             c.palette,
-            [0xa3e635, 0x183b78, 0xf58224, 0x14b8a6, 0xf472b6, 0x974be3]
+            [0xa3e635, 0x183b78, 0xf58224, 0x14b8a6, 0xf472b6, 0x974be3, 0xdc3545]
         );
         let before = c.images.clone();
-        for p in 0..6 {
+        for p in 0..CLANS {
             for image in &before[1400 + 15 * p..1400 + 15 * (p + 1)] {
                 assert_eq!(image.owner, p);
                 assert!(!image.patches.is_empty());
@@ -742,8 +784,8 @@ mod tests {
             }
         }
         assert!(!before[900].patches.is_empty()); // Heron's early siege engine
-        for shift in 1..6 {
-            c.set_swatches(DEFAULT_SWATCHES.map(|i| (i + shift) % 6));
+        for shift in 1..CLANS {
+            c.set_swatches(DEFAULT_SWATCHES.map(|i| (i + shift) % CLANS));
             for (id, image) in c.images.iter().enumerate() {
                 let original = &before[id];
                 if original.patches.is_empty() {

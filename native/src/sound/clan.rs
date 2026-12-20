@@ -21,8 +21,8 @@ fn palette() -> &'static [Clip; COUNT] {
             gap: 0,
         });
         for cue in POWERS.into_iter().chain([
-            Charge, Pumpjack, Cookie, Glasses, Note, Tony, Titan, Faultfire, EmberRune, GroveRune,
-            FrostRune,
+            Drive, Charge, Pumpjack, Cookie, Glasses, Note, Tony, Titan, Faultfire, EmberRune,
+            GroveRune, FrostRune,
         ]) {
             let clip = &mut bank[cue as usize];
             if cue == Note {
@@ -36,7 +36,7 @@ fn palette() -> &'static [Clip; COUNT] {
             }
             clip.gap = match cue {
                 Tony => 24 * RATE / 10,
-                Cookie | Charge => 9 * RATE / 10,
+                Cookie | Charge | Drive => 9 * RATE / 10,
                 _ => clip.takes[0].len(),
             };
         }
@@ -213,6 +213,8 @@ fn render(cue: Cue) -> Vec<f32> {
         Chord => 1.58,
         Shutter => 0.91,
         Coconut => 1.24,
+        Fore => 1.46,
+        Drive => 0.55,
         Charge => 0.58,
         Pumpjack => 1.05,
         Cookie => 0.33,
@@ -328,6 +330,27 @@ fn render(cue: Cue) -> Vec<f32> {
             s.horn(0.465, 493.88, 0.124, 0.061);
             s.horn(0.653, 659.26, 0.485, 0.067);
             s.tone(0.865, 0.372, 0.026, 987.77, 987.77, 2.);
+        }
+        Fore | Drive => {
+            // A rushing downswing, a bright club strike, and the ball in flight.
+            s.burst(0., 0.15, 0.10, [440., 5400.], 0.112, 0.2);
+            s.burst(0.123, 0.049, 0.18, [6900., 1140.], 0.001, 3.2);
+            s.tone(0.125, 0.105, 0.12, 419., 173., 4.4);
+            s.tone(0.125, 0.21, 0.08, 2280., 2160., 3.8);
+            s.tone(0.156, 0.36, 0.036, 1480., 630., 2.1);
+            if cue == Fore {
+                // A three-note bugle call above the scattered landings.
+                for (t, hz, len) in [
+                    (0.24, 392., 0.17),
+                    (0.43, 523.25, 0.18),
+                    (0.64, 659.26, 0.64),
+                ] {
+                    s.horn(t, hz, len, 0.085);
+                }
+                for t in [0.52, 0.67, 0.75, 0.86, 1.01, 1.18] {
+                    s.burst(t, 0.075, 0.11, [970., 124.], 0.002, 3.);
+                }
+            }
         }
         Charge => {
             for at in [0., 0.081, 0.193, 0.252, 0.386] {
@@ -479,12 +502,12 @@ mod tests {
     }
 
     #[test]
-    fn six_distinct_power_cues_and_two_age_two_unlocks() {
+    fn seven_distinct_power_cues_and_two_age_two_unlocks() {
         let mut sound = local();
         sound.shared.music.store(false, Relaxed);
         let mut mix = Mixer::new();
         let mut clips = vec![];
-        for p in 0..6 {
+        for p in 0..POWERS.len() {
             sound.power(p);
             let mut clip = vec![0i16; RATE * 2];
             mix.render(&sound.shared, &mut clip);
@@ -587,6 +610,14 @@ mod tests {
         shot.charged = true;
         g.strikes.push_back(shot);
         sound.weapons_at(&g, 1, cam, 1.);
-        assert_eq!(sound.shared.signals.load(Relaxed), 1 << Charge as u8);
+        assert_eq!(sound.shared.signals.swap(0, Relaxed), 1 << Charge as u8);
+        g.tick += 1;
+        shot.tick = g.tick;
+        shot.player = 6;
+        shot.weapon = Kind::Siege;
+        shot.charged = false;
+        g.strikes.push_back(shot);
+        sound.weapons_at(&g, 6, cam, 1.);
+        assert_eq!(sound.shared.signals.load(Relaxed), 1 << Drive as u8);
     }
 }

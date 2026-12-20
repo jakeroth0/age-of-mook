@@ -8,7 +8,8 @@ const expected = {
   mooch:  ['AXSM', 'Axsome Therapeutics', 'Buttered Spaghetti'],
   salmon: ['V-Bucks', 'V-Bucks', 'Tortilla Chips'],
   husky:  ['GME', 'GameStop', 'Pizza Slices'],
-  josh:   ['Castar', 'Castar', 'Man Cakes']
+  josh:   ['Castar', 'Castar', 'Man Cakes'],
+  davis:  ['Medals', 'Medals', 'MREs']
 }
 test('every clan has distinct accessible resource artwork and fixed labels', () => {
   const art = new Set()
@@ -23,7 +24,7 @@ test('every clan has distinct accessible resource artwork and fixed labels', () 
       art.add(svg.slice(svg.indexOf('<path')))
     }
   }
-  assert.equal(art.size,12)
+  assert.equal(art.size,Object.keys(expected).length*2)
   for (const unknown of [undefined,'toString','__proto__','<script>']) {
     assert.equal(currencyIcon(unknown), currencyIcon('default'))
     assert.equal(foodIcon(unknown), foodIcon('default'))

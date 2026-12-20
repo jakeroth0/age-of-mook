@@ -4,7 +4,7 @@ const mixers = new WeakMap()
 const rate = 32000, tau = Math.PI * 2, sin = Math.sin
 const melody = [392,493.88,587.33,739.99,659.26,587.33,493.88,440]
 const length = { mooks:1.03, burd:1.35, mooch:1.47, salmon:1.58, husky:.91,
-  josh:1.24, tony:.45, crag:1.13, note:.42, glasses:.95, pumpjack:1.05, charge:.58, cookie:.33,
+  josh:1.24, davis:1.26, golf:.49, tony:.45, crag:1.13, note:.42, glasses:.95, pumpjack:1.05, charge:.58, cookie:.33,
   faultfire:1.52, emberRune:1.18, groveRune:1.18, frostRune:1.18 }
 
 function render(ctx, key, index) {
@@ -116,6 +116,27 @@ function render(ctx, key, index) {
       horn(.465,493.88,.124,.061)
       horn(.653,659.26,.485,.067)
       tone(.865,.372,.026,987.77)
+      break
+    case 'davis':
+    case 'golf':
+      // A rushing downswing, a steel face striking the ball, then its flight.
+      burst(0,.115,.15,420,2850,.65,.079)
+      burst(.081,.063,.23,4100,920,3.7)
+      tone(.082,.085,.124,325,132,4)
+      tone(.082,.198,.066,2310,2210,5)
+      tone(.083,.141,.028,3575,3160,5)
+      burst(.089,.385,.057,2850,490,1.7,.02)
+      if(key==='davis'){
+        // A cadet bugle signals the whole line to fire.
+        horn(.14,293.66,.179,.068)
+        horn(.324,440,.17,.066)
+        horn(.503,587.33,.675,.074)
+        for(let i=0;i<6;i++){
+          const at=.5+i*.11
+          burst(at,.095,.091,1680,260,2)
+          tone(at,.155,.073,225+45*sin(i),66,3)
+        }
+      }
       break
     case 'tony':
       // Bristly double yip with a fast pitch rise and a short breathy release.

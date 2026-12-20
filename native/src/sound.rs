@@ -16,6 +16,8 @@ enum Cue {
     Chord,
     Shutter,
     Coconut,
+    Fore,
+    Drive,
     Charge,
     Pumpjack,
     Cookie,
@@ -29,13 +31,14 @@ enum Cue {
     FrostRune,
 }
 
-const POWERS: [Cue; 6] = [
+const POWERS: [Cue; 7] = [
     Cue::Burp,
     Cue::Hook,
     Cue::Blitz,
     Cue::Chord,
     Cue::Shutter,
     Cue::Coconut,
+    Cue::Fore,
 ];
 
 pub struct Sound {
@@ -188,6 +191,7 @@ impl Sound {
                 (3, Kind::Archer) => Cue::Note,
                 (5, Kind::Scout | Kind::Rider) => Cue::Tony,
                 (5, Kind::Siege) => Cue::Titan,
+                (6, Kind::Siege) => Cue::Drive,
                 _ => continue,
             };
             issued |= 1 << cue as u8;

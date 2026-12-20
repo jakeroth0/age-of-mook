@@ -61,7 +61,7 @@ test('economies are isolated across matches and cosmetic resource names never af
   const g={tick:1,entities:pairs.map(([type])=>site(type))}
   const other={tick:1,entities:[]}
   const snapshot=structuredClone(g)
-  for(const faction of ['mooks','burd','mooch','salmon','husky','josh']){
+  for(const faction of ['mooks','burd','mooch','salmon','husky','josh','davis']){
     const p={id:0,faction}
     for(const [,type] of pairs){
       const resource=node(type)

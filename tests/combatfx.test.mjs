@@ -128,15 +128,15 @@ test('an endpoint in fog never reveals a shot path or the concealed position',()
   assert.ok(incoming.hit>0)
 })
 
-test('the six clans retain readable ammunition, and each melee class has a distinct stroke',()=>{
+test('the seven clans retain readable ammunition, and each melee class has a distinct stroke',()=>{
   const shots=new Set()
-  for(const type of ['bagel','cookie','stone','boulder','peanut','crag','note','disc','pulse','arrow','round']){
+  for(const type of ['bagel','cookie','stone','boulder','peanut','crag','golf','note','disc','pulse','arrow','round']){
     const eType=['note','disc','pulse','arrow','round'].includes(type)?'archer':'siege'
     const frame=render(2,{type,eType},true,true,true)
     assert.ok(frame.all>0,type)
     shots.add(frame.pixels().toString('base64'))
   }
-  assert.equal(shots.size,11)
+  assert.equal(shots.size,12)
   const melee=new Set()
   for(const eType of ['scout','rider','worker','spear']){
     const frame=render(.7,{type:'hit',eType,flight:.9,duration:5})
@@ -145,6 +145,26 @@ test('the six clans retain readable ammunition, and each melee class has a disti
   }
   assert.equal(melee.size,4)
   assert.ok(render(.75,{type:'rope',eType:'spear',flight:.9,duration:5}).all>0)
+})
+
+test('Fore! marks the tuned area in player colors and replays its volley deterministically',()=>{
+  const frame=(progress,radius=5.5,color='#dc3545')=>{
+    const c=createCanvas(600,400).getContext('2d')
+    c.translate(300,235)
+    drawEffect(c,Object.freeze({type:'davis',radius}),color,progress)
+    assert.equal(c.globalAlpha,1)
+    return {
+      edge:c.getImageData(555,235,1,1).data[3],
+      pixels:Buffer.from(c.getImageData(0,0,600,400).data)
+    }
+  }
+  const first=frame(.4)
+  assert.ok(first.edge>0)
+  assert.equal(frame(.4,3).edge,0)
+  assert.ok(first.pixels.equals(frame(.4).pixels))
+  assert.ok(!first.pixels.equals(frame(.4,5.5,'#183b78').pixels))
+  assert.ok(!first.pixels.equals(frame(.5).pixels))
+  assert.ok(!frame(1).pixels.some(Boolean))
 })
 
 test('relic and healing cues are temporary, independent of attacks and distinct',()=>{

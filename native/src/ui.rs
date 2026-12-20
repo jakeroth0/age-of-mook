@@ -1,6 +1,6 @@
 use crate::{
     draw::*,
-    sim::{age_cost, player_cost, stone_cost, wall_tiles, Entity, Game, Kind, Variant},
+    sim::{age_cost, player_cost, stone_cost, wall_tiles, Entity, Game, Kind, Variant, NEUTRAL},
     sound::Sound,
 };
 use Kind::*;
@@ -17,31 +17,42 @@ mod grimoire;
 mod heraldry;
 mod trails;
 const AGES: [&str; 4] = ["I", "II", "III", "IV"];
-const NAMES: [&str; 6] = ["Mook Heron", "Burd", "Mooch", "Salmon", "Husky", "Josh"];
-const COLOR_NAMES: [&str; 6] = [
+const NAMES: [&str; 7] = [
+    "Mook Heron",
+    "Burd",
+    "Mooch",
+    "Salmon",
+    "Husky",
+    "Josh",
+    "Davis",
+];
+const COLOR_NAMES: [&str; 7] = [
     "Lime green",
     "Navy blue",
     "Orange",
     "Teal",
     "Pink",
     "Purple",
+    "Scarlet",
 ];
-const FOODS: [&str; 6] = [
+const FOODS: [&str; 7] = [
     "Bagels",
     "Tuna Steaks",
     "Buttered Spaghetti",
     "Tortilla Chips",
     "Pizza Slices",
     "Man Cakes",
+    "MREs",
 ];
-const MONEY: [&str; 6] = ["PL", "AMD", "AXSM", "V-Bucks", "GME", "Castar"];
-const POWER: [&str; 6] = [
+const MONEY: [&str; 7] = ["PL", "AMD", "AXSM", "V-Bucks", "GME", "Castar", "Medals"];
+const POWER: [&str; 7] = [
     "Sonic Burp",
     "Fish Hook",
     "Bear Blitz",
     "Chip Chord",
     "Camera Flash",
     "Coconut Charge",
+    "Fore!",
 ];
 const MODES: [&str; 4] = ["Free-for-all", "3 vs 3", "2 vs 2 vs 2", "Duel"];
 const LABELS: [&str; 37] = [
@@ -155,8 +166,10 @@ fn sprite(p: usize, k: Kind) -> usize {
     match k {
         Stone => 1301,
         Deer => 1302,
-        _ if k as usize >= Farm as usize => 1300 + (p % 6) * 11 + k as usize - Farm as usize,
-        _ => 4 * (26 * (p % 6) + k as usize),
+        _ if k as usize >= Farm as usize => {
+            1300 + (p % NAMES.len()) * 11 + k as usize - Farm as usize
+        }
+        _ => 4 * (26 * (p % NAMES.len()) + k as usize),
     }
 }
 fn specialist_sprite(player: usize, v: Variant) -> usize {
@@ -240,7 +253,7 @@ use Action::*;
 pub struct App {
     game: Game,
     me: usize,
-    swatches: [usize; 6],
+    swatches: [usize; 7],
     mode: usize,
     page: Page,
     back: Page,
@@ -657,8 +670,8 @@ impl App {
             Page::Home => match key {
                 13 => self.action(Start),
                 79 => self.action(Objectives),
-                49..=54 => self.action(Choose(key - 49)),
-                67 => self.action(ArmyColor((self.swatches[self.me] + 1) % 6)),
+                49..=55 => self.action(Choose(key - 49)),
+                67 => self.action(ArmyColor((self.swatches[self.me] + 1) % COLOR_NAMES.len())),
                 _ => {}
             },
             Page::Play => match key {
@@ -1075,6 +1088,14 @@ impl App {
             (5, Archer) => "Glen Ranger",
             (5, Rider) => "Tony Pack",
             (5, Siege) => "Crag Titan",
+            (6, Worker) => "Cadet",
+            (6, Scout) => "Range Scout",
+            (6, Spear) => "Honor Guard",
+            (6, Archer) => "Iron Archer",
+            (6, Rider) => "Fairway Rider",
+            (6, Siege) => "Long Drive",
+            (6, Monk) => "Chaplain",
+            (6, Trader) => "Quartermaster",
             _ => label(k),
         }
     }
@@ -1186,9 +1207,9 @@ impl App {
     fn color_picker(&mut self, c: &mut Canvas) {
         let chosen = self.swatches[self.me];
         let mut preview = chosen;
-        for i in 0..6 {
-            let x = 464 + i as i32 * 43;
-            let area = (x, 503, 38, 33);
+        for i in 0..COLOR_NAMES.len() {
+            let x = 464 + i as i32 * 37;
+            let area = (x, 503, 32, 33);
             let over = inside(area, self.pos);
             if over {
                 preview = i;
@@ -1205,13 +1226,13 @@ impl App {
                     BORDER
                 },
             );
-            c.rect((x + 4, 507, 30, 25), c.palette[i]);
+            c.rect((x + 4, 507, 24, 25), c.palette[i]);
             if active {
-                c.border((x + 1, 504, 36, 31), GOLD);
+                c.border((x + 1, 504, 30, 31), GOLD);
                 // Pale check edged in ink stays visible on both navy and lime.
                 for (shift, color) in [(2, INK), (1, INK), (0, PAPER), (-1, PAPER)] {
-                    c.line((x + 11, 518 + shift), (x + 17, 524 + shift), color);
-                    c.line((x + 17, 524 + shift), (x + 27, 513 + shift), color);
+                    c.line((x + 8, 518 + shift), (x + 14, 524 + shift), color);
+                    c.line((x + 14, 524 + shift), (x + 24, 513 + shift), color);
                 }
             }
             self.controls.push((area, ArmyColor(i)));
@@ -1260,13 +1281,13 @@ impl App {
             }
         }
         c.center(640, 126, heading, 40, PAPER, 2);
-        for i in 0..6 {
-            let x = 43 + i as i32 * 201;
-            let r = (x, 158, 189, 282);
+        for i in 0..NAMES.len() {
+            let x = 43 + i as i32 * 172;
+            let r = (x, 158, 162, 282);
             let selected = i == self.me;
             let hover = inside(r, self.pos);
             c.rect(
-                (x - 2, 156, 193, 286),
+                (x - 2, 156, 166, 286),
                 if selected {
                     GOLD
                 } else if hover {
@@ -1275,42 +1296,44 @@ impl App {
                     0x655b4b
                 },
             );
-            c.blit(1000 + i, (x, 158, 189, 255), false, 256);
+            c.blit(1000 + i, (x, 158, 162, 219), false, 256);
             if !selected && !hover {
                 c.shade(r, INK, 47)
             }
             for t in 0..94 {
-                c.shade((x, 319 + t, 189, 1), 0x07111d, (t * 255 / 93) as u32)
+                c.shade((x, 283 + t, 162, 1), 0x07111d, (t * 255 / 93) as u32)
             }
-            c.rect((x, 413, 189, 27), 0x07111d);
+            c.rect((x, 377, 162, 63), 0x07111d);
             c.center(
-                x + 94,
+                x + 81,
                 379,
                 NAMES[i],
-                if i == 0 { 22 } else { 27 },
+                if i == 0 { 20 } else { 26 },
                 if selected { GOLD } else { PAPER },
                 2,
             );
             c.center(
-                x + 94,
+                x + 81,
                 402,
-                ["ENGINEER", "ANGLER", "RAIDER", "BARD", "WARDEN", "BUILDER"][i],
+                [
+                    "ENGINEER", "ANGLER", "RAIDER", "BARD", "WARDEN", "BUILDER", "CAPTAIN",
+                ][i],
                 13,
                 if selected { PAPER } else { SOFT },
                 1,
             );
             let flavor = heraldry::FLAVOR[i];
-            c.center(x + 94, 424, flavor, fit(flavor, 12, 179, 0), PAPER, 0);
-            heraldry::crest(c, i, x + 157, 192, 48, c.player_color(i));
+            c.center(x + 81, 424, flavor, fit(flavor, 12, 152, 0), PAPER, 0);
+            heraldry::crest(c, i, x + 135, 190, 42, c.player_color(i));
             if selected {
-                c.border((x + 3, 161, 183, 276), GOLD);
-                c.rect((x + 72, 438, 45, 4), GOLD);
+                c.border((x + 3, 161, 156, 276), GOLD);
+                c.rect((x + 59, 438, 45, 4), GOLD);
                 for i in 0..7 {
-                    c.rect((x + 88 + i, 442 + i, 13 - i * 2, 1), GOLD);
+                    c.rect((x + 75 + i, 442 + i, 13 - i * 2, 1), GOLD);
                 }
             }
             // A small hanging pennant identifies each army on the clan cards.
-            let center = x + 28;
+            let center = x + 23;
             for y in 0..34 {
                 let half = 14 - (y - 24).max(0);
                 c.rect((center - half - 1, 158 + y, 2 * half + 3, 1), GOLD);
@@ -1322,7 +1345,7 @@ impl App {
                 180,
                 &(i + 1).to_string(),
                 16,
-                if matches!(self.swatches[i], 1 | 5) {
+                if matches!(self.swatches[i], 1 | 5 | 6) {
                     PAPER
                 } else {
                     INK
@@ -1347,6 +1370,7 @@ impl App {
                 "Play a chord to rain down tortilla chips.",
                 "K opens your hand. Flash costs 5 mana.",
                 "Clop coconuts to heal and speed up troops.",
+                "Golf volley. Iron Archers get +1 range.",
             ][self.me],
             17,
             PAPER,
@@ -1904,7 +1928,7 @@ impl App {
                 "Right-click with a monk".to_string()
             } else if e.kind == Post {
                 "Right-click with a trader".into()
-            } else if e.p == 6 {
+            } else if e.p == NEUTRAL {
                 format!("{} remaining", e.hp)
             } else if e.kind == Keep && e.p == me && !e.queue.is_empty() {
                 format!("{} HP    /    {} of 7 inside", e.hp, e.garrison)
@@ -1917,7 +1941,11 @@ impl App {
             c.rect((184, 660, 194, 4), BORDER);
             c.rect(
                 (184, 660, 194 * e.hp / e.max_hp.max(1), 4),
-                if e.p < 6 { c.player_color(e.p) } else { SEA },
+                if e.p < NEUTRAL {
+                    c.player_color(e.p)
+                } else {
+                    SEA
+                },
             );
             let detail = if e.progress < 1. {
                 format!("Building   {}%", (e.progress * 100.) as i32)
@@ -1958,6 +1986,8 @@ impl App {
                 "Stunned".into()
             } else if e.moving {
                 "Marching".into()
+            } else if e.p == 6 && e.kind == Archer && e.variant.is_none() {
+                "Archer   /   +1 range".into()
             } else if e.variant.is_none() && self.unit_label(e.p, e.kind) != label(e.kind) {
                 label(e.kind).into()
             } else {
@@ -2380,7 +2410,7 @@ mod integration {
     fn only_joshs_workshop_has_the_quakehorn_button() {
         let mut app = App::new();
         let mut c = Canvas::new();
-        for i in 0..6 {
+        for i in 0..NAMES.len() {
             app.me = i;
             app.start();
             let p = &mut app.game.players[i];
@@ -2454,10 +2484,10 @@ mod integration {
     fn clan_swatches_are_unique_and_overrides_reach_the_battle() {
         let mut app = App::new();
         let mut c = Canvas::new();
-        for me in 0..6 {
+        for me in 0..NAMES.len() {
             app.key(49 + me);
             assert_eq!(app.swatches, DEFAULT_SWATCHES);
-            for color in 0..6 {
+            for color in 0..COLOR_NAMES.len() {
                 app.action(ArmyColor(color));
                 assert_eq!(app.swatches[me], color);
                 assert_eq!(app.swatches[color], me);
@@ -2468,7 +2498,7 @@ mod integration {
         }
         click(&mut app, &mut c, Choose(1));
         click(&mut app, &mut c, ArmyColor(4));
-        assert_eq!(app.swatches, [0, 4, 2, 3, 1, 5]);
+        assert_eq!(app.swatches, [0, 4, 2, 3, 1, 5, 6]);
         click(&mut app, &mut c, DefaultColor);
         assert_eq!(app.swatches, DEFAULT_SWATCHES);
         app.key(67); // Cycle navy to orange.
@@ -2484,6 +2514,40 @@ mod integration {
         assert_eq!(c.pixels[(35 * W + 15) as usize], 0x183b78);
         assert_eq!(app.me, 0);
         assert_eq!(app.game.players[0].team, 0);
+    }
+    #[test]
+    fn davis_deck_hotkey_and_field_use_seventh_clan_not_neutral() {
+        let mut app = App::new();
+        let mut c = Canvas::new();
+        app.key(55);
+        assert_eq!(app.me, 6);
+        app.key(67);
+        assert_eq!(app.swatches[6], 0);
+        click(&mut app, &mut c, ArmyColor(6));
+        click(&mut app, &mut c, Choose(6));
+        click(&mut app, &mut c, Start);
+        app.render(&mut c);
+        assert_eq!(c.player_color(app.me), 0xdc3545);
+        assert_eq!(app.unit_label(app.me, Archer), "Iron Archer");
+        assert_eq!(app.unit_label(app.me, Worker), "Cadet");
+        assert_eq!(sprite(app.me, Farm), 1366);
+        assert_eq!(sprite(NEUTRAL, Wood), sprite(0, Wood));
+        let keep = app
+            .game
+            .entities
+            .iter()
+            .find(|e| e.p == app.me && e.kind == Keep && app.visible(e))
+            .unwrap();
+        let target = (keep.x, keep.y);
+        app.mouse(640, 310);
+        app.key(82);
+        assert_eq!(app.cursor, Some(Power));
+        app.render(&mut c); // Preview the actual area before releasing the volley.
+        app.command_at(target, None);
+        assert_eq!(app.game.casts[6].as_ref().unwrap().radius, 5.5);
+        assert_eq!(app.game.players[6].cooldown, 480);
+        app.update(0.1);
+        app.render(&mut c);
     }
     #[test]
     fn group_health_bar_accounts_for_damage_beyond_the_first_soldier() {

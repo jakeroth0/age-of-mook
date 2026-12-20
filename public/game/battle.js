@@ -190,7 +190,7 @@ export function battle(g,pid,session,exit,retry){
         // contributes both the hoof rhythm and the blade on contact.
         const impact=dog?'hit':fx.type==='hit'&&['rider','scout'].includes(fx.eType)?fx.eType:key
         soundtrack.impact(impact,pan,1)
-        if(!['cookie','note','charge','crag','tony','faultfire'].includes(key))continue
+        if(!['cookie','note','charge','crag','tony','faultfire','golf'].includes(key))continue
       }
       if(g.tick-(cueTimes[key]??-100)<(key==='note'?2:key==='tony'?24:9))continue
       cueTimes[key]=g.tick
