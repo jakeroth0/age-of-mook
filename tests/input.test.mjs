@@ -185,6 +185,33 @@ test('group save, append, union, double-tap, number pad, deceased members and cl
   b.choose(1,14);b.press('Ctrl+0');b.choose();b.press('0');assert.deepEqual(b.ids(),[1,14])
 })
 
+test('Ctrl+Alt+number and Ctrl+Backspace remove selected members without disturbing the selection',()=>{
+  const b=fixture()
+  b.choose(9,10,11);b.press('Ctrl+1')
+  b.choose(9,10,12);b.press('Ctrl+0')
+  b.choose(9)
+  assert.equal(b.press('Ctrl+Alt+1',{target:{matches:()=>true}}),false)
+  assert.equal(b.press('Ctrl+Alt+1'),true)
+  assert.deepEqual(b.ids(),[9])
+  b.press('1');assert.deepEqual(b.ids(),[10,11])
+  b.press('0');assert.deepEqual(b.ids(),[9,10,12])
+  b.choose(10)
+  assert.equal(b.press('Ctrl+Backspace'),true)
+  assert.deepEqual(b.ids(),[10])
+  b.press('1');assert.deepEqual(b.ids(),[11])
+  b.press('0');assert.deepEqual(b.ids(),[9,12])
+  assert.deepEqual(b.calls,[])
+})
+
+test('Tab treats a specialist as a distinct selection from its base type',()=>{
+  const b=fixture()
+  b.g.ids[12].variant='guard'
+  b.choose(9,12)
+  b.press('Tab');assert.deepEqual(b.ids(),[9])
+  b.press('Tab');assert.deepEqual(b.ids(),[12])
+  b.press('Tab');assert.deepEqual(b.ids(),[9,12])
+})
+
 test('Tab and Shift+Tab cycle types then restore the original mixed selection',()=>{
   const b=fixture()
   b.choose(9,10,11,12)
@@ -603,4 +630,37 @@ test('building badges name the active step and keep the canonical shortcut for d
   assert.equal(buildBinding('wall','','Unbound'),'')
   assert.equal(buildBinding('house','e','G'),'')
   assert.equal(buildBinding('worker','','G'),'')
+})
+
+test('browser zoom chords and repeating function keys do not escape active gameplay',()=>{
+  const b=fixture()
+  for(const key of ['Ctrl+Equal','Ctrl+Shift+Equal','Ctrl+NumpadAdd','Ctrl+NumpadSubtract','Ctrl+Minus']){
+    const before=b.cam.zoom
+    assert.equal(b.press(key),true)
+    const ratio=/Minus|Subtract/.test(key)?.86:1.17
+    assert.equal(b.cam.zoom,before*ratio)
+    assert.equal(b.press(key,{repeat:true}),true)
+    assert.equal(b.cam.zoom,before*ratio)
+    assert.equal(b.press(key,{target:{matches:()=>true}}),false)
+    assert.equal(b.press(key,{isComposing:true}),false)
+  }
+  assert.equal(b.press('F5',{repeat:true}),true)
+  assert.equal(b.press('Ctrl+F',{repeat:true}),true)
+  assert.equal(b.press('L',{repeat:true}),false)
+})
+
+test('browser alternatives can set control groups without a native Ctrl event',()=>{
+  const b=fixture()
+  b.choose(9,10)
+  assert.equal(b.press('Shift+Alt+2'),true)
+  b.choose(11);b.press('2')
+  assert.deepEqual(b.ids(),[9,10])
+  assert.equal(b.press('Backquote'),true)
+  assert.equal(b.press('4'),true)
+  b.choose(11)
+  b.press('Shift+4')
+  // Focusing a text input also releases the temporary modifier.
+  assert.equal(b.press('A',{target:{matches:()=>true}}),false)
+  b.choose();b.press('4')
+  assert.deepEqual(b.ids(),[9,10,11])
 })

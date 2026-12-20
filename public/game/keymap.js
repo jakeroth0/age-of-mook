@@ -130,16 +130,19 @@ const fixed = [
     ['Age II buildings','E then A workshop · E then S market · E then D monastery']
   ]],
   ['Control groups',[
-    ['Save selection','Ctrl + number'],
+    ['Save selection',desktop?'Ctrl + number':'Alt + Shift + number or hold the key above Tab and press a number'],
     ['Add to group','Ctrl + Shift + number'],
     ['Recall group','Number · double-tap to center'],
     ['Add group to selection','Shift + number'],
+    ['Remove selection from group','Ctrl + Alt + number'],
+    ['Remove selection from all groups','Ctrl + Backspace'],
     ['Run macro','Alt + 1–9']
   ]],
   ['Navigation',[
-    ['Pan map','Arrow keys or Alt + W A S D'],
-    ['Town Center / army','Ctrl + H / Ctrl + M'],
-    ['Save map location','Ctrl + F1–F8'],
+    ['Pan map','Move the mouse to any window edge, use arrow keys or Alt + W A S D'],
+    ['Zoom the battlefield','Mouse wheel or + / − keys'],
+    ['Town Center / army',desktop?'Ctrl + H / Ctrl + M':'H / Hold the key above Tab and press M'],
+    ['Save map location',desktop?'Ctrl + F1–F8':'Hold the key above Tab and press F1–F8'],
     ['Recall map location','Shift + F1–F8'],
     ...(desktop?[['Full screen','F11 or Alt + Enter'],['Return from online play','F8 opens the return prompt']]:[]),
     ['Open menu','F10']
@@ -240,6 +243,7 @@ function load(){
 }
 loadProfile()
 const owner=key=>globals.find(id=>key&&current[id]===key)||null
+export const canUseBackquote=()=>!owner(specials.Backquote)&&!owner('Shift+'+specials.Backquote)
 export const binding=id=>Object.hasOwn(current,id)&&current[id]||'Unbound'
 export const gridKey=slot=>current['grid'+slot]||slot
 export const gridSlot=letter=>gridOwner(current,letter)?.slice(4)
@@ -302,11 +306,11 @@ export function editKeys(close=hideModal){
       '<div class="key-profiles" role="group" aria-label="Hotkey layout">'+
       '<button data-profile="classic" aria-pressed="'+classicKeys+'">Classic RTS</button>'+
       '<button data-profile="original" aria-pressed="'+!classicKeys+'">Mook original</button></div>'+
-      '<p class="key-intro">'+(classicKeys?gridText('Q W E R')+' building pages.':'Economy, military, advanced and defense menus.')+' Each layout saves its own hotkeys and macros here.</p>'+
+      '<p class="key-intro">'+(classicKeys?gridText('Q W E')+' building groups.':'Economy, military, advanced and defense menus.')+' Each layout saves its own hotkeys and macros here.</p>'+
       '<div class="key-search"><input type="search" maxlength="60" autocomplete="off" placeholder="Find an action or key" aria-label="Search all shortcuts"><button data-changes aria-pressed="'+changedOnly+'">Changed · '+changes+'</button></div>'+
       '<div class="tabs">'+[...Object.keys(pages),'Help'].map(category=>'<button data-page="'+category+'">'+category+'</button>').join('')+'</div>'+
       '<div class="key-scroll" tabindex="0" aria-label="Shortcuts"></div>'+
-      '<p class="key-message" role="status">'+esc(feedback||(desktop?'Choose an action to reassign its shortcut.':'Use Ctrl or ⌘. Some shortcuts are reserved by your browser.'))+'</p>'+
+      '<p class="key-message" role="status">'+esc(feedback||(desktop?'Choose an action to reassign its shortcut.':canUseBackquote()?'Hold the key above Tab in place of Ctrl to avoid browser shortcuts.':'Alt + Shift + number saves a group. Unbind the key above Tab to use it as Ctrl.'))+'</p>'+
       '<div class="key-footer"><button class="action outline" data-reset>'+I('RotateCcw')+'Reset all</button><button class="action gold" data-done>Done</button></div>'
     const scroll=find('.key-scroll'),search=find('input')
     function fill(){

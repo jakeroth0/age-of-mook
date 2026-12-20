@@ -121,6 +121,7 @@ export function battleHud({board,g,p,listen,select,tree,resource,binding,selecti
   }
   return {
     toggleMini,renderSize,
+    get desktop(){return desktop.matches},
     onGroups(data,choose){groups=data;recall=choose;refreshGroups()},
     update(workerCount){
       if(!desktop.matches)return

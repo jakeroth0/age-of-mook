@@ -1,8 +1,8 @@
 // Input stays local. Only ordinary game commands pass through the relay.
 // Selection, camera memory, key assignments and macros are private to a seat.
-import {$,notice,dialog,sfx,classicKeys} from './common.js'
+import {$,notice,dialog,sfx,classicKeys,desktop} from './common.js'
 import {isLandmark} from './landmarks.js'
-import {actionFor,binding,gridKey,gridSlot,textEntry} from './keymap.js'
+import {actionFor,binding,gridKey,canUseBackquote,gridSlot,textEntry} from './keymap.js'
 import {runMacro} from './macros.js'
 
 // The command bar and the keyboard read the same layout. Paid production
@@ -66,6 +66,71 @@ export function schoolChanges(schools,type){
   return schools.filter(b=>b.autoType!==type||b.paused)
 }
 
+// Specialists can share a base unit's combat role but have distinct portraits.
+const selectionType=e=>e.variant||e.type
+
+// The HUD covers parts of the viewport, including both horizontal edges.
+// Capture mouse motion before any HUD controls can consume it.
+export function edgeScrolling({listen,blocked,pan}){
+  let direction
+  const reset=()=>{direction=null}
+  const axis=(position,size)=>position<10?-1:position>=size-10?1:0
+  function track(ev){
+    if(ev.pointerType!=='mouse'||ev.buttons||document.hidden||!document.hasFocus()||blocked())return reset()
+    const x=axis(ev.clientX,window.innerWidth),y=axis(ev.clientY,window.innerHeight)
+    direction=x||y?{x,y,until:Infinity}:null
+  }
+  const capture={capture:true,passive:true}
+  listen(window,'pointermove',track,capture)
+  listen(window,'pointerout',ev=>{
+    if(ev.relatedTarget||ev.pointerType!=='mouse')return
+    // A fast push into the browser toolbar can skip the narrow edge zone.
+    // Let that push move the camera briefly, never indefinitely off-page.
+    if(!direction)track(ev)
+    if(direction)direction.until=performance.now()+220
+  },capture)
+  for(const event of ['pointerdown','pointercancel','resize','blur'])listen(window,event,reset,capture)
+  listen(document,'visibilitychange',reset)
+  function update(dt,now){
+    if(!direction)return
+    if(now>=direction.until||blocked())return reset()
+    const {x,y}=direction,d=Math.min(dt,40)*.44/(x&&y?Math.SQRT2:1)
+    pan(x*d,y*d)
+  }
+  return {reset,update}
+}
+
+export function fieldSelection({pid,at,mine,inView,select}){
+  let lastClick
+  const reset=()=>{lastClick=null}
+  const owned=()=>at().filter(e=>e.p===pid)
+  // Shift adds a whole group, even when a drag overlaps a previous selection.
+  // Only a single Shift-click toggles membership.
+  function box(list,ev){
+    reset()
+    if(ev.shiftKey&&!list.length)return
+    select(ev.shiftKey?[...new Set([...owned(),...list])]:list)
+  }
+  function click(e,ev){
+    if(!e||e.p!==pid){
+      reset()
+      if(!ev.shiftKey)select(e?[e]:[])
+      return
+    }
+    const now=performance.now(),shift=!!ev.shiftKey
+    const double=lastClick?.id===e.id&&lastClick.shift===shift&&now-lastClick.time<350
+    if(double||ev.ctrlKey||ev.metaKey){
+      // A sprite straddling the edge is visible even if its feet are offscreen.
+      box(mine().filter(u=>selectionType(u)===selectionType(e)&&(u.id===e.id||inView(u))),ev)
+      return
+    }
+    const previous=shift?owned():[]
+    select(previous.includes(e)?previous.filter(u=>u!==e):[...previous,e])
+    lastClick={id:e.id,time:now,shift}
+  }
+  return {click,box,reset}
+}
+
 export function battleKeys(api){
   const {g,pid,keys,cam,at,select,mine,cycle,inView,unit,building,focus,center,findIdle,findScout,findArmy,
     idle,army,findKeep,useOrder,fieldMap,powerMode,menu,help,zoom,startView,resume,product,clearMode,mode,
@@ -79,16 +144,32 @@ export function battleKeys(api){
   function group(d,ctrl,shift){
     const owned=at().filter(e=>e.p===pid),stored=(groups[d]||[]).map(id=>g.ids[id]).filter(Boolean)
     if(ctrl){
+      lastGroup=''
       const merged=shift?[...stored,...owned]:owned
       groups[d]=[...new Set(merged.map(u=>u.id))]
       api.onGroups?.(groups,group)
       notice(groups[d].length?'Group '+d+' · '+groups[d].length+' selected':'Group '+d+' cleared',1300)
       return
     }
-    if(!stored.length){notice('Select troops or buildings and press Ctrl + '+d+'.');return}
+    if(!stored.length){notice('Save a selection with '+(desktop?'Ctrl':'Alt + Shift')+' + '+d+'.');return}
     const now=performance.now(),double=lastGroup===d&&now-lastPress<435
     select(shift?[...new Set([...owned,...stored])]:stored,false,double)
     lastPress=now;lastGroup=d
+  }
+  function removeFromGroups(digit){
+    const remove=new Set(at().filter(e=>e.p===pid).map(e=>e.id))
+    let changed=false
+    for(const [key,ids] of Object.entries(groups)){
+      if(digit!==undefined&&key!==digit)continue
+      const remaining=ids.filter(id=>!remove.has(id))
+      if(remaining.length===ids.length)continue
+      groups[key]=remaining
+      changed=true
+    }
+    if(!changed){notice('No selected members in '+(digit?'group '+digit:'any group')+'.');return}
+    lastGroup=''
+    api.onGroups?.(groups,group)
+    notice('Selection removed from '+(digit?'group '+digit:'all groups')+'.',1300)
   }
   api.onGroups?.(groups,group)
   function tab(reverse){
@@ -96,12 +177,12 @@ export function battleKeys(api){
     const tag=selected.map(u=>u.id).join('/')
     if(!selected.length)return
     if(!tabState||tag!==tabState.tag){
-      tabState={ids:selected.map(u=>u.id),types:[...new Set(selected.map(u=>u.type))],i:-1}
+      tabState={ids:selected.map(u=>u.id),types:[...new Set(selected.map(selectionType))],i:-1}
     }
     const {ids,types}=tabState
     if(types.length<2)return
     tabState.i=(tabState.i+(reverse?-1:1)+types.length+1)%(types.length+1)
-    const type=types[tabState.i],list=ids.map(id=>g.ids[id]).filter(e=>e&&(!type||e.type===type))
+    const type=types[tabState.i],list=ids.map(id=>g.ids[id]).filter(e=>e&&(!type||selectionType(e)===type))
     tabState.tag=list.map(e=>e.id).join('/')
     if(list.length)select(list)
   }
@@ -179,9 +260,25 @@ export function battleKeys(api){
         }
     return false
   }
+  // Browser tab shortcuts can be consumed before a page gets keydown.
+  // The physical key above Tab works as an additional in-game Ctrl key.
+  let browserCtrl=false
+  function release(){
+    if(browserCtrl)api.onModifier?.(false)
+    browserCtrl=false
+  }
+  api.onRelease?.(release)
   function handle(e,macro=false){
-    if(textEntry(e))return
-    const code=e.code||'',shift=e.shiftKey,ctrl=e.ctrlKey||e.metaKey,alt=e.altKey
+    if(textEntry(e)){release();return}
+    const code=e.code||'',shift=e.shiftKey,alt=e.altKey
+    if(dialog.open)release()
+    if(!desktop&&!macro&&!dialog.open&&code==='Backquote'&&!e.metaKey&&!e.ctrlKey&&!alt&&canUseBackquote()){
+      e.preventDefault()
+      if(!e.repeat){browserCtrl=true;api.onModifier?.(true)}
+      return
+    }
+    const ctrl=e.ctrlKey||e.metaKey||(!macro&&browserCtrl)
+    const shortcut=browserCtrl&&!macro?{code,shiftKey:shift,altKey:alt,ctrlKey:true,repeat:e.repeat}:e
     if(dialog.open){
       if(!macro&&!e.repeat&&(
         ($('.deed-book.in-field')&&actionFor(e)==='deeds')||
@@ -195,6 +292,10 @@ export function battleKeys(api){
     if(d!==undefined){
       if(!macro&&!alt&&!ctrl&&!shift&&mode()==='book'&&/^[1-3]$/.test(d)){
         fire(()=>api.armCard(Number(d)-1))
+      }else if(!desktop&&alt&&shift&&!ctrl&&!macro){
+        fire(()=>group(d,true,false))
+      }else if(alt&&ctrl&&!macro&&!shift){
+        fire(()=>removeFromGroups(d))
       }else if(alt&&!macro&&!ctrl&&!shift&&d!=='0'){
         fire(()=>{
           let aborted=false
@@ -224,22 +325,29 @@ export function battleKeys(api){
       fire(()=>{
         if(ctrl){bookmarks[code]={x:cam.x,y:cam.y,z:cam.zoom};notice('Camera saved · Shift + '+code,1400)}
         else if(bookmarks[code]){const s=bookmarks[code];center(s.x,s.y);cam.zoom=s.z}
-        else notice('Save this camera with Ctrl + '+code+'.')
+        else notice('Save this camera with '+(desktop?'Ctrl':'the key above Tab')+' + '+code+'.')
       })
       return
     }
     if(code==='Tab'&&!alt){fire(()=>tab(ctrl||shift));return}
     if(code==='Escape'&&!macro){fire(()=>{if(mode()||grid())clearMode();else if(at().length)select([]);else menu()});return}
     if(code==='F10'&&!macro){fire(menu);return}
-    if(!ctrl&&!alt&&['Minus','Equal','NumpadAdd','NumpadSubtract'].includes(code)){
-      fire(()=>zoom(code==='Minus'||code==='NumpadSubtract'?.86:1.17));return
+    if(!alt&&(['Minus','Equal','NumpadAdd','NumpadSubtract'].includes(code)||
+      (!desktop&&ctrl&&['+','=','-'].includes(e.key)))){
+      const out=code==='Minus'||code==='NumpadSubtract'||e.key==='-'
+      fire(()=>zoom(out?.86:1.17));return
     }
     if(!ctrl&&!shift&&!alt&&code.startsWith('Arrow')||alt&&!ctrl&&!shift&&/^Key[WASD]$/.test(code)){
       e.preventDefault();keys.add(code.startsWith('Key')?code.slice(3).toLowerCase():e.key.toLowerCase());return
     }
     if(!macro&&e.key==='?'&&!ctrl&&!alt){fire(help);return}
     if(!ctrl&&!alt&&!e.repeat&&context(code,shift,macro)){e.preventDefault();return}
-    let action=actionFor(e)
+    let action=actionFor(shortcut)
+    // Auto-repeat must not fall through to a browser command such as Find.
+    if(!desktop&&!macro&&e.repeat&&(ctrl||alt||/^F[0-9]+$/.test(code))&&actionFor({code,ctrlKey:ctrl,shiftKey:shift,altKey:alt})){
+      e.preventDefault();return
+    }
+    if(!macro&&!action&&ctrl&&!alt&&!shift&&code==='Backspace'){fire(()=>removeFromGroups());return}
     if(!shift&&ctrl&&!alt)action=code==='KeyH'?'town':code==='KeyM'?'army':action
     if(!action&&!ctrl&&!shift&&!alt&&code==='KeyI'&&binding('idle')==='.')action='idle'
     if(classicKeys&&!action&&shift&&!ctrl&&!alt){

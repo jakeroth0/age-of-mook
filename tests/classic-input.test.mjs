@@ -15,6 +15,23 @@ test.mock.method(globalThis,'setTimeout',(...args)=>delay(...args).unref())
 const {battleKeys,buildBinding,militaryGrid,plans}=await import('../public/game/controls.js')
 const {binding,chatFor,proposeBinding,setKeyProfile}=await import('../public/game/keymap.js')
 const {runMacro}=await import('../public/game/macros.js')
+const {construction,emblem}=await import('../public/game/command-grid.js')
+
+test('desktop construction exposes all three groups and honors clan and victory filters',()=>{
+  const render=(grid,placing,available)=>construction({grid,placing,available,advance:['landmark'],
+    cmdButton:key=>'['+key+']',option:(type,page)=>page+'-'+type+emblem(type),gridKey:k=>k,esc:s=>s})
+  const html=render('w',false,()=>true)
+  assert.doesNotMatch(html,/undefined/)
+  assert.match(html,/era-w era-active/)
+  assert.match(html,/\[back\]/)
+  for(const page of ['q','w','e']){
+    for(const type of Object.values(plans[page]))assert.ok(html.includes(page+'-'+type+'<svg'))
+  }
+  const placing=render('',true,type=>!['school','monument'].includes(type))
+  assert.match(placing,/\[cancel\]/)
+  assert.doesNotMatch(placing,/q-school|e-monument/)
+  assert.match(placing,/q-farm/)
+})
 
 function key(chord,extra){
   const parts=chord.split('+'),k=parts.pop()

@@ -5,9 +5,11 @@ import {spellTargets} from './spells.js'
 import {CARDS} from './cards.js'
 import {placementInfo} from './placement.js'
 import {battleActivity} from './activity.js'
+import {construction,emblem} from './command-grid.js'
+import {selectionInfo,selectionStyle} from './selection-info.js'
 import {battleHud} from './battle-hud.js'
 import {createAutoVillagers} from './auto-villagers.js'
-import {battleKeys,militaryGrid,plans,schoolChanges,buildBinding} from './controls.js'
+import {battleKeys,edgeScrolling,fieldSelection,militaryGrid,plans,schoolChanges,buildBinding} from './controls.js'
 import {editKeys,binding,gridKey,gridText} from './keymap.js'
 import {editMacros} from './macros.js'
 import {editBalance} from './lab.js'
@@ -27,7 +29,7 @@ import {PATHS} from './paths.js'
 import {wallTiles,capacity} from './defenses.js'
 import {farmer} from './harvest.js'
 import {monumentError} from './objectives.js'
-import {victoryText,victoryTracker} from './victory-ui.js'
+import {victoryText,victoryTracker,victoryStyle} from './victory-ui.js'
 import {ageFor as ageTarget} from './progression.js'
 import {isLandmark,landmarkInfo,landmarkError} from './landmarks.js'
 import {davisRank,davisRanks,davisTaxes} from './davis.js'
@@ -245,9 +247,9 @@ export function battle(g,pid,session,exit,retry){
     }
   }
   let mode='',box=false,over=false,stopped=false,paused=false,stamp='',anim=0,scale=1
-  let last=performance.now(),elapsed=0,pointer,drag,pinch,minidrag,lastClick,updated=-1,queueLast=0,alive=g.players.length,lastAge=1,tipSource
+  let last=performance.now(),elapsed=0,pointer,drag,pinch,minidrag,updated=-1,queueLast=0,alive=g.players.length,lastAge=1,tipSource
   const pointers=new Map(),keys=new Set()
-  let grid='',following=false,lastEvent=null,lastRelics=p.relics,edge=null
+  let grid='',following=false,lastEvent=null,lastRelics=p.relics
   const producers=()=>at().filter(e=>e.p===pid&&building(e)&&e.progress===1&&TYPES[e.type].trains.length)
   const rallyEligible=b=>b.type!=='school'?TYPES[b.type].trains.some(t=>TYPES[t].kind==='unit'):true
   const arriving=b=>g.entities.some(u=>u.order?.kind==='shelter'&&u.order.target===b.id)
@@ -285,6 +287,8 @@ export function battle(g,pid,session,exit,retry){
     let q=world.screen(e.x,e.y)
     return q.x>=0&&q.y>=0&&q.x<map.clientWidth&&q.y<map.clientHeight
   }
+  const field=fieldSelection({pid,at,mine,inView,select})
+  let repeating=false
   const stat=k=>{
     const description=k==='pop'?'Population used and capacity. Start with 14 slots. Each house adds 8, up to 200.':k==='gold'?money.name+' ('+money.ticker+') · Earn from mines, Bud Light cans and returning traders. The small count shows miners.':k==='food'?meal.name+' · Food for villagers and your army. The small count shows gatherers.':k[0].toUpperCase()+k.slice(1)+' stockpile and villagers gathering it.'
     const ticker=k==='gold'?'<span class="currency-ticker" style="color:'+money.color+'">'+esc(money.ticker)+'</span>':''
@@ -292,7 +296,7 @@ export function battle(g,pid,session,exit,retry){
     return '<button type="button" class="stat" data-resource="'+k+'" aria-label="'+esc(resource(k))+'" data-tip="'+esc(description+hint)+'">'+res(k)+ticker+
       (k==='pop'?'':'<span class="resource-name">'+esc(k==='gold'?money.ticker:meal.name)+'</span>')+'<b id="res-'+k+'"></b>'+(k==='pop'?'':'<small id="gather-'+k+'"></small>')+'</button>'
   }
-  app.innerHTML='<div class="battle" style="--team:'+p.color+'">'+
+  app.innerHTML='<style>'+selectionStyle+victoryStyle+'</style><div class="battle" style="--team:'+p.color+'">'+
     '<div class="topstrip"><button id="flag" data-tip="Go to your Town Center (H)">'+badge(p.faction)+'<span>'+c.name+'<small id="age">Age I</small></span></button>'+
     '<div id="work-strip" aria-label="Active production"></div>'+
     '<button id="age-dial"><b></b><span></span></button>'+
@@ -303,7 +307,7 @@ export function battle(g,pid,session,exit,retry){
     '<div class="fieldview"><canvas id="mapview" aria-label="Battlefield"></canvas><div id="rect" hidden></div>'+
     '<div class="shortcuts">'+shortcuts.map(a=>infoButton(...a)).join('')+'</div>'+
     '<div id="control-groups" role="group" aria-label="Control groups"></div>'+
-    (g.objectives?'<button id="victory-clock" data-tip="Open victory · Move monks into the three Sacred Sites. Hold all three for two minutes. Click for details." aria-label="Open victory objectives"></button>':'')+
+    (!practice?'<button id="victory-clock" data-tip="Open victory · Move monks into the three Sacred Sites. Hold all three for two minutes. Click for details." aria-label="Open victory objectives"></button>':'')+
     '<div id="roster" class="'+(scoresOpen?'':'fold')+'"><button id="players" aria-label="Players" title="Show or hide live scores and ages" aria-controls="names" aria-expanded="'+scoresOpen+'">'+I('Crown')+'<span></span><b class="score-head">Age · Score</b>'+I('ChevronDown')+'</button><div id="names"></div></div>'+
     '<div class="zoom">'+iconButton('zin','Plus','Zoom in')+iconButton('zout','Minus','Zoom out')+'</div>'+
     '<div id="instruction"></div><div id="hover" hidden></div></div>'+
@@ -313,6 +317,7 @@ export function battle(g,pid,session,exit,retry){
   const board=$('.battle'),map=$('#mapview'),mini=$('#mini'),world=createWorld(map,mini),cam=world.camera
   const dragbox=$('#rect'),orders=$('#orders'),selection=$('#selected'),tip=$('#tip'),hint=$('#instruction'),hover=$('#hover'),bar=$('#power')
   if(session)networkPanel(board,session,listen)
+  const info=selectionInfo({pid,label,miniature,esc,selection,listen,at,select})
   const hud=battleHud({board,g,p,listen,select,tree:()=>showTree(keep()),resource,binding,selection:()=>ui.selected,draw:sprite})
   const updateBook=spellbook(bar,p,{setMode,armCard,cycleCard:cycleSpell,toggle:toggleBook})
   const updateVictory=victoryTracker(g,p,$('#victory-clock'),interrupt,resume,!!session,center)
@@ -324,11 +329,12 @@ export function battle(g,pid,session,exit,retry){
     selection:()=>ui.selected.join(',')
   })
   const mapPos=(ev,node=map)=>{const r=node.getBoundingClientRect();return {x:ev.clientX-r.left,y:ev.clientY-r.top}}
+  const edge=edgeScrolling({listen,pan,blocked:()=>paused||dialog.open||!!drag||!!pinch||minidrag!=null||keys.size||comms.busy()})
   const comms=communications({session,g,pid,map,mini,world,center,reset:()=>{
-    edge=null;keys.clear();clearDrag();ui.append=false;tip.hidden=hover.hidden=true
+    edge.reset();keys.clear();clearDrag();ui.append=false;tip.hidden=hover.hidden=true
   }})
   const tools=practice?sandboxTools({g,map,world,listen,interrupt,resume,dev,focus:center,
-    refresh:()=>{stamp='';refresh();coach.update(!!mode,true)},reset:()=>{clearDrag();setMode();edge=null;keys.clear()}}):null
+    refresh:()=>{stamp='';refresh();coach.update(!!mode,true)},reset:()=>{clearDrag();setMode();edge.reset();keys.clear()}}):null
   function center(a,b){
     following=false
     cam.x=clamp(a,.4,79.6);cam.y=clamp(b,.4,79.6)
@@ -357,7 +363,9 @@ export function battle(g,pid,session,exit,retry){
     if(map.clientWidth!==prevSize)cam.zoom=clamp(cam.zoom*Math.sqrt(map.clientWidth/prevSize),.42,2.5)
     prevSize=map.clientWidth
   })
-  function setMode(next='',type=null){
+  function setMode(next='',type=null,repeat=false){
+    field.reset()
+    repeating=repeat
     grid='';mode=next;ui.build=type;ui.wallStart=null;ui.power=mode==='power';box=mode==='box'
     if(mode!=='spell')ui.spell=null
     bar.classList.toggle('armed',ui.power)
@@ -401,7 +409,11 @@ export function battle(g,pid,session,exit,retry){
       if(response)soundtrack.say(...response)
     }
     if(sound!=='power')sfx(sound)
-    setMode(cmd.kind==='cycle'?'book':'');return true
+    // Repeat only a targeting tool the player armed. Ordinary Shift-right-clicks
+    // keep their contextual behavior on the next resource, enemy or waypoint.
+    if(cmd.append&&cmd.kind===mode&&['build','move','attackMove','patrol'].includes(mode))setMode(mode,ui.build,true)
+    else setMode(cmd.kind==='cycle'?'book':'')
+    return true
   }
   // A tree canopy can be several tiles above its footprint on the canvas.
   // Snap both the ghost and the issued order when the player hits the art.
@@ -456,13 +468,13 @@ export function battle(g,pid,session,exit,retry){
       const from=lineBuild(type)&&ui.wallStart
       const cmd=from?{kind:'build',type,ids,x:from.x,y:from.y,x2:x,y2:y,append}
                     :{kind:'build',type,ids,x,y,append}
-      if(issue(cmd,plan.point,'build',plan.points)&&append)setMode('build',type)
+      issue(cmd,plan.point,'build',plan.points)
       return
     }
     if(!forced&&target&&!['attackMove','move','patrol'].includes(mode)){
       const repair=target.p===pid&&building(target)&&target.hp<target.maxHp
       if(append&&repair&&target.type==='keep'&&list.some(w=>w.type==='worker')){
-        issue({kind:'target',ids,target:target.id,repair:true},target,'build')
+        issue({kind:'target',ids,target:target.id,repair:true,append},target,'build')
         return
       }
       if(target.p===pid&&target.progress===1&&(target.type==='keep'||target.type==='farm')&&!(append&&repair)){
@@ -490,6 +502,12 @@ export function battle(g,pid,session,exit,retry){
     const e=world.hit(pos.x,pos.y),q=world.point(pos.x,pos.y)
     if(ev.button===2&&(mode||grid)){setMode();return}
     if(ev.button===1)return
+    // Touch uses one tap for both selection and contextual orders. On a PC
+    // the left button inspects the target unless a command is already armed.
+    if(ev.button===0&&ev.pointerType!=='touch'&&(!mode||box)){
+      field.click(e,ev)
+      return
+    }
     const units=ownUnits()
     const context=units.length&&e&&((partner(e)&&units.some(f=>f.type==='trader'))||
       (e.p<0&&e.type!=='post'&&e.type!=='relic'&&units.some(f=>f.type==='worker'))||(e.p>=0&&e.p!==pid&&!allied(e))||
@@ -508,11 +526,7 @@ export function battle(g,pid,session,exit,retry){
     if(ev.button===2||mode&&mode!=='box'||context||(ev.pointerType==='touch'&&units.length&&(!e||work))){
       goTo(q,e,false,ev.shiftKey);return
     }
-    if(!e){select([]);return}
-    const dbl=lastClick?.id===e.id&&performance.now()-lastClick.time<350
-    lastClick={id:e.id,time:performance.now()}
-    if((dbl||ev.ctrlKey||ev.metaKey)&&e.p===pid)select(mine().filter(u=>u.type===e.type&&u.variant===e.variant&&inView(u)),ev.shiftKey)
-    else select([e],ev.shiftKey&&e.p===pid)
+    field.click(e,ev)
   }
   const touches=()=>{
     const [a,b]=[...pointers.values()]
@@ -520,7 +534,10 @@ export function battle(g,pid,session,exit,retry){
   }
   function clearDrag(){ui.wallStart=null;drag=null;pinch=null;pointers.clear();dragbox.hidden=true;minidrag=null}
   listen(map,'contextmenu',e=>e.preventDefault())
-  const trackShift=ev=>{ui.append=!!ev.shiftKey}
+  const trackShift=ev=>{
+    ui.append=!!ev.shiftKey
+    if(repeating&&!ui.append)setMode()
+  }
   listen(window,'keydown',trackShift)
   listen(window,'keyup',trackShift)
   listen(map,'pointerdown',ev=>{
@@ -528,7 +545,8 @@ export function battle(g,pid,session,exit,retry){
     ev.preventDefault();map.setPointerCapture(ev.pointerId)
     const q=mapPos(ev)
     pointers.set(ev.pointerId,q)
-    if(pointers.size>1){ui.wallStart=null;drag=null;dragbox.hidden=true;pinch=touches();return}
+    if(pointers.size>1){field.reset();ui.wallStart=null;drag=null;dragbox.hidden=true;pinch=touches();return}
+    if(ev.button!==0)field.reset()
     const line=ev.button===0&&mode==='build'&&lineBuild(ui.build)
     if(line)ui.wallStart=world.point(q.x,q.y)
     drag={q,prev:q,pan:ev.button===1||ev.button===2||ev.pointerType==='touch'&&!box&&!line,moved:false,button:ev.button,id:ev.pointerId}
@@ -538,7 +556,6 @@ export function battle(g,pid,session,exit,retry){
     trackShift(ev)
     const q=mapPos(ev)
     pointer=q
-    edge=ev.pointerType==='mouse'?q:null
     if(pointers.has(ev.pointerId))pointers.set(ev.pointerId,q)
     if(pinch){
       const t=touches()
@@ -568,14 +585,20 @@ export function battle(g,pid,session,exit,retry){
         const loc=world.screen(e.x,e.y)
         return loc.x>=Math.min(q.x,drag.q.x)-5&&loc.x<=Math.max(q.x,drag.q.x)+5&&loc.y>=Math.min(q.y,drag.q.y)-5&&loc.y<=Math.max(q.y,drag.q.y)+cam.zoom*spriteSize(e).height
       })
-      select(list,ev.shiftKey)
+      field.box(list,ev)
     }else if(!drag.moved||!drag.pan)click(q,ev)
     clearDrag()
     if(ev.pointerType==='touch')pointer=null
   })
   listen(map,'pointercancel',clearDrag)
-  listen(map,'pointerleave',()=>{pointer=edge=null})
-  listen(map,'wheel',ev=>{ev.preventDefault();const q=mapPos(ev);zoom(Math.exp(-clamp(ev.deltaY,-200,200)*.0018),q.x,q.y)},{passive:false})
+  listen(map,'pointerleave',()=>{pointer=null})
+  listen(board,'wheel',ev=>{
+    const onField=ev.target===map
+    if(dialog.open||comms.busy()||(!onField&&!ev.ctrlKey&&!ev.metaKey))return
+    ev.preventDefault()
+    const q=onField?mapPos(ev):{}
+    zoom(Math.exp(-clamp(ev.deltaY,-200,200)*.0018),q.x,q.y)
+  },{passive:false})
   listen(mini,'contextmenu',ev=>ev.preventDefault())
   const miniPos=ev=>{let q=mapPos(ev,mini);return world.miniPoint(q.x,q.y)}
   listen(mini,'pointerdown',ev=>{
@@ -692,6 +715,7 @@ export function battle(g,pid,session,exit,retry){
     const b=ev.target.closest('button')
     if(!b)return
     if(b.dataset.shortcut){$('#'+b.dataset.shortcut).click();return}
+    if(mode==='build'&&b.dataset.act&&b.dataset.act!=='cancel')setMode()
     if(b.dataset.act){useOrder(b.dataset.act);return}
     if(b.dataset.type)product(b.dataset.type,ev.shiftKey)
   }
@@ -750,7 +774,15 @@ export function battle(g,pid,session,exit,retry){
       next.n++
     }
   }
-  const bindKey=battleKeys({g,pid,keys,cam,at,select,mine,cycle,inView,unit,building,focus,center,findIdle,findScout,findArmy,
+  const bindKey=battleKeys({g,pid,keys,cam,
+    onRelease(release){
+      listen(window,'keyup',ev=>{if(ev.code==='Backquote')release()})
+      listen(window,'blur',release)
+      listen(document,'visibilitychange',release)
+      listen(document,'focusin',ev=>{if(dialog.open||ev.target.matches?.('input,textarea,select,[contenteditable]'))release()})
+    },
+    onModifier(active){board.classList.toggle('ctrl-held',active)},
+    at,select,mine,cycle,inView,unit,building,focus,center,findIdle,findScout,findArmy,
     onGroups:hud.onGroups,toggleMini:hud.toggleMini,
     ping:comms.arm,lastPing:comms.jump,
     idle,army,findKeep,useOrder,fieldMap,powerMode,menu,help,zoom,startView,resume,product,clearMode:()=>setMode(),
@@ -766,10 +798,20 @@ export function battle(g,pid,session,exit,retry){
       center(latest.x,latest.y)
     }})
   listen(window,'keydown',bindKey);listen(window,'keyup',e=>keys.delete(e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase()))
-  listen(window,'blur',()=>{ui.append=false;keys.clear();clearDrag()})
+  listen(window,'blur',()=>{trackShift({shiftKey:false});field.reset();keys.clear();clearDrag()})
   listen(document,'visibilitychange',()=>{last=performance.now();if(document.hidden&&!session&&!dialog.open&&!gameOver())menu()})
   function describe(el,text,r){
-    el.textContent=text;el.hidden=false
+    el.textContent=text
+    // Keep product costs and the key sequence legible over the battlefield.
+    const button=el===tip?tipSource:null
+    if(button?.dataset.type&&orders.contains(button)&&hud.desktop){
+      const {name,price,detail,lockedLabel,keys}=button.dataset
+      const badge=keys?'<kbd>'+esc(keys)+'</kbd>':''
+      el.innerHTML='<div class="order-help"><strong>'+esc(name)+badge+'</strong><div>'+esc(price)+'</div>'+
+        (lockedLabel?'<b>'+esc(lockedLabel)+'</b>':'')+'<p>'+esc(detail)+'</p></div>'
+      r={...r,left:r.left,right:r.right,top:orders.getBoundingClientRect().top-10,bottom:r.bottom}
+    }
+    el.hidden=false
     el.style.left=clamp((r.left+r.right-el.offsetWidth)/2,6,innerWidth-el.offsetWidth-6)+'px'
     el.style.top=(r.top>el.offsetHeight+16?r.top-el.offsetHeight-8:r.bottom+8)+'px'
   }
@@ -832,10 +874,10 @@ export function battle(g,pid,session,exit,retry){
     const position=classicKeys&&id==='back'?' data-slot="V"':''
     return '<button class="cmd basic" data-act="'+id+'"'+position+' aria-label="'+esc(label)+'" data-tip="'+esc(label+' · '+desc+(marker?' ('+hotkey+')':''))+'">'+I(icon)+marker+captionFor(id,label)+'</button>'
   }
-  function option(type){
+  function option(type,page=''){
     const t=statsFor(p,type),troops=militaryGrid(at(),p.faction),free=troops?.automatic
     const slot=({worker:'Q',scout:'W',age:'E',monk:at()[0]?.type==='monastery'?'Q':'E',trader:'Q',tools:'Q'})[type]
-    const key=troops?.keys[type]||buildBinding(type,grid,binding('defend'))||(slot?gridKey(slot):type==='age3'?binding('age3'):'')
+    const key=troops?.keys[type]||buildBinding(type,page&&page!==grid?'':grid,binding('defend'))||(slot?gridKey(slot):type==='age3'?binding('age3'):'')
     const hotkey=!key||key==='Unbound'?'':'<kbd>'+esc(key)+'</kbd>'
     const productName=free&&type==='siege'?unitName(p.faction,type,3):myName(type)
     const n=type==='tools'?'Tools':t.kind==='upgrade'?'Advance':productName
@@ -872,11 +914,15 @@ export function battle(g,pid,session,exit,retry){
     if(t.base)text=t.hp+' HP · '+Math.round(t.damage)+' attack · '+t.range+' range. '+text
     if(ageTarget[type])text=(g.landmarks?'Choose a path and place its landmark. Villagers must finish construction. ':'Pick one of two clan paths. ')+text
     const title=[hotkey&&key,productName+kind,locked&&(locked==='Limit 1'?'Only one per player':'Requires '+locked),priceText,text].filter(Boolean).join(' · ')
-    if(classicKeys&&grid){
-      const position=Object.keys(plans[grid]).find(letter=>plans[grid][letter]===type)
+    if(hud.desktop)extra+=' data-name="'+esc(productName+kind)+'" data-price="'+esc(priceText)+'" data-detail="'+esc(text||'')+
+      '" data-locked-label="'+esc(locked)+'" data-keys="'+esc(hotkey?key:'')+'"'
+    if(page&&type===ui.build)extra+=' aria-pressed="true"'
+    if(page&&locked)extra+=' data-locked="true"'
+    if(classicKeys&&(page||grid)){
+      const position=Object.keys(plans[page||grid]).find(letter=>plans[page||grid][letter]===type)
       if(position)extra+=' data-slot="'+position+'"'
     }
-    return '<button class="cmd" data-type="'+type+'"'+extra+' aria-label="'+esc((ageTarget[type]?'Advance to ':'')+productName+kind)+'" aria-description="'+esc(title)+'" data-tip="'+esc(title)+'">'+miniature(type)+hotkey+captionFor(type,n)+'<small>'+caption+'</small></button>'
+    return '<button class="cmd" data-type="'+type+'"'+extra+' aria-label="'+esc((ageTarget[type]?'Advance to ':'')+productName+kind)+'" aria-description="'+esc(title)+'" data-tip="'+esc(title)+'">'+(page?emblem(type):miniature(type))+(!page||page===grid?hotkey:'')+captionFor(type,n)+'<small>'+caption+'</small></button>'
   }
   function villagerToggle(e){
     if(!villagers.canToggle(e.id)||at().length!==1)return ''
@@ -885,7 +931,8 @@ export function battle(g,pid,session,exit,retry){
     return '<button type="button" class="cmd basic" data-act="autoVillagers" aria-pressed="'+on+'" aria-label="Auto villagers" aria-description="'+esc(text)+'" data-tip="Auto villagers · '+esc(text)+'">'+I('RotateCcw')+'<span>Auto villagers</span><small>'+(on?'On':'Off')+'</small></button>'
   }
   function primaryAction(e){
-    if(mode)return cmdButton('cancel')
+    const placing=mode==='build'&&classicKeys&&hud.desktop&&e?.type==='worker'&&e.p===pid&&ownUnits().every(u=>u.type==='worker')
+    if(mode&&!placing)return cmdButton('cancel')
     if(gameOver())return '<p class="empty-state">Spectating the battlefield</p>'
     if(partner(e))return '<p class="empty-state">Send a trader here from your market.</p>'
     if(allied(e))return '<p class="empty-state">Ally · Team '+p.team+'</p>'
@@ -902,30 +949,26 @@ export function battle(g,pid,session,exit,retry){
         return !TYPES[t].research
       })
       const tech=TYPES[e.type].trains.some(t=>TYPES[t].research)
-      const buttons=opts.map(option).join('')+villagerToggle(e)+(canRelease(e)?cmdButton('unload'):'')+
+      const buttons=opts.map(type=>option(type)).join('')+villagerToggle(e)+(canRelease(e)?cmdButton('unload'):'')+
         (tech?cmdButton('research'):'')+(opts.some(t=>TYPES[t].kind==='unit')?cmdButton('rally'):'')+(producers().some(b=>b.queue.length)?cmdButton('undo'):'')
       if(e.type==='farm')return '<p class="empty-state" id="farm-work"></p>'
       if(!buttons&&e.upgraded)return '<p class="empty-state">Improved tools · +30% within 7 tiles</p>'
       return buttons||'<p class="empty-state">'+tips[e.type]+'</p>'
     }
     if(ownUnits().every(e=>e.type==='worker')){
+      const available=type=>(type!=='school'||p.faction==='mooks')&&(type!=='monument'||g.objectives)
+      const advance=g.landmarks&&(p.age<3||p.faction==='davis')?['landmark']:[]
+      if(classicKeys&&hud.desktop)return construction({grid,placing,option,cmdButton,advance,available,gridKey,esc})
       if(grid){
         const plansHere=!classicKeys&&grid==='q'?['mill','mine','farm']:Object.values(plans[grid])
-        return plansHere.filter(type=>(type!=='school'||p.faction==='mooks')&&(type!=='monument'||g.objectives)).map(option).join('')+cmdButton('back')
+        return plansHere.filter(available).map(type=>option(type)).join('')+cmdButton('back')
       }
-      const advance=g.landmarks&&(p.age<3||p.faction==='davis')?['landmark']:[]
       if(classicKeys)return ['village','feudal','stronghold','shelter',...advance,'stop','clear'].map(cmdButton).join('')
-      return ['house','tower'].map(option).join('')+['economy','military','advanced','defend',...advance,'stop'].map(cmdButton).join('')
+      return ['house','tower'].map(type=>option(type)).join('')+['economy','military','advanced','defend',...advance,'stop'].map(cmdButton).join('')
     }
     if(ownUnits().every(u=>u.type==='trader'))return ['trade','move','stop','clear'].map(cmdButton).join('')
     if(ownUnits().every(u=>u.type==='monk'))return ['move','stop','clear'].map(cmdButton).join('')
     return ['move','attackMove','stop','hold','patrol','clear'].map(cmdButton).join('')
-  }
-  function info(list,e){
-    if(!e)return ''
-    const title=list.length>1?list.length+(list.every(building)?' buildings':list.every(unit)?' units':' selected'):label(e)
-    const queue=list.length===1&&e.p===pid&&building(e)?'<button id="site-jobs" hidden></button>':''
-    return miniature(e.variant||e.type)+'<div class="details"><h3>'+title+'</h3><div class="health"><i></i></div><p id="state"></p><p id="queue"></p>'+queue+'</div>'
   }
   // The six train slots are read-only. The queue panel provides the full
   // overview, and Cancel last remains the sole action that removes a job.
@@ -1052,7 +1095,7 @@ export function battle(g,pid,session,exit,retry){
     if(!list.length&&['trade','rally','move','attackMove','build'].includes(mode)){mode='';ui.build=null}
     const productionStamp=building(e)&&list.map(b=>[b.progress===1,b.autoType,b.paused,b.upgraded,!!canRelease(b),villagers.enabled(b.id)].join(':')).join('|')
     const studies=Object.keys(p.research)
-    const newStamp=[ui.selected.join('-'),mode,grid,ui.build,productionStamp,p.monument,p.faction==='josh'&&e?.type==='workshop'&&hasBehemoth(g,pid),p.productionBonus,p.age,studies.length,e?.age,e?.carrying,e?.order?.returning,e?.hunted,e?.relics,e?.upgraded,building(e)&&producers().some(b=>b.queue.length),e?.progress<1,e?.queue?.some(q=>TYPES[q.type].kind==='upgrade'),gameOver()].join('/')
+    const newStamp=[ui.selected.join('-'),mode,grid,ui.build,productionStamp,p.monument,p.faction==='josh'&&e?.type==='workshop'&&hasBehemoth(g,pid),p.productionBonus,p.age,studies.length,hud.desktop,e?.age,e?.garrison?.length,p.twins?.[2],p.twins?.[3],e?.carrying,e?.order?.returning,e?.hunted,e?.relics,e?.upgraded,building(e)&&producers().some(b=>b.queue.length),e?.progress<1,e?.queue?.some(q=>TYPES[q.type].kind==='upgrade'),gameOver()].join('/')
     if(stamp!==newStamp){
       stamp=newStamp
       tip.hidden=true;tipSource=null
@@ -1060,7 +1103,7 @@ export function battle(g,pid,session,exit,retry){
       selection.innerHTML=info(list,e)
       orders.innerHTML=primaryAction(e)
       for(const cv of board.querySelectorAll('canvas[data-sprite]')){
-        const model=selection.contains(cv)?e:null
+        const model=selection.contains(cv)?g.ids[cv.closest('[data-member]')?.dataset.member]||e:null
         const owner=model?.p>=0?g.players[model.p]:p
         const preview=cv.dataset.sprite==='siege'&&cv.closest('[data-auto]')?{...owner,age:3}:owner
         sprite(cv,cv.dataset.sprite,preview,model)
@@ -1137,14 +1180,18 @@ export function battle(g,pid,session,exit,retry){
       if(!queue&&e.p===pid&&building(e)){
         queue=({barracks:'Infantry',range:'Ranged troops',stable:'Cavalry',workshop:'Siege',blacksmith:'Military research',house:'Housing · +8',tower:'Defense',castle:'Defense'})[e.type]||''
       }
+      if(e.p>=0&&e.p!==pid)queue=ownerName(e)
       write($('#state'),status);write($('#queue'),queue)
       const site=$('#site-jobs')
       if(site)siteQueue(site,e)
     }
     // Show production at its command rather than opening the global queue.
     const jobs=building(e)&&e.p===pid?producers().flatMap(site=>site.queue):[]
+    const counts=orders.firstElementChild?.classList.contains('construction')?mine().reduce((all,b)=>{if(building(b))all[b.type]=(all[b.type]||0)+1;return all},{}):null
     for(const b of orders.querySelectorAll('[data-type]')){
       const t=b.dataset.type
+      if(counts&&counts[t]&&b.dataset.built!==String(counts[t]))b.dataset.built=counts[t]
+      else if(counts&&!counts[t]&&b.dataset.built)delete b.dataset.built
       if(ui.pendingOrders){
         const pending=ui.pendingOrders.filter(o=>o.kind==='train'&&o.type===t&&ui.selected.includes(o.id)).length
         if(pending)b.dataset.pending=String(pending)
@@ -1256,7 +1303,7 @@ export function battle(g,pid,session,exit,retry){
   function interrupt(){
     comms.close()
     tools?.cancel()
-    paused=!session;edge=null;keys.clear();clearDrag();tip.hidden=hover.hidden=true
+    paused=!session;edge.reset();keys.clear();clearDrag();tip.hidden=hover.hidden=true
   }
   function placeLandmark(type){
     if(!isLandmark(type))return
@@ -1373,11 +1420,7 @@ export function battle(g,pid,session,exit,retry){
       // Track the poses visible this frame instead of jumping a full tick at a time.
       if(units.length){focus(units.map(world.interpolate(g,ui.alpha)));following=true}else following=false
     }
-    if(edge&&!dialog.open&&!drag&&!mode&&!keys.size&&!comms.busy()){
-      const d=Math.min(dt,40)*.44
-      const x=edge.x<5?-1:edge.x>map.clientWidth-5?1:0,y=edge.y<4?-1:edge.y>map.clientHeight-4?1:0
-      if(x||y)pan(x*d,y*d)
-    }
+    edge.update(dt,now)
     if(!dialog.open&&keys.size){
       const d=Math.min(dt,48)*.68
       pan(((keys.has('d')||keys.has('arrowright'))-(keys.has('a')||keys.has('arrowleft')))*d,((keys.has('s')||keys.has('arrowdown'))-(keys.has('w')||keys.has('arrowup')))*d)

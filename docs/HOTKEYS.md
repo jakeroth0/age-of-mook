@@ -4,8 +4,16 @@ In a match, press **F9** to choose **Classic RTS** or **Mook original**. Search 
 
 ## Classic RTS in the browser
 
+**If a shortcut changes browser tabs, hold the key above Tab in place of Ctrl.** On a US keyboard this is the backtick key, just left of 1. Hold it and press **M** to select your army, or **1** to save your current selection as group 1. Release it and press **1** to recall the group. This alternative switches off if you assign that key to another action in Hotkeys.
+
+The game can handle only keys the browser sends to the page. To save camera 4, hold the key above Tab and press **F4**. Avoid Ctrl+F4, which may close your game tab. Shift+F4 returns to the saved location. Use the in-game menu to open Hotkeys if your browser takes F9.
+
 | Action | Default |
 | --- | --- |
+| Scroll the battlefield | Move the mouse to any edge of the game window, drag with the right button, or use the arrow keys |
+| Zoom the battlefield | Mouse wheel, + or −. Ctrl with + or − also works when the browser delivers it |
+| Select the same type in view | Double-click or Ctrl-click a unit. Hold Shift to add more |
+| Filter a mixed selection | Click a portrait to keep that type or Shift-click to remove it |
 | Find the Town Center and queue a villager | H then Q |
 | Train a scout, choose Age II or train a monk from Age II | H then W or E |
 | Advance from Age II to III | H then T |
@@ -17,7 +25,8 @@ In a match, press **F9** to choose **Classic RTS** or **Mook original**. Search 
 | Select military, economy, research or landmark buildings | F1, F2, F3 or F4 |
 | Cycle types in a selection | Tab, Shift+Tab to go back |
 | Focus the selection or show players | F5 or F6 |
-| Save a control group or add to one | Ctrl+number or Ctrl+Shift+number |
+| Save a control group or add to one | Alt+Shift+number or Ctrl+number saves. Ctrl+Shift+number adds |
+| Remove selected units from one or all groups | Ctrl+Alt+number or Ctrl+Backspace |
 | Recall a group or add it to your selection | Number or Shift+number. Double-tap to center |
 | Attack-move, stop, hold or patrol | A, S, V or P. Hold Shift when placing additional orders |
 | Aim your clan power | Alt+R |
@@ -31,7 +40,7 @@ In a match, press **F9** to choose **Classic RTS** or **Mook original**. Search 
 
 ## Building with villagers
 
-Select villagers, press the page letter, then press the building letter and click the ground. For example, **Q then A** places a farm. **Esc** returns to the previous menu. The page groups similar buildings. The cost and age shown on a building determine when you can build it.
+Select a villager. On a desktop-sized screen you can click any building directly. Hover for costs and requirements. For keyboard play, press the group letter, then the building letter and click the ground. **Q then A** places a farm. **Esc** cancels placement or backs out of the group. Hold Shift to place several foundations. Compact windows show one group at a time.
 
 | Page | Buildings |
 | --- | --- |
