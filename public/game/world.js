@@ -642,7 +642,8 @@ function coverage(c,info,zoom){
 }
 function fenceAxis(barriers,{x,y}){
   const next=(a,b)=>inside(a,b)&&barriers.has(cell(a,b))?1:0
-  return next(x,y-1)+next(x,y+1)>next(x-1,y)+next(x+1,y)?'y':'x'
+  const a=next(x-1,y)+next(x+1,y),b=next(x,y-1)+next(x,y+1)
+  return a&&b?'corner':b?'y':'x'
 }
 function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok,axis}) {
   const r=Math.floor(TYPES[ui.build].radius)
@@ -664,7 +665,7 @@ function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok,axis}) {
     c.strokeStyle=line;c.lineWidth=1/zoom;c.stroke()
   }
   c.globalAlpha=ok ? .72 : .45
-  drawSprite(c,{x,y,id:0,p:pid,type:ui.build,axis,progress:1,queue:[],hit:-100},colorOf(g,pid),time,false,g.tick)
+  drawSprite(c,{x,y,id:0,p:pid,faction:g.players[pid].faction,age:g.players[pid].age,type:ui.build,axis,progress:1,queue:[],hit:-100},colorOf(g,pid),time,false,g.tick)
   c.restore()
 }
 function spellGhost(c,g,pid,{mouse,spell},mask,zoom,scene) {
@@ -1048,7 +1049,14 @@ export function createWorld(canvas,mini) {
         const shot=g.fx.find(f=>f.type==='faultfire'&&f.sourceId===e.id&&f.tick===e.hit)
         if(shot)art={...art,flip:sx(shot.tx,shot.ty)<sx(shot.x,shot.y)}
       }
-      drawSprite(c,isFence(e.type)?{...art,axis:fenceAxis(barriers,e)}:art,color,time,e.moving,g.tick+alpha)
+      if(isFence(e.type)){
+        const axis=fenceAxis(barriers,e)
+        // Cross the two wall segments at turns to close the half-tile gap.
+        if(axis==='corner'&&(e.type==='wall'||e.type==='palisade'))
+          drawSprite(c,{...art,axis:'y'},color,time,false,g.tick+alpha)
+        art={...art,axis:axis==='corner'?'x':axis}
+      }
+      drawSprite(c,art,color,time,e.moving,g.tick+alpha)
       if(e.ceremonyTick!=null||e.healedTick!=null)drawBoon(c,e,g.tick+alpha,spriteSize(e).height)
       if(e.type==='gold'||e.type==='food')emblem(c,g.players[pid].faction,e.type,zoom)
       if(e.progress===1)drawStandard(c,e,color,time)

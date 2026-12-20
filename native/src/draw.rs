@@ -25,6 +25,23 @@ pub struct Image {
     owner: usize,
     patches: &'static [u8],
 }
+impl Image {
+    fn apply_dye(&mut self, swatch: usize) {
+        let from = 2 + swatch * 3;
+        let data = self.data.to_mut();
+        for patch in self.patches.chunks_exact(PATCH_SIZE) {
+            let to = 4 * u16::from_le_bytes([patch[0], patch[1]]) as usize;
+            data[to..to + 3].copy_from_slice(&patch[from..from + 3]);
+        }
+    }
+
+    fn for_owner(&self, owner: usize) -> Self {
+        let mut image = self.clone();
+        image.owner = owner;
+        image.apply_dye(DEFAULT_SWATCHES[owner]);
+        image
+    }
+}
 // One size per interface image or moving troop. Filtering is paid only on
 // first use or a zoom change.
 // Interpolate premultiplied colors to keep translucent edges clean against grass.
@@ -184,7 +201,10 @@ impl Canvas {
             let count = u16::from_le_bytes([raw[11], raw[12]]) as usize;
             let next = end + count * PATCH_SIZE;
             let id = n(0) as usize;
-            let density = if (1000..1200).contains(&id) || (1307..1311).contains(&id) {
+            // The last four slots of each clan's landscape block contain
+            // castle, blacksmith, university and monument at 1x density.
+            let civic = (1300..1366).contains(&id) && (id - 1300) % 11 >= 7;
+            let density = if (1000..1200).contains(&id) || civic {
                 1.0 // UI images and the largest land buildings
             } else if id < 624 && (8..21).contains(&((id / 4) % 26)) {
                 1.25
@@ -203,30 +223,22 @@ impl Canvas {
             };
             raw = &raw[next..];
         }
-        // One shared atlas entry per new building. Clone the borrowed art and
-        // materialize the color variants lazily when applying the player palette.
+        // Only the farm and specialist poses share a base silhouette. Leave
+        // every clan's prebaked default art borrowed from the executable.
         for p in 1..6 {
-            for k in [0, 3, 4, 5, 6, 7, 8, 9, 10] {
-                let mut image = images[1300 + k].clone();
-                image.owner = p;
-                images[1300 + p * 11 + k] = image;
-            }
+            images[1300 + p * 11] = images[1300].for_owner(p);
             for pose in 0..15 {
-                let mut image = images[1400 + pose].clone();
-                image.owner = p;
-                images[1400 + p * 15 + pose] = image;
+                images[1400 + p * 15 + pose] = images[1400 + pose].for_owner(p);
             }
         }
-        let mut canvas = Self {
+        Self {
             pixels: vec![INK; (W * H) as usize],
             scaled: vec![Scaled::default(); images.len()],
             world: vec![None; images.len()],
             images,
             palette,
-            swatches: [0; 6],
-        };
-        canvas.set_swatches(DEFAULT_SWATCHES);
-        canvas
+            swatches: DEFAULT_SWATCHES,
+        }
     }
     pub fn player_color(&self, owner: usize) -> u32 {
         self.palette[self.swatches[owner]]
@@ -244,12 +256,7 @@ impl Canvas {
             }
             self.scaled[id].size = (0, 0);
             self.world[id] = None;
-            let from = 2 + swatches[p] * 3;
-            let data = image.data.to_mut();
-            for patch in image.patches.chunks_exact(PATCH_SIZE) {
-                let to = 4 * u16::from_le_bytes([patch[0], patch[1]]) as usize;
-                data[to..to + 3].copy_from_slice(&patch[from..from + 3]);
-            }
+            image.apply_dye(swatches[p]);
         }
         self.swatches = swatches;
     }
@@ -669,6 +676,36 @@ mod tests {
                     "sprite {id} swatch {swatch}: only {accent} of {solid} pixels carry the accent"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn matching_dyes_preserve_all_six_clans_architecture() {
+        let mut c = Canvas::new();
+        c.set_swatches([0; 6]);
+        // Compare each building with the same building in every other clan.
+        // Exclude Heron's exclusive military school (15) and the shared farm.
+        let unique = |base: usize, stride: usize, density: f32| {
+            for clan in 0..6 {
+                let id = base + clan * stride;
+                let image = &c.images[id];
+                assert_eq!(image.owner, clan);
+                assert_eq!(image.density, density);
+                assert!(!image.data.is_empty(), "empty building {id}");
+                for other in 0..clan {
+                    let prior = base + other * stride;
+                    assert!(
+                        image.data != c.images[prior].data,
+                        "building {id} duplicates {prior} after a color change"
+                    );
+                }
+            }
+        };
+        for kind in (8..15).chain(16..21) {
+            unique(4 * kind, 4 * 26, 1.25);
+        }
+        for kind in 3..11 {
+            unique(1300 + kind, 11, if kind >= 7 { 1. } else { 2. });
         }
     }
 

@@ -1,12 +1,19 @@
 AGE OF MOOK
-Windows skirmish preview 0.4.6  |  64-bit Windows 10 and 11
+Windows skirmish preview 0.4.7  |  64-bit Windows 10 and 11
 
 Extract the folder and open Age-of-Mook.exe. This is an unsigned preview.
 The game runs locally and has no installer or extra runtime to download.
 Choose a clan, choose the match type, then press Enter to begin.
 You control one seat. Bots take the other seats, including your allies.
 For a match with friends on your home network, use the separate
-Age-of-Mook-0.4.6-LAN.zip edition. The host needs Node.js 24.
+Age-of-Mook-0.4.7-LAN.zip edition. The host needs Node.js 24.
+
+CLAN ARCHITECTURE
+
+Your clan determines the shape of the buildings and the materials in
+your walls and gates. Your chosen army color appears on the banners.
+Look for the eagle, fish, bear paw, musical notes, lens or golden arch
+on the Town Center. See CLANS.md for each clan’s skyline.
 
 BUILDING ON THE MAP
 

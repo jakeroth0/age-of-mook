@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { installMuster } from '../../public/game/muster.js'
+import { installRealms } from '../../public/game/realms.js'
 import { drawSprite } from '../../public/game/sprites.js'
 import { drawStandard } from '../../public/game/standards.js'
 import { drawResource } from '../../public/game/currency.js'
@@ -16,6 +17,7 @@ const { createCanvas, loadImage, Path2D } = createRequire(import.meta.url)('@nap
 globalThis.document = { createElement: () => createCanvas(1, 1) }
 globalThis.Path2D = Path2D
 installMuster(await loadImage(fileURLToPath(new URL('../../public/muster.webp', import.meta.url))))
+installRealms(await loadImage(fileURLToPath(new URL('../../public/realms.webp', import.meta.url))))
 
 // Keep these indexes in sync with the native game. All troop poses face right.
 const factions = ['mooks', 'burd', 'mooch', 'salmon', 'husky', 'josh']
@@ -121,8 +123,8 @@ function sprite(id, clan, type, pose, age = 3, scenery = {}) {
   // Select the middle of each stride for a reliable pose on either leg.
   const walking = pose === 1 || pose === 2
   const time = walking ? (pose - .5) / 7 : .42
-  // Troops and scenery use two texels per pixel. The larger structures
-  // fit the u16 patch range at 1.25x sampling. See draw.rs.
+  // Troops and scenery use two texels per pixel. Buildings use 1.25x
+  // or 1x to fit the u16 patch range. See draw.rs.
   const large = ['castle','blacksmith','university','monument'].includes(type)
   const density = large ? 1 : kinds.indexOf(type)>=8 && kinds.indexOf(type)<21 ? 1.25 : 2
   const x = large ? 160 : 128, y = large ? 212 : 176
@@ -198,10 +200,16 @@ if (!process.argv.includes("--land")) {
   savePart('currency')
 }
 
-// Keep shared landscape art only once. Native copies the patchable records into
-// owner slots at startup. Anchored barriers can be reflected by the renderer.
+// The native landscape layout reserves eleven slots per clan. Only the farm
+// and neutral resources are shared. Bake each clan's masonry, gates and civic
+// buildings before applying the player's independently chosen cloth dye.
 const land = ['farm','stone','deer','palisade','gate','wall','stonegate','castle','blacksmith','university','monument']
-land.forEach((type,i)=>sprite(1300+i,0,type,0,3,{id:2}))
+for (let clan = 0; clan < factions.length; clan++) {
+  for (const [kind, type] of land.entries()) {
+    if (kind < 3 && clan !== 0) continue
+    sprite(1300 + clan * land.length + kind, clan, type, 0, 3, {id:2})
+  }
+}
 sprite(1366,0,'deer',0,3,{hunted:true})
 sprite(1367,0,'deer',0,3,{id:0})
 // Three specialists, five poses each, tinted per owner by the native renderer.

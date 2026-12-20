@@ -146,6 +146,19 @@ Mooch can turn the stolen dinner into a business. Pantry Wing brings in 16 food 
 | Josh | III | Hill Bastion → Stone dressing (Mining Camp) | Terrace Fields → Glen harvest (Mill) |
 | Josh | IV | Vale Fortress → Keep engines (Workshop) | Ranger Guild → Hidden volleys (Archery Range) |
 
+## Recognize a base by its skyline
+
+Change your cloth color in the lobby and the stone, roof tiles and clan symbols stay put. The same building still costs the same and takes up the same squares. From the field, look for these details.
+
+| Clan | Home | How to recognize it |
+| --- | --- | --- |
+| Heron | Eagle Foundry | Two cannons guard the gate beneath a brass armillary sphere. Eagles perch on terracotta roofs. A tower beside the drill hall identifies a Military School. Look for the bagel circuit on the Town Center. |
+| Burd | Tidewatch | Steep slate turret roofs rise above pale limestone. Gold hooks, fish vanes and netting mark the homes of the Tide Knights. The pumpjack starts working in Age II. |
+| Mooch | Caravan Court | Gold domes, tiled keyhole arches and striped merchant stalls surround the bear paw and Pride colors. Follow the hanging noodle signs to find where the snacks went. |
+| Salmon | Chorus Hall | Green copper bell towers flank a gilded pipe organ. The cottages have a keyboard beneath the eaves. Find the lyres on the halls and the chip on the mill. |
+| Husky | Spellbound Peak | Enchanted crystals crown tiered cedar temples. Look for the amber lanterns, climbing tents, and lens on the mill beside the fields. |
+| Josh | Deep Vale | Stepped basalt buttresses, gold bridge trusses and little grass roofs mark the fortress district. The gardens belong to Tony, who also left tracks beside the mill. |
+
 ## Look closely at the mills
 
 Zoom in on a finished mill. Each crew leaves a clue in the yard beside the crops. The clue stays with your clan if you change army color.

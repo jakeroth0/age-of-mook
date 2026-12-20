@@ -357,7 +357,7 @@ impl App {
             }
             overlay
         };
-        let vertical = |x: f32, y: f32| {
+        let axes = |x: f32, y: f32| {
             let count = |dx: f32, dy: f32| {
                 [1., -1.]
                     .iter()
@@ -368,7 +368,7 @@ impl App {
                     })
                     .count()
             };
-            count(0., 1.) > count(1., 0.)
+            (count(1., 0.) > 0, count(0., 1.) > 0)
         };
         for (_, _, id, at) in sprites {
             let (x, y) = (at.0.round() as i32, at.1.round() as i32);
@@ -417,8 +417,9 @@ impl App {
             }
             let (f, dx, dy) = self.battle_pose(e);
             let barrier = matches!(e.kind, Palisade | Wall | Gate | StoneGate);
+            let join = barrier.then(|| axes(e.x, e.y));
             let flip = if barrier {
-                vertical(e.x, e.y)
+                join == Some((false, true))
             } else if giant && (11..=15).contains(&f) {
                 // A fresh order can turn the body before the jet detaches.
                 // Keep its muzzle aligned with the original direction.
@@ -472,6 +473,10 @@ impl App {
                 } else {
                     256
                 };
+                // Both faces meet on a turn, centered on the same snapped tile.
+                if join == Some((true, true)) && matches!(e.kind, Palisade | Wall) {
+                    c.world_sprite(s, at, z, e.progress, alpha, true);
+                }
                 let level = c.world_sprite(s, at, z, e.progress, alpha, flip);
                 // Mill workshops follow the owner, never the chosen team dye.
                 if owned && e.kind == Mill && e.progress >= 1. {
@@ -491,13 +496,22 @@ impl App {
                     self.fire(c, e, x, y, c.images[s].ay.round() as i32);
                 }
                 if e.kind == Blacksmith && e.progress >= 1. {
-                    // Wisps from the forge move with the simulation clock.
+                    // Match each forge's chimney in realms.js, independently of
+                    // the banner color. The wisps move with the simulation clock.
+                    let (cx, cy) = [
+                        (-8., -83.),
+                        (19., -83.),
+                        (23., -83.),
+                        (23., -83.),
+                        (-11., -71.),
+                        (13., -83.),
+                    ][e.p % 6];
                     for n in 0..4 {
                         let t = ((self.game.tick % 80) as f32 + self.phase + n as f32 * 20.) % 80.
                             / 80.;
                         c.oval(
-                            x + ((29. + t * 7.) * z) as i32,
-                            y - ((85. + t * 23.) * z) as i32,
+                            x + ((cx + t * 7.) * z) as i32,
+                            y + ((cy - t * 23.) * z) as i32,
                             ((3. + t * 5.) * z) as i32,
                             ((2. + t * 4.) * z) as i32,
                             0xffddb2,
@@ -594,7 +608,7 @@ impl App {
             c.border(r, PAPER)
         }
         if let Some(plan) = preview {
-            self.plan_overlay(c, plan, vertical);
+            self.plan_overlay(c, plan, |x, y| axes(x, y) == (false, true));
         } else if let Some(a) = self.cursor {
             if self.field_at(self.pos) {
                 match a {

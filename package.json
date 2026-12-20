@@ -2,7 +2,7 @@
   "name": "age-of-mook",
   "private": true,
   "type": "module",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "engines": {
     "node": ">=24"
   },

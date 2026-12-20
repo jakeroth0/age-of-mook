@@ -71,6 +71,7 @@ const client = buildSync({
   format:'iife', platform:'browser', target:'es2022', minify:true
 }).outputFiles[0].text
   .replaceAll('/muster.webp',embed('/muster.webp'))
+  .replaceAll('/realms.webp',embed('/realms.webp'))
   .replaceAll('/quake.webp',embed('/quake.webp'))
   .replaceAll('/tony.webp',embed('/tony.webp'))
   .replaceAll('/relic.webp',embed('/relic.webp'))

@@ -1,4 +1,4 @@
-AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.6
+AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.7
 
 START HERE
 
@@ -12,6 +12,13 @@ The launcher uses Edge or Chrome in a dedicated window when installed.
 On Mac, Brave also works. Other setups use the default browser. This
 edition uses web technology. If the launcher cannot open, double-click
 Age-of-Mook.html directly in a modern browser. No sign-in is required.
+
+CLAN ARCHITECTURE
+
+Your clan determines the shape of the buildings and the materials in
+your walls and gates. Your chosen army color appears on the banners.
+Look for the eagle, fish, bear paw, musical notes, lens or golden arch
+on the Town Center. See CLANS.md for each clan’s skyline.
 
 SKIRMISH   /   PLAY OFFLINE
 

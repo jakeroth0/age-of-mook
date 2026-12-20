@@ -6,6 +6,16 @@ export const landSizes={
   gate:[51,54,25],stonegate:[55,63,28],palisade:[47,37,24],wall:[52,44,25],
   monument:[160,151,80],castle:[170,146,84],blacksmith:[129,99,68],university:[150,134,76]
 }
+// Wall body, coping, gate roof and palisade timbers. These remain fixed
+// when the owner picks another cloth color.
+const masonry={
+  mooks:['#c4a883','#ffe2a8','#a54f29','#ab7043'],
+  burd:['#9ba1a6','#e3e3d7','#394565','#695448'],
+  mooch:['#d2a25e','#ffe19b','#cf8a24','#af763b'],
+  salmon:['#c5b69e','#fff1c9','#277667','#80624a'],
+  husky:['#817268','#bfb6a7','#393848','#883d26'],
+  josh:['#52545b','#b2945e','#2e3038','#554739']
+}
 function paint(c,e,color,time){
   const {type:t}=e
   const dark='#433022',shadow='#22170955',light='#ffdc94'
@@ -106,6 +116,7 @@ function paint(c,e,color,time){
     flag(-19,-6,19)
   }else if(['palisade','gate','wall','stonegate'].includes(t)){
     const gate=t==='gate'||t==='stonegate',stone=t==='wall'||t==='stonegate'
+    const [brick,trim,roof,timber]=masonry[e.faction]||masonry.mooks
     if(e.axis==='y')c.scale(-1,1)
     c.save();c.transform(1,.51515,0,1,0,0)
     square(shadow,-24,-2,42,8)
@@ -113,13 +124,13 @@ function paint(c,e,color,time){
       for(let i=-16;i<=16;i+=4){
         const h=gate?25:22+3*rand()
         square(dark,i-2.4,-h,4.7,h+2)
-        square(gate?'#6d452a':'#966334',i-1.95,-h+1,3.65,h)
-        square('#e0ad68',i-1.85,-h,1,h-1)
+        square(timber,i-1.95,-h+1,3.65,h)
+        square(trim,i-1.85,-h,1,h-1)
         poly('#edc682',i-2,-h,i,-h-4,i+2,-h)
         poly('#916033',i,-h-4,i+2,-h,i,-h)
       }
       for(const y of [-17,-5]){
-        square(dark,-17,y,34,3);square('#bb804d',-17,y,34,1.35)
+        square(dark,-17,y,34,3);square(roof,-17,y,34,1.35)
         for(let i=-15;i<17;i+=6)square('#202525',i,y+1,1.25,1.25)
       }
     }else{
@@ -128,27 +139,41 @@ function paint(c,e,color,time){
         for(let i=-16.5-(row%2)*4;i<16.5;i+=8.25){
           const l=Math.max(i,-16.5),w=Math.min(16.5,i+8.25)-l
           const y=1-row*4.9
-          square(['#a49882','#9c917c','#b0a58f','#877e6e'][Math.floor(rand()*4)],l,y-4.4,w-.38,4.3)
-          square('#e3cfaa',l,y-4.4,w-.45,.65)
+          square(brick,l,y-4.4,w-.38,4.3)
+          square(['#57351c18','#31191030','#ffebb91c','#291d1838'][Math.floor(rand()*4)],l,y-4.4,w-.38,4.3)
+          square(trim,l,y-4.4,w-.45,.65)
         }
       }
-      poly('#e5ca9a',-17,-28,-11,-34,23,-34,17,-28)
+      poly(trim,-17,-28,-11,-34,23,-34,17,-28)
       poly('#5d594f',17,-28,23,-34,23,-5,17,1)
       for(let a=-16;a<=14;a+=8){
-        square('#665a49',a,-34,5,6);square('#bcb19d',a,-34,4.2,5.3)
-        square('#f5dfb6',a,-34,5,1)
+        square('#665a49',a,-34,5,6);square(brick,a,-34,4.2,5.3)
+        square(trim,a,-34,5,1)
       }
-      square('#d6c5a5',-17,-27,34,1.5)
+      square(trim,-17,-27,34,1.5)
+      if(e.faction==='husky'){
+        poly('#342c28',-19,-28,-14,-38,21,-38,19,-28)
+        for(let i=-16;i<=16;i+=3)line('#66646a',1.2,i,-29,i+2,-37)
+        line('#e9ce91',1,-18,-29,18,-29)
+      }else if(e.faction==='salmon'){
+        for(let i=-15;i<=15;i+=4)square('#473627',i,-26,1.8,3)
+      }else if(e.faction==='mooch'){
+        for(let i=-14;i<=14;i+=7)poly('#208784',i-3,-26,i,-23,i+3,-26)
+      }else if(e.faction==='josh'){
+        for(const a of [-13,12])poly('#bea068',a-1,-28,a+1,-28,a+3,1,a-3,1)
+      }else if(e.faction==='burd'){
+        for(const a of [-10,10])square('#343138',a,-22,2,7)
+      }else line('#a25327',1.8,-17,-24,17,-24)
     }
     if(gate){
       square('#38241c',-12,-24,24,25)
-      for(let a=-11;a<12;a+=3){square('#986139',a,-22,2.3,22);square('#c8874a',a,-22,.55,21)}
+      for(let a=-11;a<12;a+=3){square(timber,a,-22,2.3,22);square('#c8874a',a,-22,.55,21)}
       for(const y of [-6,-16]){square('#263132',-11,y,22,2);for(let j=-10;j<11;j+=5)square('#ffc555',j,y,1,1)}
       line('#352821',2.4,0,0,0,-23)
       square(color,-15,-28,30,3);square(light,-15,-28,30,.75)
       for(const x of [-14,14]){
-        square('#413420',x-3,-36,6,37);square(stone?'#b7a68c':'#a87542',x-2.5,-36,4,36)
-        square('#f2d59d',x-2.5,-36,1,34);poly('#75432c',x-5,-36,x,-43,x+5,-36)
+        square('#413420',x-3,-36,6,37);square(stone?brick:timber,x-2.5,-36,4,36)
+        square('#f2d59d',x-2.5,-36,1,34);poly(roof,x-5,-36,x,-43,x+5,-36)
       }
     }
     c.restore()
@@ -215,7 +240,7 @@ export function drawLand(c,e,color,time){
   if(e.type==='deer')paint(c,e,color,time)
   else{
     const [w,h,r]=size
-    const key=e.type+color+(e.axis==='y'?'y':'x')
+    const key=e.type+color+(e.faction||'')+(e.axis==='y'?'y':'x')
     let tile=tiles.get(key)
     const width=w+22,height=h+r*.59+24,x=width/2,y=h+10
     // Large buildings reuse the loaded art atlas. Do not cache fallback art

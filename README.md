@@ -4,6 +4,18 @@ This snapshot contains two playable editions. The Windows game runs natively in
 Rust and includes skirmishes against computer opponents. For six human players
 on a local network, use the desktop ZIP edition and its Node.js host.
 
+## Clan architecture · 0.4.7
+
+All six clans have [distinct architecture](docs/CLANS.md#recognize-a-base-by-its-skyline).
+The desktop and Windows versions share 96 painted cutouts in
+`public/realms.webp`. The sheet uses the rectangles in `public/game/realm-frames.js`.
+`public/game/realms.js` places the cutouts at their ground anchors and dyes the
+fabric, while `land-art.js` handles the joining walls and gates. The Military
+School combines a drill hall and watchtower. Farms still share the same grid
+and crops, with unique windmills and mill yards. To rebuild the embedded
+Windows sprites after an art change, run `node native/tools/assets.mjs`
+before compiling. The desktop packer embeds the same sheet for offline play.
+
 ## The map · 0.4.6
 
 Both editions use an 80 × 80 square grid seen at an angle. When you choose a

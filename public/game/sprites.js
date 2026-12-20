@@ -1,3 +1,4 @@
+import {drawRealm} from './realms.js'
 import {specialistSize,drawSpecialist} from './specialist-art.js'
 import {drawCan,drawRelic} from './relic-art.js'
 import {quakeTile,quakePose,QUAKE_WIDTH,QUAKE_HEIGHT,QUAKE_X,QUAKE_Y} from './quake-art.js'
@@ -1175,6 +1176,7 @@ export function drawSprite(c,e,color=defaultColor(e.faction),time=0,moving=false
   if((e.variant||e.type)==='behemoth')return quakeSprite(c,e,color,moving,tick)
   if(e.type==='farm'&&e.artPose==null)return farmIcon(c,color)
   if(drawSpecialist(c,e,color,time,moving,tick))return
+  if(drawRealm(c,e,color,time))return
   if(drawLand(c,e,color,time))return
   if(paintMuster(c,e,color,time,moving,tick)) return
   const {type}=e, id=e.id||0
