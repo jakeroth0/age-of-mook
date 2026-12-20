@@ -4,6 +4,12 @@ In a match, press **F9** to choose **Classic RTS** or **Mook original**. Search 
 
 ## Classic RTS in the browser
 
+**Click the game's fullscreen button** in the lobby or on the battlefield. In a match, the game asks supported browsers to send it all available keys. Look for **Fullscreen hotkeys on**. Browser fullscreen from F11 alone does not enable this feature.
+
+Select troops and press **Ctrl+1**. Select something else, then press **1** to recall your troops or double-tap **1** to center on them. **Ctrl+Shift+1** adds the current selection to group 1. The same controls work with digits 0 through 9.
+
+With keyboard capture on, tap **Esc** to cancel an order or hold **Esc** to leave fullscreen. You can also click the fullscreen button again. Leaving fullscreen or finishing a match releases keyboard capture. Your operating system may keep some shortcuts.
+
 **If a shortcut changes browser tabs, hold the key above Tab in place of Ctrl.** On a US keyboard this is the backtick key, just left of 1. Hold it and press **M** to select your army, or **1** to save your current selection as group 1. Release it and press **1** to recall the group. This alternative switches off if you assign that key to another action in Hotkeys.
 
 The game can handle only keys the browser sends to the page. To save camera 4, hold the key above Tab and press **F4**. Avoid Ctrl+F4, which may close your game tab. Shift+F4 returns to the saved location. Use the in-game menu to open Hotkeys if your browser takes F9.

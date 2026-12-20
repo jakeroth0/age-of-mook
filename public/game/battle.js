@@ -10,7 +10,8 @@ import {selectionInfo,selectionStyle} from './selection-info.js'
 import {battleHud} from './battle-hud.js'
 import {createAutoVillagers} from './auto-villagers.js'
 import {battleKeys,edgeScrolling,fieldSelection,militaryGrid,plans,schoolChanges,buildBinding} from './controls.js'
-import {editKeys,binding,gridKey,gridText} from './keymap.js'
+import {editKeys,binding,gridKey,gridText,textEntry} from './keymap.js'
+import {fullscreenKeys,guardShortcut} from './fullscreen-keys.js'
 import {editMacros} from './macros.js'
 import {editBalance} from './lab.js'
 import {TYPES,hasBehemoth,powerFor,applyTuning,statsFor,command,tick,cost,vision,schoolTime} from './sim.js'
@@ -40,7 +41,7 @@ import {tradeGold} from './trade.js'
 import {gatherPercent} from './economy.js'
 import {drawSprite,spriteSize} from './sprites.js'
 import {replyTo} from './soundscape.js'
-import {$,app,I,esc,clans,soundtrack,audioSettings,bindAudioSettings,clamp,badge,sfx,clanSound,guide,dialog,hideModal,showModal,notice,fullControl,soundControl,iconButton,maps,levels,classicKeys} from './common.js'
+import {$,app,I,esc,clans,soundtrack,audioSettings,bindAudioSettings,clamp,badge,sfx,clanSound,guide,dialog,hideModal,showModal,notice,fullControl,toggleFull,desktop,soundControl,iconButton,maps,levels,classicKeys} from './common.js'
 
 const unit=e=>e&&TYPES[e.type].kind==='unit', building=e=>e&&TYPES[e.type].kind==='building'
 const formatTime=t=>[Math.floor(t/600),Math.floor(t/10)%60].map(n=>String(n).padStart(2,'0')).join(':')
@@ -774,7 +775,8 @@ export function battle(g,pid,session,exit,retry){
       next.n++
     }
   }
-  const bindKey=battleKeys({g,pid,keys,cam,
+  const capture=desktop?null:fullscreenKeys({board,signal:controls.signal,notice})
+  const bindKey=battleKeys({g,pid,keys,cam,hasLock:capture?.active,
     onRelease(release){
       listen(window,'keyup',ev=>{if(ev.code==='Backquote')release()})
       listen(window,'blur',release)
@@ -797,7 +799,17 @@ export function battle(g,pid,session,exit,retry){
       if(mode||grid)setMode()
       center(latest.x,latest.y)
     }})
-  listen(window,'keydown',bindKey);listen(window,'keyup',e=>keys.delete(e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase()))
+  listen(window,'keydown',ev=>{
+    bindKey(ev)
+    if(!capture?.active()||textEntry(ev)||dialog.open||comms.busy())return
+    if(ev.code==='F11'){
+      ev.preventDefault()
+      if(!ev.repeat)toggleFull()
+      return
+    }
+    guardShortcut(ev)
+  })
+  listen(window,'keyup',e=>keys.delete(e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase()))
   listen(window,'blur',()=>{trackShift({shiftKey:false});field.reset();keys.clear();clearDrag()})
   listen(document,'visibilitychange',()=>{last=performance.now();if(document.hidden&&!session&&!dialog.open&&!gameOver())menu()})
   function describe(el,text,r){
@@ -1383,6 +1395,7 @@ export function battle(g,pid,session,exit,retry){
     try{if(session)await session.leave();exit()}catch(e){notice(e.message)}
   }
   function results(){
+    capture?.stop()
     interrupt()
     const winner=won(p),end=g.winner!==null,stillIn=!end&&teamAlive()
     const title=winner?'Victory':g.winner===-1?'Draw':stillIn?'Town Center lost':'Defeat'

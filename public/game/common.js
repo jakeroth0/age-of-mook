@@ -189,7 +189,7 @@ export function guide(close=hideModal,tab=0,online=false){
   ['Trade and relics','Press Q at a market to train a trader or at a monastery to train a monk. Y cycles traders. Right-click a destination to set a route or rally point.'],
   ['. / ,','Cycle idle villagers or military units. Hold Ctrl to select all idle units of that group. Slash cycles scouts, apostrophe cycles monks.'],
   [classicKeys?'A S V P Alt+R':'A S V P R','Attack-move, stop, hold, patrol and clan power. Ctrl + Shift + C selects the army.'],
-  ...(desktop?[]:[['Browser shortcuts','Hold the key above Tab instead of Ctrl for game shortcuts. Alt + Shift + number also saves a group. Use the mouse wheel or + and − to zoom.']]),
+  ...(desktop?[]:[['Fullscreen hotkeys','Use the fullscreen button to give the game keyboard control where supported. Ctrl + 1 saves group 1. Hold Esc to exit fullscreen.'],['Browser shortcuts','Hold the key above Tab instead of Ctrl for game shortcuts. Alt + Shift + number also saves a group. Use the mouse wheel or + and − to zoom.']]),
   ['Ctrl + 0–9','Save a group. Press its number to recall or double-tap to center. Ctrl + Shift adds to a saved group. Shift adds a group to selection.'],
   ['Edit groups','Ctrl + Alt + number removes selected units from one group. Ctrl + Backspace removes them from all groups.'],
   ['F1–F4 / Tab','Select military buildings, economy buildings, research buildings or completed landmarks. Tab cycles through types within a selection.'],

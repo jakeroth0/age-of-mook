@@ -130,7 +130,7 @@ const fixed = [
     ['Age II buildings','E then A workshop · E then S market · E then D monastery']
   ]],
   ['Control groups',[
-    ['Save selection',desktop?'Ctrl + number':'Alt + Shift + number or hold the key above Tab and press a number'],
+    ['Save selection',desktop?'Ctrl + number':'Ctrl + number in fullscreen. If the browser switches tabs, use Alt + Shift + number.'],
     ['Add to group','Ctrl + Shift + number'],
     ['Recall group','Number · double-tap to center'],
     ['Add group to selection','Shift + number'],
@@ -144,7 +144,7 @@ const fixed = [
     ['Town Center / army',desktop?'Ctrl + H / Ctrl + M':'H / Hold the key above Tab and press M'],
     ['Save map location',desktop?'Ctrl + F1–F8':'Hold the key above Tab and press F1–F8'],
     ['Recall map location','Shift + F1–F8'],
-    ...(desktop?[['Full screen','F11 or Alt + Enter'],['Return from online play','F8 opens the return prompt']]:[]),
+    ...(desktop?[['Full screen','F11 or Alt + Enter'],['Return from online play','F8 opens the return prompt']]:[['Fullscreen hotkeys','Click the fullscreen button. With keyboard capture on, tap Esc to cancel an order or hold Esc to exit fullscreen.']]),
     ['Open menu','F10']
   ]]
 ]
@@ -301,6 +301,9 @@ export function editKeys(close=hideModal){
   function list(feedback=''){
     const previous=editing,wasReset=confirmReset
     editing='';confirmReset=false
+    const locked=document.querySelector('.battle')?.dataset?.keyboard==='locked'
+    const hint=desktop?'Choose an action to reassign its shortcut.':locked?'Fullscreen hotkeys on · Ctrl + number saves a group · Hold Esc to exit fullscreen':
+      canUseBackquote()?'Hold the key above Tab in place of Ctrl to avoid browser shortcuts.':'Alt + Shift + number saves a group. Unbind the key above Tab to use it as Ctrl.'
     const changes=Object.keys(defaults).filter(id=>current[id]!==defaults[id]).length
     root.innerHTML='<h2>Hotkeys</h2>'+
       '<div class="key-profiles" role="group" aria-label="Hotkey layout">'+
@@ -310,7 +313,7 @@ export function editKeys(close=hideModal){
       '<div class="key-search"><input type="search" maxlength="60" autocomplete="off" placeholder="Find an action or key" aria-label="Search all shortcuts"><button data-changes aria-pressed="'+changedOnly+'">Changed · '+changes+'</button></div>'+
       '<div class="tabs">'+[...Object.keys(pages),'Help'].map(category=>'<button data-page="'+category+'">'+category+'</button>').join('')+'</div>'+
       '<div class="key-scroll" tabindex="0" aria-label="Shortcuts"></div>'+
-      '<p class="key-message" role="status">'+esc(feedback||(desktop?'Choose an action to reassign its shortcut.':canUseBackquote()?'Hold the key above Tab in place of Ctrl to avoid browser shortcuts.':'Alt + Shift + number saves a group. Unbind the key above Tab to use it as Ctrl.'))+'</p>'+
+      '<p class="key-message" role="status">'+esc(feedback||hint)+'</p>'+
       '<div class="key-footer"><button class="action outline" data-reset>'+I('RotateCcw')+'Reset all</button><button class="action gold" data-done>Done</button></div>'
     const scroll=find('.key-scroll'),search=find('input')
     function fill(){

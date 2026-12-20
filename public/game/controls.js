@@ -151,7 +151,7 @@ export function battleKeys(api){
       notice(groups[d].length?'Group '+d+' · '+groups[d].length+' selected':'Group '+d+' cleared',1300)
       return
     }
-    if(!stored.length){notice('Save a selection with '+(desktop?'Ctrl':'Alt + Shift')+' + '+d+'.');return}
+    if(!stored.length){notice('Save a selection with '+(desktop||api.hasLock?.()?'Ctrl':'Alt + Shift')+' + '+d+'.');return}
     const now=performance.now(),double=lastGroup===d&&now-lastPress<435
     select(shift?[...new Set([...owned,...stored])]:stored,false,double)
     lastPress=now;lastGroup=d
