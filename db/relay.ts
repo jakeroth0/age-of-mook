@@ -20,7 +20,8 @@ const missing = "Your seat is no longer in this room.";
 const clock = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
 const page = 100;
 type Data = Record<string, unknown>;
-type Transport = "internet" | "lan" | "desktop";
+type Transport = "internet" | "lan" | "desktop" | "browser";
+const hosted = (transport: Transport) => transport === "browser" || transport === "desktop";
 const formats = { ffa: [], "2v2": [1, 2], "3v3": [1, 2], "2v2v2": [1, 2, 3], "4v2": [1, 2] };
 type Format = keyof typeof formats;
 type Human = { name: string; autoName?: boolean; faction: string; token: string; ref: string; team?: number; color?: string };
@@ -157,13 +158,13 @@ function validCommand(c: unknown) {
       if (line && (!(c.type === "wall" || c.type === "palisade") || !coord(c.x2) || !coord(c.y2))) return false;
       return units && pos && typeof c.type === "string" && [
         "house", "barracks", "range", "stable", "tower", "workshop", "market", "monastery", "mill",
-        "lumber", "mine", "school", "farm", "gate", "palisade", "wall", "stonegate", "castle", "blacksmith", "university", "monument",
-        "landmark2a", "landmark2b", "landmark3a", "landmark3b", "landmark4a", "landmark4b"
+        "mine", "school", "farm", "gate", "palisade", "wall", "stonegate", "castle", "blacksmith", "monument",
+        "landmark2a", "landmark2b", "landmark3a", "landmark3b"
       ].includes(c.type);
     }
     case "train":
       if (!id(c.id) || typeof c.type !== "string") return false;
-      if (["age", "age3", "age4"].includes(c.type)) return c.branch === undefined || c.branch === 0 || c.branch === 1;
+      if (["age", "age3"].includes(c.type)) return c.branch === undefined || c.branch === 0 || c.branch === 1;
       return c.branch === undefined && (Object.hasOwn(RESEARCH,c.type) ||
         ["worker", "scout", "spear", "archer", "rider", "siege", "monk", "trader", "tools", "guard", "crossbow", "ram", "behemoth"].includes(c.type));
     default: return false;
@@ -300,8 +301,32 @@ async function sendSignal(db: D1Database, code: string, token: string, data: Dat
   return reply({ok:true});
 }
 
+// Reports are observations only. The authoritative state is always rebuilt
+// from the original seed and replay, never copied from another player's tab.
+async function checkpoint(db: D1Database, code: string, token: string, data: Data) {
+  const { tick, digest } = data;
+  if (typeof tick !== "number" || !Number.isSafeInteger(tick) || tick <= 0 || tick % 150 ||
+      typeof digest !== "string" || !/^[a-f0-9]{8}$/.test(digest)) throw new Issue("Invalid game check.");
+  const insert = db.prepare(`INSERT INTO browser_checks (code,tick,seat,digest)
+    SELECT r.code, ?, CAST(m.key AS INTEGER), ?
+    FROM rooms r, json_each(r.lobby, '$.members') m
+    WHERE r.code=? AND r.expires>${clock} AND r.started IS NOT NULL
+      AND ?*100<=${clock}-r.started+100 AND json_extract(m.value,'$.token')=?
+    ON CONFLICT(code,tick,seat) DO UPDATE SET digest=excluded.digest WHERE digest<>excluded.digest`)
+    .bind(tick, digest, code, tick, token);
+  const check = db.prepare(`SELECT COUNT(*) AS peers, COUNT(DISTINCT c.digest) AS variants
+    FROM browser_checks c JOIN rooms r ON c.code=r.code
+    WHERE c.code=? AND c.tick=? AND r.expires>${clock} AND EXISTS (
+      SELECT 1 FROM json_each(r.lobby, '$.members') WHERE json_extract(value,'$.token')=?)`)
+    .bind(code, tick, token);
+  const [, result] = await db.batch<{ peers:number; variants:number }>([insert, check]);
+  const { peers, variants } = result.results[0];
+  if (!peers) throw new Issue("Unable to confirm this checkpoint.", 409);
+  return reply({tick, peers, mismatch:variants > 1});
+}
+
 async function sync(db: D1Database, code: string, token: string, data: Data, transport: Transport) {
-  const lead = transport === "lan" ? 1 : 3;
+  const lead = transport === "lan" || transport === "browser" ? 1 : 3;
   if (typeof data.since !== "number" || !Number.isSafeInteger(data.since) || data.since < 0) {
     throw new Issue("Invalid replay position.");
   }
@@ -323,14 +348,14 @@ async function sync(db: D1Database, code: string, token: string, data: Data, tra
   // One SQL snapshot carries both the input stream and its time horizon.
   // A disconnected browser can never run beyond the last confirmed tick.
   const local = transport === "lan" && pendingSignals(db, code, data.signalAfter);
-  const remote = transport === "desktop" && data.signalAfter !== undefined;
+  const remote = hosted(transport) && data.signalAfter !== undefined;
   if (remote) statements.push(inbox(db, code, data.signalAfter));
-  statements.push(db.prepare(`SELECT ${clock}-r.started AS ms, a.seq, a.tick, a.seat, a.body${local ? ", r.lobby" : ""}
+  statements.push(db.prepare(`SELECT ${clock}-r.started AS ms, a.seq, a.tick, a.seat, a.body${local ? ", r.lobby" : ""}${transport === "browser" ? ", a.nonce" : ""}
     FROM rooms r LEFT JOIN actions a ON a.code=r.code AND a.seq>?
     WHERE r.code=? AND r.started IS NOT NULL AND r.expires>${clock} AND ${seat} IS NOT NULL
     ORDER BY a.seq LIMIT ${page}`).bind(data.since, code, token));
   const sets = await db.batch<{ ms: number; seq: number | null; tick: number; seat: number; body: string; lobby:string } | Mail>(statements);
-  const rows = sets[sets.length - 1].results as { ms: number; seq: number | null; tick: number; seat: number; body: string; lobby:string }[];
+  const rows = sets[sets.length - 1].results as { ms: number; seq: number | null; tick: number; seat: number; body: string; lobby:string; nonce?:string }[];
   if (!rows.length) throw new Issue(expired, 410);
   const mail = remote ? sets[sets.length - 2].results as Mail[] : [];
   const queue = local || desktopQueue(mail);
@@ -338,9 +363,13 @@ async function sync(db: D1Database, code: string, token: string, data: Data, tra
   return reply({
     ...(queue && lobby ? visibleSignals(queue, lobby, lobby.members.findIndex(m => m.token === token), data.signalAfter) : {}),
     ms: rows[0].ms, lead,
+    // The next push can start at an event the tab hasn't received yet.
+    // A client must reject that frame's clock until the gap is replayed.
+    ...(transport === "browser" ? {after:data.since, signalBase:data.signalAfter} : {}),
     more: rows.length === page,
     events: rows.filter(row => row.seq !== null).map(row => ({
       seq: row.seq, tick: row.tick, pid: row.seat, commands: JSON.parse(row.body),
+      ...(row.nonce ? {nonce:row.nonce} : {}),
     })),
   });
 }
@@ -379,7 +408,7 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
   for (let attempt = 0; attempt < 8; attempt++) {
     const read = db.prepare("SELECT code, revision, started, lobby FROM rooms WHERE code=? AND expires>?")
       .bind(code, Date.now());
-    const remote = transport === "desktop" && data.signalAfter !== undefined && (data.op === "join" || data.op === "lobby");
+    const remote = hosted(transport) && data.signalAfter !== undefined && (data.op === "join" || data.op === "lobby");
     const batch = remote ? await db.batch<Room | Mail>([read, inbox(db, code, data.signalAfter)]) : undefined;
     const row = batch ? batch[0].results[0] as Room | undefined : await read.first<Room>();
     if (!row) throw new Issue(data.op === "join" ? "Room not found. Check the code." : expired, 404);
@@ -464,11 +493,15 @@ export async function relay(db: D1Database | undefined, request: Request, transp
     if (transport === "desktop" && (!validObject(data) || data.protocol !== 1)) {
       throw new Issue("Update Age of Mook for Windows to the latest version, then try again.", 426);
     }
+    if (transport === "browser" && (!validObject(data) || data.protocol !== 2)) {
+      throw new Issue("Refresh the game to update your browser edition.", 426);
+    }
     if (!validObject(data) || !validUUID(data.token)) throw new Issue("Invalid player session.");
-    if (data.op === "create") return await create(db, data.token, data, transport === "desktop");
+    if (data.op === "create") return await create(db, data.token, data, hosted(transport));
     if (typeof data.code !== "string" || !/^[A-Z0-9]{6}$/.test(data.code)) throw new Issue("Enter the six-character room code.");
     if (data.op === "sync") return await sync(db, data.code, data.token, data, transport);
-    if (data.op === "signal" && transport !== "internet") return await sendSignal(db, data.code, data.token, data, transport === "desktop");
+    if (data.op === "check" && transport === "browser") return await checkpoint(db, data.code, data.token, data);
+    if (data.op === "signal" && transport !== "internet") return await sendSignal(db, data.code, data.token, data, hosted(transport));
     return await lobbyRequest(db, data.token, data.code, data, transport);
   } catch (e) {
     if (e instanceof Issue) return reply({ error: e.message }, e.status);

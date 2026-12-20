@@ -31,7 +31,7 @@ function invariants(g) {
     assert.equal(inside.length,find(g,'keep',p.id)?.garrison.length??0)
     assert.equal(p.pop,g.entities.filter(e=>e.p===p.id&&TYPES[e.type].kind==='unit').length+inside.length)
     assert.equal(p.reserved,g.entities.filter(e=>e.p===p.id&&e.queue).reduce((n,e)=>n+e.queue.filter(q=>TYPES[q.type].kind==='unit').length,0))
-    assert.ok(Math.min(p.wood,p.food,p.gold,p.stone)>=0)
+    assert.ok(Math.min(p.food,p.gold)>=0&&!('wood' in p)&&!('stone' in p))
   }
 }
 
@@ -47,12 +47,12 @@ test('every map and seat count has fair starts, fog, income, and a scout path ac
       assert.equal(vision(g,p.id)[index(g.starts[p.id])],2)
       assert.equal(vision(g,p.id)[index(g.starts[(p.id+1)%n])],0)
       assert.equal(p.pop,6)
-      assert.equal(g.entities.filter(e=>e.p===p.id&&e.order?.kind==='gather').length,4)
+      assert.equal(g.entities.filter(e=>e.p===p.id&&e.order?.kind==='gather').length,5)
     }
     issue(g,{kind:'move',ids:[scout.id],x:69.5,y:56.5})
     advance(g,325)
     assert.ok(vision(g,0)[index({x:69.5,y:56.5})]>0,'map crossing failed on '+map)
-    assert.ok(g.players.every(p=>p.wood>210 && p.food>160 && p.gold>80))
+    assert.ok(g.players.every(p=>p.food>280 && p.gold>150))
     invariants(g)
   }
 })
@@ -124,8 +124,8 @@ test('campus terrain applies the same beaches without losing bridges and replays
         ([u,v])=>u>=0 && v>=0 && u<80 && v<80 && campusTile(map,u,v)==='water'))expected='sand'
       assert.equal(a.tiles[i],expected,map+' terrain at '+x+','+y)
     }
-    advance(a,1300)
-    advance(b,1300)
+    advance(a,2700)
+    advance(b,2700)
     invariants(a)
     assert.deepEqual(a.players,b.players)
     assert.deepEqual(a.entities,b.entities)
@@ -133,7 +133,7 @@ test('campus terrain applies the same beaches without losing bridges and replays
   }
 })
 
-test('a forest wall tree blocks movement until a worker harvests it from an adjacent tile',()=>{
+test('a forest wall tree blocks movement until a worker clears it from an adjacent tile',()=>{
   const g=match('woods')
   const workers=g.entities.filter(e=>e.p===0&&e.type==='worker')
   issue(g,{kind:'stop',ids:workers.map(e=>e.id)})
@@ -154,7 +154,7 @@ test('a forest wall tree blocks movement until a worker harvests it from an adja
   advance(g,5)
   assert.equal(index(w),index(adjacent))
   assert.equal(g.blocked[tile],1)
-  const before=g.players[0].wood
+  const before=g.players[0].gold
   const fullHarvest=tree.amount
   issue(g,{kind:'target',ids:[w.id],target:tree.id})
   for(let i=0;i<fullHarvest*10 && g.ids[tree.id];i++){
@@ -162,7 +162,8 @@ test('a forest wall tree blocks movement until a worker harvests it from an adja
     assert.equal(index(w),index(adjacent))
     tick(g)
   }
-  assert.equal(g.players[0].wood,before+fullHarvest)
+  assert.equal(g.players[0].gold,before)
+  assert.equal('wood' in g.players[0],false)
   assert.equal(g.ids[tree.id],undefined)
   assert.equal(g.blocked[tile],0)
   issue(g,enter)
@@ -182,7 +183,7 @@ test('repeated, malformed or unauthorized orders cannot charge resources or take
   p.food=2000
   for(let i=0;i<6;i++)issue(g,{kind:'train',id,type:'worker'})
   assert.ok(command(g,0,{kind:'train',id,type:'worker'}))
-  advance(g,100)
+  advance(g,2*TYPES.worker.time)
   for(let i=0;i<2;i++)issue(g,{kind:'train',id,type:'worker'})
   advance(g,60)
   assert.ok(command(g,0,{kind:'train',id,type:'worker'}))
@@ -192,8 +193,8 @@ test('repeated, malformed or unauthorized orders cannot charge resources or take
 
 test('construction, house cap, recruitment, advancement, siege and repairs',()=>{
   const g=match(),p=g.players[0]
-  Object.assign(p,{food:500,wood:600,gold:500})
-  const worker=g.entities.find(e=>e.p===0&&e.type==='worker'&&!e.order)
+  Object.assign(p,{food:950,gold:500})
+  const worker=find(g,'worker')
   const build=(type,x,y)=>{
     assert.ok(canBuild(g,0,type,x,y),type)
     issue(g,{kind:'build',x,y,type,ids:[worker.id]})
@@ -224,19 +225,20 @@ test('construction, house cap, recruitment, advancement, siege and repairs',()=>
   invariants(g)
 })
 
-test('workers retarget known nearby trees after depletion and can be stopped',()=>{
+test('workers retarget known nearby veins after depletion and can be stopped',()=>{
   const g=match()
-  const w=g.entities.find(e=>e.p===0&&g.ids[e.order?.target]?.type==='wood')
-  const tree=g.ids[w.order.target]
-  tree.amount=tree.hp=1
-  advance(g,20)
-  assert.equal(g.ids[tree.id],undefined)
-  assert.notEqual(w.order.target,tree.id)
-  assert.equal(g.ids[w.order.target].type,'wood')
+  const w=g.entities.find(e=>e.p===0&&g.ids[e.order?.target]?.type==='gold')
+  issue(g,{kind:'stop',ids:g.entities.filter(e=>e.p===0&&e!==w&&e.order?.resource==='gold').map(e=>e.id)})
+  const vein=g.ids[w.order.target]
+  vein.amount=vein.hp=1
+  advance(g,35)
+  assert.equal(g.ids[vein.id],undefined)
+  assert.notEqual(w.order.target,vein.id)
+  assert.equal(g.ids[w.order.target].type,'gold')
   issue(g,{kind:'stop',ids:[w.id]})
-  const wood=g.players[0].wood
+  const gold=g.players[0].gold
   advance(g,20)
-  assert.equal(g.players[0].wood,wood)
+  assert.equal(g.players[0].gold,gold)
   issue(g,{kind:'move',x:22,y:22,ids:[w.id]})
   advance(g,140)
   assert.ok(Math.abs(w.x-22)<.5&&Math.abs(w.y-22)<.5)
@@ -299,7 +301,7 @@ test('surrender ends a two-player match and freezes the world',()=>{
 test('six-player deterministic replay produces identical worlds and a final winner',()=>{
   const options={seed:335,bot:true}
   const a=match('river',6,options), b=match('river',6,options)
-  // Fortified Age IV towns can survive the 15-minute mark. Still require
+  // Fortified Age III towns can survive the 15-minute mark. Still require
   // an actual elimination win and compare every 10 seconds for up to 25 min.
   for(let i=0;i<150&&a.winner===null;i++){
     advance(a,100);advance(b,100)
@@ -312,16 +314,16 @@ test('six-player deterministic replay produces identical worlds and a final winn
   assert.equal(a.players.filter(p=>!p.dead).length,1)
 })
 
-test('easy opponents give a beginner three minutes before a limited opening attack',()=>{
+test('easy opponents give a beginner over five minutes before a limited opening attack',()=>{
   const g=match('valley',2,{difficulty:'easy'})
   g.players[1].bot=true
   const home=find(g,'keep')
-  advance(g,1799)
+  advance(g,3199)
   assert.equal(home.hp,home.maxHp)
   assert.equal(g.players[0].pop,6)
   assert.ok(!g.entities.some(e=>e.p===1&&e.order?.kind==='attackMove'))
   advance(g,40)
-  assert.equal(g.entities.filter(e=>e.p===1&&e.order?.kind==='attackMove').length,6)
+  assert.equal(g.entities.filter(e=>e.p===1&&e.order?.kind==='attackMove').length,3)
   advance(g,500)
   assert.ok(g.players[0].pop<6 || home.hp<home.maxHp)
 })
@@ -332,14 +334,14 @@ test('economic passives add income and transfer actual food on hit',()=>{
   const angler=match('valley',2,{first:'burd'})
   for(const g of [basic,baker,angler]) advance(g,300)
   assert.equal(baker.players[0].food-basic.players[0].food,45)
-  for(const r of ['food','wood','gold'])assert.ok(angler.players[0][r]>basic.players[0][r])
+  for(const r of ['food','gold'])assert.ok(angler.players[0][r]>basic.players[0][r])
   const thief=match('valley',2,{first:'mooch'})
   for (const p of thief.players) command(thief,p.id,{kind:'stop',ids:thief.entities.filter(e=>e.p===p.id&&e.type==='worker').map(e=>e.id)})
   Object.assign(find(thief,'scout',0),{x:40.5,y:40.5})
   Object.assign(find(thief,'scout',1),{x:41.2,y:40.5})
   advance(thief,8)
-  assert.equal(thief.players[0].food,163)
-  assert.equal(thief.players[1].food,157)
+  assert.equal(thief.players[0].food,283)
+  assert.equal(thief.players[1].food,277)
 })
 
 test('a catapult can break a keep from beyond arrow range and end the match',()=>{
@@ -351,7 +353,7 @@ test('a catapult can break a keep from beyond arrow range and end the match',()=
   Object.assign(enemy,{x:13,y:67})
   advance(g,4)
   issue(g,{kind:'target',ids:[siege.id],target:target.id})
-  advance(g,430)
+  advance(g,25*TYPES.siege.delay)
   assert.equal(target.hp,0)
   assert.equal(siege.hp,siege.maxHp)
   assert.equal(g.winner,0)
@@ -409,6 +411,6 @@ test('bagel income remains whole food that can be spent and stolen',()=>{
   Object.assign(find(g,'scout',0),{x:40.5,y:40.5})
   Object.assign(find(g,'scout',1),{x:41.2,y:40.5})
   advance(g,8)
-  assert.equal(g.players[0].food,161)
+  assert.equal(g.players[0].food,281)
   assert.equal(baker.food,0)
 })

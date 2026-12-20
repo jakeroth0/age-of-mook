@@ -50,7 +50,7 @@ function fight(sides, age, values) {
 
 export function compareDuel({left, right, age, values}) {
   const sides = [left, right]
-  if (![1,2,3,4].includes(age)) throw new RangeError('Choose an age from I to IV.')
+  if (![1,2,3].includes(age)) throw new RangeError('Choose an age from I to III.')
   if (sides.some(s => !combatants.includes(s?.type) || !Object.hasOwn(sim.POWERS, s.faction))) {
     throw new RangeError('Choose two military units and their clans.')
   }

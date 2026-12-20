@@ -51,9 +51,9 @@ export function openSparring(values,onReturn=hideModal,initialType='spear',facti
   let left={type,faction:clan}
   let right={type:rivals[type],faction:clan==='burd'?'husky':'burd'}
   // Start in the final age so clan evolutions are visible immediately.
-  let age=4
+  let age=3
   showModal('<section class="sparring" aria-labelledby="spar-title"><header><small>Dev Mode</small><h2 id="spar-title">Head-to-head</h2></header>'+
-    '<div class="spar-ages" role="group" aria-label="Battle age">'+['I','II','III','IV'].map((label,i)=>
+    '<div class="spar-ages" role="group" aria-label="Battle age">'+['I','II','III'].map((label,i)=>
       '<button data-spar-age="'+(i+1)+'">Age '+label+'</button>').join('')+'</div>'+
     '<div class="spar-match">'+picker('left')+'<div class="spar-versus" aria-hidden="true">'+I('Swords')+'</div>'+picker('right')+'</div>'+
     '<div class="spar-rules"><p>1v1 from 8 tiles apart with full vision. No powers, age choices or research.</p>'+

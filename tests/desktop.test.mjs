@@ -128,7 +128,7 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
   }
   const location={href:'file:///Age-of-Mook.html', hash:'', assign(url){this.href=url}}
   const client=new Script(script)
-  client.runInNewContext({document,location,URL,URLSearchParams,requestAnimationFrame(){},window:{}})
+  client.runInNewContext({TextEncoder,document,location,URL,URLSearchParams,requestAnimationFrame(){},window:{}})
   assert.doesNotMatch(element('#app').innerHTML,/desktop-quit|mookfullscreenchange/)
   assert.ok(element('#app').innerHTML.includes('aria-label="Age of Mook"'))
   assert.ok(element('#app').innerHTML.includes('Choose your clan'))
@@ -174,7 +174,7 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
   elements.clear()
   location.href='file:///Age-of-Mook.html'
   location.protocol='file:'
-  client.runInNewContext({document,location,URL,URLSearchParams,requestAnimationFrame(){},window})
+  client.runInNewContext({TextEncoder,document,location,URL,URLSearchParams,requestAnimationFrame(){},window})
   assert.match(element('#app').innerHTML,/Full screen \(F11\)/)
   assert.match(element('#app').innerHTML,/Exit game/)
   for(const listener of clicks)listener({target:{closest:s=>s==='button'?toggles[0]:null}})
@@ -237,7 +237,7 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
   elements.clear()
   location.href='http://192.168.1.5:8080/?host'
   location.protocol='http:'
-  client.runInNewContext({document,location,URL,URLSearchParams,requestAnimationFrame(){},window})
+  client.runInNewContext({TextEncoder,document,location,URL,URLSearchParams,requestAnimationFrame(){},window})
   assert.match(element('#app').innerHTML,/Back to main menu \(F8\)/)
   assert.doesNotMatch(element('#app').innerHTML,/Exit game/)
   element('#desktop-quit').onclick()
@@ -246,7 +246,7 @@ test('desktop ZIP bundles offline code, Dev Mode, both platform launchers and a 
   // It must recognize the invite without reaching the network on page load.
   for (const href of [host,guest]) {
     elements.clear()
-    client.runInNewContext({document,location:new URL(href),URL,URLSearchParams,requestAnimationFrame(){},window})
+    client.runInNewContext({TextEncoder,document,location:new URL(href),URL,URLSearchParams,requestAnimationFrame(){},window})
     assert.match(element('#app').innerHTML,/Back to main menu \(F8\)/)
     assert.match(element('#setup-controls').innerHTML,href===host?/Create room/:/value="H33P4Y"/)
     if(href===guest)assert.match(element('#setup-controls').innerHTML,/Join room/)

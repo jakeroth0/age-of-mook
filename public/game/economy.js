@@ -15,9 +15,9 @@ function stations(g) {
   // mid-tick, and cleanup replaces the entity list when removing a building.
   const byOwner = []
   for (const b of entities) {
-    if (b.type!=='mill' && b.type!=='lumber' && b.type!=='mine') continue
-    const resource = b.type==='mill' ? 'food' : b.type==='lumber' ? 'wood' : 'gold'
-    const sites = byOwner[b.p] ??= {food:[],wood:[],gold:[]}
+    if (b.type!=='mill' && b.type!=='mine') continue
+    const resource = b.type==='mill' ? 'food' : 'gold'
+    const sites = byOwner[b.p] ??= {food:[],gold:[]}
     sites[resource].push(b)
   }
   indices.set(g,{tick:g.tick,entities,length:entities.length,byOwner})
@@ -25,8 +25,8 @@ function stations(g) {
 }
 
 export function gatherPercent(g,p,node) {
-  const type = node.type==='stone'?'gold':yields(node.type)
-  if (type!=='food' && type!=='wood' && type!=='gold') return 100
+  const type = yields(node.type)
+  if (type!=='food' && type!=='gold') return 100
   const sites = stations(g)[p.id]?.[type]
   if (!sites) return 100
   let best = 100

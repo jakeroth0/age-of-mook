@@ -12,7 +12,7 @@ function start(faction='husky',landmarks=true){
     if(a){
       assert.ok(a.id&&a.title.length<=30&&a.detail.length<=75,JSON.stringify(a))
       assert.ok(['idle','town','build','age','gather'].includes(a.action))
-      assert.ok(['gold','wood','food','stone','pop','age','idle','home'].includes(a.resource))
+      assert.ok(['gold','food','pop','age','idle','home'].includes(a.resource))
     }
     return a
   }
@@ -22,6 +22,8 @@ function start(faction='husky',landmarks=true){
 test('opening steps use the real idle villager, then the actual cost of training',()=>{
   for(const f of ['salmon','josh']){
     const {g,p,advice,workers,town}=start(f)
+    assert.equal(advice()?.action,'town')
+    assert.equal(command(g,0,{kind:'stop',ids:[workers[1].id]}),undefined)
     const a=advice()
     assert.equal(a.action,'idle')
     assert.equal(a.resource,'food')
@@ -35,13 +37,14 @@ test('opening steps use the real idle villager, then the actual cost of training
   }
 })
 
-test('housing includes production reservations, missing wood, ongoing builds and Husky mills',()=>{
+test('housing includes production reservations, missing food, ongoing builds and Husky mills',()=>{
   const {g,p,workers,advice}=start()
   p.reserved=p.cap-p.pop
-  p.wood=0
-  assert.equal(advice().resource,'wood')
-  assert.match(advice().detail,/55 more wood/)
-  p.wood=55
+  p.food=0
+  for(const w of workers)w.order={kind:'gather',resource:'gold'}
+  assert.equal(advice().resource,'food')
+  assert.match(advice().detail,/65 more food/)
+  p.food=65
   assert.equal(advice().id,'house')
   const b=place(g,'mill',0,14,22,0,.3)
   assert.equal(advice().id,'resume-house')
@@ -55,7 +58,7 @@ test('housing includes production reservations, missing wood, ongoing builds and
 
 test('landmark readiness uses age costs and does not repeat an active project',()=>{
   const {g,p,advice,workers}=start()
-  for(const n of [2,3,4]){
+  for(const n of [2,3]){
     p.age=n-1
     const type='landmark'+n+'b',price=cost(p,type)
     Object.assign(p,price)
@@ -72,26 +75,25 @@ test('landmark readiness uses age costs and does not repeat an active project',(
     assert.notEqual(advice()?.action,'age')
     site.hp=0
   }
-  p.age=4
+  p.age=3
   assert.notEqual(advice()?.action,'age')
 })
 
 test('a Davis pair is distinct from advancing, including concurrent construction',()=>{
   const {g,p,workers,advice}=start('davis')
-  Object.assign(p,{age:2,food:200,gold:120,paths:{2:0}})
-  for(let i=0;i<3;i++)workers[i+2].order={kind:'gather',resource:['gold','food','wood'][i]}
+  Object.assign(p,{age:2,food:350,gold:200,paths:{2:0}})
   p.pop=p.cap=200
   assert.equal(advice().id,'pair-2')
   const second=place(g,'landmark2b',0,21,16,0,.15)
   workers[0].order={kind:'build',target:second.id}
   assert.notEqual(advice()?.action,'age')
-  Object.assign(p,{food:400,gold:250})
+  Object.assign(p,{food:800,gold:500})
   assert.equal(advice().id,'advance-3')
 })
 
-test('gather recommendations converge as workers move, including late stone',()=>{
+test('gather recommendations converge as workers move, between food and gold',()=>{
   const {g,p,advice,workers}=start()
-  Object.assign(p,{age:3,food:0,wood:0,gold:0})
+  Object.assign(p,{age:3,food:0,gold:0})
   while(workers.length<10)workers.push(place(g,'worker',0,17,19))
   for(const w of workers)w.order={kind:'gather',resource:'food'}
   const tasks=[]
@@ -104,23 +106,25 @@ test('gather recommendations converge as workers move, including late stone',()=
     assert.equal(spare.order.resource,'food')
     spare.order.resource=a.resource
   }
-  assert.deepEqual(tasks,['wood','wood','wood','gold','stone','gold'])
+  assert.deepEqual(tasks,['gold','gold','gold','gold'])
   assert.equal(advice(),null)
   workers.find(w=>w.order.resource==='food').order.resource='gold'
   assert.equal(advice().resource,'food')
 })
 
-test('a spare worker comes from the surplus group and stays on wood until housing is funded',()=>{
+test('a spare worker comes from the surplus group and stays on food until housing is funded',()=>{
   const {g,p,workers,advice}=start()
   p.pop=p.cap
-  p.wood=12
-  workers[4].order={kind:'gather',resource:'gold'}
+  p.food=12
+  for(const worker of workers)worker.order={kind:'gather',resource:'gold'}
   const move=advice(),w=coachVillager(g,p,move)
-  assert.equal(move.resource,'wood')
+  assert.equal(move.resource,'food')
   assert.equal(w.order.resource,'gold')
-  w.order.resource='wood'
+  w.order.resource='food'
+  assert.equal(advice().id,'gather-food')
+  for(const worker of workers.slice(0,3))worker.order.resource='food'
   assert.equal(advice(),null)
-  p.wood=55
+  p.food=65
   assert.equal(advice().id,'house')
 })
 
@@ -131,7 +135,9 @@ test('coaching never changes the match or responds to opponents, hidden units or
   assert.deepEqual(g,before)
   place(g,'landmark2a',1,61,59,0,.8)
   assert.deepEqual(advice(),a)
-  workers.find(w=>!w.order).sheltered=true
+  workers[1].order=null
+  assert.equal(advice().action,'idle')
+  workers[1].sheltered=true
   assert.notEqual(advice()?.action,'idle')
   p.dead=true
   assert.equal(advice(),null)

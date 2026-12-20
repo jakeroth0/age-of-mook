@@ -6,11 +6,11 @@ const inside=n=>Number.isFinite(n)&&n>=0&&n<N
 const d2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 export const capacity=7
 export const defenses={
-  palisade:{name:'Palisade',kind:'building',wood:8,time:20,radius:.48,hp:210,sight:2,trains:[],age:1},
-  gate:{name:'Palisade Gate',kind:'building',wood:25,time:35,radius:.48,hp:240,sight:4,trains:[],age:1},
-  wall:{name:'Stone Wall',kind:'building',stone:12,time:30,radius:.48,hp:600,sight:2,trains:[],age:2},
-  stonegate:{name:'Stone Gate',kind:'building',stone:32,time:50,radius:.48,hp:660,sight:4,trains:[],age:2},
-  castle:{name:'Castle',kind:'building',stone:200,wood:80,time:220,radius:1.5,hp:1650,sight:12,range:9,damage:26,delay:12,trains:[],age:3}
+  palisade:{name:'Palisade',kind:'building',food:8,time:20,radius:.48,hp:210,sight:2,trains:[],age:1},
+  gate:{name:'Palisade Gate',kind:'building',food:25,time:35,radius:.48,hp:240,sight:4,trains:[],age:1},
+  wall:{name:'Stone Wall',kind:'building',gold:12,time:30,radius:.48,hp:600,sight:2,trains:[],age:2},
+  stonegate:{name:'Stone Gate',kind:'building',gold:32,time:50,radius:.48,hp:660,sight:4,trains:[],age:2},
+  castle:{name:'Castle',kind:'building',gold:200,food:120,time:220,radius:1.5,hp:1650,sight:12,range:9,damage:26,delay:12,trains:[],age:3}
 }
 export const isGate=t=>t==='gate'||t==='stonegate'
 export const isFence=t=>t==='palisade'||t==='wall'||isGate(t)
@@ -178,7 +178,7 @@ export function protectWorkers(g,p,tc,workers,threat,command){
 // Late bot bases use a short wall with a friendly gate along the approach
 // to town. No special placement rules or materials are granted to the AI.
 export function guardApproach(g,p,tc,builder,command,canBuild){
-  if(p.age<2||p.guarded||p.stone<80||g.difficulty==='easy')return
+  if(p.age<2||p.guarded||p.gold<80||g.difficulty==='easy')return
   const sign=tc.y>40?-1:1
   const ids=[builder.id]
   for(const depth of [8,9,7,10]){

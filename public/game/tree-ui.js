@@ -8,16 +8,15 @@ import {cameo} from './roster.js'
 import {isLandmark,landmarkType,landmarkChoices} from './landmarks.js'
 import {davisRank,davisRanks,davisTaxes} from './davis.js'
 
-const roman=['','I','II','III','IV']
-const next=[null,null,'age','age3','age4']
+const roman=['','I','II','III']
+const next=[null,null,'age','age3']
 const icons={food:'Wheat',wood:'Logs',stone:'Mountain',gold:'Coins',armor:'Shield',plates:'ShieldCheck',speed:'Timer',tower:'Castle',siege:'Target',archer:'BowArrow',ranged:'BowArrow',melee:'Swords',spear:'Sword',rider:'Flag'}
 const unlocks=[
   '', '',
   'Guards, rams, Blacksmith, Workshop, Market, Monastery and stone defenses',
   'Castles, crossbows and elite training. Military damage +25% and trade +50%.',
-  'University, field drills and advanced siege research'
 ]
-const schools=['barracks','range','stable','workshop','blacksmith','university','mill','mine','lumber','market']
+const schools=['barracks','range','stable','workshop','blacksmith','mill','mine','market']
 const effects={
   speed:'Training and research finish sooner.',tower:'Affects Town Centers, towers and castles.',
   plates:'Reduces incoming ranged damage to troops.',armor:'Reduces incoming melee damage to troops.',
@@ -50,8 +49,8 @@ export function openTree({g,pid,building,send,close,online,placeLandmark}){
     const builders=g.entities.some(e=>e.p===pid&&e.type==='worker'&&e.hp>0)
     const projects=g.entities.filter(b=>b.p===pid&&isLandmark(b.type)&&b.progress<1&&b.hp>0)
     const intro=davis?'<p class="tt-hint"><b>'+esc(davisRanks[rank].name)+'</b> · '+davisTaxes(g,p)+' Medals / 10s · '+
-      (rank<3?'Next pair earns '+esc(davisRanks[rank+1].name)+' · '+esc(davisRanks[rank+1].bonus):'All three pairs complete')+'</p>':''
-    return intro+'<div class="tt-ages">'+[2,3,4].map(n=>{
+      (rank<2?'Next pair earns '+esc(davisRanks[rank+1].name)+' · '+esc(davisRanks[rank+1].bonus):'Both pairs complete')+'</p>':''
+    return intro+'<div class="tt-ages">'+[2,3].map(n=>{
       const due=p.age===n-1,done=p.age>=n
       const available=[0,1].some(i=>options.includes(landmarkType(n,i)))
       const busy=projects.find(b=>[0,1].some(i=>b.type===landmarkType(n,i)))
@@ -73,14 +72,14 @@ export function openTree({g,pid,building,send,close,online,placeLandmark}){
     if(!root.isConnected)return clearInterval(timer)
     const scroll=dialog.scrollTop
     const money=root.querySelector('.tt-money')
-    money.innerHTML=['food','wood','gold','stone'].map(k=>'<span title="'+k+'">'+I(icons[k])+Math.floor(p[k])+'</span>').join('')
+    money.innerHTML=['food','gold'].map(k=>'<span title="'+k+'">'+I(icons[k])+Math.floor(p[k])+'</span>').join('')
     nav.innerHTML=tab('ages','Age choices',page==='ages')+tab('research','Research',page==='research')+tab('buildings','Buildings',page==='buildings')
     if(page==='ages'&&g.landmarks){
       content.innerHTML=landmarkPanel()
     }else if(page==='ages'){
       const tc=selectedSite('keep')
       const project=tc?.queue.find(q=>next.includes(q.type))
-      content.innerHTML='<div class="tt-ages">'+[2,3,4].map(n=>{
+      content.innerHTML='<div class="tt-ages">'+[2,3].map(n=>{
         const type=next[n],chosen=p.paths[n],due=n===p.age+1,done=n<=p.age
         const busy=project?.type===type
         const status=done?'Established':busy?'Advancing':due?'Choose one':'Requires Age '+roman[n-1]
@@ -106,7 +105,7 @@ export function openTree({g,pid,building,send,close,online,placeLandmark}){
         return '<button class="tt-choice '+(done?'tt-picked':'')+'" data-t="'+key+'" '+(err?'disabled':'')+' title="'+(effects[t.effect]||t.desc)+'"><b>'+I(icons[t.effect])+' '+t.name+'</b><span>'+t.desc+'</span><div class="tt-price">'+(done?I('Check')+' Complete':price(p,key))+'</div><small>'+(done?'Researched':err||'Research in Age '+roman[p.age])+'</small></button>'
       }).join('')+'</div><p class="tt-hint">Clan research applies to current and future units. Improved Tools is a separate local upgrade at each gathering site.</p></div></div>'
     }else{
-      const groups=[['Age I',['keep','house','mill','lumber','mine','farm','barracks','range','stable','tower','palisade','gate',...(p.faction==='mooks'?['school']:[])]],['Age II',['market','monastery','workshop','blacksmith','wall','stonegate']],['Age III',['castle']],['Age IV',['university',...(g.objectives?['monument']:[])]]]
+      const groups=[['Age I',['keep','house','mill','mine','farm','barracks','range','stable','tower','palisade','gate',...(p.faction==='mooks'?['school']:[])]],['Age II',['market','monastery','workshop','blacksmith','wall','stonegate']],['Age III',['castle',...(g.objectives?['monument']:[])]]]
       content.innerHTML=groups.map(([label,entries],i)=>'<section class="tt-buildings"><h3>'+label+'</h3><div>'+entries.map(k=>{
         const built=owned(k).length
         return '<button data-school="'+k+'" '+(sites.has(k)?'':'disabled')+'><canvas width="180" height="140" data-unit="'+k+'"></canvas><b>'+TYPES[k].name+'</b><small>'+(built?built+' built':p.age<i+1?'Locked':k==='keep'?'Capital':'Available')+(sites.has(k)?' · Tech ›':'')+'</small></button>'
@@ -141,7 +140,7 @@ export function openTree({g,pid,building,send,close,online,placeLandmark}){
     let last=''
     timer=setInterval(()=>{
       if(!root.isConnected||!dialog.open)return clearInterval(timer)
-      const stamp=[p.food,p.wood,p.gold,p.stone,p.age,Object.keys(p.research).length,g.entities.length].join('/')
+      const stamp=[p.food,p.gold,p.age,Object.keys(p.research).length,g.entities.length].join('/')
       if(last!==stamp&&!root.matches(':active')){last=stamp;paint()}
     },1000)
   }

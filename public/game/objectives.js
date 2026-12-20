@@ -1,13 +1,13 @@
 // Optional land victories. Time is counted in simulation ticks, never in
 // frames, elapsed wall time or client clock values.
 import {updateSites,nearestRivalSite} from './sites.js'
-export const monument={name:'Monument',kind:'building',age:4,wood:350,gold:300,stone:250,
+export const monument={name:'Monument',kind:'building',age:3,food:750,gold:600,
   time:300,radius:1.5,hp:2200,sight:11,trains:[]}
 const duration=1200,required=3
 
 export function monumentError(g,p){
   if(!g.objectives)return 'Enable Open victory to build a Monument'
-  if(!p||p.age<4)return 'Advance to Age IV first'
+  if(!p||p.age<3)return 'Advance to Age III first'
   if(g.ids[p.monument]?.hp>0)return 'Only one Monument per player'
 }
 

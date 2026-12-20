@@ -17,7 +17,7 @@ function game(map='valley',clans=['husky','mooch'],seed=47){
   const g=createGame({map,seed,players:clans.map((faction,i)=>({name:'P'+i,faction,bot:false}))})
   for(const p of g.players){
     issue(g,{kind:'stop',ids:g.entities.filter(e=>e.p===p.id&&e.type==='worker').map(e=>e.id)},p.id)
-    Object.assign(p,{gold:1000,food:1000,wood:1000})
+    Object.assign(p,{gold:1000,food:1000})
   }
   return g
 }
@@ -118,6 +118,22 @@ test('scouting reveals the can, only monks can collect, and a successful return 
   }
 })
 
+test('finishing a diagonal return at a Town Center corner does not strand the can',()=>{
+  const g=game('river'),monk=train(g),tc=unit(g,'keep'),[can]=relics(g)
+  // A step of 0.3 tiles can reach this corner with a little distance left.
+  Object.assign(monk,{x:tc.x+2.2098,y:tc.y+2.2098})
+  Object.assign(can,point(monk))
+  issue(g,{kind:'target',ids:[monk.id],target:can.id})
+  tick(g)
+  assert.equal(monk.carrying,true)
+  tick(g)
+  assert.equal(monk.order?.kind,'deposit')
+  tick(g)
+  assert.equal(monk.carrying,false)
+  assert.equal(g.players[0].relics,1)
+  assert.equal(countCans(g),5)
+})
+
 test('stop and movement keep the can, a second pickup is refused, and targeting home resumes delivery',()=>{
   const g=game(),monk=train(g),[a,b]=relics(g)
   Object.assign(monk,point(a))
@@ -177,7 +193,7 @@ test('monks remain unarmed when idle, holding, patrolling, attack-moving or dire
 test('a Town Center rally to a discovered can and a queued second trip deposit exactly two relics',()=>{
   const g=game(),tc=unit(g,'keep'),[a,b]=relics(g)
   issue(g,{kind:'train',id:tc.id,type:'age'})
-  advance(g,180)
+  advance(g,TYPES.age.time)
   Object.assign(unit(g,'scout'),point(a))
   advance(g,3)
   issue(g,{kind:'rally',id:tc.id,...point(a),target:a.id})

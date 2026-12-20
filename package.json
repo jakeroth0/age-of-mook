@@ -7,6 +7,8 @@
     "node": ">=24"
   },
   "scripts": {
+    "dev": "node scripts/browser-dev.mjs",
+    "test:browser": "node --test tests/browser-*.test.mjs tests/activity.test.mjs tests/clan-guide.test.mjs tests/online.test.mjs tests/landmark-relay.test.mjs tests/lan-3v3.test.mjs tests/desktop-relay.test.mjs tests/team-lobby.test.mjs tests/score.test.mjs tests/results.test.mjs tests/input.test.mjs tests/classic-input.test.mjs",
     "test": "node --test --test-concurrency=2",
     "package": "node scripts/bundle-lan.mjs",
     "assets": "node scripts/paths.mjs && node scripts/deeds.mjs && node scripts/cards.mjs && node native/tools/quake.mjs && node native/tools/relic.mjs && node native/tools/assets.mjs && node native/tools/farms.mjs && node native/tools/type.mjs",

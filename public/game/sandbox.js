@@ -109,7 +109,7 @@ function clear(g){
 }
 
 function advance(g,p,{age,branch=0}){
-  if(![2,3,4].includes(age)||![0,1].includes(branch))return fail('Choose an age and a clan path')
+  if(![2,3].includes(age)||![0,1].includes(branch))return fail('Choose an age and a clan path')
   if(age<=p.age)return fail('Already at this age or higher')
   if(g.entities.some(e=>e.p===p.id&&isLandmark(e.type)&&e.progress<1))return fail('Finish or cancel your landmark first')
   if(g.entities.some(e=>e.p===p.id&&e.queue?.some(job=>ageFor[job.type])))return fail('Finish or cancel the queued age advancement first')
@@ -117,7 +117,7 @@ function advance(g,p,{age,branch=0}){
     if(target>p.age&&target<=age)finishUpgrade(g,p,{type,branch},statsFor)
   }
   updateSight(g)
-  return ok('Advanced to Age '+['','','II','III','IV'][age])
+  return ok('Advanced to Age '+['','','II','III'][age])
 }
 
 function heal(g,p){
@@ -147,7 +147,7 @@ export function sandboxAction(g,action){
   if(kind==='heal')return heal(g,p)
   if(kind==='age')return advance(g,p,action)
   if(kind==='resources'){
-    for(const key of ['food','wood','gold','stone'])p[key]+=10000
+    for(const key of ['food','gold'])p[key]+=10000
     return ok('+10,000 of each resource')
   }
   return fail('Unknown sandbox action')

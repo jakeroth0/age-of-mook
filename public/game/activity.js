@@ -3,7 +3,7 @@ import {TYPES,schoolTime} from './sim.js'
 import {ageFor} from './progression.js'
 import {I} from './icons.js'
 
-const numerals=['','I','II','III','IV']
+const numerals=['','I','II','III']
 const jobKind=job=>ageFor[job.type]?'Age '+numerals[ageFor[job.type]]:TYPES[job.type].kind==='upgrade'?'Research':'Training'
 
 // Keep each building separate, including identical producers. A Military School
@@ -98,7 +98,7 @@ function targetName(e){
   if(e.type==='keep')return ['Town Center',5]
   if(e.type==='worker'){
     const res=e.order?.kind==='gather'&&e.order.resource
-    return [res==='gold'?'Gold miners':res==='stone'?'Stone miners':res==='wood'?'Woodcutters':
+    return [res==='gold'?'Gold miners':e.order?.kind==='clear'?'Clearing crew':
       e.order?.source==='farm'?'Farmers':'Villagers',4]
   }
   if(e.type==='trader'||e.type==='monk')return [TYPES[e.type].name,3]

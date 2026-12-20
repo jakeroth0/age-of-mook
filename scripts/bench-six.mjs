@@ -8,7 +8,8 @@ const format = process.argv[2] ?? 'ffa'
 assert.ok(['ffa', '3v3', '2v2v2'].includes(format), 'Choose ffa, 3v3, or 2v2v2')
 const game = bot => createGame({
   seed: 42, format, map: 'campus', difficulty: 'standard',
-  players: Object.keys(POWERS).map(faction => ({ faction, name: faction, bot }))
+  // Seven clans are available, but the room still has six seats.
+  players: Object.keys(POWERS).slice(0,seats).map(faction => ({ faction, name: faction, bot }))
 })
 const cap = 200, seats = 6, startPop = 6
 const population = g => g.players.reduce((sum, p) => sum + p.pop, 0)
@@ -77,7 +78,7 @@ function stagedBattle() {
   const give = (p, order) => assert.equal(command(g, p.id, order), undefined)
   const find = (p, type) => g.entities.find(e => e.p === p.id && e.type === type)
   const advance = n => { for (let i = 0; i < n; i++) tick(g) }
-  for (const p of g.players) Object.assign(p, { food: 25000, wood: 25000, gold: 25000 })
+  for (const p of g.players) Object.assign(p, { food: 50000, gold: 50000 })
   for (const type of ['age', 'age3'].filter(key => TYPES[key])) {
     for (const p of g.players) give(p, { kind: 'train', id: find(p, 'keep').id, type })
     advance(TYPES[type].time)
@@ -89,8 +90,8 @@ function stagedBattle() {
   ]) {
     for (const p of g.players) {
       const {x,y} = g.starts[p.id], dir = y < 40 ? 1 : -1
-      const builder = g.entities.find(e => e.p === p.id && e.type === 'worker' && !e.order)
-      assert.ok(builder, 'Expected an idle builder')
+      const builder = find(p,'worker')
+      assert.ok(builder, 'Expected a surviving builder')
       const spots = []
       for (let ix = -5; ix <= 5; ix++) for (let iy = -5; iy <= 5; iy++) {
         spots.push({ x: x + dx * dir + ix, y: y + dy * dir + iy, d: ix*ix + iy*iy })
@@ -99,7 +100,8 @@ function stagedBattle() {
       assert.ok(spot)
       give(p, { kind: 'build', ids: [builder.id], type, x: spot.x, y: spot.y })
     }
-    advance(240)
+    for(let i=0;i<600&&g.entities.some(e=>e.p>=0&&e.progress<1);i++)tick(g)
+    assert.ok(!g.entities.some(e=>e.p>=0&&e.progress<1), 'Unfinished fixture building')
   }
   for (const p of g.players) {
     assert.equal(g.entities.filter(e => e.p === p.id && e.type === 'house' && e.progress === 1).length, 24)

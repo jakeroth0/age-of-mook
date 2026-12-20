@@ -4,7 +4,7 @@ import { gatherPercent } from '../public/game/economy.js'
 import { food, currency } from '../public/game/currency.js'
 import { createGame, command, canBuild, buildSite, tick, TYPES, statsFor, POP_LIMIT } from '../public/game/sim.js'
 
-const pairs = [['mill','food'],['lumber','wood'],['mine','gold']]
+const pairs = [['mill','food'],['mine','gold']]
 const owner = {id:0,faction:'josh'}
 const node = type => ({type,x:20.5,y:20.5,p:-1})
 const site = (type, props={}) => ({type,x:22.5,y:22.5,p:0,hp:300,progress:1,...props})
@@ -65,7 +65,7 @@ test('economies are isolated across matches and cosmetic resource names never af
     const p={id:0,faction}
     for(const [,type] of pairs){
       const resource=node(type)
-      resource.name=type==='food'?food(faction).name:type==='gold'?currency(faction).ticker:'Wood'
+      resource.name=type==='food'?food(faction).name:currency(faction).ticker
       assert.equal(gatherPercent(g,p,resource),115)
       assert.equal(gatherPercent(other,p,resource),100)
     }
@@ -85,7 +85,7 @@ test('villagers can construct, upgrade and lose a gathering station without usin
     const [worker]=villagers
     const ids=[worker.id]
     issue({kind:'stop',ids:villagers.map(e=>e.id)})
-    Object.assign(p,{food:3000,wood:3000,gold:3000})
+    Object.assign(p,{food:3000,gold:3000})
     const site = g.starts[0]
     const location = Array.from({length:121},(_,i)=>({x:site.x+i%11-5,y:site.y+Math.floor(i/11)-5}))
       .filter(a=>Math.hypot(a.x-target.x,a.y-target.y)<=7 && canBuild(g,0,building,a.x,a.y))
@@ -110,7 +110,7 @@ test('villagers can construct, upgrade and lose a gathering station without usin
       return balance()-before
     }
     const ordinary=rate()
-    const holdings=()=>[p.food,p.wood,p.gold,p.pop,p.reserved]
+    const holdings=()=>[p.food,p.gold,p.pop,p.reserved]
     const start=holdings()
     issue(tools)
     assert.equal(p.reserved,0)
@@ -124,7 +124,7 @@ test('villagers can construct, upgrade and lose a gathering station without usin
     assert.equal(b.upgraded,true)
     assert.ok(command(g,0,tools))
     assert.equal(gatherPercent(g,p,target),130)
-    assert.equal(p.pop,start[3])
+    assert.equal(p.pop,start[2])
     const boosted=rate()
     b.hp=0
     tick(g)
@@ -149,7 +149,7 @@ function ages(faction='husky'){
   const complete=type=>{start(type);advance(TYPES[type].time)}
   const idle=g.entities.filter(e=>e.p===0&&e.type==='worker').map(e=>e.id)
   assert.equal(command(g,0,{kind:'stop',ids:idle}),undefined)
-  Object.assign(p,{food:5000,wood:5000,gold:5000})
+  Object.assign(p,{food:5000,gold:5000})
   return {g,p,tc,own,advance,train,start,complete,cancel}
 }
 
@@ -267,10 +267,10 @@ test('clicking each resource previews a nearby station, leaves the node clear an
     assert.equal(buildSite(g,1,type,node.x,node.y),null)
     assert.equal(buildSite(g,0,'house',node.x,node.y),null)
     assert.ok(Math.hypot(site.x-node.x,site.y-node.y)<=4)
-    const before=node.amount,wood=p.wood
+    const before=node.amount,stock=p.food
     const id=g.next
     assert.equal(command(g,0,{kind:'build',type,x:node.x,y:node.y,ids:ids.slice(0,2)}),undefined)
-    assert.equal(p.wood,wood-50)
+    assert.equal(p.food,stock-50)
     const station=g.ids[id]
     assert.deepEqual([station.x,station.y],[site.x,site.y])
     for(let k=0;k<180;k++)tick(g)

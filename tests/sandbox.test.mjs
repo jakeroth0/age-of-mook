@@ -70,7 +70,7 @@ test('every selectable unit and building uses its real stats and clears without 
     assert.deepEqual(g.entities,initial)
     assert.equal(g.players[1].pop,6)
   }
-  assert.equal(g.players[1].food,160)
+  assert.equal(g.players[1].food,280)
 })
 
 test('placement rejects invalid input, impassable terrain and overpopulation atomically',()=>{
@@ -111,21 +111,22 @@ test('clear removes sheltered spawned workers and releases training slots while 
 test('age shortcuts grant real path bonuses and unlock research without applying any upgrade twice',()=>{
   const g=createSandbox(config),p=g.players[0],foe=g.players[1]
   action(g,'resources')
-  assert.deepEqual([p.food,p.wood,p.gold,p.stone],[10160,10210,10080,10000])
-  assert.equal(foe.food,160)
+  assert.deepEqual([p.food,p.wood,p.gold,p.stone],[10280,undefined,10150,undefined])
+  assert.equal(foe.food,280)
   assert.equal(command(g,0,{kind:'train',id:tc(g).id,type:'age'}),undefined)
-  assert.equal(sandboxAction(g,{kind:'age',pid:0,age:4}).ok,false)
+  assert.equal(sandboxAction(g,{kind:'age',pid:0,age:3}).ok,false)
   assert.equal(command(g,0,{kind:'cancel',id:tc(g).id}),undefined)
-  action(g,'age',{age:4})
-  assert.deepEqual(p.paths,{2:0,3:0,4:0})
-  assert.equal(tc(g).age,4)
-  assert.equal(tc(g).bonuses,p.bonuses)
-  const [id]=spawn(g,'workshop')
-  assert.ok(command(g,0,{kind:'train',id,type:'huskyPath5'}))
-  assert.equal(command(g,0,{kind:'train',id,type:'huskyPath4'}),undefined)
-  run(g,225)
-  assert.equal(p.research.huskyPath4,true)
   assert.equal(sandboxAction(g,{kind:'age',pid:0,age:4}).ok,false)
+  action(g,'age',{age:3})
+  assert.deepEqual(p.paths,{2:0,3:0})
+  assert.equal(tc(g).age,3)
+  assert.equal(tc(g).bonuses,p.bonuses)
+  const [id]=spawn(g,'barracks')
+  assert.ok(command(g,0,{kind:'train',id,type:'huskyPath3'}))
+  assert.equal(command(g,0,{kind:'train',id,type:'huskyPath2'}),undefined)
+  run(g,225)
+  assert.equal(p.research.huskyPath2,true)
+  assert.equal(sandboxAction(g,{kind:'age',pid:0,age:3}).ok,false)
   assert.equal(foe.age,1)
 })
 

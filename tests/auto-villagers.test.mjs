@@ -173,7 +173,12 @@ test('LAN automation waits for a fresh replay and for manual orders to reach the
   t.mock.method(globalThis,'fetch',async(_url,init)=>{
     const {op,commands}=JSON.parse(init.body)
     if(op!=='sync')return Response.json({players,pid:1,code:'T3ST12',seed:42,started:true})
-    const events=commands?[{seq:1,pid:1,tick:2,commands}]:[]
+    // A nonfinal replay page carries a full 100 records, each with a
+    // newer cursor. Even another seat's backlog should suspend automation.
+    const scout=game.entities.find(e=>e.type==='scout'&&e.p===0)
+    const events=commands?[{seq:1,pid:1,tick:2,commands}]:more?
+      Array.from({length:100},(_,i)=>({seq:i+2,pid:0,tick:3,commands:[{kind:'hold',ids:[scout.id]}]})):[]
+    if(!more&&ms===900)assert.equal(JSON.parse(init.body).since,101)
     return Response.json({ms,more,lead:1,events})
   })
   const session=await connect({code:'T3ST12',...players[1],onStart:g=>{game=g}})

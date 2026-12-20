@@ -76,9 +76,9 @@ export function battleWindow(points,fight){
 }
 export function counters(p) {
   if (!logs.has(p)) logs.set(p, {
-    food:0,wood:0,gold:0,stone:0,trade:0,bonus:0,stolen:0,
+    food:0,gold:0,trade:0,bonus:0,stolen:0,
     units:0,troops:0,lost:0,razed:0,completed:0,damage:0,powers:0,spells:0,
-    deposits:0,upgrades:0,peak:p.pop,ages:[null,0,null,null,null],
+    deposits:0,upgrades:0,peak:p.pop,ages:[null,0,null,null],
     firsts:new Set(),events:[]
   })
   return logs.get(p)
@@ -106,13 +106,13 @@ export function milestone(g,p,kind,type) {
 function snapshot(g) {
   const rows=g.players.map(p=>{
     const r=counters(p)
-    const gathered=r.food+r.wood+r.gold+r.stone
+    const gathered=r.food+r.gold
     return {
       pop:p.pop,workers:0,army:0,structures:0,age:p.age,
       kills:p.kills,lost:r.lost,razed:p.buildings,relics:p.relics,
       gathered,earned:gathered+r.trade+r.bonus+r.stolen,
-      stock:p.food+p.wood+p.gold+p.stone,
-      food:r.food,wood:r.wood,gold:r.gold,stone:r.stone,trade:r.trade,upgrades:r.upgrades
+      stock:p.food+p.gold,
+      food:r.food,gold:r.gold,trade:r.trade,upgrades:r.upgrades
     }
   })
   for (const e of g.entities) {
@@ -158,10 +158,10 @@ export function reportPlayers(g,player,lineup) {
 
 // Persist only the finished report. Never serialize a game, room, chat,
 // connection, command or session object. Numeric vectors keep 5 games small.
-const storageKey='aom.reports.v1'
+const storageKey='aom.browser.reports.v1'
 const saved=new WeakSet()
 const stats=['pop','workers','army','structures','age','kills','lost','razed','relics',
-  'gathered','earned','stock','food','wood','gold','stone','trade','upgrades']
+  'gathered','earned','stock','food','gold','trade','upgrades']
 const totals=['units','troops','lost','razed','completed','damage','powers','spells','deposits','peak','bonus','stolen']
 const pack=(row,keys)=>keys.map(key=>row[key])
 function unpack(values,keys){
@@ -205,13 +205,13 @@ function decode({date,map,format,winner,local,online,players,points,field}){
   const rows=players.map(({name,faction,color,team,bot,deeds,paths,ages,events,counts},id)=>{
     if(typeof name!=='string'||name.length>80||!word(faction)||!Object.hasOwn(ARMIES,faction)||
       !PALETTE.includes(color)||!index(team,7)||!index(deeds,8)||
-      !Array.isArray(paths)||paths.length!==3||!paths.every(n=>n===null||index(n,2))||
-      !Array.isArray(ages)||ages.length!==5||!ages.every(n=>n===null||valid(n))||
+      !Array.isArray(paths)||paths.length!==2||!paths.every(n=>n===null||index(n,2))||
+      !Array.isArray(ages)||ages.length!==4||!ages.every(n=>n===null||valid(n))||
       !Array.isArray(events)||events.length>256||!events.every(e=>valid(e.tick)&&word(e.kind)&&word(e.type)))
       throw Error('Invalid player')
     const last=series.at(-1).rows[id]
     const player={name,faction,color,team,bot:!!bot,deeds,id,age:last.age,buildings:last.razed,
-      paths:{2:paths[0],3:paths[1],4:paths[2]}}
+      paths:{2:paths[0],3:paths[1]}}
     return {player,u:{...last,...unpack(counts,totals),ages,events}}
   })
   const p=rows[local].player,teams=format!=='ffa',winningTeam=rows[winner]?.player.team
@@ -240,7 +240,7 @@ export function saveReport(g,p,online,points){
     field:encodeField(battleReport(g)),
     players:g.players.map(player=>{
       const {name,faction,color,team,bot,deeds,paths}=player,r=counters(player)
-      return {name,faction,color,team,bot,deeds,paths:[paths[2],paths[3],paths[4]],ages:r.ages,
+      return {name,faction,color,team,bot,deeds,paths:[paths[2],paths[3]],ages:r.ages,
         events:r.events.map(({tick,kind,type})=>({tick,kind,type})),counts:pack(r,totals)}
     }),
     points:points.map(s=>[s.tick,...s.rows.map(row=>pack(row,stats))])}

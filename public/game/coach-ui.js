@@ -76,7 +76,7 @@ export function createCoach({g,p,findIdle,findKeep,advance,select,world,at}){
     }
     // The action grid can change on selection without the simulation ticking.
     const focus=current?.action
-    if(current&&fog&&['food','wood','gold','stone'].includes(current.resource)){
+    if(current&&fog&&['food','gold'].includes(current.resource)){
       const anchor=at().find(e=>e.type==='worker'&&e.p===p.id)??g.starts[p.id]
       let nearest=Infinity
       targetNode=null
@@ -90,7 +90,7 @@ export function createCoach({g,p,findIdle,findKeep,advance,select,world,at}){
     for(const b of document.querySelectorAll('#orders [data-type],#orders [data-act="military"]')){
       const type=b.dataset.type
       b.classList.toggle('coach-highlight',
-        (focus==='age'&&['age','age3','age4'].includes(type))||
+        (focus==='age'&&['age','age3'].includes(type))||
         (current?.id==='train-worker'&&type==='worker')||(current?.id==='house'&&type==='house')||
         (current?.id==='barracks'&&(type==='barracks'||b.dataset.act==='military')))
     }

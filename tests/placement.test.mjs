@@ -10,7 +10,7 @@ const spot=(x=40,y=40)=>({x:x+.5,y:y+.5})
 function setup(faction='josh'){
   const g=createGame({seed:42,players:[{faction},{faction:'burd'}]})
   const p=g.players[0],mask=vision(g,0)
-  Object.assign(p,{wood:1000,gold:1000,stone:1000})
+  Object.assign(p,{food:1000,gold:1000})
   g.entities=g.entities.filter(e=>e.p>=0)
   mask.fill(2);g.blocked.fill(0);g.tiles.fill('grass')
   const worker=g.entities.find(e=>e.type==='worker'&&e.p===0)
@@ -31,9 +31,9 @@ test('defensive ranges use owner stats before placement and after selection',()=
   const plan=preview('tower')
   assert.equal(plan.reason,undefined)
   assert.equal(plan.range,8.5)
-  assert.deepEqual(plan.price,[{name:'wood',total:95,need:0},{name:'Castar',total:40,need:0}])
+  assert.deepEqual(plan.price,[{name:'Man Cakes',total:80,need:0},{name:'Castar',total:65,need:0}])
   assert.equal(build('tower'),undefined)
-  assert.deepEqual([p.wood,p.gold],[905,960])
+  assert.deepEqual([p.food,p.gold],[920,935])
   const tower=g.entities.at(-1)
   assert.equal(select(tower).range,plan.range)
   tower.progress=1
@@ -46,7 +46,7 @@ test('defensive ranges use owner stats before placement and after selection',()=
   assert.equal(select(g.entities.at(-1)).range,9)
   p.faction='husky'
   assert.equal(preview('tower',spot(32,32)).range,7)
-  for(p.age=1;p.age<=4;p.age++)assert.equal(select(keep).range,5.5+p.age)
+  for(p.age=1;p.age<=3;p.age++)assert.equal(select(keep).range,5.5+p.age)
   assert.equal(select(g.entities.find(e=>e.p===1&&e.type==='keep')),undefined)
   mask[cell(keep)]=1
   assert.equal(select(keep),undefined)
@@ -76,7 +76,7 @@ test('a rejected footprint explains visible terrain but never identifies hidden 
 })
 
 test('station snapping, ground bonuses and game costs agree for every resource',()=>{
-  for(const [type,station] of [['stone','mine'],['gold','mine'],['food','mill'],['deer','mill'],['wood','lumber']]){
+  for(const [type,station] of [['gold','mine'],['food','mill'],['deer','mill']]){
     const {g,add,preview,build,p}=setup('burd')
     const node=add(type,40,40,{p:-1})
     const plan=preview(station,node)
@@ -84,9 +84,10 @@ test('station snapping, ground bonuses and game costs agree for every resource',
     assert.deepEqual({x,y,node:node.id},buildSite(g,0,station,node.x,node.y))
     assert.equal(plan.gather.gains,1)
     assert.equal(plan.price[0].total,40)
+    assert.equal(plan.price[0].name,'Tuna Steaks')
     assert.equal(build(station,spot()),undefined)
     const b=g.entities.at(-1)
-    assert.deepEqual([b.x,b.y,b.resourceId,p.wood],[x,y,node.id,960])
+    assert.deepEqual([b.x,b.y,b.resourceId,p.food],[x,y,node.id,960])
   }
 })
 
@@ -164,14 +165,14 @@ test('wall budgets, terrain, queue limits and finished gate upgrades match comma
   assert.deepEqual(wall().points.map(pt=>pt.ok),[true,false,true])
   assert.ok(issue())
   g.tiles[idx]='grass'
-  p.wood=14
+  p.food=14
   assert.equal(wall().price[0].total,24)
-  assert.match(wall().reason,/10 more wood/)
+  assert.match(wall().reason,/10 more Man Cakes/)
   assert.ok(wall().points.every(pt=>!pt.ok))
-  assert.ok(issue());assert.equal(p.wood,14)
-  p.wood=100
+  assert.ok(issue());assert.equal(p.food,14)
+  p.food=100
   assert.equal(wall().reason,undefined)
-  assert.equal(issue(),undefined);assert.equal(p.wood,76)
+  assert.equal(issue(),undefined);assert.equal(p.food,76)
   const segment=g.ids[g.fences[idx]]
   assert.match(preview('gate',segment).reason,/Finish/)
   segment.progress=1;p.age=2

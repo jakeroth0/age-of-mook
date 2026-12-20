@@ -6,7 +6,7 @@ export const clans={
   mooks:{
     name:'Mook Heron',role:'The Engineer',icon:'Waves',trait:'Bagel Ovens',sigil:'Cpu',accent:ARMIES.mooks,
     bio:'The Eagles fan from Virginia Beach rides a Penny board to the bakery. He wired the ovens with microcontrollers, watches Star Trek between batches and can stop an army with one burp.',
-    economy:'Military Schools train free troops on a timer. Start with two in Age I and unlock one more per age, up to five.',
+    economy:'Military Schools train free troops on a timer. Start with two in Age I and unlock one more per age, up to four.',
     age:'Schools can now train riders. Advance again to turn your catapults into Bagel Bombards.',
     featured:'scout',highlight:'Penny Scouts move 20% faster. Send one ahead to spot a group for Sonic Burp.',
     units:{
@@ -20,7 +20,7 @@ export const clans={
   burd:{
     name:'Mook Burd',role:'The Angler',icon:'FishingHook',trait:'Fishing Script',sigil:'Fish',accent:ARMIES.burd,
     bio:'Raised in a military family, this Florida developer codes his fishing routes and builds Oil & Gas between casts. His drill of choice is a French cavalry charge behind a line of marksmen.',
-    economy:'Mills, mining camps and lumber camps cost 40 wood each. Tide Knights get a fresh charge after 3 seconds out of combat.',
+    economy:'Mills and mining camps cost 40 food each. Tide Knights get a fresh charge after 3 seconds out of combat.',
     featured:'rider',highlight:'Tide Knights have 20 extra HP. Their next hit gains 10 damage after three seconds without attacking.',
     age:'Oil & Gas begins producing 1 AMD every 5 seconds.',
     units:{
@@ -44,7 +44,7 @@ export const clans={
   salmon:{
     name:'Mook Salmon',role:'The Bard',icon:'Sparkles',trait:'Plain Chips',sigil:'Triangle',accent:ARMIES.salmon,
     bio:'This bard packs a piano, plain tortilla chips and a collection of tiny beasts on his trusty donkey. If he brought his glasses, the contacts are coming out and game night is going until sunrise.',
-    economy:'Mills cost just 35 wood. Use the savings to train long-range Piano Bards.',
+    economy:'Mills cost just 35 food. Use the savings to train long-range Piano Bards.',
     featured:'archer',highlight:'When the glasses go on in Age II, Piano Bards reach 7 tiles and Chipkin gain 20 HP.',
     age:'Glasses On gives Piano Bards 7 tiles of range. Chipkin evolve and gain 20 HP.',
     units:{
@@ -85,7 +85,7 @@ export const clans={
     bio:'Davis leads Army ROTC drills at dawn and sinks a long putt on the golf course by noon. His cadets pack MREs, a compass and a spare nine iron. On his range cards every hill has a yardage and every bunker has a flag.',
     economy:'Cadets build 25% faster in landmark games. Put military production within 8 tiles of your Town Center or a landmark to earn up to 4 Medals every 10 seconds.',
     featured:'archer',highlight:'Range Cards give Iron Archers one extra tile of reach. Put Honor Guards in front to keep riders at bay.',
-    age:'Complete both landmarks of an age to earn a promotion. Three pairs boost training, building attacks and siege in turn. Train a Long Drive at the Workshop.',
+    age:'Complete both landmarks of an age to earn a promotion. The first pair speeds training. The second strengthens defenses and siege. Train a Long Drive at the Workshop.',
     units:{
       worker:['Cadet','Packs MREs for the march and raises the camp.'],
       scout:['Range Scout','Checks the wind and marks targets for the battery.'],

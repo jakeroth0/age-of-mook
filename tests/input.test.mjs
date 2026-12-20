@@ -34,7 +34,7 @@ function fixture(){
   delete dom['.in-battle']
   const types=['keep','worker','worker','worker','worker','worker','scout','monk','spear','archer','rider','spear','workshop','barracks','house','barracks','worker','keep']
   const ids=Object.fromEntries(types.map((type,i)=>[i+1,{id:i+1,type,p:i>=16?1:0,progress:1}]))
-  for(const [i,resource] of ['food','wood','gold'].entries())ids[i+4].order={kind:'gather',resource}
+  for(const [i,resource] of ['food','food','gold'].entries())ids[i+4].order={kind:'gather',resource}
   ids[10].foe=42;ids[11].order={kind:'patrol'};ids[16].progress=.6
   const g={ids,players:[{age:1},{age:1}]}
   const mine=()=>Object.values(ids).filter(u=>u.p===0)
@@ -76,8 +76,8 @@ test('all default bindings use exact modifiers, physical keys and the Meta equiv
   const defaults={town:'H',idle:'.',allIdle:'Ctrl+.',scout:'/',monk:"'",idleArmy:',',idleTroops:'Ctrl+,',
     army:'Ctrl+Shift+C',villagers:'Ctrl+Shift+V',screen:'Ctrl+A',all:'Ctrl+Shift+A',military:'F1',
     economy:'F2',tech:'F3',landmarks:'F4',focus:'F5',players:'F6',follow:'Home',reset:'Backspace',
-    food:'Ctrl+F',wood:'Ctrl+B',gold:'Ctrl+G',atlas:'M',power:'R',pause:'Pause',attack:'A',stop:'S',
-    hold:'V',patrol:'P',cancelTrain:'Delete',hotkeys:'F9',trader:'Y',age3:'T',tree:'B',defend:'G',unload:'X',stone:'Ctrl+J',deeds:'L',spellbook:'K'}
+    food:'Ctrl+F',gold:'Ctrl+G',atlas:'M',power:'R',pause:'Pause',attack:'A',stop:'S',
+    hold:'V',patrol:'P',cancelTrain:'Delete',hotkeys:'F9',trader:'Y',age3:'T',tree:'B',defend:'G',unload:'X',deeds:'L',spellbook:'K'}
   for(const [id,label] of Object.entries(defaults)){
     assert.equal(binding(id),label)
     assert.equal(actionFor(key(label,{key:'other'})),id)
@@ -165,7 +165,7 @@ test('selection shortcuts filter by ownership, activity, visibility, resource an
   const cases=[['H',[1]],['.',[2]],['.',[3]],['Ctrl+.',[2,3]],['/',[7]],["'",[8]],
     [',',[7]],['Ctrl+,',[7,9,12]],['Ctrl+Shift+C',[7,9,10,11,12]],['Ctrl+Shift+V',[2,3,4,5,6]],
     ['Meta+A',[2,3,4,5,6,7,8]],['Ctrl+Shift+A',[2,3,4,5,6,7,8,9,10,11,12]],
-    ['Ctrl+F',[4]],['Ctrl+B',[5]],['Ctrl+G',[6]],['F1',[14,13]],['F2',[1,15]],['F3',[13]],['F4',[1]]]
+    ['Ctrl+F',[4]],['Ctrl+F',[5]],['Ctrl+G',[6]],['F1',[14,13]],['F2',[1,15]],['F3',[13]],['F4',[1]]]
   for(const [label,expected] of cases){
     assert.ok(b.press(label),label)
     assert.deepEqual(b.ids(),expected,label)
@@ -338,7 +338,7 @@ test('empty resource groups abort the macro before it trains from a prior select
   assert.deepEqual(b.products,[])
 })
 
-test('market, trader, monastery and third and fourth age keys preserve the TC monk and clan power controls',()=>{
+test('market, trader, monastery and final age key preserve the TC monk and clan power controls',()=>{
   const b=fixture()
   for(const [i,type] of ['market','monastery','trader','trader'].entries()){
     b.g.ids[i+20]={id:i+20,type,p:0,progress:1}
@@ -352,7 +352,7 @@ test('market, trader, monastery and third and fourth age keys preserve the TC mo
   for(const key of ['T','E','.','E','S','E','D'])b.press(key)
   b.choose(20);b.press('Shift+Q')
   b.choose(21);b.press('Q')
-  assert.deepEqual(b.products,[['age3',false],['monk',false],['age4',false],['monk',false],['market',false],['monastery',false],['trader',true],['monk',false]])
+  assert.deepEqual(b.products,[['age3',false],['monk',false],['monk',false],['market',false],['monastery',false],['trader',true],['monk',false]])
   assert.deepEqual(b.calls,['powerMode'])
   b.press('F2');assert.deepEqual(b.ids(),[1,20,21,15])
   b.press('Y');assert.deepEqual(b.ids(),[23])
@@ -445,7 +445,7 @@ test('school group changes preserve active training when synchronizing, then pau
 test('farm, defense, and advanced grids keep construction keys ahead of global shortcuts',()=>{
   const b=fixture()
   b.choose(2)
-  for(const [key,submenu] of [['Q','F'],['G','QWERC'],['E','QW']]){
+  for(const [key,submenu] of [['Q','F'],['G','QWERC'],['E','QS']]){
     for(const k of submenu){
       b.press(key)
       assert.equal(b.grid(),key.toLowerCase())
@@ -453,28 +453,28 @@ test('farm, defense, and advanced grids keep construction keys ahead of global s
       assert.equal(b.grid(),'')
     }
   }
-  assert.deepEqual(b.products.map(a=>a[0]),['farm','palisade','gate','wall','stonegate','castle','blacksmith','university'])
+  assert.deepEqual(b.products.map(a=>a[0]),['farm','palisade','gate','wall','stonegate','castle','blacksmith','market'])
   assert.deepEqual(b.calls,Array(5).fill('defend'))
   b.press('G');b.press('Escape');assert.equal(b.grid(),'')
   b.choose(9);b.press('G');b.press('X');assert.equal(b.grid(),'')
   b.press('B');b.press('H');b.press('X')
   assert.deepEqual(b.calls.slice(-2),['tree','unload'])
-  b.g.players[0].age=4
+  b.g.players[0].age=3
   b.press('T');assert.equal(b.products.length,8)
 })
 
-test('new construction and quarrying shortcuts select only eligible field and research targets',()=>{
+test('new construction and mining shortcuts select only eligible field and research targets',()=>{
   const b=fixture()
-  for(const [i,type] of ['blacksmith','university','farm','blacksmith'].entries()){
+  for(const [i,type] of ['blacksmith','market','farm','blacksmith'].entries()){
     b.g.ids[i+19]={id:i+19,type,p:i===3?1:0,progress:1}
   }
-  b.g.ids[5].order={kind:'gather',resource:'stone'}
-  b.press('Ctrl+J');assert.deepEqual(b.ids(),[5])
-  b.press('F3');assert.deepEqual(b.ids(),[19,20,13])
-  b.press('F2');assert.deepEqual(b.ids(),[1,15,21])
-  storage.set('aom.macros.v1',JSON.stringify(['. Q F','. G Q','. G W','. G E','. G R','. G C','. E Q','. E W','H X']))
+  b.g.ids[5].order={kind:'gather',resource:'gold'}
+  b.press('Ctrl+G');assert.deepEqual(b.ids(),[5])
+  b.press('F3');assert.deepEqual(b.ids(),[19,13])
+  b.press('F2');assert.deepEqual(b.ids(),[1,20,15,21])
+  storage.set('aom.macros.v1',JSON.stringify(['. Q F','. G Q','. G W','. G E','. G R','. G C','. E Q','. E S','H X']))
   for(let i=1;i<=9;i++)b.press('Alt+'+i)
-  assert.deepEqual(b.products.map(a=>a[0]),['farm','palisade','gate','wall','stonegate','castle','blacksmith','university'])
+  assert.deepEqual(b.products.map(a=>a[0]),['farm','palisade','gate','wall','stonegate','castle','blacksmith','market'])
   assert.equal(b.calls.at(-1),'unload')
 })
 
@@ -505,7 +505,7 @@ test('F trains the paid specialist for a single building type and leaves schools
 })
 
 
-test('raid and production shortcuts keep patrol and stone mining commands distinct',()=>{
+test('raid and production shortcuts keep patrol separate and release the old quarry hotkey',()=>{
   const a=fixture()
   a.choose(9)
   assert.equal(binding('production'),'Alt+P')
@@ -514,7 +514,7 @@ test('raid and production shortcuts keep patrol and stone mining commands distin
   assert.equal(a.press('J'),true)
   a.press('P')
   assert.deepEqual(a.calls,['production','raid','patrol'])
-  assert.equal(actionFor(key('Ctrl+J')),'stone')
+  assert.equal(actionFor(key('Ctrl+J')),null)
   assert.deepEqual(a.ids(),[9])
 })
 

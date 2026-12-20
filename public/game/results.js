@@ -15,7 +15,7 @@ const sections=['Summary','Military','Economy','Progression','Charts','Battles']
 const metrics={
   pop:'Population',army:'Military units',workers:'Villagers',structures:'Buildings standing',
   rate:'Income per minute',earned:'Total income',gathered:'Resources gathered',stock:'Resources in reserve',
-  food:'Food gathered',wood:'Wood gathered',gold:'Gold gathered',stone:'Stone gathered',
+  food:'Food gathered',gold:'Gold gathered',
   trade:'Trade gold',kills:'Units slain',lost:'Units lost',razed:'Buildings razed',
   relics:'Relics held',upgrades:'Upgrades completed',age:'Age'
 }
@@ -51,7 +51,7 @@ function table(rows,identity,columns){
 
 function progress(panel,rows,identity,formatTime,me,view,open){
   const columns={}
-  for(const age of [2,3,4])columns['Age '+roman[age]]=(p,u)=>{
+  for(const age of [2,3])columns['Age '+roman[age]]=(p,u)=>{
     const stamp=u.ages[age]
     return stamp===null?'—':'<button data-time="'+stamp+'" title="Inspect this age in Charts">'+formatTime(stamp)+'</button><small>'+esc(pathName(p,age))+'</small>'
   }
@@ -145,7 +145,7 @@ function chart(panel,players,points,formatTime,metric,compact=false,view={},open
     if(ages?.checked){
       // Separate simultaneous age labels but keep their true horizontal time.
       const used=[]
-      for(const p of visible)for(const age of [2,3,4]){
+      for(const p of visible)for(const age of [2,3]){
         const stamp=view.rows.find(r=>r.player===p).u.ages[age]
         if(stamp===null)continue
         const position=x(stamp),height=y(nearest(stamp),p)
@@ -410,8 +410,8 @@ export function showReport({g,p,lineup,won,teams,title,subtitle,watch,session,bu
           'Buildings razed':player=>number(player.buildings),'Buildings lost':'razed','Powers':'powers','Spells':'spells'}
         caption='Losses count enemy kills only. Troops include scouts and exclude villagers, monks and traders.'
       }else if(economy){
-        columns={Food:'food',Wood:'wood',Gold:'gold',Stone:'stone',Trade:'trade',Bonuses:'bonus',Stolen:'stolen','Total income':'earned'}
-        caption='The first four columns show villager harvests. Bonuses include clan, research and relic income. Starting supplies and refunds are excluded.'
+        columns={Food:'food',Gold:'gold',Trade:'trade',Bonuses:'bonus',Stolen:'stolen','Total income':'earned'}
+        caption='The first two columns show villager harvests. Bonuses include clan, research and relic income. Starting supplies and refunds are excluded.'
       }else{
         columns={Score:(player,u)=>'<b title="'+esc(scoreGuide)+'">'+number(playerScore(player,u))+'</b>',Age:player=>roman[player.age],'Peak pop.':'peak','Units trained':'units','Units slain':'kills','Units lost':'lost',
           'Buildings built':'completed','Resources gathered':'gathered'}

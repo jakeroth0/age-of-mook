@@ -1037,7 +1037,8 @@ export function createWorld(canvas,mini) {
     const mask=restricted?vision(g,pid):fullVision
     const alpha=clamp(ui.alpha??1,0,1)
     const selected=new Set(ui.selected)
-    const position=interpolate(g,alpha)
+    const base=interpolate(g,alpha)
+    const position=ui.predictions?ui.predictions.frame(base,now):base
     // Resolve wall orientation in map space. Include offscreen neighbors but
     // never let an unseen enemy wall influence an exposed gate or its preview.
     const barriers=new Set()
@@ -1179,6 +1180,11 @@ export function createWorld(canvas,mini) {
       c.restore()
     }
     for(const item of scene)status(c,item,g,ui,selected,zoom,active?pid:-1)
+    if(ui.pendingOrders?.length)for(const order of ui.pendingOrders){
+      if(order.kind!=='build'||!order.tiles)continue
+      const ghost={build:order.type}
+      for(const tile of order.tiles)buildGhost(c,g,pid,ghost,time,zoom,tile)
+    }
     if(ui.marker)pulse(c,ui.marker,now,zoom)
     if(preview){
       // Use exactly the same neighbor rule for a drag and its finished wall.

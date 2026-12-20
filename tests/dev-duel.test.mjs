@@ -8,7 +8,7 @@ const rider = Object.freeze({ type:'rider', faction:'burd' })
 const melee = Object.freeze({ left:spear, right:rider, age:2 })
 
 test('the lab resolves repeatable counter fights in both seat orders', () => {
-  for (const age of [1,2,3,4]) {
+  for (const age of [1,2,3]) {
     const pairs = [
       [spear, rider],
       [rider, {type:'archer', faction:'salmon'}],

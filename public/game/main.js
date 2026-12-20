@@ -22,7 +22,7 @@ let soloPreset='easy'
 let format='ffa',team=1,objectives=true
 let lobbyChat
 let invite=(new URL(location.href).searchParams.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)
-let online=!!(appOnline||invite||resumeCode()||location.hash==='#multiplayer'), current=read('clan','mooks'),map='campus',difficulty='easy',bots=1,onlineBots=0,name=read('name',''),mode=invite?'join':'host',room,session,stopGame,busy=false
+let online=!!(globalThis.mookBrowser||appOnline||invite||resumeCode()||location.hash==='#multiplayer'), current=read('clan','mooks'),map='campus',difficulty='easy',bots=1,onlineBots=0,name=read('name',''),mode=invite?'join':'host',room,session,stopGame,busy=false
 if(!factions.includes(current))current='mooks'
 const linkedColor='#'+new URLSearchParams(location.hash.slice(1)).get('color')
 let manualColor=PALETTE.includes(linkedColor)?linkedColor:undefined
@@ -54,6 +54,7 @@ function makeMain(){
   if(stopGame)stopGame()
   stopGame=null;room=null;session=null;busy=false
   $('#connection').textContent=''
+  if(globalThis.mookBrowser&&!invite)history.replaceState(null,'',location.pathname)
   app.innerHTML='<div class="hall">'+header()+'<section class="setup"><h1><i></i>Choose your clan<i></i></h1><div class="deck">'+factions.map(f=>{
     let c=clans[f]
     return '<button class="clan" data-clan="'+f+'" style="'+portrait(f)+'" aria-pressed="'+(current===f)+'"><span class="portrait"></span><span class="corners"></span><i class="clan-dye" title="Default color · '+colorName(c.accent)+'"></i><span class="chosen">'+I('Check')+'</span><span class="clan-title">'+c.name+'</span><span class="role"><i></i>'+c.role+'<i></i></span><span class="clan-flavor">'+character[f]+'</span></button>'
@@ -190,7 +191,7 @@ function settings(){
     return
   }
   $('#nickname').oninput=e=>{name=e.target.value;save('name',name)}
-  $('#nickname').onkeydown=e=>{if(e.key==='Enter')$('#create')?$('#create').click():$('#code').focus()}
+  $('#nickname').onkeydown=e=>{if(e.key==='Enter')$('#create')?$('#create').click():invite.length===6?$('#enter').click():$('#code').focus()}
   $('#host').onclick=()=>{mode='host';sfx();settings()}
   $('#join').onclick=()=>{mode='join';sfx();settings();$('#code').focus()}
   if($('#resume'))$('#resume').onclick=()=>enter(resume)
@@ -229,18 +230,18 @@ async function skirmish(sandbox=false){
 async function enter(code){
   if(busy)return
   disable(true);sfx()
-  if(appOnline)$('#connection').textContent=code?'Joining '+code+'…':'Creating an online room…'
+  if(appOnline||globalThis.mookBrowser)$('#connection').textContent=code?'Joining '+code+'…':'Creating an online room…'
   try{
     session=await connect({name:name.trim()||clans[current].name,autoName:!name.trim(),faction:current,color:manualColor,code,map,difficulty,bots:onlineBots,format,objectives,team:!code&&format!=='ffa'?team:undefined,
       onLobby:showRoom,onStart:launch,onError:(message,fatal)=>{if(fatal)makeMain();notice(message)},
       onStatus:msg=>$('#connection').textContent=msg})
     invite=''
-    history.replaceState(null,'',location.pathname)
+    history.replaceState(null,'',globalThis.mookBrowser&&session?.code?location.pathname+'?room='+session.code:location.pathname)
   }catch(e){disable(false);settings();notice(e.message,5000)}
-  finally{if(appOnline)$('#connection').textContent=''}
+  finally{if(appOnline||globalThis.mookBrowser)$('#connection').textContent=''}
 }
 async function leaveLobby(){
-  try{await session.leave();makeMain();sfx('cancel')}catch(e){notice(e.message)}
+  try{await session.leave();invite='';makeMain();sfx('cancel')}catch(e){notice(e.message)}
 }
 // The relay keeps the original player IDs in join order. Show the lobby
 // grouped by side, using stable references when moving or swapping players.
@@ -370,3 +371,5 @@ async function launch(g,pid){
   }
 }
 makeMain()
+// Only a matching token from this tab can reclaim a previous seat.
+if(globalThis.mookBrowser&&resumeCode()&&(!invite||invite===resumeCode()))enter(resumeCode())

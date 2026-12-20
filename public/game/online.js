@@ -1,14 +1,16 @@
 // Rooms are a replay of player inputs, not snapshots streamed from one
 // computer. Every seat runs the same simulation, even after a page reload.
 import { createGame, command, tick } from './sim.js'
+import { diagnostics, openStream, stateDigest } from './network.js'
 
 // WebView2 maps this origin to the bundled game files. Only that origin
 // contacts the desktop service. LAN and browser games stay same-origin.
 export const desktopRooms = 'https://rooms.mook.invalid'
 export const appOnline = globalThis.location?.origin === desktopRooms
+const browser = !appOnline && globalThis.mookBrowser === true
 const endpoint = appOnline
   ? 'https://age-of-mook.dampgrass5.chatgpt.site/api/desktop/v1/rooms'
-  : '/api/rooms'
+  : browser ? '/api/browser/v2/rooms' : '/api/rooms'
 
 export function inviteText(code, message) {
   // The mapped origin is local to WebView2, so it is never an invite URL.
@@ -20,22 +22,22 @@ export function inviteText(code, message) {
   url.searchParams.set('room',code)
   const privateHost = url.protocol === 'http:' && url.port === '8080'
   return message ? 'Join my Age of Mook game! '+(privateHost?'Connect to our Wi-Fi or shared private VPN. ':'')+
-    'Open this link in Edge or Chrome, pick a clan and click Join room. No install needed. '+url.href : url.href
+    'Open this link in your browser, pick a clan and click Join room. No install needed. '+url.href : url.href
 }
 
 // A Windows restart should not cost a player their seat. Keep just the
 // confirmed seat between launches, isolated from LAN and browser tokens.
-const key = appOnline ? 'aom.desktop.room.v1' : 'aom.room.v1'
+const key = appOnline ? 'aom.desktop.room.v1' : browser ? 'aom.browser.room.v2' : 'aom.room.v1'
 const legacyKey = 'mookwars.room.v1'
 const roomStorage = suffix => appOnline && !suffix ? localStorage : sessionStorage
 function readSession(suffix = '') {
   const store = roomStorage(suffix)
-  return store.getItem(key + suffix) ?? (appOnline ? null : store.getItem(legacyKey + suffix))
+  return store.getItem(key + suffix) ?? (appOnline || browser ? null : store.getItem(legacyKey + suffix))
 }
 function clearSession(suffix = '') {
   const store = roomStorage(suffix)
   store.removeItem(key + suffix)
-  if (!appOnline) store.removeItem(legacyKey + suffix)
+  if (!appOnline && !browser) store.removeItem(legacyKey + suffix)
 }
 const zero = () => {}
 function nonce() {
@@ -73,17 +75,20 @@ function finishJoin(code, token) {
   try { clearSession('.joining.' + code) } catch {}
 }
 
-async function post(payload) {
+async function post(payload, stats) {
   let response, data
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 6500)
   try {
+    const body = JSON.stringify(appOnline || browser ? { ...payload, protocol:browser ? 2 : 1 } : payload)
+    stats?.write(body)
     response = await fetch(endpoint, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       ...(appOnline ? { credentials:'omit', redirect:'error', referrerPolicy:'no-referrer' } : {}),
-      cache: 'no-store', body: JSON.stringify(appOnline ? { ...payload, protocol:1 } : payload), signal: controller.signal
+      cache: 'no-store', body, signal: controller.signal
     })
     data = await response.json()
+    stats?.read(data)
   } catch {
     if (appOnline) throw new Error('Cannot reach online rooms. Check your internet connection and try again.')
     throw new Error('Cannot reach the game server. Check your connection and try again.')
@@ -120,14 +125,40 @@ export async function connect({
   code = first.code
   finishJoin(code, token)
   try { roomStorage().setItem(key, JSON.stringify({ code, token })) } catch {}
-  const request = (op, details) => post({ op, token, code, ...details })
+  const stats = browser ? diagnostics() : null
+  let stream, sending=false, sendTimer, retries=0, checkTimer, lastMismatch=-1
+  const sentAt=[]
+  async function request(op, details, watch=false){
+    const payload={op,token,code,...details}
+    if(!stats||op!=='sync')return post(payload,stats)
+    const began=performance.now()
+    const reply=await stream?.send(payload,watch)
+    if(reply&&reply.status!==200){
+      const issue=new Error(reply.data?.error||'Could not submit order.')
+      issue.status=reply.status
+      throw issue
+    }
+    const data=reply?reply.data:await post(payload,stats)
+    stats.ping(performance.now()-began)
+    return data
+  }
 
   let room, game, lastLobby, timer, stopped = false, busy = false, generation = 0
-  let since = 0, pending = null, more = false, failures = 0
+  let since = 0, pending = null, more = false, failures = 0, gap = false
   let serverTime = -1000, readAt = 0, lead = 3, status = ''
   const outbox = [], events = []
   const playerRef = pid => (room || first).players[pid]?.ref
   const session = { code, pid:first.pid, advance, send, canAutoTrain, signal, onSignal, playerRef, start, kick, changeTeam, changeColor, changeClan, leave, close }
+  if(browser){
+    session.network=stats.summary
+    session.rejoin=()=>{
+      if(stopped||resumeCode()!==code){onError('Open your original tab to rejoin.');return}
+      const url=new URL(location.href)
+      url.searchParams.set('room',code)
+      url.searchParams.set('rejoin','1')
+      location.replace(url.href)
+    }
+  }
   // Notifications have their own cursor. A retry, rejoin, chat flood or
   // muted taunt must not affect the ordered stream of simulation actions.
   let signalAfter = first.signalCursor || 0, localSeq = 0
@@ -179,6 +210,9 @@ export async function connect({
   function close() {
     stopped = true
     clearTimeout(timer)
+    clearTimeout(sendTimer)
+    clearTimeout(checkTimer)
+    stream?.close()
     listeners.clear()
     waiting.length = 0
     forget(token)
@@ -193,6 +227,7 @@ export async function connect({
     session.pid = room.pid
     if (room.started) {
       game = createGame(room)
+      if(browser)stream=openStream(endpoint,stats,accept,()=>{if(!busy)schedule(0)})
       onStart(game, room.pid)
     } else {
       const serial = JSON.stringify(room)
@@ -233,11 +268,12 @@ export async function connect({
         try { await request('leave') }
         catch (error) { if (error.status !== 409) throw error; await resign() }
       } else if (game.winner === null && !game.players[room.pid].dead) await resign()
-      forget(token)
+      close()
     } catch (error) {
       // Preserve the seat for a reconnect if leaving failed offline.
-      if ([403, 404, 410].includes(error.status)) { forget(token); return }
+      if ([403, 404, 410].includes(error.status)) { close(); return }
       stopped = false
+      if(browser&&(pending||outbox.length))upload()
       schedule(0)
       throw error
     }
@@ -249,7 +285,96 @@ export async function connect({
     if (stopped || !game || game.winner !== null) return
     if (outbox.length >= 48) { onError('Waiting for the game server.'); return }
     outbox.push(cmd)
-    if (!busy && !failures) schedule(0)
+    if(browser){
+      sentAt.push(performance.now())
+      if(!sending&&!retries)queueMicrotask(upload)
+    }else if (!busy && !failures) schedule(0)
+  }
+  // Keep one ordered, retryable upload lane separate from read-only polls.
+  // Both replies include a full suffix after the requested cursor, so a
+  // late response can only repeat events, never reorder or skip them.
+  async function upload(){
+    if(stopped||sending||game?.winner!=null||(!pending&&!outbox.length))return
+    if(!pending){
+      pending={nonce:nonce(),commands:outbox.splice(0,8)}
+      stats.mark(pending.nonce,sentAt.splice(0,pending.commands.length))
+    }
+    sending=true
+    try{
+      const data=await request('sync',{since,signalAfter,...pending})
+      if(stopped)return
+      accept(data)
+      pending=null
+      if(retries)stats.info.reconnects++
+      retries=0
+    }catch(error){
+      if(stopped)return
+      if([400,413].includes(error.status)){
+        stats.cancel(pending.nonce);pending=null;retries=0;onError(error.message)
+      }else if([403,404,410,426].includes(error.status)){
+        close();onError(error.message,true)
+      }else retries++
+    }finally{
+      sending=false
+      if(!stopped&&(pending||outbox.length)){
+        sendTimer=setTimeout(upload,retries?Math.min(3000,100*2**retries):0)
+      }
+    }
+  }
+
+  function mismatch(tick){
+    if(tick<=lastMismatch)return
+    lastMismatch=tick
+    stats.info.desyncs++
+    onError('Game state differs. Open network diagnostics to rejoin.')
+  }
+
+  function check(){
+    if(!browser||room.players.filter(p=>!p.bot).length<2||game.tick%150||more||serverTime-game.tick*100>2000)return
+    const detail={tick:game.tick,digest:stateDigest(game)}
+    clearTimeout(checkTimer)
+    async function report(retry=false){
+      if(stopped)return
+      try{
+        const result=await request('check',detail)
+        if(stopped)return
+        stats.info.peers=result.peers
+        if(!retry)stats.info.checks++
+        if(result.mismatch)mismatch(result.tick)
+        else if(!retry&&result.peers<room.players.filter(p=>!p.bot).length)
+          checkTimer=setTimeout(()=>report(true),3000)
+      }catch{} // Diagnostic loss must never block the authoritative stream.
+    }
+    void report()
+  }
+
+  function accept(data){
+    if(stopped)return
+    // A pushed suffix is only a confirmation for tabs that already hold
+    // its entire prefix. If one frame went missing, replay from *our*
+    // cursor and leave both the confirmed horizon and event list intact.
+    if(browser&&(data.after>since||data.signalBase>signalAfter)){
+      gap=true
+      if(!busy)schedule(0)
+      return
+    }
+    gap=false
+    receive(data.signals,data.signalCursor)
+    const before=since
+    for(const event of data.events){
+      if(event.seq<=since)continue
+      if(browser&&event.tick<game.tick)mismatch(game.tick)
+      events.push(event)
+      since=event.seq
+    }
+    if(data.more){
+      if(since!==before)more=true
+    }else if(data.ms>=serverTime){
+      more=false
+      readAt=performance.now()
+      serverTime=data.ms
+      lead=data.lead===1?1:3
+    }
   }
   // An empty queue can be stale while orders are in transit, awaiting their
   // turn or still being replayed after reconnecting. Manual input stays live.
@@ -263,6 +388,9 @@ export async function connect({
     if (stopped || busy || game?.winner != null) return
     busy = true
     const began = performance.now(), version = generation
+    // The Upgrade may finish while a fallback read is still pending.
+    // A successful HTTP read never starts a server push lease.
+    const subscribed = browser && !!game && stream?.ready()
     try {
       if (!game) {
         const { signals, signalCursor, ...data } = await request('lobby', {signalAfter})
@@ -272,29 +400,20 @@ export async function connect({
       } else {
         // Only clear the batch after confirmation. Its nonce makes retries
         // idempotent if the first response was lost on the way back.
-        if (!pending && outbox.length) {
+        if (!browser && !pending && outbox.length) {
           pending = { nonce:nonce(), commands:outbox.splice(0, 8) }
         }
-        const data = await request('sync', { since, signalAfter, ...pending })
+        const data = await request('sync', { since, signalAfter, ...(!browser && pending) }, browser)
         if (stopped) return
-        pending = null
-        receive(data.signals, data.signalCursor)
-        for (const event of data.events) {
-          events.push(event)
-          since = event.seq
-        }
-        more = data.more
-        if (!more) {
-          readAt = performance.now()
-          serverTime = data.ms
-          lead = data.lead === 1 ? 1 : 3
-        }
+        if(!browser)pending=null
+        accept(data)
       }
+      if(failures&&stats)stats.info.reconnects++
       failures = 0
       message(more || (game && serverTime - game.tick * 100 > 2500) ? 'Catching up…' : '')
     } catch (error) {
       if (stopped || version !== generation) return
-      if (game && pending && [400, 413].includes(error.status)) {
+      if (!browser && game && pending && [400, 413].includes(error.status)) {
         pending = null
         onError(error.message)
       } else if ([400, 403, 404, 410, 426].includes(error.status)) {
@@ -306,10 +425,10 @@ export async function connect({
       }
     } finally {
       busy = false
-      const rate = game ? (lead === 1 ? 48 : 205) : 800
+      const rate = game ? browser ? subscribed&&stream?.ready()?800:80 : (lead === 1 ? 48 : 205) : 800
       const delay = Math.max(0, rate - (performance.now() - began))
       schedule(failures ? Math.min(5000, 400 * 2 ** failures) :
-        more || outbox.length || (game && !readAt) ? 0 : delay)
+        gap || more || (!browser && outbox.length) || (game && !readAt) ? 0 : delay)
     }
   }
 
@@ -317,25 +436,38 @@ export async function connect({
     if (!game || stopped || !readAt || game.winner !== null) return 0
     const now = performance.now()
     if (!more && now - readAt > 1400) message('Reconnecting…')
-    // LAN hosts allow a one-tick lead. Internet rooms keep three for jitter.
-    // Stretch up to this frontier smoothly, then wait for confirmation.
+    stats?.frame(game.tick)
+    // The server's one-tick horizon never changes based on any player's
+    // latency. Each tab adapts how closely it follows the safe frontier.
     const confirmed = Math.floor(serverTime / 100) + lead
-    const target = Math.max(0, (serverTime + now - readAt) / 100)
+    const target = Math.max(0, (serverTime + now - readAt + (stats?.phase()||0)) / 100)
     // Interpolate the last confirmed movement even while a poll is in flight.
     // Only the simulation needs to stop at the confirmation boundary.
-    const end = Math.min(confirmed, Math.floor(target))
-    while (game.tick < end && game.winner === null) {
+    const end = browser&&more ? game.tick : Math.min(confirmed, Math.floor(target))
+    function applyOrders(){
       while (events.length && events[0].tick <= game.tick) {
         const event = events.shift()
+        if(stats&&event.pid===room.pid)stats.apply(event.nonce)
         for (const cmd of event.commands) {
           const error = command(game, event.pid, cmd)
+          if(browser&&event.pid===room.pid){
+            session.onApplied?.(cmd,error)
+            session.onPreviewEnd?.(cmd,error)
+          }
           if (error && event.pid === room.pid && end - game.tick < 25) onError(error)
         }
       }
+    }
+    while (game.tick < end && game.winner === null) {
+      applyOrders()
       tick(game)
+      check()
       // Replaying a long match after a refresh should leave the UI usable.
       if (performance.now() - now > 12) break
     }
+    // Give accepted orders an immediate visible state while waiting for
+    // the next physics step. Later same-tick events always append in order.
+    if(browser&&!more&&game.winner===null)applyOrders()
     if (game.winner !== null) { message(''); close() }
     return Math.max(0, Math.min(1, target - game.tick))
   }

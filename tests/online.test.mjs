@@ -154,11 +154,11 @@ test('all six seats replay monk training, rally targets, cancellations and queue
   ]
   const building=(type)=>({kind:'build',type,x:14.5,y:42.5,ids:[5]})
   const expansion=[
-    [{kind:'train',id:37,type:'age',branch:1},{kind:'train',id:37,type:'age3',branch:0},{kind:'train',id:37,type:'age4',branch:1},
-     {kind:'train',id:37,type:'saws'},{kind:'train',id:37,type:'mooksPath2'},
+    [{kind:'train',id:37,type:'age',branch:1},{kind:'train',id:37,type:'age3',branch:0},{kind:'train',id:37,type:'age3',branch:1},
+     {kind:'train',id:37,type:'forged'},{kind:'train',id:37,type:'mooksPath2'},
      {kind:'target',ids:[6],target:37,repair:true},{kind:'unload',id:37}],
     [{...building('wall'),x2:15.5,y2:46.5},...['gate','stonegate','palisade','monument','castle','blacksmith','farm'].map(building)],
-    [building('university'),{kind:'train',id:4,type:'guard'},{kind:'train',id:9,type:'crossbow'},{kind:'train',id:7,type:'ram'},
+    [building('mine'),{kind:'train',id:4,type:'guard'},{kind:'train',id:9,type:'crossbow'},{kind:'train',id:7,type:'ram'},
      {kind:'train',id:8,type:'behemoth'},{kind:'spell',slot:2,card:5,x:25.6,y:32},{kind:'cycle',slot:0,card:0}]
   ]
   const batches=[orders,unitOrders,...expansion,...[true,false].map(append=>unitOrders.map(c=>({...c,append})))]
@@ -200,7 +200,9 @@ test('invalid IDs, patrol points and queue flags reject the entire network comma
   const rally={kind:'rally',id:7,x:4,y:9}
   const hold={kind:'hold',ids:[1]}
   const invalid=[
-    {kind:'train',type:'age4',id:9,branch:2},{kind:'train',type:'constructor',id:9},
+    {kind:'train',type:'age3',id:9,branch:2},{kind:'train',type:'constructor',id:9},
+    {kind:'train',type:'age4',id:9,branch:0},{kind:'train',type:'saws',id:9},
+    ...['lumber','university'].map(type=>({kind:'build',type,x:1,y:2,ids:[3]})),
     {kind:'cycle',slot:3,card:0},{kind:'cycle',slot:0,card:-1},{kind:'cycle',slot:0,card:6},
     {kind:'spell',slot:-1,card:0,x:1,y:1},{kind:'spell',slot:0,card:0,x:1},
     {kind:'spell',slot:0,card:.5,x:1,y:1},{kind:'spell',slot:0,card:0,x:1,y:1,append:true},

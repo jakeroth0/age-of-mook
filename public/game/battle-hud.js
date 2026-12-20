@@ -2,8 +2,8 @@ import {cost} from './sim.js'
 import {landmarkInfo,isLandmark} from './landmarks.js'
 import {ageFor} from './progression.js'
 
-const roman=['','I','II','III','IV']
-const jobs=[null,null,'age','age3','age4']
+const roman=['','I','II','III']
+const jobs=[null,null,'age','age3']
 const mapNames=['Standard','Large','Extra large']
 const sizes=[1,1.25,1.5]
 
@@ -11,7 +11,7 @@ const sizes=[1,1.25,1.5]
 // Once a foundation exists, report its actual progress instead of savings.
 export function ageProgress(g,p,price=cost){
   const next=p.age+1
-  if(next>4)return {stage:'complete',percent:100}
+  if(next>3)return {stage:'complete',percent:100}
   for(const site of g.entities){
     if(site.p!==p.id||site.hp<=0)continue
     if(isLandmark(site.type)&&site.progress<1&&landmarkInfo(p.faction,site.type)?.age===next)

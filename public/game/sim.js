@@ -22,7 +22,7 @@ import { davisBuildRate, davisTrainingRate, davisDefense, davisSiege, davisTaxes
 
 export const POP_LIMIT = 200
 // Hundredths per simulation tick, before station upgrades and clan bonuses.
-export const GATHER_RATES = Object.freeze({food:19,wood:17,gold:14,stone:14})
+export const GATHER_RATES = Object.freeze({food:12,gold:10})
 const N = 80, CELLS = N * N, HZ = 10
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
 const sq = x => x*x
@@ -128,51 +128,47 @@ function waypoint(s,u,point) {
 export const TYPES = {
   monument,
   ...defenses,
-  worker: {name:'Villager',kind:'unit',food:40,time:50,radius:.3,hp:45,sight:6,speed:2.35,range:.55,damage:5,delay:12},
-  trader:{name:'Trader',kind:'unit',wood:60,food:30,time:90,radius:.4,hp:65,sight:7,speed:3.25,range:0,damage:0,delay:0},
+  worker: {name:'Villager',kind:'unit',food:40,time:75,radius:.3,hp:45,sight:6,speed:2.35,range:.55,damage:5,delay:12},
+  trader:{name:'Trader',kind:'unit',food:65,gold:25,time:105,radius:.4,hp:65,sight:7,speed:3.25,range:0,damage:0,delay:0},
   post:{name:'Trade Post',kind:'resource',radius:.85,hp:1},
-  school:{name:'Military School',kind:'building',wood:150,gold:50,time:120,radius:1.5,hp:680,sight:6,trains:['spear','archer','rider','siege']},
-  market:{name:'Market',kind:'building',wood:100,time:100,radius:1.5,hp:650,sight:7,trains:['trader']},
-  monastery:{name:'Monastery',kind:'building',wood:140,time:110,radius:1.5,hp:725,sight:8,trains:['monk']},
-  mill:{name:'Mill',kind:'building',wood:50,time:65,radius:.65,hp:380,sight:6,trains:['tools']},
-  lumber:{name:'Lumber Camp',kind:'building',wood:50,time:65,radius:.65,hp:380,sight:6,trains:['tools']},
-  mine:{name:'Mining Camp',kind:'building',wood:50,time:65,radius:.65,hp:380,sight:6,trains:['tools']},
-  farm:{name:'Farm',kind:'building',wood:65,time:65,radius:1,hp:320,sight:4,trains:[]},
+  school:{name:'Military School',kind:'building',food:140,gold:80,time:120,radius:1.5,hp:680,sight:6,trains:['spear','archer','rider','siege']},
+  market:{name:'Market',kind:'building',food:90,gold:20,time:100,radius:1.5,hp:650,sight:7,trains:['trader']},
+  monastery:{name:'Monastery',kind:'building',food:100,gold:70,time:110,radius:1.5,hp:725,sight:8,trains:['monk']},
+  mill:{name:'Mill',kind:'building',food:50,time:65,radius:.65,hp:380,sight:6,trains:['tools']},
+  mine:{name:'Mining Camp',kind:'building',food:50,time:65,radius:.65,hp:380,sight:6,trains:['tools']},
+  farm:{name:'Farm',kind:'building',gold:50,time:65,radius:1,hp:320,sight:4,trains:[]},
   tools:{name:'Improved Tools',kind:'upgrade',food:50,gold:25,time:120,radius:0},
-  age3:{name:'Age III',kind:'upgrade',food:400,gold:250,time:300,radius:0},
-  age4:{name:'Age IV',kind:'upgrade',food:700,gold:450,time:450,radius:0},
-  blacksmith:{name:'Blacksmith',kind:'building',wood:125,time:90,radius:1.5,hp:730,sight:6,trains:[]},
-  university:{name:'University',kind:'building',wood:200,gold:100,time:150,radius:1.5,hp:910,sight:7,trains:[]},
+  age3:{name:'Age III',kind:'upgrade',food:800,gold:500,time:600,radius:0},
+  blacksmith:{name:'Blacksmith',kind:'building',food:85,gold:60,time:90,radius:1.5,hp:730,sight:6,trains:[]},
   monk: {name:'Monk',kind:'unit',gold:50,time:80,radius:.3,hp:65,sight:8,speed:3,range:0,damage:0,delay:0},
   scout: {name:'Scout',kind:'unit',food:55,time:70,radius:.4,hp:85,sight:14,speed:4.8,range:.6,damage:6,delay:10},
-  spear: {name:'Spearman',kind:'unit',food:45,wood:15,time:55,radius:.3,hp:92,sight:7,speed:2.5,range:1.05,damage:11,delay:10},
-  archer: {name:'Archer',kind:'unit',food:35,wood:30,time:60,radius:.3,hp:60,sight:8,speed:2.5,range:5.6,damage:9,delay:12},
-  rider: {name:'Rider',kind:'unit',food:65,gold:25,time:75,radius:.4,hp:132,sight:8,speed:3.8,range:.65,damage:14,delay:10},
-  siege: {name:'Catapult',kind:'unit',wood:95,gold:65,time:120,radius:.6,hp:108,sight:10,speed:1.8,range:9,damage:34,delay:30},
+  spear: {name:'Spearman',kind:'unit',food:55,gold:10,time:85,radius:.3,hp:92,sight:7,speed:2.5,range:1.05,damage:11,delay:10},
+  archer: {name:'Archer',kind:'unit',food:45,gold:25,time:90,radius:.3,hp:60,sight:8,speed:2.5,range:5.6,damage:9,delay:12},
+  rider: {name:'Rider',kind:'unit',food:65,gold:30,time:105,radius:.4,hp:132,sight:8,speed:3.8,range:.65,damage:14,delay:10},
+  siege: {name:'Catapult',kind:'unit',food:95,gold:100,time:190,radius:.6,hp:108,sight:10,speed:1.8,range:9,damage:34,delay:30},
   // Paid specialists share their parent role for formations, upgrades and
   // selection. The variant remains on the recruit for stats and targeting.
-  guard:{name:'Guard',kind:'unit',base:'spear',minAge:2,food:75,gold:35,time:75,radius:.3,hp:140,sight:7,speed:2.3,range:.75,damage:13,delay:10,armor:3,plates:3},
-  crossbow:{name:'Crossbow',kind:'unit',base:'archer',minAge:3,food:60,gold:30,time:85,radius:.3,hp:70,sight:8,speed:2.4,range:5.6,damage:12,delay:14},
-  ram:{name:'Battering Ram',kind:'unit',base:'siege',minAge:2,wood:140,gold:30,time:110,radius:.6,hp:320,sight:8,speed:1.65,range:1,damage:50,delay:20,plates:6},
+  guard:{name:'Guard',kind:'unit',base:'spear',minAge:2,food:75,gold:40,time:110,radius:.3,hp:140,sight:7,speed:2.3,range:.75,damage:13,delay:10,armor:3,plates:3},
+  crossbow:{name:'Crossbow',kind:'unit',base:'archer',minAge:3,food:60,gold:40,time:105,radius:.3,hp:70,sight:8,speed:2.4,range:5.6,damage:12,delay:14},
+  ram:{name:'Battering Ram',kind:'unit',base:'siege',minAge:2,food:110,gold:65,time:160,radius:.6,hp:320,sight:8,speed:1.65,range:1,damage:50,delay:20,plates:6},
   behemoth:{name:'Quakehorn',kind:'unit',base:'siege',minAge:3,food:300,gold:200,time:400,radius:.6,hp:500,sight:10,speed:1.35,range:5.5,damage:52,delay:40},
-  keep:{name:'Town Center',kind:'building',radius:1.5,hp:1550,sight:14,range:6.5,damage:13,delay:10,trains:['worker','scout','age','monk','age3','age4']},
-  house:{name:'House',kind:'building',wood:55,time:55,radius:.65,hp:340,sight:5,trains:[]},
-  barracks:{name:'Barracks',kind:'building',wood:120,time:90,radius:1.5,hp:710,sight:6,trains:['spear','guard']},
-  range:{name:'Archery Range',kind:'building',wood:120,time:90,radius:1.5,hp:650,sight:7,trains:['archer','crossbow']},
-  stable:{name:'Stable',kind:'building',wood:120,time:90,radius:1.5,hp:710,sight:6,trains:['rider']},
-  workshop:{name:'Workshop',kind:'building',wood:125,gold:35,time:100,radius:1.5,hp:670,sight:6,trains:['siege','ram','behemoth']},
-  tower:{name:'Watchtower',kind:'building',wood:95,gold:40,time:95,radius:.65,hp:580,sight:10,range:7,damage:15,delay:12,trains:[]},
-  age:{name:'Age II',kind:'upgrade',food:200,gold:120,time:180,radius:0},
+  keep:{name:'Town Center',kind:'building',radius:1.5,hp:2800,sight:14,range:6.5,damage:18,delay:10,trains:['worker','scout','age','monk','age3']},
+  house:{name:'House',kind:'building',food:65,time:55,radius:.65,hp:340,sight:5,trains:[]},
+  barracks:{name:'Barracks',kind:'building',food:90,gold:35,time:90,radius:1.5,hp:710,sight:6,trains:['spear','guard']},
+  range:{name:'Archery Range',kind:'building',food:90,gold:35,time:90,radius:1.5,hp:650,sight:7,trains:['archer','crossbow']},
+  stable:{name:'Stable',kind:'building',food:90,gold:35,time:90,radius:1.5,hp:710,sight:6,trains:['rider']},
+  workshop:{name:'Workshop',kind:'building',food:100,gold:85,time:100,radius:1.5,hp:670,sight:6,trains:['siege','ram','behemoth']},
+  tower:{name:'Watchtower',kind:'building',food:80,gold:65,time:95,radius:.65,hp:580,sight:10,range:7,damage:15,delay:12,trains:[]},
+  age:{name:'Age II',kind:'upgrade',food:350,gold:200,time:300,radius:0},
   food:{name:'Berry patch',kind:'resource',radius:.55},
-  wood:{name:'Tree',kind:'resource',radius:.55},
+  wood:{name:'Tree',kind:'scenery',radius:.55},
   gold:{name:'Gold vein',kind:'resource',radius:.55},
-  stone:{name:'Stone outcrop',kind:'resource',radius:.55},
   deer:{name:'Deer',kind:'resource',radius:.48},
   relic:{name:'Bud Light',kind:'resource',radius:.48,hp:1}
 }
 registerLandmarks(TYPES)
 // Treat each branch and its corresponding AI savings goal as one price.
-// Keep Age II and every legacy network replay on the original stat table.
+// Under default rules solo and online use the same prices.
 const ageSettings=new Map()
 for(const spec of lateAges){
   for(const type of ['age'+spec.age,landmarkType(spec.age,0),landmarkType(spec.age,1)])
@@ -184,7 +180,7 @@ export const POWERS = {
   mooks:{name:'Sonic Burp',desc:'Blast enemies for 46 damage and stun troops for 1.5 seconds.',passive:'Bagel ovens produce 1.5 extra food per second.',cd:520,radius:4.5,damage:46,stun:15},
   burd:{name:'Fish Hook',desc:'Reel enemies into a cluster, dealing 32 damage and stunning them for 3 seconds.',passive:'Optimized fishing scripts boost all gathering by 15%.',cd:450,radius:5.5,damage:32,stun:30},
   mooch:{name:'Bear Blitz',desc:'Hurl a Chicago tackle for 72 damage in a tight area.',passive:'Troops steal up to 3 food per hit. Camels steal up to 6.',cd:550,radius:3.5,damage:72},
-  salmon:{name:'Chip Chord',desc:'Shower enemies with tortilla chips for 43 damage in a wide area.',passive:'Collect your squad for 15% less food, wood and gold per unit.',cd:480,radius:5.5,damage:43},
+  salmon:{name:'Chip Chord',desc:'Shower enemies with tortilla chips for 43 damage in a wide area.',passive:'Collect your squad for 15% less food and gold per unit.',cd:480,radius:5.5,damage:43},
   husky:{name:'Camera Flash',desc:'Blind troops for 2 seconds and defenses for 6 seconds.',passive:'Archers and catapults fire peanuts for 25% more damage.',cd:500,radius:5,stun:60},
   josh:{name:'Coconut Charge',desc:'Heal your units for 30 HP and grant 35% more movement speed for 8 seconds.',passive:'Villagers build 25% faster. Each house grows 1 food every 2 seconds.',cd:500,radius:6,heal:30,haste:35,duration:80},
   davis:{name:'Fore!',desc:'Rain golf balls on enemies for 43 damage in a wide area.',passive:'Range Cards give Iron Archers one extra tile of reach.',cd:480,radius:5.5,damage:43}
@@ -361,7 +357,7 @@ const counters={spear:'rider',rider:'archer',archer:'spear'}
 const housing=e=>e.type==='house'||(e.type==='mill'&&e.faction==='husky')
 const schoolTicks={spear:450,archer:500,rider:650,siege:950}
 export const schoolTime=type=>schoolTicks[type]
-const stationTypes=['mill','lumber','mine']
+const stationTypes=['mill','mine']
 const schoolCount=(g,p)=>g.entities.filter(e=>e.p===p.id&&e.type==='school'&&e.hp>0).length
 const unarmed=e=>e.type==='monk'||e.type==='trader'
 const ally=(g,a,b)=>a>=0 && b>=0 && g.players[a].team===g.players[b].team
@@ -380,9 +376,8 @@ export function cost(player, type) {
     const pct=player.tuning[(t.base||type)+'.cost']
     if(pct!==undefined)for(const r of resources)result[r]=Math.round(result[r]*pct/100)
   }
-  if(player.faction==='burd'&&stationTypes.includes(type))result.wood=40
-  if(player.faction==='salmon'&&type==='mill')result.wood=35
-  if(!result.stone)delete result.stone
+  if(player.faction==='burd'&&stationTypes.includes(type))result.food=40
+  if(player.faction==='salmon'&&type==='mill')result.food=35
   return result
 }
 function enough(p,type) {
@@ -443,7 +438,7 @@ const starts = {
   6:[[12,12],[67,67],[39,12],[39,67],[67,12],[12,67]]
 }
 // Keep all four allies north of the river. On The Isles, stagger the
-// middle towns so their stone and deer stay clear of both channels.
+// middle towns so their mines and deer stay clear of both channels.
 const coopStarts=[[11,12],[30,12],[49,12],[68,12],[20,67],[59,67]]
 const coopIsles=[[12,14],[34,9],[45,18],[67,14],[12,67],[67,67]]
 // Physical seat order, clockwise from the northwest. With five or six seats
@@ -486,10 +481,10 @@ function startTown(g,p) {
   const ore=add('gold',5,3,1300)
   add('gold',6,4,1300)
   starterHarvest(add)
-  const tree=add('wood',2,-5,260)
+  add('wood',2,-5,260)
   for(const [dx,dy] of [[3,-5],[1,-6],[2,-6],[4,-5],[0,-5],[-1,-5],[-1,-6],[0,-7],[1,-7],[4,-7],[3,-6]]) add('wood',dx,dy,260)
   const recruit=(t,dx,dy)=>place(g,t,p.id,x+dir*dx,y+dir*dy)
-  for (const [dx,dy,target] of [[-3,2,berries],[-3,1,berries],[2,-3,tree],[3,2,ore],[0,3,null]]) {
+  for (const [dx,dy,target] of [[-3,2,berries],[-3,1,berries],[-3,0,berries],[3,2,ore],[3,3,ore]]) {
     const worker=recruit('worker',dx,dy)
     if(target) worker.order={kind:'gather',target:target.id,resource:target.type}
   }
@@ -570,10 +565,10 @@ export function createGame({seed=1,map='valley',difficulty='standard',players,fo
     blocked:new Uint8Array(CELLS),masks:seats.map(seat=>masks.get(seat.team)),sheltered:{},
     starts:seats.map(({slot})=>{const [x,y]=positions[slot];return {x:x+.5,y:y+.5}}),
     players:players.map(({name,faction,bot,difficulty:override},id)=>({
-      id,team:seats[id].team,name,faction,bot:!!bot,color:colors[id],food:160,wood:210,gold:80,pop:6,cap:14,age:1,
+      id,team:seats[id].team,name,faction,bot:!!bot,color:colors[id],food:280,gold:150,pop:6,cap:14,age:1,
       // Only solo setups supply a per-seat difficulty. Keep the original LAN state shape.
       ...(bot && Object.hasOwn(levels,override)?{difficulty:override}:{}),
-      deeds:0,cooldown:0,...(faction==='husky'?{book:newBook()}:{}),dead:false,kills:0,buildings:0,stone:0,bank:{wood:0,gold:0,food:0,stone:0},reserved:0,
+      deeds:0,cooldown:0,...(faction==='husky'?{book:newBook()}:{}),dead:false,kills:0,buildings:0,bank:{gold:0,food:0},reserved:0,
       relics:0,relicTicks:[],paths:{},research:{}
     }))
   }
@@ -642,9 +637,8 @@ export function buildRequirement(g,p,type) {
     if(p.faction!=='mooks')return 'Only Heron can build Military Schools'
     if(schoolCount(g,p)>=p.age+1)return 'Military School limit reached for this age'
   }
-  const age=defenses[type]?.age??(type==='university'?4:
-    ['blacksmith','workshop','market','monastery'].includes(type)?2:1)
-  if(p.age<age)return 'Advance to Age '+['','I','II','III','IV'][age]+' first'
+  const age=defenses[type]?.age??(['blacksmith','workshop','market','monastery'].includes(type)?2:1)
+  if(p.age<age)return 'Advance to Age '+['','I','II','III'][age]+' first'
 }
 function canPlace(g,p,type,x,y) {
   if(buildRequirement(g,p,type)||!Number.isFinite(x)||!Number.isFinite(y))return false
@@ -1022,6 +1016,11 @@ export function command(g,pid,c) {
       return
     }
     if(!workers.length) return 'Select a villager first'
+    if(target.type==='wood'){
+      // Clear one tree to make space or open a route in Stadium Woods.
+      for(const u of workers)order(u,{kind:'clear',target:target.id})
+      return
+    }
     if(target.type==='farm' && (target.progress<1 || target.hp===target.maxHp))return assignFarm(g,target,workers,order)
     if(target.p===pid && (!isBuilding(target)||target.hp>=target.maxHp)) return 'No repairs needed'
   } else return 'Invalid order'
@@ -1074,7 +1073,9 @@ function carryRelic(g,p,u,o){
     return
   }
   if(!contact(u,target,.7)){
-    if(walk(g,u,target))order(u,null)
+    // The last diagonal step may reach a drop-off corner and exhaust the
+    // route in the same tick. Keep the order for the next contact check.
+    if(walk(g,u,target)&&!contact(u,target,.7))order(u,null)
     return
   }
   if(collecting){
@@ -1128,8 +1129,10 @@ function workOn(g,p,u,orderInfo) {
   }
   if ((g.tick+u.id)%10===0) u.hit=g.tick
   face(u,b)
-  if(b.p===-1 || farming) {
-    const rate=farming?17:b.type==='deer'?25:GATHER_RATES[b.type]
+  if(orderInfo.kind==='clear'){
+    if(b.type==='wood')b.hp=b.amount=Math.max(0,b.amount-4)
+  }else if(b.p===-1 || farming) {
+    const rate=farming?12:b.type==='deer'?16:GATHER_RATES[b.type]
     // Integer subunits avoid fractional rounding drift between clients.
     const work=rate*(gatherPercent(g,p,b)+(p.faction==='burd'?15:0))
     const resource=yields(b.type),before=p[resource]
@@ -1393,7 +1396,7 @@ function act(g,space,e) {
     else if(o)order(e,null)
     return
   }
-  if(o?.kind==='gather'||o?.kind==='build') return workOn(g,p,e,o)
+  if(o?.kind==='clear'||o?.kind==='gather'||o?.kind==='build') return workOn(g,p,e,o)
   if(o?.kind==='move'){
     if(dist(e,o)<.3 || walk(g,e,o)) order(e,null)
     return
@@ -1489,9 +1492,9 @@ function spawnUnit(g,p,b,type){
 }
 
 const levels={
-  easy:{think:36,workers:8,first:1800,wave:800,age:1950,second:2950},
-  standard:{think:20,workers:11,first:900,wave:530,age:780,second:1450},
-  hard:{think:12,workers:14,first:740,wave:400,age:580,second:1150}
+  easy:{think:36,workers:8,first:3200,wave:900,age:2100,second:4750,push:9500},
+  standard:{think:20,workers:11,first:2100,wave:700,age:1250,second:3400,push:8900},
+  hard:{think:12,workers:14,first:1550,wave:550,age:950,second:2950,push:7650}
 }
 function botSpot(g,p,b,type){
   if(type==='farm'){
@@ -1579,8 +1582,7 @@ function think(g,p,level) {
   const candidate=closest(keep,workers,e=>!e.order&&!e.pending.length)||closest(keep,workers,e=>e.order?.kind==='gather')
   const threat=closest(keep,known,e=>isUnit(e)&&e.type!=='scout',sq(13))
   const advance=p.age===1&&g.tick>level.age?'age':
-    p.age===2&&g.tick>level.second+500?'age3':
-    p.age===3&&g.tick>level.second+2300?'age4':null
+    p.age===2&&g.tick>level.second+500?'age3':null
   let want=''
   if(!has('barracks'))want='barracks'
   else if(p.cap<POP_LIMIT && p.pop+p.reserved>=p.cap-3) want='house'
@@ -1591,11 +1593,10 @@ function think(g,p,level) {
   else if(!has('stable'))want='stable'
   else if(!has('mill') && g.tick>level.second)want='mill'
   else if(p.age>=2&&!has('blacksmith'))want='blacksmith'
-  else if(g.objectives&&!monumentError(g,p)&&p.stone>=180&&
+  else if(g.objectives&&g.tick>=level.push+600&&!monumentError(g,p)&&
     (troops.length>=5||enough(p,'monument')))want='monument'
-  else if(p.age>=4&&!has('university'))want='university'
-  else if(p.age>=3&&p.stone>=200&&!has('castle'))want='castle'
-  else if(level===levels.hard&&g.tick>1600&&!all.find(e=>e.type==='tower'))want='tower'
+  else if(p.age>=3&&p.gold>=200&&!has('castle'))want='castle'
+  else if((level===levels.hard||g.format==='4v2'&&p.team===2)&&g.tick>1600&&!has('tower'))want='tower'
   else if(has('mill')&&workers.length>=6&&all.filter(e=>e.type==='farm').length<
     (p.food<150?Math.floor(workers.length/3):1))want='farm'
   else want=missingPathBuilding(p,has)
@@ -1636,7 +1637,9 @@ function think(g,p,level) {
     if(!saving&&troops.length>=3)chooseResearch(g,p,all,troops,train)
     const monk=all.find(e=>e.type==='monk')
     const relic=closest(monk||keep,g.entities,e=>e.type==='relic' && living(e) && g.masks[p.id][at(e)]>0)
-    const site=g.objectives&&monkSite(g,p,monk||keep)
+    // Recover relics during the opening. Contest the sites with an army
+    // once the first raids are over. Always react to an active countdown.
+    const site=g.objectives&&(g.tick>=level.push-750||g.races?.length)&&monkSite(g,p,monk||keep)
     if(monk && !monk.order){
       if(monk.carrying)order(monk,{kind:'deposit',target:keep.id})
       else if(site){
@@ -1647,17 +1650,21 @@ function think(g,p,level) {
       if(!train(g,p,keep,'monk'))p.monkRetry=g.tick+600
     }
   }
-  if(workshop&&!workshop.queue.length){
+  // Reserve funds for one building or advancement before training troops.
+  const project=want&&!pending&&!builder&&!isLandmark(want)?cost(p,want):null
+  const surplus=type=>{
+    const fee=cost(p,type)
+    return resources.every(r=>p[r]>=fee[r]+Math.max(project?.[r]||0,saving&&reservation[r]||0))
+  }
+  if(workshop&&!workshop.queue.length&&(p.age>=3||g.tick>=level.second+1400)){
     const engines=troops.filter(t=>t.type==='siege')
-    const spareWood=p.wood-(want?cost(p,want).wood:0)
     // Only spend surplus stores when an escort is already in the field.
     const beast=p.faction==='josh'&&p.age>=3&&!saving&&!threat&&troops.length>=10&&
       enough(p,'behemoth')&&!hasBehemoth(g,p.id)
     const ram=!saving&&!threat&&engines.length&&!engines.some(t=>t.variant==='ram')&&
-      spareWood>=TYPES.ram.wood&&known.some(isBuilding)
+      surplus('ram')&&known.some(isBuilding)
     const type=beast?'behemoth':ram?'ram':'siege'
-    if(engines.length<2+p.age&&spareWood>=(TYPES[type].wood||0)&&
-      (!saving||p.gold>=(reservation.gold||0)+TYPES[type].gold))train(g,p,workshop,type)
+    if(engines.length<2+p.age&&surplus(type))train(g,p,workshop,type)
   }
   // Prioritize a counter to the largest visible class. When no enemy is
   // visible, prefer the least represented class in our own army instead.
@@ -1674,18 +1681,25 @@ function think(g,p,level) {
         type==='archer'&&p.age>=3&&known.some(e=>e.type==='rider'||e.variant==='guard'||e.variant==='behemoth')?'crossbow':null
       if(special&&!troops.some(e=>e.variant===special)&&enough(p,special))type=special
     }
-    if(saving&&(p.food<(reservation.food||0)+TYPES[type].food||
-      (TYPES[type].gold&&p.gold<reservation.gold+TYPES[type].gold)))continue
-    if(want&&TYPES[type].wood&&p.wood<cost(p,want).wood+cost(p,type).wood)continue
-    train(g,p,b,type)
+    if(surplus(type))train(g,p,b,type)
   }
   const idle=troops.filter(t=>!t.order)
-  if (threat && idle.length) {
-    march(idle,{kind:'attackMove',x:threat.x,y:threat.y})
-  } else if(g.tick>=(p.nextWave||level.first) && troops.length>=3){
-    march(learning ? troops.slice(0,6) : troops,{kind:'attackMove',x:target.x,y:target.y})
+  const atLimit=p.pop>=POP_LIMIT
+  const raids=g.tick<level.push&&!atLimit&&!g.races?.length
+  if (threat) {
+    if(idle.length)march(idle,{kind:'attackMove',x:threat.x,y:threat.y})
+  } else if((g.tick>=(p.nextWave||level.first)||atLimit&&idle.length) &&
+            (raids?idle.length>=3:troops.length)){
+    // Early raids pressure villagers without abandoning the entire home
+    // army. Increase the size of successive waves and bring up siege later.
+    // Scale co-op raiding parties for four allied seats facing only two.
+    const interval=level.wave*(g.format==='4v2'?2:1)
+    const limit=3+Math.floor((g.tick-level.first)/interval)
+    const force=raids?idle.filter(e=>e.type!=='siege').slice(0,limit):troops
+    // Regroup even the last surviving siege unit if a previous order stalled.
+    if(force.length)march(force,{kind:'attackMove',x:target.x,y:target.y})
     p.nextWave=g.tick+level.wave
-  } else if(!learning && g.tick>level.first && idle.length>=7){
+  } else if(!raids && g.tick>level.first && idle.length>=7){
     march(idle,{kind:'attackMove',x:target.x,y:target.y})
   }
 }
@@ -1713,7 +1727,7 @@ export function tick(g) {
       p.districtBonus=districtBonus(districtCount(g,p.id))
       p.productionBonus=p.districtBonus+(p.bonuses?.speed||0)
     }
-    const before=p.food+p.wood+p.gold+p.stone
+    const before=p.food+p.gold
     if(g.tick%100===0){
       grantIncome(p)
       if(p.twins)p.gold+=davisTaxes(g,p)
@@ -1722,7 +1736,7 @@ export function tick(g) {
     // Pay whole food in alternating batches of one and two per second.
     if(p.faction==='mooks' && g.tick%10===0)p.food += g.tick%20===0 ? 2 : 1
     if(p.faction==='burd' && p.age>=2 && (g.tick-p.ageTick)%50===0)p.gold++
-    const gained=p.food+p.wood+p.gold+p.stone-before
+    const gained=p.food+p.gold-before
     if(gained)report(p).bonus+=gained
     if(p.bot){
       const level=levels[p.difficulty??g.difficulty]||levels.standard

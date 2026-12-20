@@ -2,8 +2,8 @@
 // contains only an id and (for new ages) a side. Never accept stats from it.
 import { PATHS, RESEARCH } from './paths.js'
 
-export const ageFor=Object.freeze({age:2,age3:3,age4:4})
-const ageName=['','I','II','III','IV']
+export const ageFor=Object.freeze({age:2,age3:3})
+const ageName=['','I','II','III']
 // One short list per clan, independent of match state. The final path
 // check happens inside the order handler, including on LAN replays.
 const byFaction=Object.fromEntries(Object.keys(PATHS).map(faction=>[
@@ -90,7 +90,7 @@ export function finishUpgrade(g,p,job,statsFor,second=false){
 }
 export function grantIncome(p) {
   if(!p.bonuses)return
-  for(const resource of ['food','wood','gold','stone'])
+  for(const resource of ['food','gold'])
     if(p.bonuses[resource])p[resource]+=p.bonuses[resource]
 }
 
@@ -115,7 +115,7 @@ export function missingPathBuilding(p,has) {
   return ''
 }
 export function chooseResearch(g,p,all,troops,train) {
-  if(p.age<2||p.wood<50||p.food<50)return
+  if(p.age<2||p.food<50)return
   const sites=new Map()
   for(const e of all){
     if(!e.queue||e.progress!==1)continue
@@ -134,7 +134,7 @@ export function chooseResearch(g,p,all,troops,train) {
   for(const [id,spec] of byFaction[p.faction]){
     if(p.research[id]||spec.age>p.age||spec.requires&&!p.research[spec.requires])continue
     if(!unlockedPath(p,spec))continue
-    if(p.food<(spec.food||0)+50||p.gold<(spec.gold||0)||p.wood<(spec.wood||0)+50)continue
+    if(p.food<(spec.food||0)+50||p.gold<(spec.gold||0))continue
     const b=sites.get(spec.building)
     const value=score(spec.effect)+(spec.faction?2:0)
     if(b&&value>rank){best={b,id};rank=value}

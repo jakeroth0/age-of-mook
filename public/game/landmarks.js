@@ -1,13 +1,13 @@
 import { PATHS } from './paths.js'
 
 const records=new Map()
-for(const age of [2,3,4])for(const branch of [0,1]){
+for(const age of [2,3])for(const branch of [0,1]){
   const type='landmark'+age+(branch?'b':'a')
   records.set(type,{age,branch,job:age===2?'age':'age'+age})
 }
 export const isLandmark=type=>records.has(type)
 export function landmarkType(age,branch=0){
-  if(![2,3,4].includes(age)||![0,1].includes(branch))return null
+  if(![2,3].includes(age)||![0,1].includes(branch))return null
   return 'landmark'+age+(branch?'b':'a')
 }
 export function landmarkInfo(faction,type){
@@ -22,7 +22,7 @@ export function registerLandmarks(types){
   for(const [type,{age,branch,job}] of records){
     types[type]={...types[job],kind:'building',radius:1.5,sight:9,
       name:types[job].name+' Landmark '+(branch?'B':'A'),
-      hp:[0,0,1100,1400,1800][age],trains:[]}
+      hp:[0,0,1100,1400][age],trains:[]}
   }
 }
 

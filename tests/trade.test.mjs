@@ -13,7 +13,7 @@ function match(map='campus',count=2,seed=42,format='ffa'){
   const players=Array.from({length:count},(_,i)=>({name:'P'+i,faction:'husky',team:format==='ffa'?i+1:1+Math.floor(i/2)}))
   const g=createGame({players,map,seed,format})
   for(const p of g.players){
-    Object.assign(p,{food:1500,gold:1500,wood:1500})
+    Object.assign(p,{food:1500,gold:1500})
     issue(g,{kind:'stop',ids:g.entities.filter(e=>e.p===p.id&&e.type==='worker').map(e=>e.id)},p.id)
   }
   return g
@@ -27,7 +27,7 @@ function until(g,check,max=1200){
 function build(g,pid=0){
   const worker=get(g,'worker',pid),tc=get(g,'keep',pid)
   if(g.players[pid].age<2){
-    // Take the Summit Dojo so passive timber income doesn't mask costs.
+    // Take the Summit Dojo so passive income doesn't mask costs.
     issue(g,{kind:'train',type:'age',id:tc.id,branch:1},pid)
     advance(g,TYPES.age.time)
   }
@@ -83,17 +83,18 @@ test('markets require Age II, train paid traders, and can rally them onto recurr
     assert.ok(command(g,0,{kind:'build',type:'market',ids:[w.id],x:tc.x,y:tc.y+6}))
     assert.ok(command(g,0,{kind:'train',type:'trader',id:tc.id}))
     const market=build(g),partner=posts(g)[0]
-    assert.equal(p.wood,1400)
+    assert.deepEqual([p.food,p.gold],[1500-TYPES.age.food-90,1500-TYPES.age.gold-20])
     const rally={kind:'rally',id:market.id,...point(partner),target:partner.id}
     assert.ok(command(g,0,rally))
     discover(g,partner)
     issue(g,rally)
     assert.ok(command(g,0,send(w,partner)))
-    const {food,wood,gold,pop}=p
+    const {food,gold:beforeTraining,pop}=p
     const trader=train(g,market)
     assert.equal(p.pop,pop+1)
-    assert.equal(p.wood,wood-60)
-    assert.equal(p.food,food-30)
+    assert.equal(p.food,food-65)
+    assert.equal(p.gold,beforeTraining-25)
+    const gold=p.gold
     assert.equal(trader.home,market.id)
     assert.equal(trader.order.kind,'trade')
     const value=tradeGold(market,partner,p.age)
@@ -150,10 +151,12 @@ test('queued moves wait for one complete round trip, cancellation and destroyed 
   assert.equal(p.gold,gold+value)
   assert.ok(command(g,0,send(trader,post)))
   const next=build(g)
+  const afterRebuild=gold+value-20
+  assert.equal(p.gold,afterRebuild)
   issue(g,send(trader,post))
   assert.equal(trader.home,next.id)
-  until(g,()=>p.gold>gold+value)
-  assert.equal(p.gold,gold+value+tradeGold(next,post,2))
+  until(g,()=>p.gold>afterRebuild)
+  assert.equal(p.gold,afterRebuild+tradeGold(next,post,2))
 })
 
 test('completed teammate markets support a round trip, enemy markets and your own market do not',()=>{

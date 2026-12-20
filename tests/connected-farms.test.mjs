@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createGame, tick, command, buildSite } from '../public/game/sim.js'
+import { createGame, tick, command, buildSite, TYPES } from '../public/game/sim.js'
 import { farmer } from '../public/game/harvest.js'
 
 function setup(faction='husky'){
@@ -23,16 +23,16 @@ function setup(faction='husky'){
     return g.ids[id]
   }
   issue({kind:'stop',ids:ids()})
-  Object.assign(p,{wood:1000,gold:1000,food:1000})
+  Object.assign(p,{gold:1000,food:1000})
   return {g,p,workers,ids,issue,advance,site,preview,farm,mill,own}
 }
 
 test('eight farms join a mill clockwise, share edges without gaps and remain walkable',()=>{
   const {g,p,workers,ids,issue,advance,preview,farm,mill,site,own}=setup()
   for(let n=0;n<3;n++)issue({kind:'train',type:'worker',id:own('keep')[0].id})
-  advance(150)
+  advance(3*TYPES.worker.time)
   assert.equal(workers().length,8)
-  const center=mill(),before=g.blocked.slice(),wood=p.wood,pop=p.pop,cap=p.cap
+  const center=mill(),before=g.blocked.slice(),gold=p.gold,pop=p.pop,cap=p.cap
   const plots=[]
   for(const [dx,dy] of [[0,-2],[2,-2],[2,0],[2,2],[0,2],[-2,2],[-2,0],[-2,-2]]){
     const x=center.x+dx,y=center.y+dy
@@ -45,7 +45,7 @@ test('eight farms join a mill clockwise, share edges without gaps and remain wal
   assert.equal(new Set(plots.map(e=>workers().find(w=>w.order?.target===e.id).id)).size,8)
   assert.equal(preview(),null)
   assert.ok(command(g,0,{kind:'build',type:'farm',ids:ids(),...site}))
-  assert.equal(p.wood,wood-520)
+  assert.equal(p.gold,gold-8*TYPES.farm.gold)
   assert.equal(p.pop,pop)
   assert.equal(p.cap,cap)
   assert.deepEqual(g.blocked,before)
@@ -87,11 +87,11 @@ test('snap to the mill or a neighboring plot, skip obstacles and reject unseen g
   assert.equal(preview(79.9,79.9),null)
   assert.equal(preview(60.5,60.5),null)
   assert.equal(buildSite(g,1,'farm',x,y),null)
-  p.wood=64
+  p.gold=TYPES.farm.gold-1
   const count=g.next
   assert.ok(command(g,0,{kind:'build',type:'farm',ids:ids(),...site}))
   assert.equal(g.next,count)
-  assert.equal(p.wood,64)
+  assert.equal(p.gold,TYPES.farm.gold-1)
 })
 
 test('repeated placements leave active planters alone and never charge for an unstaffed plot',()=>{
@@ -104,9 +104,9 @@ test('repeated placements leave active planters alone and never charge for an un
   assert.equal(a.order.target,first.id)
   assert.equal(b.order.kind,'move')
   assert.equal(c.order.target,second.id)
-  const wood=p.wood,next=g.next
+  const gold=p.gold,next=g.next
   assert.ok(command(g,0,{kind:'build',type:'farm',ids:[a.id,c.id],...site}))
-  assert.equal(p.wood,wood)
+  assert.equal(p.gold,gold)
   assert.equal(g.next,next)
   issue({kind:'stop',ids:[a.id]})
   issue({kind:'target',target:first.id,ids:[b.id,c.id]})

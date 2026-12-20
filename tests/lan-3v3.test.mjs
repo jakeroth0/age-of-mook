@@ -104,7 +104,8 @@ test('six LAN seats replay a 3v3 team swap, production, host reconnect and allie
       assert.equal(vision(g,i)[tile(start)], sides[i] === sides[j] ? 2 : 0)
     }
     const {x,y} = g.starts[i]
-    const builder = g.entities.find(e => e.p === i && e.type === 'worker' && !e.order)
+    // Every browser-edition villager starts gathering.
+    const builder = g.entities.find(e => e.p === i && e.type === 'worker')
     // Cycle Ember Disc into Trail Rush and play it on our own opening
     // workers, in order in one authenticated packet with the build.
     if (g.players[i].faction === 'husky') {

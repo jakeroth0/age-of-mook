@@ -50,12 +50,14 @@ for(const format of ['2v2','3v3','2v2v2']){
       assert.deepEqual(resumed.players,active.players)
       assert.equal(resumed.players[resumed.pid].name,person.name)
     }
-    const buildings=['market','monastery','mill','lumber','mine','school','range','stable']
+    const buildings=['market','monastery','mill','farm','mine','school','range','stable']
     const batches=[
       buildings.map(type=>({kind:'build',type,ids:[42],x:10,y:12})),
       ['age3','trader','tools'].map(type=>({kind:'train',id:4,type}))
     ]
     for(const commands of batches)await api({...host,op:'sync',code,since:0,nonce:crypto.randomUUID(),commands})
+    await api({...host,op:'sync',code,since:0,nonce:crypto.randomUUID(),
+      commands:[{kind:'build',type:'lumber',x:12,y:10,ids:[42]}]},400)
     const replay=await api({...people[1],op:'sync',code,since:0})
     assert.deepEqual(replay.events.map(e=>e.commands),batches)
   })

@@ -97,21 +97,22 @@ export const desktop=typeof window!=='undefined'&&window.mookDesktop===true
 // Existing players keep their saved shortcuts and macros. The installed
 // app disables browser accelerators, so Ctrl+W and Ctrl+T work in battle.
 const originalLayout=read('bindings.v1',null)||read('macros.v1',null)
-export let classicKeys=read('hotkeys.profile',desktop&&!originalLayout?'classic':'original')==='classic'
+export let classicKeys=read('hotkeys.profile',(desktop||globalThis.mookBrowser)&&!originalLayout?'classic':'original')==='classic'
 export function useClassicKeys(value){
   classicKeys=value
   save('hotkeys.profile',value?'classic':'original')
 }
 export function fullControl(id='full'){
-  if(!desktop&&!document.fullscreenEnabled)return ''
-  const full=desktop?window.mookFullscreen:document.fullscreenElement
+  if(!desktop&&!document.fullscreenEnabled&&!document.webkitFullscreenEnabled)return ''
+  const full=desktop?window.mookFullscreen:document.fullscreenElement||document.webkitFullscreenElement
   return iconButton(id,full?'Minimize':'Maximize',(full?'Exit full screen':'Full screen')+
     (desktop?' (F11)':''),desktop?'aria-keyshortcuts="F11"':'')
 }
 export async function toggleFull(){
   try{
     if(desktop)return window.chrome.webview.postMessage('fullscreen')
-    await(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())
+    if(document.fullscreenElement||document.webkitFullscreenElement)await (document.exitFullscreen||document.webkitExitFullscreen).call(document)
+    else await (document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen).call(document.documentElement)
   }
   catch{notice('Full screen is unavailable here.')}
 }
@@ -119,7 +120,7 @@ function updateFullControls(){
   for(const b of document.querySelectorAll('#full,#menu-full'))b.outerHTML=fullControl(b.id)
 }
 if(desktop)window.addEventListener('mookfullscreenchange',updateFullControls)
-else document.addEventListener('fullscreenchange',updateFullControls)
+else for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,updateFullControls)
 let timer=0
 export function notice(msg,ms=2700){
   clearTimeout(timer)
@@ -146,13 +147,13 @@ export function hideModal(){dialog.close();dialog.innerHTML='';dialog.onclick=di
 export function guide(close=hideModal,tab=0,online=false){
   const sections=[
   '<article><h3>'+I('Castle')+' Protect your Town Center</h3><p>Destroy every rival Town Center (TC). Lose your TC and your clan falls. In a free-for-all, the last clan wins. In team games, share vision with allies and keep at least one TC on your side standing.</p><p><b>Right-click your TC with villagers selected to shelter up to seven.</b> Each one adds 2 damage to its attack. Choose Release at the TC to send them back to work. To repair a damaged TC, hold Shift when you right-click, or choose Repair on a touchscreen.</p></article>'+
-  '<article><h3>'+I('Pickaxe')+' Feed your village</h3><p>Four villagers start gathering. Select the idle villager, then right-click berries, deer, trees, gold or stone. Each clan has its own food and currency icons. Spend them like regular food and gold. On touch, tap a unit and then its destination. Train more villagers at your TC with Q.</p></article>'+
-  '<article><h3>'+I('Wheat')+' Hunt and farm</h3><p>Send villagers to a deer. They hunt it with bows and share the meat. Press '+(classicKeys?'Q A':'Q F')+' to place a farm for 65 wood. Click your mill to fill the next of eight neighboring plots, or extend the fields on open ground. Select several idle villagers and Shift-click to queue more plots. One builder stays to grow food on each plot. Right-click an empty farm to assign a new worker.</p></article>'+
-  '<article><h3>'+I('Logs')+' Improve gathering</h3><p>Select a villager and choose '+(classicKeys?'Age I':'Economy')+'. Choose a mill for food, a lumber camp for trees or a mining camp for gold or stone. Click the matching resource to build beside it and start gathering once construction finishes. You can also place the building on clear ground. Prices vary by clan. Each building boosts matching resources within 7 tiles by 15%. Research Improved Tools at the building for 50 food and 25 gold to raise the bonus to 30%. Only the strongest bonus applies.</p></article>'+
+  '<article><h3>'+I('Pickaxe')+' Feed your village</h3><p>Five villagers start gathering. Right-click food, deer or gold to reassign them. Trees can be cleared to make paths. Each clan has its own food and currency icons. Spend them like regular food and gold. On touch, tap a unit and then its destination. Train more villagers at your TC with Q.</p></article>'+
+  '<article><h3>'+I('Wheat')+' Hunt and farm</h3><p>Send villagers to a deer. They hunt it with bows and share the meat. Press '+(classicKeys?'Q A':'Q F')+' to place a farm for 50 gold. Click your mill to fill the next of eight neighboring plots, or extend the fields on open ground. Select several idle villagers and Shift-click to queue more plots. One builder stays to grow food on each plot. Right-click an empty farm to assign a new worker.</p></article>'+
+  '<article><h3>'+I('Logs')+' Improve gathering</h3><p>Select a villager and choose '+(classicKeys?'Age I':'Economy')+'. Choose a mill for food or a mining camp for gold. Click the matching resource to build beside it and start gathering once construction finishes. You can also place the building on clear ground. Prices vary by clan. Each building boosts matching resources within 7 tiles by 15%. Research Improved Tools at the building for 50 food and 25 gold to raise the bonus to 30%. Only the strongest bonus applies.</p></article>'+
   '<article><h3>'+I('Hammer')+' Build an army</h3><p>Select a villager and choose '+(classicKeys?'Age I for barracks or Age II for ranges and stables':'Military')+'. Build a barracks for spearmen, an archery range for archers or a stable for riders. Select the finished building to train troops. Build several of the same type, then double-click one to select all in view. Shift-click a recruit to split up to five orders across them.</p><p>Start with 14 population slots. Each house adds 8, up to 200 per player. Husky mills also add 8 slots. Send villagers to damaged buildings to repair them.</p></article>'+
-  '<article><h3>'+I('Shield')+' Heron Military Schools</h3><p>With Mook Heron, select a villager and choose '+(classicKeys?'Age I':'Military')+', then Military School. Build up to two in Age I, three in Age II, four in Age III and five in Age IV. Each school trains a free spearman every 45 seconds by default. Riders unlock in Age II and the Bagel Bombard in Age III. Pick a different unit to restart training or pick the current unit to pause or resume. Set a rally point and leave room for recruits.</p></article>'+
-  '<article><h3>'+I('BookOpenText')+' Choose a path</h3><p>Open <b>Tech Tree</b> or choose <b>Advance</b> at the Town Center. Choose a path and place its landmark on clear ground. Your selected villagers build it. With none selected, up to three are assigned. Add more by right-clicking the site. Finish the landmark to age up. Select the foundation and press Delete for a refund. Davis can build both landmarks to earn a promotion. Look for Research at completed training and gathering buildings. The blacksmith improves weapons and armor in Age II. The university opens in Age IV.</p></article>'+
-  '<article><h3>'+I('Trophy')+' Open victory</h3><p>Hold all three Sacred Sites as a team or defend a completed Monument for two minutes. Select villagers and choose '+(classicKeys?'Age IV':'Defense')+' in Age IV to build a Monument. Select the trophy to see active countdowns.</p><p>Look for the numbered circles on the minimap. From Age II, move an empty-handed monk into a neutral circle for five seconds. A captured site stays yours after the monk leaves. Hold a rival circle with troops or monks for five uncontested seconds to turn it neutral and reset their timer.</p></article>'+
+  '<article><h3>'+I('Shield')+' Heron Military Schools</h3><p>With Mook Heron, select a villager and choose '+(classicKeys?'Age I':'Military')+', then Military School. Build up to two in Age I, three in Age II, four in Age III. Each school trains a free spearman every 45 seconds by default. Riders unlock in Age II and the Bagel Bombard in Age III. Pick a different unit to restart training or pick the current unit to pause or resume. Set a rally point and leave room for recruits.</p></article>'+
+  '<article><h3>'+I('BookOpenText')+' Choose a path</h3><p>Open <b>Tech Tree</b> or choose <b>Advance</b> at the Town Center. Choose a path and place its landmark on clear ground. Your selected villagers build it. With none selected, up to three are assigned. Add more by right-clicking the site. Finish the landmark to age up. Select the foundation and press Delete for a refund. Davis can build both landmarks to earn a promotion. Look for Research at completed training and gathering buildings. The blacksmith improves weapons and armor in Age II.</p></article>'+
+  '<article><h3>'+I('Trophy')+' Open victory</h3><p>Hold all three Sacred Sites as a team or defend a completed Monument for two minutes. Select villagers and choose '+(classicKeys?'Age III':'Defense')+' in Age III to build a Monument. Select the trophy to see active countdowns.</p><p>Look for the numbered circles on the minimap. From Age II, move an empty-handed monk into a neutral circle for five seconds. A captured site stays yours after the monk leaves. Hold a rival circle with troops or monks for five uncontested seconds to turn it neutral and reset their timer.</p></article>'+
   '<article><h3>'+I('ShieldCheck')+' Close the gaps</h3><p>Select villagers, choose '+(classicKeys?'Age I for palisades or Age II for stone walls':'Defense')+', then drag to build up to 24 wall sections. Palisades use wood. Stone walls unlock in Age II. Put the matching gate on clear ground or replace one of your finished wall sections. Allies can pass through gates. In Age III, use stone and wood to build a castle.</p></article>'+
   '<article><h3>'+I('Swords')+' Scout and counter</h3><p>Scout toward the diamond markers. <b>Spearmen beat riders, riders beat archers and exposed siege, and archers beat spearmen.</b> View roster shows each unit’s class. Cast powers on visible ground. Villagers take 45% less damage from clan powers.</p></article>'+
   '<article id="can-guide"><h3><i class="lite"></i> Bud Light relics</h3><p>Five blue cans are scattered across the map. Scout for cyan diamonds. In Age II, train a monk at your monastery or TC, then select the monk and right-click a can. Rally the monastery to a can to send new monks automatically. On touch, tap the can. Your monk carries it home automatically.</p><p><b>Each secured can earns 1 gold per second.</b> A fallen monk or destroyed monastery drops its cans for anyone to recover. If you interrupt the trip, target your monastery or TC to finish the delivery. Relics help pay for your army. Destroying rival TCs wins the game.</p></article>'+
@@ -167,10 +168,10 @@ export function guide(close=hideModal,tab=0,online=false){
   [classicKeys?'Alt+M / Map':'M / Map','Choose a landmark to move the camera. Harvest blocking oaks to cut shortcuts in Stadium Woods.'],
   ['H then Q','Go to your TC and queue a villager. W trains a scout. E opens Age II choices, then trains monks. T opens the next age choices. X releases sheltered villagers.'],
   ...(classicKeys?[
-  ['Build','Select villagers, then press Q, W, E or R for the four building pages. Press the letter on a building and click the ground. Esc goes back.'],
+  ['Build','Select villagers, then press Q, W or E for the three building pages. Press the letter on a building and click the ground. Esc goes back.'],
   ['Age I','Q Q house, Q A farm, Q S barracks, Q Z tower. Q X and Q C place wooden walls and gates.'],
   ['Age II','W Q blacksmith, W W market, W A archery range, W S stable. W X and W C place stone walls and gates.'],
-  ['Ages III and IV','E Q monastery, E A workshop, E Z castle. R Q university, R Z Monument with Open victory. A building can unlock earlier than its page number.'],
+  ['Age III','E Q monastery, E A workshop, E Z castle. E X Monument with Open victory. A building can unlock earlier than its page number.'],
   ['Shelter','Press G with villagers selected. '+(desktop?'Ctrl+Shift+R':'Shift+G')+' sends them back to work.'],
   ['Military','Q trains the primary recruit at a single production site. W trains guards at barracks, crossbows at archery ranges or rams at workshops.'],
   ['M','Cycle through minimap sizes on a large screen. B opens your Tech Tree.'],
@@ -178,12 +179,12 @@ export function guide(close=hideModal,tab=0,online=false){
   ]:[
   ['Build','With villagers selected use Q Q for a house, Q Z for a tower, E A for a workshop, E S for a market and E D for a monastery. Click to place.'],
   ['Defense','G opens defenses with villagers selected. Q palisade, W gate, E stone wall, R stone gate, C castle, M Monument with Open victory. Drag to place a wall.'],
-  ['Tech Tree','B opens your clan paths and research. Build a blacksmith with E Q and a university with E W.'],
+  ['Tech Tree','B opens your clan paths and research. Build a blacksmith with E Q.'],
   ['Military','Press W Q for a barracks, W W for an archery range or W E for a stable. Select a finished building and press Q to train its unit. Q S still places a barracks.'],
   ['Specialists','Press F at a barracks for a guard or a workshop for a battering ram in Age II. Press F at an archery range for a crossbow in Age III.'],
   ]),
   ['Group training','Press F1 to select military sites. In a mixed group, Q trains spearmen, W archers, E riders and T siege when the building is available. Tab to Military Schools to set their automatic training.'],
-  ['Economy','With a villager selected, press Q W for a mill, Q E for a lumber camp, Q R for a mining camp or '+(classicKeys?'Q A':'Q F')+' for a farm. Select the finished building and press Q to research Improved Tools.'],
+  ['Economy','With a villager selected, press Q W for a mill, Q R for a mining camp or '+(classicKeys?'Q A':'Q F')+' for a farm. Select the finished building and press Q to research Improved Tools.'],
   ['Heron schools','Press '+(classicKeys?'Q D':'W D')+' to build a Military School. Select the school and press Q for spears, W for archers, E for riders from Age II or T for siege from Age III. Repeat to pause or resume.'],
   ['Trade and relics','Press Q at a market to train a trader or at a monastery to train a monk. Y cycles traders. Right-click a destination to set a route or rally point.'],
   ['. / ,','Cycle idle villagers or military units. Hold Ctrl to select all idle units of that group. Slash cycles scouts, apostrophe cycles monks.'],

@@ -22,8 +22,8 @@ const notes=new Map([
   ['. Q Z','Place a watchtower'],['. E A','Place a workshop in Age II'],['. E S','Place a market in Age II'],['. E D','Place a monastery in Age II'],
   ['. Q F','Place a farm'],['. G Q','Place a palisade'],['. G W','Place a wooden gate'],
   ['. G E','Place a stone wall'],['. G R','Place a stone gate'],['. G C','Place a castle'],
-  ['. E Q','Place a blacksmith'],['. E W','Place a university'],['H X','Release villagers'],
-  ['. Q W','Place a mill'],['. Q E','Place a lumber camp'],['. Q R','Place a mining camp'],
+  ['. E Q','Place a blacksmith'],['H X','Release villagers'],
+  ['. Q W','Place a mill'],['. Q R','Place a mining camp'],
   ['. Q D','Place a Heron Military School'],['. W D','Place a Heron Military School'],
   ['. W Q','Place a barracks'],['. W W','Place an archery range'],['. W E','Place a stable'],
   ['F1 Shift+W','Queue up to five archers'],['F1 Shift+E','Queue up to five riders'],['F1 Shift+T','Queue up to five siege units'],
@@ -31,19 +31,19 @@ const notes=new Map([
   ['Ctrl+Shift+C A','Aim an army attack-move'],['Ctrl+Shift+C V','Hold with the whole army']
 ])
 const classicNotes=new Map([
-  ['. Q Q','Place a house'],['. Q W','Place a mill'],['. Q E','Place a lumber camp'],['. Q R','Place a mining camp'],
+  ['. Q Q','Place a house'],['. Q W','Place a mill'],['. Q R','Place a mining camp'],
   ['. Q A','Place a farm'],['. Q S','Place a barracks'],['. Q D','Place a Heron Military School'],['. Q Z','Place a watchtower'],
   ['. Q X','Place a palisade'],['. Q C','Place a wooden gate'],['. W Q','Place a blacksmith'],['. W W','Place a market'],
   ['. W A','Place an archery range'],['. W S','Place a stable'],['. W X','Place a stone wall'],['. W C','Place a stone gate'],
-  ['. E Q','Place a monastery'],['. E A','Place a workshop'],['. E Z','Place a castle'],['. R Q','Place a university'],
-  ['. R Z','Place a Monument in Open victory']
+  ['. E Q','Place a monastery'],['. E A','Place a workshop'],['. E Z','Place a castle'],
+  ['. E X','Place a Monument in Open victory']
 ])
 const punctuation={'.':'Period',',':'Comma','/':'Slash',"'":'Quote'}
 const digits=[...'123456789']
 const fixed=new Set(['Ctrl+H','Ctrl+M'])
 const allowed=new Set(['town','idle','allIdle','scout','monk','age3','trader','idleArmy','idleTroops','army',
   'villagers','screen','all','attack','stop','hold','patrol','power','cancelTrain',
-  'food','wood','gold','stone','defend','unload','shelter','returnWork','military','economy','tech','landmarks','focus'])
+  'food','gold','defend','unload','shelter','returnWork','military','economy','tech','landmarks','focus'])
 
 // Check current bindings as well as key names. A shortcut remapped to
 // the menu, field map or another modal cannot be triggered by a macro.
@@ -107,10 +107,10 @@ export function runMacro(digit,press){
 }
 
 const reference=[
-  ['H Q  ·  H W  ·  H E  ·  H T','Train a villager, train a scout, choose Age II or choose Age III or IV. From Age II, H E trains monks.'],
+  ['H Q  ·  H W  ·  H E  ·  H T','Train a villager, train a scout, choose Age II or choose Age III. From Age II, H E trains monks.'],
   ['. Q Q  ·  . Q S  ·  . Q Z  ·  . E A  ·  . E S','Ready a house, barracks, tower, workshop or market. Click the ground to place it.'],
   ['. E D','Ready a monastery. Once built, select it and press Q to train a monk.'],
-  ['. Q W  ·  . Q E  ·  . Q R','Ready a mill, lumber camp or mining camp. Press Q at the completed building to improve its tools.'],
+  ['. Q W  ·  . Q R','Ready a mill or mining camp. Press Q at the completed building to improve its tools.'],
   ['. W Q  ·  . W W  ·  . W E','Ready a barracks, archery range or stable. Press Q at a completed site to train its unit.'],
   ['. W D','Ready a Heron Military School. Select a finished school and press Q, W, E or T to choose an automatic unit.'],
   ['Q at a market  ·  Y','Train a trader or cycle through your traders.'],
@@ -135,7 +135,7 @@ export function editMacros(close=hideModal){
     reference[0],
     ['. Q Q  ·  . Q A  ·  . Q S  ·  . Q Z','Place a house, farm, barracks or tower.'],
     ['. W Q  ·  . W W  ·  . W A  ·  . W S','Place a blacksmith, market, archery range or stable.'],
-    ['. E Q  ·  . E A  ·  . E Z  ·  . R Q','Place a monastery, workshop, castle or university.'],
+    ['. E Q  ·  . E A  ·  . E Z','Place a monastery, workshop or castle.'],
     ['. G  ·  H X','Seek shelter or release sheltered villagers.'],
     ...reference.slice(6).filter(([keys])=>!keys.startsWith('A  P')),
     ['A  P  V  S','Attack-move, patrol, hold or stop.']

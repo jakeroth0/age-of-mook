@@ -35,7 +35,7 @@ const button=(id,caption,cls='')=>'<button type="button" id="sb-'+id+'" class="'
 // The palette only exists for games created explicitly as local sandboxes.
 // Freeze stops simulation time, but leaves selection, rendering and orders live.
 export function sandboxTools({g,map,world,listen,interrupt,resume,dev,refresh,reset,focus}){
-  let side=0,type='spear',count=5,frozen=true,armed=null,branch=0,age=4
+  let side=0,type='spear',count=5,frozen=true,armed=null,branch=0,age=3
   const toolbar=document.createElement('div')
   toolbar.className='sb-tools'
   toolbar.innerHTML='<style>'+style+'</style>'+button('open',I('Hammer')+'Sandbox')+
@@ -96,7 +96,7 @@ export function sandboxTools({g,map,world,listen,interrupt,resume,dev,refresh,re
       '<label>Count<select id="sb-count">'+opts([1,3,5,10,20].map(n=>[n,n]))+'</select></label>'+button('place',I('Plus')+'Place on map','sb-go')+'</div>'+
       '<div class="sb-section">'+button('resources','Add resources')+button('heal','Heal & reset powers')+
       button('clear','Clear spawns')+'</div>'+
-      '<div class="sb-section"><label>Current age '+['','I','II','III','IV'][p.age]+'<select id="sb-age">'+opts([[2,'Age II'],[3,'Age III'],[4,'Age IV']])+'</select></label>'+
+      '<div class="sb-section"><label>Current age '+['','I','II','III'][p.age]+'<select id="sb-age">'+opts([[2,'Age II'],[3,'Age III']])+'</select></label>'+
       '<label>Path for new ages<select id="sb-branch">'+opts([[0,'First choice'],[1,'Second choice']])+'</select></label>'+button('advance','Advance')+'</div>'+
       '<div class="sb-section">'+button('ai','AI players · '+(g.sandbox.ai?'On':'Off'),g.sandbox.ai?'on':'')+
       button('reveal',g.sandbox.reveal?'Map revealed':'Fog of war',g.sandbox.reveal?'on':'')+button('balance','Dev Mode')+'</div>'+
@@ -114,7 +114,7 @@ export function sandboxTools({g,map,world,listen,interrupt,resume,dev,refresh,re
     $('#sb-count').onchange=e=>{count=+e.target.value}
     $('#sb-age').onchange=e=>{age=+e.target.value}
     $('#sb-branch').onchange=e=>{branch=+e.target.value}
-    $('#sb-advance').disabled=p.age===4
+    $('#sb-advance').disabled=p.age>=3
     const act=(kind,settings={})=>{
       const result=sandboxAction(g,{kind,pid:side,...settings})
       if(result.ok)refresh()

@@ -43,10 +43,10 @@ function fixture(){
 
 test('new desktop users get classic defaults and each page dispatches its displayed shortcut',()=>{
   assert.equal(binding('minimap'),'M')
-  assert.equal(binding('wood'),'Ctrl+W')
-  assert.equal(binding('stone'),'Ctrl+S')
+  assert.equal(binding('wood'),'Unbound')
+  assert.equal(binding('stone'),'Unbound')
   const f=fixture()
-  for(const [page,first] of Object.entries({q:'Q',w:'W',e:'E',g:'R'})){
+  for(const [page,first] of Object.entries({q:'Q',w:'W',e:'E'})){
     for(const [second,type] of Object.entries(plans[page])){
       assert.equal(buildBinding(type,''),first+' '+second)
       assert.ok(f.press(first))
@@ -57,7 +57,7 @@ test('new desktop users get classic defaults and each page dispatches its displa
       assert.deepEqual(f.events.pop(),[type,false])
     }
   }
-  f.press('R');f.press('Escape')
+  f.press('R');assert.equal(f.grid(),'');f.press('Escape')
   assert.equal(f.grid(),'')
   assert.equal(proposeBinding('power','R').layout,undefined)
   assert.equal(proposeBinding('power','Alt+R').error,undefined)

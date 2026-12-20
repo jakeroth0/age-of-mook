@@ -13,6 +13,8 @@ const row=(g,id=0)=>timeline(g).at(-1).rows[id]
 
 test('report counts the starting army once, excludes refunds and separates harvests from passive income',()=>{
   const g=match(),p=g.players[0],keep=own(g,'keep')[0]
+  const opening=p.food+p.gold
+  assert.equal(row(g).stock,opening)
   assert.equal(row(g).workers,5)
   assert.equal(row(g).army,1)
   assert.equal(row(g).earned,0)
@@ -24,7 +26,10 @@ test('report counts the starting army once, excludes refunds and separates harve
   assert.equal(counters(p).bonus,15)
   assert.ok(row(g).gathered>0)
   assert.equal(row(g).earned,row(g).gathered+15)
-  assert.equal(row(g).earned,p.food+p.wood+p.gold+p.stone-450)
+  assert.equal(row(g).earned,p.food+p.gold-opening)
+  assert.equal(row(g).gathered,row(g).food+row(g).gold)
+  assert.equal(row(g).stock,p.food+p.gold)
+  assert.ok(!('wood' in row(g))&&!('stone' in row(g)))
   assert.equal(row(g,1).earned,row(g,1).gathered)
 })
 
@@ -34,7 +39,8 @@ test('production, shelter, completed age times and milestone records replay iden
     Object.assign(p,{food:2000,gold:2000})
     issue(g,0,{kind:'train',id,type:'worker'})
     issue(g,0,{kind:'train',id,type:'worker'})
-    advance(g,100)
+    advance(g,2*TYPES.worker.time)
+    assert.equal(own(g,'worker').length,7)
     issue(g,0,{kind:'target',target:id,ids:own(g,'worker').map(u=>u.id)})
     issue(g,0,{kind:'train',id,type:'age',branch:1})
     advance(g,TYPES.age.time-1)
@@ -47,6 +53,14 @@ test('production, shelter, completed age times and milestone records replay iden
     assert.equal(row(g).workers,7)
     assert.equal(Object.values(g.sheltered).length,7)
     assert.deepEqual(counters(p).events.map(e=>e.kind),['trained','age'])
+    const second=g.tick
+    issue(g,0,{kind:'train',id,type:'age3',branch:0})
+    advance(g,TYPES.age3.time-1)
+    assert.equal(counters(p).ages[3],null)
+    tick(g)
+    assert.deepEqual(counters(p).ages,[null,0,second,g.tick])
+    assert.equal(row(g).age,3)
+    assert.deepEqual(counters(p).events.map(e=>e.kind),['trained','age','age'])
     const state=structuredClone(g)
     const points=timeline(g)
     assert.deepEqual(g,state)

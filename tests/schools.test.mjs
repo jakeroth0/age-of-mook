@@ -12,7 +12,7 @@ function setup(faction='mooks'){
   const [tc]=own('keep'), workers=own('worker')
   const issue=c=>assert.equal(command(g,0,c),undefined,JSON.stringify(c))
   issue({kind:'stop',ids:workers.map(w=>w.id)})
-  Object.assign(p,{wood:5000,food:5000,gold:5000})
+  Object.assign(p,{food:5000,gold:5000})
   const advance=n=>{for(let i=0;i<n;i++)tick(g)}
   const foundation=(type,index)=>{
     const [x,y]=sites[index]
@@ -68,7 +68,7 @@ test('each specialized building accepts its own unit and duplicate buildings tra
   }
 })
 
-test('only Heron can place schools, and foundations count toward the 2 / 3 / 4 / 5 limits',()=>{
+test('only Heron can place schools, and foundations count toward the 2 / 3 / 4 limits',()=>{
   for(const clan of ['burd','mooch','salmon','husky','josh','davis']){
     const {g,foundation}=setup(clan)
     assert.equal(canBuild(g,0,'school',...sites[0]),false)
@@ -77,22 +77,23 @@ test('only Heron can place schools, and foundations count toward the 2 / 3 / 4 /
   const {g,p,build,ageUp,foundation,own}=setup()
   const first=build('school')
   assert.match(command(g,0,{kind:'train',id:first.id,type:'archer'}),/construction/)
-  for(let age=1;age<=4;age++){
+  for(let age=1;age<=3;age++){
     if(age>1)ageUp()
     assert.ok(canBuild(g,0,'school',...sites[age]))
     build('school',age)
-    const before=[p.wood,p.gold,g.next]
+    const before=[p.food,p.gold,g.next]
     assert.equal(own('school').length,age+1)
     assert.equal(canBuild(g,0,'school',...sites[age+1]),false)
     assert.match(command(g,0,{...foundation('school',age+1),append:true}),/limit/)
-    assert.deepEqual([p.wood,p.gold,g.next],before)
+    assert.deepEqual([p.food,p.gold,g.next],before)
   }
   first.hp=0
   tick(g)
   assert.equal(g.ids[first.id],undefined)
   assert.ok(canBuild(g,0,'school',...sites[5]))
   build('school',5)
-  assert.equal(own('school').length,5)
+  assert.equal(own('school').length,4)
+  assert.ok(command(g,0,{kind:'train',id:own('keep')[0].id,type:'age4'}))
 })
 
 test('Heron schools train for free on repeat, pause in place, reset on switch and obey rallies',()=>{
@@ -122,13 +123,13 @@ test('Heron schools train for free on repeat, pause in place, reset on switch an
   assert.ok(command(g,1,{kind:'train',id:school.id,type:'spear'}))
   assert.ok(command(g,0,{kind:'train',id:school.id,type:'worker'}))
   assert.deepEqual(active(),['archer',500,false])
-  Object.assign(p,{food:0,wood:0,gold:0})
+  Object.assign(p,{food:0,gold:0})
   advance(2*schoolTime('archer')-1)
   assert.equal(own('archer').length,1)
   tick(g)
   assert.equal(own('archer').length,2)
   // Heron's ovens continue paying 1.5 food per second through training.
-  assert.deepEqual([p.food,p.wood,p.gold,p.pop,p.reserved],[150,0,0,9,0])
+  assert.deepEqual([p.food,p.gold,p.pop,p.reserved],[150,0,9,0])
   assert.deepEqual(school.queue,[])
 })
 

@@ -15,7 +15,7 @@ function match(objectives=true){
   const players=[1,2,1,2].map(team=>({team,faction:'husky'}))
   const g=createGame({format:'2v2',players,seed:42,objectives})
   for(const p of g.players){
-    Object.assign(p,{food:1000,wood:1000,gold:1000,stone:1000})
+    Object.assign(p,{food:1000,gold:1000})
     issue(g,p.id,{kind:'stop',ids:g.entities.filter(e=>e.p===p.id&&e.type==='worker').map(e=>e.id)})
   }
   return g
@@ -23,7 +23,7 @@ function match(objectives=true){
 function build(g,pid=0){
   const player=g.players[pid],worker=own(g,pid,'worker')
   const tc=own(g,pid,'keep')
-  player.age=4
+  player.age=3
   const side=tc.y<40?1:-1
   const x=tc.x+4*side,y=tc.y-side
   issue(g,pid,{kind:'build',ids:[worker.id],type:'monument',x,y})
@@ -57,7 +57,7 @@ test('default matches ignore stored relics, reject Monuments and still resolve e
     const g=match(opt)
     assert.equal(g.objectives,false)
     const tc=own(g,0,'keep')
-    g.players[0].age=4
+    g.players[0].age=3
     const illegal={kind:'build',ids:[own(g,0,'worker').id],type:'monument',x:tc.x+4,y:tc.y-1}
     assert.ok(!canBuild(g,0,'monument',illegal.x,illegal.y))
     assert.match(command(g,0,illegal),/Enable/)
@@ -72,19 +72,19 @@ test('default matches ignore stored relics, reject Monuments and still resolve e
   }
 })
 
-test('a Monument is locked until Age IV, costs resources once and must stand exactly two minutes after completion',()=>{
+test('a Monument is locked until Age III, costs resources once and must stand exactly two minutes after completion',()=>{
   const g=match(),p=g.players[0],worker=own(g,0,'worker')
   const cmd={kind:'build',type:'monument',x:17.5,y:12.5,ids:[worker.id]}
+  p.age=2
+  assert.match(command(g,0,cmd),/Age III/)
   p.age=3
-  assert.match(command(g,0,cmd),/Age IV/)
-  p.age=4
-  p.stone=249
+  p.food=749
   assert.match(command(g,0,cmd),/resources/)
-  p.stone=250
+  p.food=750
   const m=build(g)
   assert.equal(m.maxHp,2200)
   assert.match(command(g,0,cmd),/Only one/)
-  assert.deepEqual([p.wood,p.gold,p.stone],[650,700,0])
+  assert.deepEqual([p.food,p.gold],[0,400])
   advance(g,299)
   assert.ok(m.progress<1)
   assert.deepEqual(objectivesStatus(g),[])
@@ -257,14 +257,18 @@ test('opposing Monuments finished on the same tick draw regardless of command or
 
 test('a late-game bot can pay for and complete a Monument on its own',()=>{
   const g=match(),p=g.players[0]
-  Object.assign(p,{age:4,food:6000,wood:6000,gold:6000,bot:true})
-  until(g,()=>g.ids[p.monument]?.progress===1,2800)
-  assert.ok(p.stone<=750)
+  g.tick=9500
+  Object.assign(p,{age:3,food:6000,gold:6000,bot:true})
+  let food,gold
+  until(g,()=>{if(p.monument)return true;food=p.food;gold=p.gold;return false},2400)
+  assert.ok(p.food<=food-TYPES.monument.food&&p.gold<=gold-TYPES.monument.gold)
+  until(g,()=>g.ids[p.monument]?.progress===1,600)
   assert.ok(objectivesStatus(g).some(r=>r.kind==='monument'))
 })
 
 test('a bot can train a monk and claim a site without a scouted relic',()=>{
   const g=match(),p=g.players[0]
+  g.tick=8150
   Object.assign(p,{age:2,bot:true})
   until(g,()=>siteCount(g,p)>0,1600)
   assert.ok(own(g,0,'monk'))

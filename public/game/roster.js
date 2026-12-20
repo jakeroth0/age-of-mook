@@ -37,7 +37,7 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f),pla
   let unit=preview?.unit||c.featured,age=preview?.age||1
   const button=(t)=>'<button data-unit="'+t+'"><canvas width="180" height="138"></canvas><span></span><small>'+TYPES[t].name+'</small></button>'
   showModal('<div class="book"><div class="book-title">'+badge(f)+'<div><small>Clan roster</small><h2>'+c.name+'</h2></div><button id="roster-deeds" class="action outline">'+I('ShieldCheck')+'Clan deeds</button></div>'+
-    (running?'<p class="alert">The online battle continues.</p>':'')+'<p class="story">'+c.bio+' <strong>'+c.economy+'</strong></p><div class="eras"><small>Unit preview</small><div class="tabs"><button data-era="1">Age I</button><button data-era="2">Age II</button><button data-era="3">Age III</button><button data-era="4">Age IV</button></div></div>'+
+    (running?'<p class="alert">The online battle continues.</p>':'')+'<p class="story">'+c.bio+' <strong>'+c.economy+'</strong></p><div class="eras"><small>Unit preview</small><div class="tabs"><button data-era="1">Age I</button><button data-era="2">Age II</button><button data-era="3">Age III</button></div></div>'+
     '<div class="squad">'+units.map(button).join('')+'</div><div class="squad specialists">'+schoolUnits.map(button).join('')+'</div><div class="troop"><div class="sample"><canvas width="564" height="292" aria-label="Unit preview"></canvas></div><div id="kit" aria-live="polite"></div></div>'+
     '<div class="age-rule"></div>'+
     '<div class="preview-power"><div><h3>'+I(c.icon)+' '+power.name+'</h3><p>'+power.desc+'</p></div><button id="try-power" class="action outline">'+I('Play')+'Try power</button></div></div>',close)
@@ -141,8 +141,7 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f),pla
     const names={gold:currency(f).ticker,food:food(f).name,wood:'wood'}
     const costs=Object.entries(price).filter(([,v])=>v>0).map(([k,v])=>v+' '+names[k]).join(' · ')
     const paths=PATHS[f][age]
-    const benefits=age===4?'<b>Age IV</b> Research advanced army and defense upgrades at the University.'
-      : age===3
+    const benefits=age===3
       ? '<b>Age III</b> Military attacks deal 25% more damage. Trade routes earn 50% more '+names.gold+' per return.'
       : age===1?'<b>Age I</b> '+c.highlight
       : '<b>Age II</b> '+(c.age||'Build workshops for siege engines and markets for traders.')

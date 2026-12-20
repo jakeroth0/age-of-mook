@@ -10,7 +10,11 @@ const get=(g,type,p=0)=>g.entities.find(e=>e.p===p&&e.type===type)
 const issue=(g,c,pid=0)=>assert.equal(command(g,pid,c),undefined)
 const advance=(g,count)=>{for(let n=0;n<count;n++)tick(g)}
 const pos=(e,x,y)=>Math.hypot(e.x-x,e.y-y)
-const worker=g=>g.entities.find(e=>e.p===0&&e.type==='worker'&&!e.order)
+const worker=g=>{
+  const w=g.entities.findLast(e=>e.p===0&&e.type==='worker')
+  issue(g,{kind:'stop',ids:[w.id]})
+  return w
+}
 const idle=(e)=>!e.order&&!e.pending?.length
 
 test('queued waypoints follow each other, then hold. Stop and replacement clear all pending orders',()=>{
@@ -53,23 +57,23 @@ test('mixed formations retain spacing, reject overflowing orders atomically, and
 })
 test('queued workers switch tasks after depletion and build commands charge only once',()=>{
   const g=match(),p=g.players[0]
-  const u=g.entities.find(e=>e.p===0&&e.order?.resource==='wood')
-  const tree=g.ids[u.order.target],gold=get(g,'gold',-1)
-  tree.hp=tree.amount=1
+  const u=g.entities.find(e=>e.p===0&&e.order?.resource==='food')
+  const node=g.ids[u.order.target],gold=get(g,'gold',-1)
+  node.hp=node.amount=1
   issue(g,{kind:'target',ids:[u.id],target:gold.id,append:true})
-  advance(g,18)
+  advance(g,40)
   assert.equal(u.order.target,gold.id)
   issue(g,{kind:'hold',ids:[u.id],append:true})
-  const price=cost(p,'house').wood,stock=p.wood
+  const price=cost(p,'house').food,stock=p.food
   const build={kind:'build',ids:[u.id,u.id],type:'house',x:14.5,y:20.5}
   assert.ok(command(g,0,{...build,x:14.5,y:14.5,append:true}))
-  assert.equal(p.wood,stock)
+  assert.equal(p.food,stock)
   assert.equal(u.pending.length,1)
   issue(g,build)
-  assert.equal(p.wood,stock-price)
+  assert.equal(p.food,stock-price)
   assert.equal(u.pending.length,0)
   assert.ok(command(g,0,build))
-  assert.equal(p.wood,stock-price)
+  assert.equal(p.food,stock-price)
   assert.equal(u.order.kind,'build')
 })
 test('hold fights only in range while patrol loops and engages enemies en route',()=>{
@@ -101,8 +105,8 @@ test('hold fights only in range while patrol loops and engages enemies en route'
   assert.equal(a.order.kind,'hold')
 })
 test('rally directs worker gathering and safely falls back to the last visible position',()=>{
-  const g=match(),b=get(g,'keep'),id=b.id,tree=get(g,'wood',-1),enemy=get(g,'scout',1)
-  const set={kind:'rally',id,x:tree.x,y:tree.y,target:tree.id}
+  const g=match(),b=get(g,'keep'),id=b.id,node=get(g,'food',-1),enemy=get(g,'scout',1)
+  const set={kind:'rally',id,x:node.x,y:node.y,target:node.id}
   assert.ok(command(g,1,set))
   assert.ok(command(g,0,{...set,target:enemy.id}))
   assert.ok(command(g,0,{...set,x:NaN}))
@@ -111,7 +115,7 @@ test('rally directs worker gathering and safely falls back to the last visible p
   issue(g,{kind:'train',id,type:'worker'})
   advance(g,TYPES.worker.time)
   assert.equal(g.ids[first].order.kind,'gather')
-  assert.equal(g.ids[first].order.target,tree.id)
+  assert.equal(g.ids[first].order.target,node.id)
   Object.assign(enemy,{x:22.5,y:22.5})
   advance(g,4)
   issue(g,{...set,target:enemy.id})
@@ -138,7 +142,7 @@ test('expired queued attack does not pursue the hidden target or block the next 
 })
 test('cancel refunds last paid job, correctly handles discounted units, Age II and finished production',()=>{
   const g=match(),p=g.players[0],b=get(g,'keep'),id=b.id
-  p.food=p.wood=p.gold=500
+  p.food=p.gold=500
   issue(g,{kind:'train',id,type:'worker'})
   issue(g,{kind:'train',id,type:'age'})
   issue(g,{kind:'train',id,type:'scout'})
@@ -168,7 +172,7 @@ test('cancel refunds last paid job, correctly handles discounted units, Age II a
 test('Shift-building reserves real sites and charges once, preserving routes without disturbing non-workers',()=>{
   const g=match(),p=g.players[0],u=worker(g),s=get(g,'scout'),ids=[u.id,u.id,s.id]
   issue(g,{kind:'move',ids,x:11.5,y:21.5})
-  const movement={...u.order},original={...s.order},stock=p.wood
+  const movement={...u.order},original={...s.order},stock=p.food
   const build={kind:'build',type:'house',x:13.5,y:22.5,ids,append:true}
   issue(g,build)
   assert.deepEqual(u.order,movement)
@@ -177,11 +181,11 @@ test('Shift-building reserves real sites and charges once, preserving routes wit
   assert.equal(u.pending.length,1)
   assert.equal(g.ids[u.pending[0].target].progress,0)
   assert.ok(command(g,0,build))
-  assert.equal(p.wood,stock-cost(p,'house').wood)
+  assert.equal(p.food,stock-cost(p,'house').food)
   assert.equal(u.pending.length,1)
   issue(g,{...build,x:17.5})
   assert.equal(u.pending.length,2)
-  assert.equal(p.wood,stock-cost(p,'house').wood*2)
+  assert.equal(p.food,stock-cost(p,'house').food*2)
   assert.notEqual(u.pending[0].target,u.pending[1].target)
   advance(g,210)
   assert.equal(g.entities.filter(e=>e.p===0&&e.type==='house'&&e.progress===1).length,2)
@@ -197,9 +201,9 @@ test('Shift-building starts idle workers immediately, skips finished sites, and 
   assert.equal(a.order.target,b.pending[0].target)
   assert.equal(a.pending.length,0)
   for(let i=1;i<24;i++)issue(g,{kind:'move',ids:[b.id],x:9.5,y:25.5,append:true})
-  const money=p.wood
+  const money=p.food
   assert.match(command(g,0,{...build,x:18.5}),/full/)
-  assert.equal(p.wood,money)
+  assert.equal(p.food,money)
   assert.equal(g.entities.filter(e=>e.type==='house').length,1)
   advance(g,210)
   assert.equal(get(g,'house').progress,1)

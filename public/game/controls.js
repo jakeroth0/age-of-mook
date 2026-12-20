@@ -27,19 +27,18 @@ export function militaryGrid(selection,faction){
   return {automatic,units,keys}
 }
 const originalPlans={
-  q:{Q:'house',W:'mill',E:'lumber',R:'mine',F:'farm',S:'barracks',Z:'tower',D:'school'},
+  q:{Q:'house',W:'mill',R:'mine',F:'farm',S:'barracks',Z:'tower',D:'school'},
   w:{Q:'barracks',W:'range',E:'stable',D:'school'},
-  e:{A:'workshop',S:'market',D:'monastery',Q:'blacksmith',W:'university'},
+  e:{A:'workshop',S:'market',D:'monastery',Q:'blacksmith'},
   g:{Q:'palisade',W:'gate',E:'wall',R:'stonegate',C:'castle',M:'monument'}
 }
 // The labels and physical slots of the age pages stay fixed when their
-// shortcut letters are reassigned. The fourth page shares the former "g"
-// panel internally so both layouts have the same Escape and Back behavior.
+// shortcut letters are reassigned.
 const agePlans={
-  q:{Q:'house',W:'mill',E:'lumber',R:'mine',A:'farm',S:'barracks',D:'school',Z:'tower',X:'palisade',C:'gate'},
+  q:{Q:'house',W:'mill',R:'mine',A:'farm',S:'barracks',D:'school',Z:'tower',X:'palisade',C:'gate'},
   w:{Q:'blacksmith',W:'market',A:'range',S:'stable',X:'wall',C:'stonegate'},
-  e:{Q:'monastery',A:'workshop',Z:'castle'},
-  g:{Q:'university',Z:'monument'}
+  e:{Q:'monastery',A:'workshop',Z:'castle',X:'monument'},
+  g:{}
 }
 export const plans={
   get q(){return classicKeys?agePlans.q:originalPlans.q},
@@ -51,7 +50,7 @@ export const plans={
 // Keep the labels derived from the same plan as the keyboard dispatcher.
 export function buildBinding(type,grid,defend){
   const path=grid||(classicKeys?Object.keys(agePlans).find(name=>Object.values(agePlans[name]).includes(type)):
-    ['house','tower','mill','lumber','mine','farm'].includes(type)?'q':
+    ['house','tower','mill','mine','farm'].includes(type)?'q':
     ['w','e','g'].find(name=>Object.values(plans[name]).includes(type)))
   if(!path)return ''
   const key=Object.keys(plans[path]).find(k=>plans[path][k]===type)
@@ -120,8 +119,8 @@ export function battleKeys(api){
     age3:()=>{
       if(mode()||!at().some(e=>e.type==='keep'&&e.p===pid))return
       const age=g.players[pid].age
-      if(age===2||age===3)product(age===2?'age3':'age4',false)
-      else notice(age===1?'Advance to Age II first.':'Already in Age IV.')
+      if(age===2)product('age3',false)
+      else notice(age===1?'Advance to Age II first.':'Already in Age III.')
     },
     deeds:()=>api.deeds(),
     spellbook:()=>{if(g.players[pid].book)api.spellbook()},
@@ -135,11 +134,11 @@ export function battleKeys(api){
     unload:()=>{if(!mode()&&at()[0]?.type==='keep'&&at()[0].p===pid)useOrder('unload')},
     idleArmy:()=>cycle(idleArmy(),noArmy), idleTroops:()=>all(idleArmy(),noArmy),army:findArmy,
     villagers:()=>all(civilians()),screen:()=>all(mine().filter(e=>unit(e)&&inView(e))),
-    all:()=>all(mine().filter(unit)), military:buildings(...militaryTypes),economy:buildings('keep','market','monastery','mill','lumber','mine','house','farm'),
-    tech:buildings('blacksmith','university','workshop'),
+    all:()=>all(mine().filter(unit)), military:buildings(...militaryTypes),economy:buildings('keep','market','monastery','mill','mine','house','farm'),
+    tech:buildings('blacksmith','workshop'),
     landmarks:()=>all(mine().filter(e=>e.progress===1&&(e.type==='keep'||e.type==='monument'||isLandmark(e.type))),'No matching buildings.'),
     focus:()=>focus(at()),players:()=>$('#players').click(),minimap:()=>api.toggleMini?.(),
-    follow,reset:startView,food:gather('food'),wood:gather('wood'),gold:gather('gold'),stone:gather('stone'),
+    follow,reset:startView,food:gather('food'),gold:gather('gold'),
     atlas:fieldMap,power:powerMode,pause:menu,attack:()=>useOrder('attackMove'),
     stop:()=>useOrder('stop'),hold:()=>useOrder('hold'),patrol:()=>useOrder('patrol'),cancelTrain,hotkeys:editBindings
   }
@@ -160,7 +159,7 @@ export function battleKeys(api){
       }
       const index=['Q','W','E'].indexOf(slot)
       if(index===-1)return false
-      const type=({keep:['worker','scout',g.players[pid].age>=2?'monk':'age'],market:['trader'],monastery:['monk'],mill:['tools'],lumber:['tools'],mine:['tools']})[head.type]?.[index]
+      const type=({keep:['worker','scout',g.players[pid].age>=2?'monk':'age'],market:['trader'],monastery:['monk'],mill:['tools'],mine:['tools']})[head.type]?.[index]
       if(type){product(type,shift);return true}
     }
     if(head.type==='worker'&&selection.every(e=>e.type==='worker')){
@@ -177,8 +176,7 @@ export function battleKeys(api){
       if(['Q','W','E'].includes(slot)){
         setGrid(slot.toLowerCase());sfx();return true
       }
-      if(classicKeys&&slot==='R'){setGrid('g');sfx();return true}
-    }
+        }
     return false
   }
   function handle(e,macro=false){
@@ -206,14 +204,12 @@ export function battleKeys(api){
             const candidates=({
               idle:idle,allIdle:idle,army,screen:()=>mine().filter(u=>unit(u)&&inView(u)),idleArmy,idleTroops:idleArmy,
               military:()=>mine().filter(u=>militaryTypes.includes(u.type)&&u.progress===1),
-              tech:()=>mine().filter(u=>['workshop','university','blacksmith'].includes(u.type)&&u.progress===1),
+              tech:()=>mine().filter(u=>['workshop','blacksmith'].includes(u.type)&&u.progress===1),
               monk:()=>mine().filter(u=>u.type==='monk'),scout:()=>mine().filter(u=>u.type==='scout'),
               trader:()=>mine().filter(u=>u.type==='trader'),
               villagers:civilians,
               food:()=>civilians().filter(w=>w.order?.resource==='food'),
-              wood:()=>civilians().filter(w=>w.order?.resource==='wood'),
               gold:()=>civilians().filter(w=>w.order?.resource==='gold'),
-              stone:()=>civilians().filter(w=>w.order?.resource==='stone')
             })[id]
             if(candidates&&!candidates().length)aborted=true
             if(!x.ctrlKey&&!x.shiftKey&&/^Digit/.test(x.code)&&!groups[x.code.at(-1)]?.some(n=>g.ids[n]))aborted=true

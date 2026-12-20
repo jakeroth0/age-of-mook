@@ -7,7 +7,7 @@ function game(faction, ...others){
   const g=createGame({seed:42,map:'valley',players})
   // Isolate battle traits from ordinary gathering and make recruitment affordable.
   for(const p of g.players) {
-    Object.assign(p,{food:2000,gold:2000,wood:2000})
+    Object.assign(p,{food:2000,gold:2000})
     issue(g,{kind:'stop',ids:g.entities.filter(e=>e.p===p.id&&e.type==='worker').map(e=>e.id)},p.id)
   }
   return g
@@ -219,7 +219,7 @@ test('six-seat bots pair across the map, then use the same perimeter fallback as
 })
 
 test('Josh workers construct buildings at 125% rate, without a faster repair rate or free repairs',()=>{
-  for(const type of ['house','barracks','range','stable','workshop','tower','mill','mine','lumber','market','monastery']){
+  for(const type of ['house','barracks','range','stable','workshop','tower','mill','mine','market','monastery']){
     const g=game('josh')
     if(['workshop','market','monastery'].includes(type))ageUp(g)
     const w=own(g,'worker')
@@ -350,14 +350,14 @@ test('Husky mills supply housing on completion and each Age physically extends T
   assert.equal(statsFor(own(g,'keep',1)).range,TYPES.keep.range)
 })
 
-test('Burd discounts all three gathering buildings and Salmon discounts only mills',()=>{
-  for(const [faction,prices] of [['burd',[40,40,40]],['salmon',[35,50,50]],['josh',[50,50,50]]]){
+test('Burd discounts both gathering buildings and Salmon discounts only mills',()=>{
+  for(const [faction,prices] of [['burd',[40,40]],['salmon',[35,50]],['josh',[50,50]]]){
     const g=game(faction)
     const p=g.players[0]
-    for(const [i,type] of ['mill','lumber','mine'].entries()){
-      const before=p.wood
+    for(const [i,type] of ['mill','mine'].entries()){
+      const before=p.food
       issue(g,{kind:'build',type,ids:[own(g,'worker').id],x:18.5+2*i,y:13.5})
-      assert.equal(before-p.wood,prices[i],faction+' '+type)
+      assert.equal(before-p.food,prices[i],faction+' '+type)
     }
   }
 })

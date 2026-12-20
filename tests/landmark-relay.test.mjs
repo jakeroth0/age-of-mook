@@ -42,18 +42,18 @@ for(const legacy of [true,false]){
   })
 }
 
-test('all six landmark builds and cancellation replay exactly once across retries',async t=>{
+test('all four browser landmark builds and cancellation replay exactly once across retries',async t=>{
   const {host,guest,api}=service(t)
   const {code}=await api({...host,...setup,op:'create'})
   await api({...guest,op:'join',code})
   await api({...host,op:'start',code})
   const send={op:'sync',since:0,code,token:guest.token,nonce:crypto.randomUUID()}
   const base={kind:'build',ids:[1,2],x:14.5,y:15.5}
-  for(const change of [{type:'landmark3c'},{type:'landmark5a'},{type:'landmark2a',ids:[]},
+  for(const change of [{type:'landmark3c'},{type:'landmark4a'},{type:'landmark5a'},{type:'landmark2a',ids:[]},
     {type:'landmark2b',x2:20,y2:20},{kind:'cancel',id:0}]){
     await api({...send,commands:[{...base,...change}]},400)
   }
-  const commands=[2,3,4].flatMap(age=>[0,1].map(branch=>({...base,type:landmarkType(age,branch)})))
+  const commands=[2,3].flatMap(age=>[0,1].map(branch=>({...base,type:landmarkType(age,branch)})))
   commands.push({kind:'cancel',id:472})
   await api({...send,commands})
   await api({...send,commands})

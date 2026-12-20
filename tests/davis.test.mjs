@@ -17,7 +17,6 @@ test('Davis pairs finished out of order unlock research and cumulative ranks wit
   assert.deepEqual(rates(p),[1.25,1,1,1])
   finish(g,p,'age',1)
   finish(g,p,'age3',0)
-  finish(g,p,'age4',1)
   const other=PATHS.davis[2][0].unlock
   assert.match(researchError(g,p,other),/path/)
   assert.equal(davisRank(p),0)
@@ -25,8 +24,8 @@ test('Davis pairs finished out of order unlock research and cumulative ranks wit
   finish(g,p,'age3',1,true)
   assert.deepEqual(rates(p),[1.25,1.2,1,1])
   finish(g,p,'age',0,true)
-  assert.deepEqual(rates(p),[1.25,1.2,1.25,1])
-  assert.equal(p.age,4)
+  assert.deepEqual(rates(p),[1.25,1.2,1.25,1.2])
+  assert.equal(p.age,3)
   assert.equal(p.ageTick,30)
   assert.equal(p.paths[2],1)
   assert.equal(p.twins,twins)
@@ -36,9 +35,7 @@ test('Davis pairs finished out of order unlock research and cumulative ranks wit
   assert.equal(missingPathBuilding(p,t=>t!==RESEARCH[other].building),RESEARCH[other].building)
   assert.equal(p.bonuses.speed,PATHS.davis[2][0].value)
   assert.equal(p.bonuses.food,PATHS.davis[2][1].value)
-  finish(g,p,'age4',0,true)
-  assert.equal(davisRank(p),3)
-  assert.deepEqual(rates(p),[1.25,1.2,1.25,1.2])
+  assert.equal(davisRank(p),2)
 })
 
 test('same branch, missing primary and repeated secondary cannot grant promotions or bonuses',()=>{
@@ -80,7 +77,7 @@ test('Quartermaster counts nearby finished military sites once and caps payments
   center.hp=0
   assert.equal(davisTaxes(g,p),1)
   add('landmark3b',22,{p:1})
-  add('landmark4a',22,{progress:.9})
+  add('landmark3a',22,{progress:.9})
   assert.equal(davisTaxes(g,p),1)
   for(const type of ['stable','workshop','range','barracks','range'])add(type,7)
   assert.equal(davisTaxes(g,p),4)
@@ -127,11 +124,9 @@ test('a live academy pays once per ten seconds and newly promoted Cadets train f
   assert.equal(start-job.left,13)
   assert.equal(davisRank(other),0)
   finish(g,p,'age3',0)
+  const siege=statsFor(p,'siege').damage
   finish(g,p,'age3',1,true)
   assert.equal(statsFor(keep).damage,TYPES.keep.damage*1.25)
   assert.equal(statsFor(other,'keep').damage,TYPES.keep.damage)
-  finish(g,p,'age4',0)
-  const siege=statsFor(p,'siege').damage
-  finish(g,p,'age4',1,true)
   assert.equal(statsFor(p,'siege').damage,siege*1.2)
 })

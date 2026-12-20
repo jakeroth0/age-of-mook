@@ -21,7 +21,7 @@ function setup(teams=false){
 test('seven villagers can shelter, keep their slots and health, survive powers, and resume jobs',()=>{
   const {g,p,own,issue,tc,shelter,release}=setup()
   for(let i=0;i<3;i++)issue({kind:'train',id:tc.id,type:'worker'})
-  advance(g,160)
+  advance(g,3*TYPES.worker.time+10)
   assert.equal(p.pop,9)
   const workers=own('worker')
   assert.equal(workers.length,8)
@@ -65,6 +65,7 @@ test('seven villagers can shelter, keep their slots and health, survive powers, 
 
 test('no invisible jobs or phantom population after deployment, tuning or loss of the TC',()=>{
   const {g,p,worker,tc,shelter,release,issue}=setup()
+  issue({kind:'stop',ids:[worker.id]})
   shelter([worker])
   release()
   assert.equal(worker.order,null)
@@ -73,9 +74,9 @@ test('no invisible jobs or phantom population after deployment, tuning or loss o
   shelter()
   advance(g,60)
   assert.equal(tc.garrison.length,5)
-  const wood=p.wood,gold=p.gold,food=p.food
+  const gold=p.gold,food=p.food
   advance(g,80)
-  assert.deepEqual([p.wood,p.gold,p.food],[wood,gold,food])
+  assert.deepEqual([p.gold,p.food],[gold,food])
   applyTuning(g,{'worker.hp':200})
   assert.equal(g.sheltered[worker.id].maxHp,TYPES.worker.hp*2)
   issue({kind:'surrender'})
@@ -138,15 +139,15 @@ test('dragging walls preflights the entire line before placement, payment and sc
   const {g,p,own,worker,issue}=setup()
   const cmd={kind:'build',type:'palisade',x:10,y:20,x2:18,y2:20,ids:[worker.id]}
   assert.deepEqual(wallTiles(16,13,14,15),[{x:16.5,y:13.5},{x:15.5,y:14.5},{x:14.5,y:15.5}])
-  p.wood=71
+  p.food=71
   for(const overrides of [{},{x2:NaN},{y2:80},{y2:undefined},{type:'house'},{x2:43},{x:14,y:12,x2:14,y2:17}]){
     const before=structuredClone(g)
     assert.ok(command(g,0,{...cmd,...overrides}))
     assert.deepEqual(g,before)
   }
-  p.wood=72
+  p.food=72
   issue(cmd)
-  assert.equal(p.wood,0)
+  assert.equal(p.food,0)
   assert.equal(own('palisade').length,9)
   assert.equal(worker.pending.length,8)
   advance(g,360)
@@ -159,7 +160,7 @@ test('leaving shelter resumes every paid wall section identically on a restored 
   const {g,p,worker,tc,build,shelter,release,own,issue}=setup()
   issue({kind:'stop',ids:own('worker').map(w=>w.id)})
   build('palisade',10,20,{x2:15,y2:20})
-  const wood=p.wood
+  const food=p.food
   shelter([worker])
   release()
   assert.equal(worker.order.kind,'build')
@@ -171,22 +172,23 @@ test('leaving shelter resumes every paid wall section identically on a restored 
   release()
   assert.equal(command(peer,0,{kind:'unload',id:tc.id}),undefined)
   assert.equal(worker.pending.length,5)
-  assert.equal(p.wood,wood)
+  assert.equal(p.food,food)
   advance(g,280)
   advance(peer,280)
   assert.equal(own('palisade').filter(w=>w.progress===1).length,6)
-  assert.equal(p.wood,wood)
+  assert.equal(p.food,food)
   assert.deepEqual(g,peer)
 })
 
-test('stone requires Age II, a gate replaces an existing segment and a castle fires in Age III',()=>{
+test('stone defenses require Age II, a gate replaces an existing segment and a castle fires in Age III',()=>{
   const {g,p,own,issue,tc,build}=setup()
-  Object.assign(p,{wood:300,stone:280})
+  issue({kind:'stop',ids:own('worker').map(w=>w.id)})
+  Object.assign(p,{food:300,gold:280})
   assert.ok(!canBuild(g,0,'wall',14,20))
   p.age=2
   assert.ok(!canBuild(g,0,'castle',13,23))
   build('wall',12,20,{x2:15,y2:20})
-  assert.equal(p.stone,232)
+  assert.equal(p.gold,232)
   assert.ok(!canBuild(g,0,'stonegate',14,20))
   advance(g,230)
   const wall=own('wall')[2]
@@ -194,7 +196,7 @@ test('stone requires Age II, a gate replaces an existing segment and a castle fi
   assert.ok(!canBuild(g,0,'gate',14,20))
   assert.ok(!canBuild(g,1,'stonegate',14,20))
   build('stonegate',14,20)
-  assert.equal(p.stone,200)
+  assert.equal(p.gold,200)
   assert.equal(g.ids[wall.id].type,'stonegate')
   assert.equal(movementGrid(g,p.team)[tile(wall)],1)
   advance(g,90)
@@ -204,7 +206,7 @@ test('stone requires Age II, a gate replaces an existing segment and a castle fi
   const site=Array.from({length:11},(_,i)=>({x:9+i,y:23})).find(q=>canBuild(g,0,'castle',q.x,q.y))
   assert.ok(site)
   build('castle',site.x,site.y)
-  assert.equal(p.stone,0)
+  assert.equal(p.gold,0)
   advance(g,400)
   const fort=own('castle')[0],enemy=own('scout',1)[0]
   assert.equal(fort.progress,1)

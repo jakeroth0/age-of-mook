@@ -65,7 +65,7 @@ test('the same lobby line identifies each clan in the guide and both games', () 
 
 test('all age paths unlock the documented projects at the listed buildings and fees', () => {
   const price = item => item.food + ' food + ' + item.gold + ' gold'
-  const ages = { 2: TYPES.age, 3: TYPES.age3, 4: TYPES.age4 }
+  const ages = { 2: TYPES.age, 3: TYPES.age3 }
   for (const [key, routes] of Object.entries(PATHS)) {
     const shortName = clans[key].name.replace(/^Mook /, '')
     for (const [age, advance] of Object.entries(ages)) {
@@ -83,5 +83,5 @@ test('all age paths unlock the documented projects at the listed buildings and f
   const presses = RESEARCH[pantry.unlock]
   assert.ok(guide.includes(pantry.name + ' brings in ' + pantry.value + ' food every 10 seconds'))
   assert.ok(guide.includes('to ' + (pantry.value + presses.value) + ' food every 10 seconds'))
-  assert.ok(guide.includes('farm costs ' + TYPES.farm.wood + ' wood'))
+  assert.ok(guide.includes('farm costs ' + TYPES.farm.gold + ' gold'))
 })

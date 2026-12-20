@@ -23,21 +23,19 @@ const original = {
     ['hold','Hold position','V'],
     ['patrol','Patrol','P'],
     ['power','Target clan power','R'],
-    ['age3','Choose Age III or IV at your Town Center','T'],
+    ['age3','Choose Age III at your Town Center','T'],
     ['defend','Open defenses with villagers selected','G'],
     ['shelter','Seek shelter with selected villagers',null],
     ['returnWork','Return sheltered villagers to work',null],
     ['unload','Release sheltered villagers at your Town Center','X'],
     ['cancelTrain','Cancel training','Delete'],
     ['food','Cycle food gatherers','Ctrl+F'],
-    ['wood','Cycle woodcutters','Ctrl+B'],
     ['gold','Cycle gold miners','Ctrl+G'],
-    ['stone','Cycle stone miners','Ctrl+J']
   ],
   Grid: [
     ['gridQ','Villager, main recruit, Economy, house or palisade','Q'],
-    ['gridW','Scout, Military, mill, range, gate or university','W'],
-    ['gridE','Age II, monk, Advanced, stable, lumber or wall','E'],
+    ['gridW','Scout, Military, mill, range, or gate','W'],
+    ['gridE','Age II, monk, Advanced, stable or wall','E'],
     ['gridR','Mining camp or stone gate','R'],
     ['gridT','Siege in a mixed group or school','T'],
     ['gridA','Workshop','A'],
@@ -80,17 +78,17 @@ const original = {
 }
 const classicOverrides={
   power:'Alt+R',shelter:'G',returnWork:'Ctrl+Shift+R',minimap:'M',atlas:'Alt+M',
-  ...(desktop?{wood:'Ctrl+W',stone:'Ctrl+S',ping:'Ctrl+E',attackPing:'Ctrl+R',defendPing:'Ctrl+T',production:'Ctrl+Shift+Q'}:
+  ...(desktop?{ping:'Ctrl+E',attackPing:'Ctrl+R',defendPing:'Ctrl+T',production:'Ctrl+Shift+Q'}:
     {attackPing:'Alt+C',defendPing:'Alt+V',returnWork:'Shift+G'})
 }
 const classic=Object.fromEntries(Object.entries(original).map(([category,items])=>[
   category,items.filter(([id])=>id!=='defend').map(([id,label,key])=>[id,label,classicOverrides[id]??key])
 ]))
 classic.Grid=[
-  ['gridQ','Age I, house, blacksmith, monastery, university or recruit','Q'],
+  ['gridQ','Age I, house, blacksmith, monastery or recruit','Q'],
   ['gridW','Age II, mill, market, scout or specialist','W'],
-  ['gridE','Age III, lumber camp, Age II advance or monk','E'],
-  ['gridR','Age IV or mining camp','R'],
+  ['gridE','Age III, Age II advance or monk','E'],
+  ['gridR','Mining camp','R'],
   ['gridA','Farm, archery range or siege workshop','A'],
   ['gridS','Barracks or stable','S'],
   ['gridD','Heron Military School','D'],
@@ -100,10 +98,9 @@ classic.Grid=[
   ['gridT','Siege in a mixed group','T']
 ]
 const classicBuildHelp=[
-  ['Age I · Q','Q house · W mill · E lumber · R mine · A farm · S barracks · D Heron school · Z tower · X palisade · C gate'],
+  ['Age I · Q','Q house · W mill · R mine · A farm · S barracks · D Heron school · Z tower · X palisade · C gate'],
   ['Age II · W','Q blacksmith · W market · A archery range · S stable · X stone wall · C stone gate'],
-  ['Age III · E','Q monastery · A siege workshop · Z castle'],
-  ['Age IV · R','Q university · Z Monument with Open victory'],
+  ['Age III · E','Q monastery · A siege workshop · Z castle · X Monument with Open victory'],
   ['Research','Q at a camp or mill for Improved Tools'],
   ['Heron school','Q spear · W archer · E rider · T siege · Repeat to pause or resume']
 ]
@@ -127,8 +124,8 @@ const fixed = [
     ['Train five','Hold Shift with a training key'],
     ['Basic buildings','Q then Q house · Q then S barracks · Q then Z tower · Q then F farm'],
     ['Defense menu','Q palisade · W gate · E stone wall · R stone gate · C castle · M Monument (Open victory)'],
-    ['Research buildings','E then Q blacksmith · E then W university'],
-    ['Economy','Q then W mill · Q then E lumber camp · Q then R mining camp · Q at a camp or mill to research tools'],
+    ['Research buildings','E then Q blacksmith'],
+    ['Economy','Q then W mill · Q then R mining camp · Q at a camp or mill to research tools'],
     ['Heron school','W then D to build · Q spear · W archer · E rider · T siege · Repeat to pause or resume'],
     ['Age II buildings','E then A workshop · E then S market · E then D monastery']
   ]],

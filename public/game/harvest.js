@@ -4,15 +4,14 @@ export const yields = type => type==='deer'||type==='farm' ? 'food' : type
 export const stationFor = type => {
   switch(yields(type)){
     case 'food':return 'mill'
-    case 'wood':return 'lumber'
-    case 'stone':case 'gold':return 'mine'
+    case 'gold':return 'mine'
   }
 }
 
 // These mirrored sites are within the protected starting radius on all maps.
-// Every seat can quarry without scouting and can see one herd from the TC.
+// Every seat gets a spare gold vein and a herd in range of the Town Center.
 export function starterHarvest(add) {
-  add('stone',-8,-3,1200)
+  add('gold',-8,-3,1200)
   add('deer',7,-4,350)
   add('deer',8,-3,350)
   add('deer',6,-6,350)
@@ -23,7 +22,7 @@ export function starterHarvest(add) {
 export function wildHarvest(put) {
   for(const [x,y] of [[20,31],[49,20],[59,48],[30,59]]){
     for(const [dx,dy] of [[0,0],[1,1],[-1,1],[1,-1],[-1,-1]]){
-      if(put('stone',x+dx,y+dy,1200))break
+      if(put('gold',x+dx,y+dy,1200))break
     }
     for(const [dx,dy] of [[3,1],[5,1],[4,3]])put('deer',x+dx,y+dy,350)
   }
@@ -106,27 +105,22 @@ export function takeHarvest(p,node,work){
   }
 }
 
-// Give one miner a reasonable stock of stone, then send them back to the
-// core economy. Each AI sees only its own fields and explored deposits.
+// Keep a flexible split between the two currencies. A stalled economy
+// can move one worker at a time without interrupting a builder or farmer.
 export function assignGatherers(g,p,workers,keep,order,closest) {
-  const assigned={food:0,wood:0,gold:0,stone:0}
-  const quarry=workers.length>=8 && p.stone<300
-  for(const w of workers)if(w.order?.kind==='gather'){
-    const resource=w.order.resource
-    if(resource==='stone'&&!quarry)order(w,null)
-    else assigned[resource]++
-  }
-  const weights={wood:p.wood<180?4:3,food:p.food<120?5:4,gold:p.gold<200?2.5:1.5}
+  const assigned={food:0,gold:0}
+  for(const w of workers)if(w.order?.kind==='gather')assigned[w.order.resource]++
+  const weights={food:p.food<120?7:6,gold:p.gold<120?5:4}
   const known=e=>e.hp>0 && g.masks[p.id][Math.floor(e.x)+80*Math.floor(e.y)]>0
-  if(quarry && !assigned.stone){
-    const stone=closest(keep,g.entities,e=>e.type==='stone'&&known(e))
-    if(stone){
-      const miner=closest(stone,workers,w=>!w.order) || closest(stone,workers,w=>
-        w.order?.kind==='gather' && w.order.source!=='farm' && assigned[w.order.resource]>1)
-      if(miner){
-        if(miner.order)assigned[miner.order.resource]--
-        order(miner,gatherOrder(stone))
-      }
+  const scarce=p.food<80&&p.gold>250?'food':p.gold<60&&p.food>350?'gold':null
+  if(scarce&&assigned[scarce]<Math.ceil(workers.length*.6)){
+    const node=closest(keep,g.entities,e=>e.type===scarce&&known(e))
+    const hand=node&&closest(node,workers,w=>w.order?.kind==='gather'&&!w.pending.length&&
+      w.order.source!=='farm'&&w.order.resource!==scarce&&assigned[w.order.resource]>1)
+    if(hand){
+      assigned[hand.order.resource]--
+      order(hand,gatherOrder(node))
+      assigned[scarce]++
     }
   }
   for(const w of workers){

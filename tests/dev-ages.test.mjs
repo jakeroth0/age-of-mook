@@ -16,53 +16,52 @@ const stats=(p,type)=>{
   return [food,gold,statsFor(p,type).time]
 }
 
-test('solo and sandbox slow only Ages III and IV for both paths and all seats',()=>{
+test('solo and sandbox share standard Age III pacing with online matches for both paths and all seats',()=>{
   const net=match({soloPace:false})
-  const original={'3':[400,250,300],'4':[700,450,450]}
-  const slower={'3':[500,313,400],'4':[1000,643,600]}
+  const original=[400,250,300],standard=[800,500,600]
   for(const make of [createGame,createSandbox]){
     const solo=match({make})
     for(const p of solo.players){
       assert.equal(p.tuning,undefined)
       assert.deepEqual(stats(p,'landmark2a'),stats(net.players[p.id],'landmark2a'))
-      for(const age of [3,4])for(const type of ['age'+age,'landmark'+age+'a','landmark'+age+'b']){
-        assert.deepEqual(stats(p,type),slower[age])
-        assert.deepEqual(stats(net.players[p.id],type),original[age])
+      for(const type of ['age3','landmark3a','landmark3b']){
+        assert.deepEqual(stats(p,type),standard)
+        assert.deepEqual(stats(net.players[p.id],type),standard)
       }
     }
     applyTuning(solo,decodePreset(encodePreset(originalPace)))
-    for(const p of solo.players)for(const age of [3,4]){
-      assert.deepEqual(stats(p,'landmark'+age+'a'),original[age])
+    for(const p of solo.players)for(const type of ['landmark3a','landmark3b']){
+      assert.deepEqual(stats(p,type),original)
     }
     applyTuning(solo,{})
-    assert.deepEqual(stats(solo.players[0],'landmark3a'),slower[3])
+    assert.deepEqual(stats(solo.players[0],'landmark3a'),standard)
   }
   assert.deepEqual(net,match({soloPace:false}))
 })
 
-test('the four sliders share their prices with the coach, AI savings and actual foundations',()=>{
+test('the two Age III sliders share their prices with the coach, AI savings and actual foundations',()=>{
   const g=match(),p=g.players[0]
   const fields=sections.find(s=>s.tab==='Ages').fields
-  assert.deepEqual(fields.map(f=>f.base),[500,40,1000,60])
-  const draft={'ageIII.cost':120,'ageIII.time':150,'ageIV.cost':90,'ageIV.time':200}
+  assert.deepEqual(fields.map(f=>f.base),[800,60])
+  const draft={'ageIII.cost':120,'ageIII.time':150}
   const code=encodePreset(draft)
-  assert.equal(code,'AOM1[ageIII.cost=120,ageIII.time=150,ageIV.cost=90,ageIV.time=200]')
+  assert.equal(code,'AOM1[ageIII.cost=120,ageIII.time=150]')
   applyTuning(g,decodePreset(code))
   for(const seat of g.players){
-    for(const type of ['age3','landmark3a','landmark3b'])assert.deepEqual(stats(seat,type),[600,376,600])
-    for(const type of ['age4','landmark4a','landmark4b'])assert.deepEqual(stats(seat,type),[900,579,1200])
+    for(const type of ['age3','landmark3a','landmark3b'])assert.deepEqual(stats(seat,type),[960,600,900])
+    assert.equal(TYPES.age4,undefined)
     assert.equal(statsFor(seat,'landmark2b').time,TYPES.landmark2b.time)
   }
   const worker=g.entities.find(e=>e.p===0&&e.type==='worker')
   const build={kind:'build',type:'landmark3a',ids:[worker.id],x:19,y:13}
-  Object.assign(p,{age:2,food:600,gold:375})
+  Object.assign(p,{age:2,food:960,gold:599})
   assert.notEqual(coachAdvice(g,p)?.id,'advance-3')
   assert.match(command(g,0,build),/resources/i)
   p.gold++
-  assert.match(coachAdvice(g,p).detail,/600 food and 376 gold/)
+  assert.match(coachAdvice(g,p).detail,/960 food and 600 gold/)
   assert.equal(command(g,0,build),undefined)
   assert.deepEqual([p.food,p.gold],[0,0])
-  assert.equal(statsFor(g.ids[g.next-1]).time,600)
+  assert.equal(statsFor(g.ids[g.next-1]).time,900)
 })
 
 test('live edits preserve construction progress and cancellation refunds only the paid amount',()=>{
@@ -80,40 +79,40 @@ test('live edits preserve construction progress and cancellation refunds only th
   assert.ok(before>0&&before<1)
   applyTuning(g,{'ageIII.time':200,'ageIII.cost':150})
   assert.equal(site.progress,before)
-  assert.equal(statsFor(site).time,800)
+  assert.equal(statsFor(site).time,1200)
   tick(g)
-  assert.ok(Math.abs(site.progress-before-1/800)<1e-9)
+  assert.ok(Math.abs(site.progress-before-1/1200)<1e-9)
   assert.equal(command(g,0,{kind:'cancel',id}),undefined)
   assert.ok(command(g,0,{kind:'cancel',id}))
   assert.deepEqual([p.food,p.gold],[2000,2000])
   assert.equal(command(g,0,build),undefined)
-  assert.deepEqual([p.food,p.gold],[1250,1530])
+  assert.deepEqual([p.food,p.gold],[800,1250])
   applyTuning(g,{})
   assert.equal(command(g,0,{kind:'cancel',id:g.next-1}),undefined)
   assert.deepEqual([p.food,p.gold],[2000,2000])
 })
 
-test('original pace reproduces the network construction rate including builder bonuses',()=>{
+test('original pace halves Age III costs and build times including builder bonuses',()=>{
   for(const faction of ['josh','davis']){
     const net=match({faction,soloPace:false}),solo=match({faction})
     applyTuning(solo,originalPace)
-    for(const type of ['landmark3b','landmark4a']){
-      assert.deepEqual(stats(solo.players[0],type),stats(net.players[0],type))
+    for(const type of ['landmark3a','landmark3b']){
+      assert.deepEqual(stats(solo.players[0],type),stats(net.players[0],type).map(n=>n/2))
       assert.ok(statsFor(solo.players[0],type).time<TYPES[type].time)
     }
   }
 })
 
-test('the AI finishes both later ages more slowly and the report records the final build ticks',()=>{
+test('the AI finishes the final age more slowly and the report records the final build ticks',()=>{
   function run(pace){
     const g=createSandbox({seed:42,map:'campus',landmarks:true,soloPace:true,
       players:[{name:'Home',faction:'mooch'},{name:'AI',faction:'mooks'}]},{ai:true})
     const bot=g.players[1]
     applyTuning(g,pace)
-    while(g.tick<7500 && bot.age<4)tick(g)
-    assert.equal(bot.age,4)
+    while(g.tick<7500 && bot.age<3)tick(g)
+    assert.equal(bot.age,3)
     const {ages}=counters(bot)
-    for(const age of [2,3,4]){
+    for(const age of [2,3]){
       const building=g.entities.find(e=>e.p===1&&e.type.startsWith('landmark'+age))
       assert.equal(ages[age],building.completedTick)
     }
@@ -121,5 +120,5 @@ test('the AI finishes both later ages more slowly and the report records the fin
   }
   const original=run(originalPace),slower=run({})
   assert.equal(slower[2],original[2])
-  assert.ok(slower[3]>original[3] && slower[4]>original[4])
+  assert.ok(slower[3]>original[3])
 })

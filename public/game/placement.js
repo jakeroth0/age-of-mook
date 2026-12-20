@@ -11,7 +11,7 @@ const inside=(x,y)=>x>=0&&y>=0&&x<80&&y<80
 const cell=(x,y)=>Math.floor(x)+80*Math.floor(y)
 const tile=v=>Math.floor(v)+.5
 const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
-const station=t=>t==='mill'||t==='lumber'||t==='mine'
+const station=t=>t==='mill'||t==='mine'
 const line=t=>t==='wall'||t==='palisade'
 const defense=t=>t==='keep'||t==='tower'||t==='castle'
 const label=(p,k)=>k==='gold'?currency(p.faction).ticker:k==='food'?food(p.faction).name:k

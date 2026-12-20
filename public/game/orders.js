@@ -30,7 +30,7 @@ export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe
       // The last job has already been paid. Removing it before refunding
       // prevents a repeated cancel from ever crediting that same job twice.
       const job=b.queue.pop(),p=g.players[pid],paid=job.paid??cost(p,job.type)
-      for(const key of ['food','wood','gold','stone'])p[key]+=paid[key]||0
+      for(const key of ['food','gold'])p[key]+=paid[key]||0
       if(TYPES[job.type].kind!=='upgrade')p.reserved--
       return
     }
@@ -223,7 +223,7 @@ export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe
   function act(g,space,e){
     if(e.pending?.length){
       // A queued gather switches when that node is depleted, before the
-      // normal automatic search for another nearby tree or berry patch.
+      // normal automatic search for another nearby vein or berry patch.
       if(e.order?.kind==='hold'||(e.order?.kind==='gather'&&!alive(g.ids[e.order.target])))order(e,null)
       while(!e.order&&e.pending.length)begin(g,e,e.pending.shift())
     }

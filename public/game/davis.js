@@ -7,15 +7,14 @@ const companySites=new Set(['barracks','range','stable','workshop'])
 export const davisRanks=[
   {name:'Cadet',bonus:'+25% construction speed'},
   {name:'Corporal',bonus:'+20% training speed'},
-  {name:'Sergeant',bonus:'+25% building attack damage'},
-  {name:'Captain',bonus:'+20% siege damage'}
+  {name:'Captain',bonus:'+25% building damage and +20% siege damage'}
 ]
 
 // Awards follow completed pairs, even when finished out of age order.
 export function davisRank(p){
   if(!academy(p))return 0
   let rank=0
-  for(let age=2;age<=4;age++){
+  for(let age=2;age<=3;age++){
     const first=p.paths[age],second=p.twins[age]
     if((first===0||first===1)&&second===1-first)rank++
   }
@@ -24,7 +23,7 @@ export function davisRank(p){
 export const davisBuildRate=p=>academy(p)?1.25:1
 export const davisTrainingRate=p=>davisRank(p)>=1?1.2:1
 export const davisDefense=p=>davisRank(p)>=2?1.25:1
-export const davisSiege=p=>davisRank(p)>=3?1.2:1
+export const davisSiege=p=>davisRank(p)>=2?1.2:1
 
 // Count a production building once, even where two academy grounds overlap.
 // A destroyed landmark stops supervising, but earned ranks are permanent.

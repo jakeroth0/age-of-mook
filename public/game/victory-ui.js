@@ -29,7 +29,7 @@ export function victoryTracker(g,p,button,interrupt,resume,online,center){
       '<h3>'+I('Castle')+' Conquest</h3><p>Destroy all rival Town Centers. Protect your own to stay in the fight.</p>'+
       '<h3>'+I('Trophy')+' Sacred Sites</h3><p>Hold all three sites as a team for two minutes. An empty-handed monk claims a neutral circle in five seconds and can then leave.</p>'+
       '<p>Troops or monks can neutralize a rival site in five uncontested seconds to reset the timer. Bud Light relics earn gold only.</p>'+
-      '<h3>'+I('Crown')+' Monument</h3><p>In Age IV, select villagers and choose Defense, then Monument. Defend it for two minutes after completion. Each has its own timer.</p></div>',resume)
+      '<h3>'+I('Crown')+' Monument</h3><p>In Age III, select villagers and choose Monument from Age III or Defense. Defend it for two minutes after completion. Each has its own timer.</p></div>',resume)
     stamp=''
     update()
   }
