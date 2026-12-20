@@ -1,6 +1,8 @@
 // Native battle animation. Use fractional simulation ticks so all motion,
 // including drifting smoke, follows the speed control and freezes on pause.
 use super::*;
+#[path = "munitions.rs"]
+mod munitions;
 use crate::sim::Strike;
 use std::f32::consts::{PI, TAU};
 type Pt = (f32, f32);
@@ -192,9 +194,19 @@ fn projectile(c: &mut Canvas, shot: &Strike, origin: Pt, end: Pt, time: f32, z: 
             streak(c, start, pt, 0xfffbce, 255. * b);
         }
     }
+    if shot.player == 1 && shot.weapon == Archer && !bolt && time < 0.85 {
+        let at = shift(start, direction(start, path(0.06)), 4. * z);
+        flare(c, at, 6. * z, 0xffb75d, 1. - time / 0.85);
+    }
     if time < flight {
         let t = time / flight;
         let head = path(t);
+        // Rockfall sends its first peanut a little ahead of the boulder.
+        // The simulation only records one hit, at the original impact point.
+        if siege && shot.player == 4 && t < 0.74 {
+            let u = t / 0.74;
+            munitions::advance_peanut(c, path(u), u, z);
+        }
         if !onscreen(head, 60. * z) {
             return;
         }
@@ -211,14 +223,13 @@ fn projectile(c: &mut Canvas, shot: &Strike, origin: Pt, end: Pt, time: f32, z: 
                     (7 - i) as f32 * 31.,
                 );
             }
-            let r = (z * 3.6).round().max(2.) as i32;
-            c.oval(head.0 as i32, head.1 as i32, r, r, 0x311f17, 255, false);
-            if shot.player == 0 && !shot.catapult {
-                // A gold-rimmed ring for the Age III Bagel Bombard.
-                c.oval(head.0 as i32, head.1 as i32, r, r, 0xedaa54, 255, true)
+            if !munitions::siege(c, shot, head, t, z) {
+                let r = (z * 3.6).round().max(2.) as i32;
+                c.oval(head.0 as i32, head.1 as i32, r, r, 0x311f17, 255, false);
+                glow(c, (head.0 - z, head.1 - z), z * 2., 0xffe7bf, 215.);
             }
-            glow(c, (head.0 - z, head.1 - z), z * 2., 0xffe7bf, 215.);
-        } else {
+        } else if bolt || shot.weapon != Archer || !munitions::bow(c, shot.player, head, dir, t, z)
+        {
             streak(c, shift(tail, dir, -10. * z), tail, 0xf5dbac, 115.);
             streak(
                 c,
@@ -277,6 +288,13 @@ fn melee(c: &mut Canvas, shot: &Strike, from: Pt, to: Pt, t: f32, z: f32) {
                 13.
             },
     );
+    if shot.player == 4 && shot.weapon == Spear && shot.variant.is_none() && shot.victim.structure()
+    {
+        if t < 4.5 {
+            munitions::climb(c, a, to, t / 4.5, z);
+        }
+        return;
+    }
     let dir = direction(a, to);
     let perp = (-dir.1, dir.0);
     let reach = (a.0 - to.0)
@@ -625,6 +643,7 @@ impl App {
                     (1. - t / 0.26) * 158.,
                 );
             }
+            munitions::cast(c, owner, point(center), radius, t, z);
             // Distinct particles for each clan, distributed on the same
             // isometric circle as the real power area.
             for i in 0..28 {
@@ -680,17 +699,12 @@ impl App {
 mod tests {
     use super::*;
 
-    #[test]
-    fn projectiles_follow_subticks_and_do_not_reveal_hidden_combat() {
-        let mut app = App::new();
-        app.cam = (40., 40.);
-        app.game.tick = 9;
-        let mut c = Canvas::new();
-        app.game.strikes.push_back(Strike {
+    fn sample(weapon: Kind, player: usize) -> Strike {
+        Strike {
             tick: 8,
             shooter: 12,
-            player: 0,
-            weapon: Archer,
+            player,
+            weapon,
             variant: None,
             victim: Spear,
             from: (38., 42.),
@@ -698,7 +712,101 @@ mod tests {
             charged: false,
             lethal: false,
             catapult: false,
-        });
+        }
+    }
+
+    #[test]
+    fn clan_rounds_are_distinct_even_when_clans_wear_the_same_color() {
+        let mut c = Canvas::new();
+        let mut render = |shot: Strike| {
+            c.pixels.fill(INK);
+            projectile(&mut c, &shot, (20., 135.), (260., 119.), 1.25, 1., GOLD);
+            c.pixels
+                .chunks_exact(W as usize)
+                .take(140)
+                .flat_map(|row| &row[0..280])
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        for (kind, players) in [(Archer, [0, 1, 2, 3, 4]), (Siege, [0, 1, 2, 4, 5])] {
+            let mut frames = std::collections::HashSet::new();
+            for p in players {
+                let frame = render(sample(kind, p));
+                assert!(frame.iter().any(|&pixel| pixel != INK));
+                assert!(
+                    frames.insert(frame),
+                    "shared signature for {kind:?} clan {p}"
+                );
+            }
+        }
+        let mut old = sample(Siege, 0);
+        old.catapult = true;
+        assert_ne!(
+            render(old),
+            render(sample(Siege, 0)),
+            "Bagel Bombard needs Age III"
+        );
+        let mut bolt = sample(Archer, 4);
+        bolt.variant = Some(Variant::Crossbow);
+        assert_eq!(render(bolt), render(Strike { player: 1, ..bolt }));
+        assert_eq!(render(sample(Tower, 3)), render(sample(Tower, 4)));
+    }
+
+    #[test]
+    fn climbing_line_only_reaches_buildings_and_retracts() {
+        let mut c = Canvas::new();
+        let mut reaches_wall = |shot: Strike, t: f32| {
+            c.pixels.fill(INK);
+            melee(&mut c, &shot, (40., 130.), (120., 68.), t, 1.);
+            c.pixels
+                .chunks_exact(W as usize)
+                .skip(61)
+                .take(14)
+                .any(|row| row[113..127].iter().any(|&px| px != INK))
+        };
+        let ordinary = sample(Spear, 4);
+        let climbing = Strike {
+            victim: Wall,
+            ..ordinary
+        };
+        assert!(!reaches_wall(ordinary, 2.5));
+        assert!(!reaches_wall(
+            Strike {
+                player: 2,
+                ..climbing
+            },
+            2.5
+        ));
+        assert!(reaches_wall(climbing, 2.5));
+        assert!(!reaches_wall(climbing, 4.3));
+    }
+
+    #[test]
+    fn cast_motifs_animate_and_clip_at_zoom_limits() {
+        let mut c = Canvas::new();
+        for s in [0.62, 2.] {
+            for p in 0..6 {
+                for at in [(-1., -1.), (W as f32, H as f32)] {
+                    munitions::cast(&mut c, p, at, 150. * s, 0.32, s);
+                }
+                c.pixels.fill(INK);
+                munitions::cast(&mut c, p, (360., 200.), 150. * s, 0.32, s);
+                assert!(c.pixels.iter().any(|&px| px != INK));
+                let initial = c.pixels.clone();
+                c.pixels.fill(INK);
+                munitions::cast(&mut c, p, (360., 200.), 150. * s, 0.55, s);
+                assert!(initial != c.pixels);
+            }
+        }
+    }
+
+    #[test]
+    fn projectiles_follow_subticks_and_do_not_reveal_hidden_combat() {
+        let mut app = App::new();
+        app.cam = (40., 40.);
+        app.game.tick = 9;
+        let mut c = Canvas::new();
+        app.game.strikes.push_back(sample(Archer, 0));
         app.seen[tile(42., 38.)] = 2;
         app.battle_fx(&mut c);
         assert!(c.pixels.iter().all(|&p| p == INK));

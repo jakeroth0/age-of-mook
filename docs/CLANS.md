@@ -2,7 +2,7 @@
 
 Give a friend a different army color and turn off the sound. Can you still tell who is attacking? Look for the shape of the shot, the crest on the shield and the way the army fights.
 
-These are the characters in the game. The names, jokes and play styles below come from the roster and the original design brief. The mill decorations at the end are ideas for future artwork.
+These are the characters in the game. The names, jokes and play styles below come from the roster and the original design brief.
 
 | Clan | Role | Default accent | Food | Gold | Power |
 | --- | --- | --- | --- | --- | --- |
@@ -71,6 +71,21 @@ A Hokie civil engineer with a Cavalier at home draws up hill forts on a gaming l
 - **Play.** Civil Engineering makes building 25% faster. Preview a Watchtower to see its 8.5-tile reach. Put houses behind the towers for steady Man Cakes. Scout with Tony, send in the Tony Pack and use Coconut Charge to heal and hasten your own units. The Engineer, Vale Guard, Glen Ranger and Crag Titan hold the line.
 - **Look and sound.** Rival school streamers flank a golden arch on the Town Center. Houses have gardens and the workshop has a laptop. Listen for Tony’s double yip over the coconut hoofbeats.
 
+## Clan deeds
+
+Press **L** during a match to see three optional deeds. Each time you earn one, the army has something to say. Complete them in any order. Every player keeps a separate record, even if two players pick the same clan. A new match clears the record. LAN battles keep running while you read.
+
+| Clan | First deed | Second deed | Third deed |
+| --- | --- | --- | --- |
+| Heron | Train a free unit at a Military School | Catch a troop in Sonic Burp | Fire the Age III Bagel Bombard |
+| Burd | Hook an enemy unit | Bring Oil & Gas online at Age II | Land a charged Tide Knight hit |
+| Mooch | Strike with a Pride Guard | Steal food with a camelCase rider | Fire a cookie |
+| Salmon | Fire a Piano Bard shot | Reach Age II for Glasses On | Hit with a Chipking |
+| Husky | Flash a unit or defense | Strike a structure with a Crag Pike | Fire Rockfall |
+| Josh | Attack with Tony | Use Coconut Charge on a Tony Pack rider | Fire the Crag Titan |
+
+The jokes are only for fun. The deeds give no combat or resource bonuses. Use the regular unit for these feats. For example, a ram cannot earn a siege crew's deed.
+
 ## Four ages, three choices
 
 Start in Age I. At each advance, choose one path at the Town Center. Completing it gives a permanent bonus and unlocks one optional project. Each arrow pairs the path with its project and the building where you buy it. The other project stays locked. Press **T** in Windows or **B** in the desktop/LAN edition for the full tree.
@@ -104,16 +119,16 @@ Mooch can turn the stolen dinner into a business. Pantry Wing brings in 16 food 
 | Josh | III | Hill Bastion → Stone dressing (Mining Camp) | Terrace Fields → Glen harvest (Mill) |
 | Josh | IV | Vale Fortress → Keep engines (Workshop) | Ranger Guild → Hidden volleys (Archery Range) |
 
-## Ideas for future art
+## Look closely at the mills
 
-Keep the connected crop rows continuous. Put each joke at the mill or the outer edge of the field, where it stays readable at normal zoom. These details are proposals.
+Zoom in on a finished mill. Each crew leaves a clue in the yard beside the crops. The clue stays with your clan if you change army color.
 
-| Mill | One detail to try |
+| Mill | What to look for |
 | --- | --- |
 | Heron | A rack of bagels cooling beside an oven with a tiny brass control dial |
-| Burd | A cast net drying on two posts with a silver catch in the mesh |
-| Mooch | A noodle rack with a single strand trailing toward the getaway cart |
-| Salmon | Grain sacks sewn with alternating piano keys and a triangular chip clasp |
+| Burd | A silver catch in a drying net |
+| Mooch | Buttered noodles on a rack with a strand trailing away |
+| Salmon | Piano keys beneath a triangular chip |
 | Husky | A coil of climbing rope with a lens catching the sunlight |
 | Josh | Tony’s pawprints crossing a surveyor’s chalk line beside the mill |
 
@@ -121,6 +136,6 @@ Keep the connected crop rows continuous. Put each joke at the mill or the outer 
 
 Keep the first five portraits in roster order in `public/clans.webp`. Josh’s portrait comes from `public/tony.webp`. Keep the [lobby lines](../public/game/main.js) aligned with the [native shields and captions](../native/src/ui/heraldry.rs).
 
-The [roster](../public/game/lineups.js) defines the characters and unit names. The [simulation](../public/game/sim.js) defines their powers. The [standards](../public/game/standards.js), [projectiles](../public/game/munitions.js) and [sound cues](../public/game/clansound.js) describe the desktop edition’s presentation. Effects can differ on Windows. The [research paths](../public/game/paths.js) feed both editions. Run `node scripts/paths.mjs` after changing them.
+Keep the [original character references](FRIENDS.md) private. The [clan deeds](../public/game/deeds.js) are shared with Rust through `node scripts/deeds.mjs`. The [roster](../public/game/lineups.js) defines the characters and unit names. The [simulation](../public/game/sim.js) defines their powers. The [standards](../public/game/standards.js), [projectiles](../public/game/munitions.js) and [sound cues](../public/game/clansound.js) describe the desktop edition’s presentation. Effects can differ on Windows. The [research paths](../public/game/paths.js) feed both editions. Run `node scripts/paths.mjs` after changing them.
 
 When a clan changes, update this guide and the relevant game data together. Run `node --test tests/clan-guide.test.mjs`. Then swap two colors and check the clan cards, crests and signature attacks at normal zoom.

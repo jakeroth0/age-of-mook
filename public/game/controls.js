@@ -88,6 +88,7 @@ export function battleKeys(api){
       if(age===2||age===3)product(age===2?'age3':'age4',false)
       else notice(age===1?'Advance to Age II first.':'Already in Age IV.')
     },
+    deeds:()=>api.deeds(),
     production:()=>api.production(),
     raid:()=>api.raid(),
     tree:()=>useOrder('tree'),
@@ -139,6 +140,7 @@ export function battleKeys(api){
     const code=e.code||'',shift=e.shiftKey,ctrl=e.ctrlKey||e.metaKey,alt=e.altKey
     if(dialog.open){
       if(!macro&&!e.repeat&&(
+        ($('.deed-book.in-field')&&actionFor(e)==='deeds')||
         ($('.in-battle')&&actionFor(e)==='atlas')||
         ($('#continue')&&(code==='F10'||actionFor(e)==='pause'))
       )){resume();e.preventDefault()}
@@ -197,7 +199,7 @@ export function battleKeys(api){
     let action=actionFor(e)
     if(!shift&&ctrl&&!alt)action=code==='KeyH'?'town':code==='KeyM'?'army':action
     if(!action&&!ctrl&&!shift&&!alt&&code==='KeyI'&&binding('idle')==='.')action='idle'
-    if(macro&&['hotkeys','pause','atlas','players','follow','tree','production','raid'].includes(action))return
+    if(macro&&['hotkeys','pause','atlas','players','follow','tree','production','raid','deeds'].includes(action))return
     if(action&&Object.hasOwn(actions,action))fire(actions[action])
   }
   return e=>handle(e)

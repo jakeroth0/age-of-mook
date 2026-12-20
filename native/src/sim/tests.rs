@@ -46,6 +46,64 @@ fn initial_towns_and_passive_gathering() {
     }
 }
 #[test]
+fn burd_oil_pays_only_after_five_full_seconds_in_age_two() {
+    let mut g = Game::new(1, 3);
+    bank(&mut g, 1);
+    let miners: Vec<_> = g
+        .entities
+        .iter()
+        .filter(|e| e.p == 1 && e.kind == Worker)
+        .map(|e| e.id)
+        .collect();
+    g.stop(&miners).unwrap();
+    advance(&mut g, 57);
+    assert_eq!(g.players[1].gold, 4000);
+    g.choose_age(0).unwrap(); // Tide Stables has no other gold income.
+    advance(&mut g, 180);
+    assert_eq!(g.players[1].age, 2);
+    let gold = g.players[1].gold;
+    advance(&mut g, 49);
+    assert_eq!(g.players[1].gold, gold);
+    g.step();
+    assert_eq!(g.players[1].gold, gold + 1);
+    advance(&mut g, 100);
+    assert_eq!(g.players[1].gold, gold + 3);
+}
+
+#[test]
+fn josh_gardens_start_independently_when_construction_finishes() {
+    let mut g = Game::new(5, 3);
+    let workers: Vec<_> = g
+        .entities
+        .iter()
+        .filter(|e| e.p == 5 && e.kind == Worker)
+        .map(|e| e.id)
+        .collect();
+    g.stop(&workers).unwrap();
+    let food = g.players[5].food;
+    // Josh's 25% faster builders take 44 ticks per house. Stagger them by 7.
+    for (i, x) in [12.5, 15.5].into_iter().enumerate() {
+        let builder = &mut g.entities[workers[i] as usize];
+        builder.x = x;
+        builder.y = 20.5;
+        g.build(&[workers[i]], House, x, 19.5).unwrap();
+        advance(&mut g, 7);
+    }
+    advance(&mut g, 49); // Both are complete, but the first is only 19 ticks old.
+    assert_eq!(g.players[5].food, food);
+    g.step();
+    assert_eq!(g.players[5].food, food + 1);
+    advance(&mut g, 6);
+    assert_eq!(g.players[5].food, food + 1);
+    g.step();
+    assert_eq!(g.players[5].food, food + 2);
+    let first_house = first(&g, 5, House);
+    g.hurt(first_house, 1000);
+    advance(&mut g, 40);
+    assert_eq!(g.players[5].food, food + 4);
+}
+
+#[test]
 fn villager_construction_and_station_technology() {
     let mut g = Game::new(4, 3);
     bank(&mut g, 4);
@@ -1110,6 +1168,157 @@ fn sheltered_farmers_only_resume_if_the_plot_is_still_free() {
             let idle = if replace { worker } else { relief };
             assert_eq!(g.entities[owner].action, old_order);
             assert_eq!(g.entities[idle].action, Action::Idle);
+        }
+    }
+}
+
+mod deeds {
+    use super::*;
+
+    fn match_for(p: usize) -> Game {
+        let mut g = Game::new(p, 3);
+        bank(&mut g, p);
+        assert!(g.players.iter().all(|seat| seat.deeds == 0));
+        g
+    }
+
+    // Resolve one real combat order at point-blank range. Clear the two
+    // actors after each hit to isolate exactly which event sets each bit.
+    fn hit(g: &mut Game, actor: usize, target: Kind) {
+        let victim = g.spawn((g.human + 3) % 6, target, 41., 40.);
+        g.order(&[actor as u32], 41., 40., Some(victim as u32), false)
+            .unwrap();
+        g.combat(actor);
+        assert!(g.entities[victim].hp < g.entities[victim].max_hp);
+        g.hurt(victim, 9999);
+        g.hurt(actor, 9999);
+    }
+
+    fn attack(g: &mut Game, kind: Kind, target: Kind) {
+        let actor = g.spawn(g.human, kind, 40., 40.);
+        hit(g, actor, target);
+    }
+
+    fn power(g: &mut Game, kind: Kind) {
+        let victim = g.spawn((g.human + 3) % 6, kind, 41., 40.);
+        g.power(41., 40.).unwrap();
+        g.hurt(victim, 9999);
+    }
+
+    #[test]
+    fn heron_requires_an_actual_graduate_burp_victim_and_age_three_bombard() {
+        let mut g = match_for(0);
+        let school = g.spawn(0, School, 10., 6.);
+        g.entities[school].auto_left = 2;
+        g.step();
+        assert_eq!(g.players[0].deeds, 0);
+        g.step();
+        assert_eq!(g.players[0].deeds, 1);
+        power(&mut g, Scout);
+        assert_eq!(g.players[0].deeds, 3);
+        g.age_up().unwrap();
+        advance(&mut g, 180);
+        attack(&mut g, Siege, House);
+        assert_eq!(g.players[0].deeds, 3);
+        g.age_up().unwrap();
+        advance(&mut g, 300);
+        attack(&mut g, Siege, House);
+        assert_eq!(g.players[0].deeds, 7);
+    }
+
+    #[test]
+    fn burd_hooks_a_unit_starts_oil_and_needs_a_charged_knight() {
+        let mut g = match_for(1);
+        power(&mut g, Worker);
+        assert_eq!(g.players[1].deeds, 1);
+        g.age_up().unwrap();
+        advance(&mut g, 179);
+        assert_eq!(g.players[1].deeds, 1);
+        g.step();
+        assert_eq!(g.players[1].deeds, 3);
+        let rider = g.spawn(1, Rider, 40., 40.);
+        g.entities[rider].hit = g.tick - 29;
+        hit(&mut g, rider, House);
+        assert_eq!(g.players[1].deeds, 3);
+        attack(&mut g, Rider, House);
+        assert_eq!(g.players[1].deeds, 7);
+    }
+
+    #[test]
+    fn mooch_needs_a_pride_guard_actual_theft_and_a_cookie() {
+        let mut g = match_for(2);
+        g.players[2].age = 2;
+        let guard = g.spawn_specialist(2, Variant::Guard, 40., 40.);
+        hit(&mut g, guard, House);
+        assert_eq!(g.players[2].deeds, 0);
+        attack(&mut g, Spear, House);
+        assert_eq!(g.players[2].deeds, 1);
+        g.players[5].food = 0;
+        attack(&mut g, Rider, House);
+        assert_eq!(g.players[2].deeds, 1);
+        g.players[5].food = 1;
+        attack(&mut g, Rider, House);
+        assert_eq!(g.players[5].food, 0);
+        assert_eq!(g.players[2].deeds, 3);
+        let ram = g.spawn_specialist(2, Variant::Ram, 40., 40.);
+        hit(&mut g, ram, House);
+        assert_eq!(g.players[2].deeds, 3);
+        attack(&mut g, Siege, House);
+        assert_eq!(g.players[2].deeds, 7);
+    }
+
+    #[test]
+    fn salmon_plays_a_note_gets_glasses_and_rides_a_chipking() {
+        let mut g = match_for(3);
+        attack(&mut g, Rider, House);
+        assert_eq!(g.players[3].deeds, 0);
+        attack(&mut g, Archer, House);
+        assert_eq!(g.players[3].deeds, 1);
+        g.age_up().unwrap();
+        advance(&mut g, 180);
+        assert_eq!(g.players[3].deeds, 3);
+        attack(&mut g, Rider, House);
+        assert_eq!(g.players[3].deeds, 7);
+    }
+
+    #[test]
+    fn husky_flashes_a_tower_climbs_a_building_and_fires_rockfall() {
+        let mut g = match_for(4);
+        power(&mut g, Tower);
+        assert_eq!(g.players[4].deeds, 1);
+        attack(&mut g, Spear, Scout);
+        assert_eq!(g.players[4].deeds, 1);
+        attack(&mut g, Spear, House);
+        assert_eq!(g.players[4].deeds, 3);
+        g.players[4].age = 2;
+        attack(&mut g, Siege, House);
+        assert_eq!(g.players[4].deeds, 7);
+    }
+
+    #[test]
+    fn josh_sends_tony_boosts_the_pack_and_fires_a_titan() {
+        let mut g = match_for(5);
+        let tony = first(&g, 5, Scout);
+        g.entities[tony].x = 40.;
+        g.entities[tony].y = 40.;
+        hit(&mut g, tony, House);
+        assert_eq!(g.players[5].deeds, 1);
+        g.spawn(5, Rider, 37., 43.);
+        g.power(37., 43.).unwrap();
+        assert_eq!(g.players[5].deeds, 3);
+        g.players[5].age = 2;
+        attack(&mut g, Siege, House);
+        assert_eq!(g.players[5].deeds, 7);
+    }
+
+    #[test]
+    fn casting_on_your_starting_party_and_hitting_with_another_clans_weapon_do_not_count() {
+        for p in 0..6 {
+            let mut g = match_for(p);
+            let home = &g.entities[first(&g, p, Keep)];
+            g.power(home.x, home.y).unwrap();
+            attack(&mut g, if p == 5 { Archer } else { Scout }, House);
+            assert!(g.players.iter().all(|seat| seat.deeds == 0));
         }
     }
 }

@@ -5,7 +5,7 @@ use crate::paths::{PATHS, RESEARCH};
 
 const IDLE: Rect = (12, 69, 112, 30);
 const QUEUE: Rect = (130, 69, 139, 30);
-const ALERT: Rect = (275, 69, 264, 30);
+const ALERT: Rect = (414, 69, 264, 30);
 const PAGE_ROWS: usize = 8;
 const LINGER: f32 = 8.0;
 const MERGE_RANGE: f32 = 7.0;
@@ -393,6 +393,7 @@ impl App {
             self.activity.page = None;
             return;
         }
+        self.deed_chip(c);
         let idle = self.idle_workers().count();
         let total = self
             .producers()
@@ -528,7 +529,10 @@ mod tests {
         a.game.entities[tower].hp -= 1;
         a.activity_after_step();
         assert_eq!(a.activity.raids.len(), 2);
-        click(&mut a, &mut c, 392, 82);
+        // Click the actual raid chip. The deeds shortcut sits beside it.
+        let (x, y, w, h) = ALERT;
+        click(&mut a, &mut c, x + w / 2, y + h / 2);
+        assert_eq!(a.page, Page::Play);
         assert_eq!(a.cam, (61., 46.));
         assert_eq!(a.selected, selected);
         let map_x = 13 + (61f32 * 2.3) as usize;

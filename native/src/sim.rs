@@ -69,6 +69,7 @@ pub enum Kind {
     Monument,
 }
 use self::Kind::*;
+use crate::deeds::Event;
 
 const NEUTRAL: usize = 6;
 const HZ: f32 = 10.;
@@ -127,6 +128,7 @@ pub struct Entity {
     site: Option<u32>,
     stored: usize,
     build_ticks: u32,
+    completed_tick: u32,
 }
 #[derive(Clone, Debug)]
 pub struct Job {
@@ -151,6 +153,9 @@ pub struct Player {
     pub pop: usize,
     pub cap: usize,
     pub age: u8,
+    age_ii_tick: u32,
+    // Match-local memories. Never consulted for balance or victory.
+    pub deeds: u8,
     pub cooldown: u32,
     pub dead: bool,
     pub team: usize,
@@ -423,6 +428,8 @@ impl Game {
                 pop: 0,
                 cap: 14,
                 age: 1,
+                age_ii_tick: 0,
+                deeds: 0,
                 cooldown: 0,
                 dead: mode == 3 && p != human && p != (human + 3) % 6,
                 team: match mode {
@@ -595,6 +602,7 @@ impl Game {
             site: None,
             stored: 0,
             build_ticks: 0,
+            completed_tick: self.tick,
         });
         n
     }

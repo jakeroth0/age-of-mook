@@ -194,7 +194,7 @@ impl Game {
             {
                 return false;
             }
-            let r = e.sight_radius();
+            let r = e.sight_radius(self.players[e.p].age);
             let dx = e.x as i32 - target.x as i32;
             let dy = e.y as i32 - target.y as i32;
             dx * dx + dy * dy <= r * r
@@ -305,12 +305,16 @@ impl Game {
 }
 
 impl Entity {
-    pub(crate) fn sight_radius(&self) -> i32 {
+    pub(crate) fn sight_radius(&self, age: u8) -> i32 {
         match self.kind {
-            Scout if self.p == 2 => 18,
-            Keep | Scout | Castle => 15,
+            Scout if self.p == 2 => 17,
+            Scout => 14,
+            Keep | Castle => 15,
             Tower => 11,
-            Archer | Siege => 10,
+            Archer if self.p == 3 && age >= 2 => 10,
+            Archer => 8,
+            Siege if self.p == 0 && age >= 3 && self.variant.is_none() => 11,
+            Siege => 10,
             _ => 7,
         }
     }
@@ -337,6 +341,28 @@ mod tests {
     fn step(g: &mut Game, n: usize) {
         for _ in 0..n {
             g.step();
+        }
+    }
+
+    #[test]
+    fn clan_sight_changes_only_for_the_right_owner_and_age() {
+        for (p, kind, age, radius) in [
+            (0, Scout, 1, 14),
+            (2, Scout, 1, 17),
+            (3, Archer, 1, 8),
+            (3, Archer, 2, 10),
+            (4, Archer, 2, 8),
+            (0, Siege, 2, 10),
+            (0, Siege, 3, 11),
+            (5, Siege, 3, 10),
+        ] {
+            let mut g = Game::new(p, 3);
+            g.players[p].age = age;
+            g.spawn(p, kind, 40.5, 40.5);
+            let target = g.spawn((p + 3) % 6, Scout, 40.5 + radius as f32, 40.5);
+            assert!(g.in_sight(p, &g.entities[target]));
+            g.entities[target].x += 1.;
+            assert!(!g.in_sight(p, &g.entities[target]));
         }
     }
 

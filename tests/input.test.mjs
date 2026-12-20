@@ -62,7 +62,7 @@ function fixture(){
     useOrder:order=>{calls.push(order);if(order==='defend')grid='g'},zoom:factor=>cam.zoom*=factor,
     product:(type,batch)=>products.push([type,batch]),clearMode,mode:()=>mode,
     setGrid:v=>{grid=v},grid:()=>grid,latest:()=>last,
-    ...Object.fromEntries(['fieldMap','powerMode','menu','help','startView','resume','editBindings','cancelTrain','follow','raid','production']
+    ...Object.fromEntries(['fieldMap','powerMode','menu','help','startView','resume','editBindings','cancelTrain','follow','raid','production','deeds']
       .map(name=>[name,()=>calls.push(name)]))
   })
   const press=(label,extra)=>{const e=key(label,extra);handle(e);return e.defaultPrevented}
@@ -75,7 +75,7 @@ test('all default bindings use exact modifiers, physical keys and the Meta equiv
     army:'Ctrl+Shift+C',villagers:'Ctrl+Shift+V',screen:'Ctrl+A',all:'Ctrl+Shift+A',military:'F1',
     economy:'F2',tech:'F3',landmarks:'F4',focus:'F5',players:'F6',follow:'Home',reset:'Backspace',
     food:'Ctrl+F',wood:'Ctrl+B',gold:'Ctrl+G',atlas:'M',power:'R',pause:'Pause',attack:'A',stop:'S',
-    hold:'V',patrol:'P',cancelTrain:'Delete',hotkeys:'F9',trader:'Y',age3:'T',tree:'B',defend:'G',unload:'X',stone:'Ctrl+J'}
+    hold:'V',patrol:'P',cancelTrain:'Delete',hotkeys:'F9',trader:'Y',age3:'T',tree:'B',defend:'G',unload:'X',stone:'Ctrl+J',deeds:'L'}
   for(const [id,label] of Object.entries(defaults)){
     assert.equal(binding(id),label)
     assert.equal(actionFor(key(label,{key:'other'})),id)
@@ -435,11 +435,58 @@ test('raid and production shortcuts keep patrol and stone mining commands distin
 })
 
 test('new notification shortcuts leave older saved player bindings intact',async()=>{
-  storage.set('aom.bindings.v1',JSON.stringify({army:'Alt+P',town:'J'}))
+  storage.set('aom.bindings.v1',JSON.stringify({army:'Alt+P',town:'J',tree:'L'}))
   const saved=await import('../public/game/keymap.js?old-j-p')
   assert.equal(saved.actionFor(key('J')),'town')
   assert.equal(saved.actionFor(key('Alt+P')),'army')
   assert.equal(saved.binding('production'),'Unbound')
   assert.equal(saved.binding('raid'),'Unbound')
+  assert.equal(saved.actionFor(key('L')),'tree')
+  assert.equal(saved.binding('deeds'),'Unbound')
   storage.clear()
+})
+
+test('clan deeds toggle in the field and preserve selection without closing other dialogs',()=>{
+  const b=fixture()
+  b.choose(5)
+  assert.equal(b.press('L'),true)
+  dialog.open=true
+  assert.equal(b.press('L'),false)
+  dom['.deed-book.in-field']={}
+  assert.equal(b.press('L'),true)
+  assert.equal(b.press('L',{repeat:true}),false)
+  assert.deepEqual(b.ids(),[5])
+  assert.deepEqual(b.calls,['deeds','resume'])
+  delete dom['.deed-book.in-field']
+  dialog.open=false
+})
+
+test('deed tracker keeps the earned count through replay without replaying old unlock messages',async t=>{
+  const {deedTracker}=await import('../public/game/deed-ui.js')
+  const {award,DEEDS}=await import('../public/game/deeds.js')
+  const label={},classes=new Set(),message={setAttribute(){},innerHTML:''}
+  document.createElement=()=>message
+  dialog.querySelector=()=>null
+  dom['#deeds']={querySelector:()=>label,after(){},setAttribute(){},dataset:{},
+    classList:{add:name=>classes.add(name),remove:name=>classes.delete(name)}}
+  t.after(()=>{delete dom['#deeds'];delete document.createElement;delete dialog.querySelector})
+  const me={faction:'mooch'},other={faction:'mooch'}
+  const update=deedTracker(me,{})
+  update(0,true)
+  award(other,'pride')
+  update(1,true)
+  assert.equal(label.textContent,'Deeds 0/3')
+  award(me,'pride')
+  update(1500,true)
+  assert.equal(label.textContent,'Deeds 1/3')
+  assert.equal(message.innerHTML,'')
+  award(me,'heist')
+  update(1501,true)
+  assert.equal(label.textContent,'Deeds 2/3')
+  assert.ok(message.innerHTML.includes(DEEDS.mooch.goals[1].title))
+  assert.ok(!message.innerHTML.includes(DEEDS.mooch.goals[2].quote))
+  message.onanimationend()
+  award(me,'heist')
+  update(1502,true)
+  assert.equal(classes.size,0)
 })

@@ -186,7 +186,7 @@ impl App {
             if e.p >= 6 || e.hp <= 0 || e.sheltered || self.game.players[e.p].team != team {
                 continue;
             }
-            let r = e.sight_radius();
+            let r = e.sight_radius(self.game.players[e.p].age);
             let (a, b) = (e.x as i32, e.y as i32);
             for j in (b - r).max(0)..=(b + r).min(79) {
                 for i in (a - r).max(0)..=(a + r).min(79) {
@@ -459,6 +459,10 @@ impl App {
                     256
                 };
                 let level = c.world_sprite(s, at, z, e.progress, alpha, flip);
+                // Mill workshops follow the owner, never the chosen team dye.
+                if owned && e.kind == Mill && e.progress >= 1. {
+                    c.scenery(940 + e.p, at, z, 1., alpha);
+                }
                 if e.progress < 1. {
                     self.scaffold(c, x, y, level, rx);
                 } else if owned && e.hp * 2 < e.max_hp {

@@ -7,6 +7,7 @@ use Kind::*;
 mod activity;
 #[path = "ui/capture.rs"]
 mod capture;
+mod clan_book;
 mod council;
 mod farms;
 mod field;
@@ -180,6 +181,7 @@ enum Page {
     Dev,
     Help,
     Council,
+    Journal,
     Result,
 }
 #[derive(PartialEq, Clone, Copy, Debug)]
@@ -195,6 +197,7 @@ enum Action {
     Home,
     BuildTab(usize),
     Tree,
+    Deeds,
     Research(Kind),
     Plan(usize),
     Study(usize),
@@ -244,6 +247,7 @@ pub struct App {
     rate: f32,
     previous: Vec<(f32, f32)>,
     activity: activity::Activity,
+    book: clan_book::Book,
     terrain: field::Ground,
     landmarks: Vec<(f32, f32)>,
     seen: [u8; 6400],
@@ -282,6 +286,7 @@ impl App {
             rate: 1.,
             previous: vec![],
             activity: Default::default(),
+            book: Default::default(),
             terrain: field::Ground::new(),
             landmarks: vec![],
             seen: [0; 6400],
@@ -302,6 +307,7 @@ impl App {
     }
     fn start(&mut self) {
         self.activity = Default::default();
+        self.book = Default::default();
         self.drag = None;
         let units = self.game.units;
         let objectives = self.game.objectives;
@@ -355,6 +361,9 @@ impl App {
         if let Some(e) = self.selected() {
             let k = e.kind;
             if e.p == self.me && troop(k) {
+                if action == 0 && self.selected.len() == 1 {
+                    self.sound.salute(self.me, k);
+                }
                 self.sound.voice(k as usize, action)
             }
         }
@@ -432,6 +441,11 @@ impl App {
             Home => {
                 self.page = Page::Home;
                 self.sound.battle(false);
+                return;
+            }
+            Deeds => {
+                self.back = self.page;
+                self.page = Page::Journal;
                 return;
             }
             Dev | Help => {
@@ -582,8 +596,16 @@ impl App {
                 Page::Play if self.build_tab != 0 => self.action(BuildTab(0)),
                 Page::Play => self.action(Pause),
                 Page::Pause => self.action(Resume),
-                Page::Dev | Page::Help | Page::Council => self.action(Back),
+                Page::Dev | Page::Help | Page::Council | Page::Journal => self.action(Back),
                 Page::Result => self.action(Home),
+                _ => {}
+            }
+            return;
+        }
+        if key == 76 {
+            match self.page {
+                Page::Home | Page::Play | Page::Pause | Page::Result => self.action(Deeds),
+                Page::Journal => self.action(Back),
                 _ => {}
             }
             return;
@@ -821,7 +843,7 @@ impl App {
                 };
                 self.mark = Some((mark.0, mark.1, self.elapsed, color));
                 if a == Some(Power) {
-                    self.sound.cue(2)
+                    self.sound.power(self.me)
                 } else {
                     if a.is_none() && self.selected().is_some_and(|e| e.kind.rallies()) {
                         self.note(if target == self.selected.first().copied() {
@@ -929,14 +951,17 @@ impl App {
             let old_age = self.game.players[self.me].age;
             self.activity_before_step();
             self.game.step();
+            self.sound.weapons(&self.game, self.me);
             self.activity_after_step();
             let age = self.game.players[self.me].age;
             if age > old_age {
-                self.note(&format!(
-                    "Age {} reached. Press T to explore new research.",
-                    AGES[age as usize - 1]
-                ));
-                self.sound.cue(0);
+                let next = if age == 2 {
+                    crate::deeds::STORIES[self.me].age
+                } else {
+                    "Press T to explore new research."
+                };
+                self.note(&format!("Age {} reached. {next}", AGES[age as usize - 1]));
+                self.sound.age(self.me, age);
             }
             if self.game.tick % 4 == 0 {
                 self.discover()
@@ -1180,6 +1205,7 @@ impl App {
         c.text(43, 42, "Age of Mook", 28, GOLD, 2);
         c.rect((271, 21, 1, 24), PATINA);
         c.text(293, 39, "SKIRMISH", 14, SOFT, 1);
+        self.button(c, (567, 14, 156, 37), Deeds, "L   Clan deeds", 0);
         self.button(c, (737, 14, 156, 37), Tree, "T   Tech tree", 0);
         self.button(c, (907, 14, 156, 37), Help, "F2   Field guide", 0);
         self.button(
@@ -1376,6 +1402,10 @@ impl App {
     }
     fn modal(&mut self, c: &mut Canvas) {
         c.shade((0, 0, W, H), 0x020911, 184);
+        if self.page == Page::Journal {
+            self.draw_book(c);
+            return;
+        }
         if self.page == Page::Council {
             self.draw_council(c);
             return;
@@ -1428,7 +1458,8 @@ impl App {
                         if i == 0 { 2 } else { 0 },
                     )
                 }
-                self.audio_buttons(c, 485, 487)
+                self.button(c, (363, 484, 193, 38), Deeds, "L   Clan deeds", 0);
+                self.audio_buttons(c, 608, 487)
             }
             Page::Result => {
                 let win = self
@@ -1470,6 +1501,14 @@ impl App {
                     ),
                     19,
                     SOFT,
+                    1,
+                );
+                let done = self.game.players[self.me].deeds.count_ones();
+                self.button(
+                    c,
+                    (503, 379, 274, 39),
+                    Deeds,
+                    &format!("L   Clan deeds    {done} / 3"),
                     1,
                 );
                 self.button(c, (360, 441, 265, 60), Home, "Choose clan", 0);
@@ -1650,8 +1689,10 @@ impl App {
         self.controls.clear();
         self.hint.clear();
         if self.page == Page::Home
-            || matches!(self.page, Page::Dev | Page::Help | Page::Council)
-                && self.back == Page::Home
+            || matches!(
+                self.page,
+                Page::Dev | Page::Help | Page::Council | Page::Journal
+            ) && self.back == Page::Home
         {
             self.deck(c)
         } else {

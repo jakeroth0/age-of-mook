@@ -166,6 +166,122 @@ function tent(c){
   line(c,walnut,1.35,-5,-9,-3,-12)
 }
 
+// The windmill's right-hand bay sits inside the central yard, leaving the
+// entrance and all eight neighboring plots open. Each miniature is anchored
+// to the building, independently of the cloth color selected in the lobby.
+function millYard(c,clan){
+  oval(c,-1,7.7,14,3.8,'#28150669')
+  oval(c,1,8.3,11,2.7,'#22152880')
+  c.transform(.84,-.13,0,.84,.9,.9)
+  // Display plinth with a chamfered edge below the mill's awning.
+  shape(c,'#512d1f','#35251b',-15,4,10,4,15,8,15,11,-10,11,-15,7)
+  shape(c,'#a06a39','#513014',-15,4,10,4,15,8,-10,8)
+  line(c,'#dc9a4c',1,-10,8,14,8)
+  for(const x of [-8,12])oval(c,x,9.7,.7,.7,'#ffc557')
+  const post=(x,y)=>{
+    line(c,ink,3.7,x,y,x,8)
+    line(c,'#bc7345',1.9,x-.15,y,x-.15,7)
+    oval(c,x,y,1.55,1,'#ffe69b',walnut)
+  }
+  if(clan==='mooks'){
+    // Cooling rack and a brass thermostat with a turquoise signal wire.
+    post(-11,-9);post(7,-10)
+    line(c,walnut,4,-12,-7,8,-8)
+    line(c,'#de9555',1.65,-12,-8,8,-9)
+    shape(c,'#245056',ink,4,-5,12,-6,12,6,4,8)
+    line(c,'#7affd7',1.3,7,5,7,1,10,1,10,-5)
+    oval(c,8,-6,5,5,brass,walnut)
+    oval(c,8,-6,3.1,3.1,pale,ink)
+    line(c,'#c1351b',1.6,7,-5,9.4,-8)
+    for(const [x,y,s] of [[-5,-.2,1],[2,2,.83]]){
+      c.save();c.translate(x,y);c.scale(s,s);bagel(c);c.restore()
+    }
+    line(c,walnut,3.6,-13,7,7,8,13,5)
+    line(c,'#edb260',1.2,-13,6.2,7,7.2,13,4.2)
+  }else if(clan==='burd'){
+    // The cast net sags between wet pilings behind a hanging silver tuna.
+    shape(c,'#183941d6',ink,-11,-9,0,-6,11,-11,11,2,4,7,-6,7,-11,4)
+    for(let i=-10;i<=6;i+=4){
+      line(c,'#8cb7b4',.8,i,-6,i+4,5)
+      line(c,'#e0d4a4',.8,i+4,-6,i,5)
+    }
+    post(-11,-10);post(11,-12)
+    line(c,'#ebce8c',1.5,-11,-9,-1,-6,11,-10)
+    shape(c,'#dffbff',ink,-10,0,-6,-4,1,-4,6,-1,10,-5,9,0,10,4,6,1,1,5,-4,4)
+    shape(c,'#259cb5',null,-9,0,-5,-3,1,-3,6,0,0,1)
+    shape(c,'#519cc4',ink,-3,-4,1,-7,2,-4)
+    oval(c,-5,-.3,1.25,1.25,ink)
+  }else if(clan==='mooch'){
+    post(-11,-10);post(3,-10)
+    line(c,walnut,4,-13,-8,6,-8)
+    line(c,'#c98c4c',1.8,-13,-8.5,6,-8.5)
+    shape(c,'#c97622',walnut,-9,-8,-6,-10,1,-9,2,6,-8,5)
+    for(let i=0;i<4;i++){
+      const x=-8+2.6*i
+      line(c,i%2?pale:brass,1.75,x,-7,x+.5,-9,x+1,-6,x,-1,x+.3,4-i%3)
+    }
+    // One last butter noodle leads into a loaded runaway cart.
+    shape(c,'#ab3927',ink,1,2,13,0,12,6,4,8)
+    line(c,brass,2,2,2,13,.4)
+    for(const x of [5,11])oval(c,x,x===5?8:7,2.1,2.1,'#b08051',ink)
+    line(c,walnut,3,1,-7,5,-3,5,.5,9,2,12,0)
+    line(c,'#ffe582',1.6,1,-7,5,-3,5,.5,9,2,12,0)
+    shape(c,'#fff3aa','#c07728',6,.5,7,-3,11,-2,10,1)
+  }else if(clan==='salmon'){
+    // A tortilla chip closes a burlap sack with an octave sewn into the hem.
+    shape(c,'#b97542',ink,-7,-12,7,-13,4,-8,10,-3,12,5,9,9,-9,9,-12,6,-10,-3,-5,-8)
+    shape(c,'#ebb763',null,-5,-11,3,-11,-1,-8,-6,7,-10,6,-8,-3)
+    line(c,walnut,2.5,-6,-8,6,-8)
+    shape(c,'#ffba21',walnut,-7,-1,-1,-10,8,-1,5,2,-5,2)
+    shape(c,'#fff18b',null,-6,-1,-1,-8,5,-1)
+    oval(c,-1,-4,1,1,'#d7861b')
+    shape(c,'#fffbe7',ink,-10,1,10,1,10,8,-10,8)
+    for(let i=1;i<7;i++){
+      const x=-10+i*20/7
+      line(c,ink,.7,x,1,x,8)
+      if(i!==3)line(c,ink,1.75,x,1,x,4.3)
+    }
+  }else if(clan==='husky'){
+    // The lens catches the sun beside an orange climbing rope.
+    oval(c,-5,0,8,10,'#5b3321',ink)
+    for(let i=0;i<3;i++){
+      c.beginPath();c.ellipse(-5,0,6.8-i*2,8.5-i*2,0,0,Math.PI*2)
+      c.strokeStyle=i%2?'#f59036':'#ffd366';c.lineWidth=1.4;c.stroke()
+    }
+    line(c,ink,3,-6,-10,-6,-3)
+    line(c,'#78d5d0',1.4,-6,-10,-6,-3)
+    shape(c,'#52627c',ink,-2,-4,1,-4,3,-7,8,-7,9,-4,13,-4,13,7,-2,7)
+    oval(c,5.5,2,6.9,6.9,'#89c2ce',ink)
+    oval(c,5.5,2,5.2,5.2,'#123664',ink)
+    oval(c,6.6,3,2.9,2.7,'#387aab')
+    glint(c,3.9,-.5,3.5)
+  }else{
+    // A muddy little surveyor has just crossed the chalked property line.
+    shape(c,'#bc772d',ink,-13,-8,7,-12,13,6,-7,11)
+    shape(c,'#223c4b',walnut,-11,-7,6,-10,11,5,-6,9)
+    line(c,'#72aaba',.9,-8,-1,4,-4,6,4)
+    line(c,'#f1f8dc',1.45,-7,6,8,-6)
+    line(c,'#f1f8dc',1.1,-9,4,-5,8)
+    for(const [x,y] of [[-4,-3],[4,2]]){
+      oval(c,x,y+1.8,3.1,2.4,brass,walnut)
+      for(const [dx,dy] of [[-3,-1.2],[0,-2.7],[3,-1.2]])oval(c,x+dx,y+dy,1.65,1.85,pale,walnut)
+    }
+  }
+  // Patina and grain are baked once. No game clock or simulation RNG.
+  if(typeof document==='undefined')return
+  c.globalCompositeOperation='source-atop'
+  const finish=c.createLinearGradient(0,-12,6,9)
+  finish.addColorStop(0,'#ffda8b40')
+  finish.addColorStop(.55,'#96511514')
+  finish.addColorStop(1,'#32151257')
+  c.fillStyle=finish;c.fillRect(-16,-15,32,30)
+  for(let i=1;i<=260;i++){
+    const u=((i*377)%503)/16-15.5,v=((i*i*173)%431)/16-13
+    c.fillStyle=i%2?'#fff9dd45':'#412d1966'
+    c.fillRect(u,v,.96,.66)
+  }
+}
+
 // Bake static heraldry at 3× once per design. Stockpiling houses then adds
 // a single blit per visible ornament rather than replaying every paint stroke.
 function paint(c,key,artist,clan){
@@ -217,7 +333,11 @@ function pumpjack(c,t,color){
 export function drawStandard(c,e,color,time=0){
   if(e.progress!==1 || !Object.hasOwn(cloth,e.faction))return
   const clan=e.faction, t=time+(e.id||0)*.53
-  if(e.type==='keep'){
+  if(e.type==='mill'){
+    c.save();c.translate(24,-3)
+    paint(c,clan+'mill',millYard,clan)
+    c.restore()
+  }else if(e.type==='keep'){
     c.save();c.lineCap='round';c.lineJoin='round'
     c.translate(0,-37)
     paint(c,clan,crest,clan)

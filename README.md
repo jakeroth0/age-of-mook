@@ -4,6 +4,28 @@ This snapshot contains two playable editions. The Windows game runs natively in
 Rust and includes skirmishes against computer opponents. For six human players
 on a local network, use the desktop ZIP edition and its Node.js host.
 
+## Clan deeds · 0.4.3
+
+Press **L** in a match to open your clan's story. Complete any of the
+three optional deeds to reveal a line from the army. Deeds last one match
+and never pay resources, affect combat or change the victory conditions.
+A LAN match continues while you read. You can revisit your progress on
+the results screen.
+
+For a first run, try Salmon. Let a Piano Bard fire a shot, reach Age II
+for Glasses On, then send a Chipking into combat. Listen for the chime
+and look for the piano keys at the mill.
+
+The shared [deed catalog](public/game/deeds.js) supplies both editions.
+Run `node scripts/deeds.mjs` after editing it. The test suite checks all
+18 triggers and makes sure the Rust text and event order stay in sync.
+The [private character notes](docs/FRIENDS.md) stay in this repository.
+
+The native scout and archer sight bonuses and the timing of Burd's oil
+and Josh's gardens now follow the desktop rules. Native battle effects
+include clan ammunition, climbing lines, six power sounds and individual
+cues for events such as Tony attacking or the pumpjack starting up.
+
 ## Battlefield controls · 0.4.2
 
 Choose a building and move the pointer before spending resources. The preview

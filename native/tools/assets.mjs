@@ -132,7 +132,8 @@ function sprite(id, clan, type, pose, age = 3, scenery = {}) {
     ctx.translate(x, y)
     ctx.imageSmoothingQuality = 'high'
     drawSprite(ctx, entity, color, time, walking, 0)
-    drawStandard(ctx, entity, color, time)
+    // The six mill ornaments use their own 2x farm layer.
+    if (type !== 'mill') drawStandard(ctx, entity, color, time)
     return ctx
   }
   const ctx = paint(PALETTE[clan])

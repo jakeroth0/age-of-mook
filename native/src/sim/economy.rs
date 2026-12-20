@@ -437,6 +437,26 @@ impl Game {
     pub(super) fn income(&mut self, p: usize) {
         let player = &mut self.players[p];
         player.cooldown = player.cooldown.saturating_sub(1);
+        // Oil starts with the Age II advance. Each house has its own garden.
+        // Neither pays a partial interval at the next global clock boundary.
+        if p == 1 && player.age >= 2 && (self.tick - player.age_ii_tick) % 50 == 0 {
+            player.gold += 1;
+        }
+        if p == 5 {
+            player.food += self
+                .buildings
+                .iter()
+                .filter(|&&i| {
+                    let b = &self.entities[i];
+                    b.p == p
+                        && b.kind == House
+                        && b.progress >= 1.
+                        && b.hp > 0
+                        && self.tick > b.completed_tick
+                        && (self.tick - b.completed_tick) % 20 == 0
+                })
+                .count() as i32;
+        }
         if self.tick % 10 != 0 {
             return;
         }
@@ -449,20 +469,9 @@ impl Game {
         }
         match p {
             0 => player.food += if self.tick % 20 == 0 { 2 } else { 1 },
-            1 if player.age >= 2 && self.tick % 50 == 0 => player.gold += 1,
             2 => {
                 let count = self.district_buildings(p).count();
                 self.players[p].bonus = Self::district_bonus(count);
-            }
-            5 if self.tick % 20 == 0 => {
-                player.food += self
-                    .buildings
-                    .iter()
-                    .filter(|&&i| {
-                        let b = &self.entities[i];
-                        b.p == p && b.kind == House && b.progress >= 1. && b.hp > 0
-                    })
-                    .count() as i32
             }
             _ => (),
         }
@@ -521,6 +530,10 @@ impl Game {
                 pl.choices[pl.age as usize - 1] = Some(chosen);
                 pl.bonuses.add(branch.effect, branch.value);
                 pl.age += 1;
+                if pl.age == 2 {
+                    pl.age_ii_tick = self.tick;
+                    pl.deeds |= Event::Glasses.mark(p) | Event::Oil.mark(p);
+                }
                 if p == 3 && pl.age == 2 {
                     let hp = scale(152, self.tuning[2], self.units[Rider as usize][2]) as i32;
                     for e in self
@@ -561,6 +574,9 @@ impl Game {
         };
         if kind == Trader {
             self.entities[n].site = Some(i as u32);
+        }
+        if self.entities[i].kind == School {
+            self.players[p].deeds |= Event::Graduate.mark(p);
         }
         self.follow_rally(i, n);
     }
@@ -728,6 +744,7 @@ impl Game {
                     b.build_ticks += 1;
                     b.progress = b.build_ticks as f32 / total as f32;
                     if b.progress >= 1. {
+                        b.completed_tick = self.tick;
                         if matches!(kind, Gate | StoneGate) {
                             self.barriers.place(x, y, self.players[p].team, kind);
                         }

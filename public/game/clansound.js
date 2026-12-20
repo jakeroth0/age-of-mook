@@ -4,7 +4,7 @@ const mixers = new WeakMap()
 const rate = 32000, tau = Math.PI * 2, sin = Math.sin
 const melody = [392,493.88,587.33,739.99,659.26,587.33,493.88,440]
 const length = { mooks:1.03, burd:1.35, mooch:1.47, salmon:1.58, husky:.91,
-  josh:1.24, tony:.45, crag:1.13, note:.42, glasses:.95, charge:.58, cookie:.33 }
+  josh:1.24, tony:.45, crag:1.13, note:.42, glasses:.95, pumpjack:1.05, charge:.58, cookie:.33 }
 
 function render(ctx, key, index) {
   const sound = ctx.createBuffer(1,Math.ceil(rate * length[key]),rate)
@@ -146,6 +146,18 @@ function render(ctx, key, index) {
         tone(i*.082,.67,.051,f,f,3.8)
         tone(i*.082,.31,.022,f*2.67,f*2.69,4)
       })
+      break
+    case 'pumpjack':
+      // A slow upstroke, a valve opening and the beam seating on the return.
+      burst(0,.4,.072,310,680,.3,.12)
+      tone(.05,.32,.054,79,116,.7)
+      for(const at of [.36,.86]){
+        burst(at,.072,.13,1780,210,3)
+        tone(at,.16,.1,166,59,3.7)
+        tone(at+.014,.14,.043,792,648,4)
+      }
+      burst(.4,.43,.079,1260,240,.3,.052)
+      tone(.46,.41,.052,108,56,.7)
       break
     case 'charge':
       for(const at of [0,.081,.193,.252,.386]){

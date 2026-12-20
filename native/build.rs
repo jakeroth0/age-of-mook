@@ -23,6 +23,7 @@ fn main() {
         "currency",
         "land",
         "farms",
+        "mills",
     ] {
         let path = format!("assets/atlas/{name}.bin");
         println!("cargo:rerun-if-changed={path}");

@@ -1,12 +1,19 @@
 AGE OF MOOK
-Windows skirmish preview 0.4.2  |  64-bit Windows 10 and 11
+Windows skirmish preview 0.4.3  |  64-bit Windows 10 and 11
 
 Extract the folder and open Age-of-Mook.exe. This is an unsigned preview.
 The game runs locally and has no installer or extra runtime to download.
 Choose a clan, choose the match type, then press Enter to begin.
 You control one seat. Bots take the other seats, including your allies.
 For a match with friends on your home network, use the separate
-Age-of-Mook-0.4.2-LAN.zip edition. The host needs Node.js 24.
+Age-of-Mook-0.4.3-LAN.zip edition. The host needs Node.js 24.
+
+CLAN DEEDS
+
+Choose a clan and press L to preview its story. During a skirmish, press
+L or click Deeds to check three optional goals. Each one reveals a joke
+when you complete it. Press L or Escape to return. The battle pauses
+while the book is open. Scores reset for every match.
 
 ARMY COLORS
 

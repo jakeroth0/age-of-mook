@@ -494,10 +494,31 @@ impl Game {
             lethal: self.entities[j].hp == 0,
             catapult: kind == Siege && !ram && p == 0 && self.players[p].age < 3,
         });
+        if variant.is_none() {
+            let event = match (p, kind) {
+                (0, Siege) if self.players[p].age >= 3 => Some(Event::Bagel),
+                (1, Rider) if charge => Some(Event::Charge),
+                (2, Spear) => Some(Event::Pride),
+                (2, Siege) => Some(Event::Cookie),
+                (3, Archer) => Some(Event::Music),
+                (3, Rider) if self.players[p].age >= 2 => Some(Event::King),
+                (4, Spear) if other.structure() => Some(Event::Climb),
+                (4, Siege) => Some(Event::Peanut),
+                (5, Scout) => Some(Event::Tony),
+                (5, Siege) => Some(Event::Titan),
+                _ => None,
+            };
+            if let Some(deed) = event {
+                self.players[p].deeds |= deed.mark(p);
+            }
+        }
         if p == 2 && kind.unit() {
             let snack = self.players[q].food.min(if kind == Rider { 6 } else { 3 });
             self.players[q].food -= snack;
             self.players[p].food += snack;
+            if snack > 0 && kind == Rider {
+                self.players[p].deeds |= Event::Heist.mark(p);
+            }
         }
         if kind == Siege && !ram {
             let splash: Vec<_> = self
@@ -546,6 +567,9 @@ impl Game {
             if p == 5 {
                 if e.p == p && e.kind.unit() {
                     let t = &mut self.entities[i];
+                    if t.kind == Rider {
+                        self.players[p].deeds |= Event::Coconut.mark(p);
+                    }
                     t.hp = (t.hp + (30. * strength).round() as i32).min(t.max_hp);
                     if duration > 0 && strength > 0. {
                         t.haste = duration + 1;
@@ -555,6 +579,12 @@ impl Game {
             }
             if !self.enemy(p, e) {
                 continue;
+            }
+            if e.kind.unit() {
+                self.players[p].deeds |= Event::Burp.mark(p) | Event::Hook.mark(p);
+            }
+            if e.kind.unit() || matches!(e.kind, Tower | Castle | Keep) {
+                self.players[p].deeds |= Event::Flash.mark(p);
             }
             let worker = if e.kind == Worker { 0.55 } else { 1. };
             self.hurt(

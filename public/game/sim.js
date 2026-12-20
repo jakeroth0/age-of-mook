@@ -5,6 +5,7 @@ import { scatterPosts, startTrade, runTrade } from './trade.js'
 import { gatherPercent } from './economy.js'
 import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, pickFarmer, starterHarvest, stationFor, takeHarvest, wildHarvest } from './harvest.js'
 import { normalizeTuning, counters as stockCounters } from './tuning.js'
+import { award } from './deeds.js'
 import { resolveColors } from './colors.js'
 import { createOrders } from './orders.js'
 import { monument, monumentError, objectiveTarget, updateObjectives } from './objectives.js'
@@ -513,7 +514,7 @@ export function createGame({seed=1,map='valley',difficulty='standard',players,fo
     starts:seats.map(({slot})=>{const [x,y]=starts[players.length][slot];return {x:x+.5,y:y+.5}}),
     players:players.map(({name,faction,bot},id)=>({
       id,team:seats[id].team,name,faction,bot:!!bot,color:colors[id],food:160,wood:210,gold:80,pop:6,cap:14,age:1,
-      cooldown:0,dead:false,kills:0,buildings:0,stone:0,bank:{wood:0,gold:0,food:0,stone:0},reserved:0,
+      deeds:0,cooldown:0,dead:false,kills:0,buildings:0,stone:0,bank:{wood:0,gold:0,food:0,stone:0},reserved:0,
       relics:0,relicTicks:[],paths:{},research:{}
     }))
   }
@@ -727,6 +728,7 @@ function cast(g,p,c,castTick=g.tick) {
   if(p.faction==='josh'){
     for(const e of g.entities){
       if(e.p!==p.id || !isUnit(e) || !living(e) || d2(c,e)>sq(spec.radius))continue
+      if(e.type==='rider')award(p,'coconut')
       if(spec.heal>0&&e.hp<e.maxHp)e.healedTick=g.tick
       e.hp=Math.min(e.maxHp,e.hp+spec.heal)
       if(spec.duration&&spec.haste)e.hasteUntil=castTick+spec.duration
@@ -737,10 +739,12 @@ function cast(g,p,c,castTick=g.tick) {
     if (e.p<0 || ally(g,e.p,p.id) || !living(e) || d2(c,e)>sq(spec.radius)) continue
     switch(p.faction) {
       case 'mooks':
+        if(isUnit(e))award(p,'burp')
         powerDamage(g,p,e,spec.damage)
         if (isUnit(e)) e.stun=Math.max(e.stun,spec.stun)
         break
       case 'burd':
+        if(isUnit(e))award(p,'hook')
         powerDamage(g,p,e,spec.damage)
         if (isUnit(e)) {
           // Stop the hook on a river bank or wall, never drop a unit in water.
@@ -754,7 +758,9 @@ function cast(g,p,c,castTick=g.tick) {
         break
       case 'mooch': powerDamage(g,p,e,spec.damage); break
       case 'salmon': powerDamage(g,p,e,spec.damage); break
-      case 'husky': e.stun=Math.max(e.stun,spec.stun); break
+      case 'husky':
+        if(isUnit(e)||['tower','castle','keep'].includes(e.type))award(p,'flash')
+        e.stun=Math.max(e.stun,spec.stun); break
     }
   }
   clean(g)
@@ -1141,6 +1147,22 @@ function fire(g,p,e,b,space){
   if(p.faction==='mooch' && isUnit(e)) {
     const stolen=Math.min(g.players[b.p].food,e.type==='rider'?6:3)
     p.food+=stolen; g.players[b.p].food-=stolen
+    if(stolen>0&&e.type==='rider')award(p,'heist')
+  }
+  // Only the named troop qualifies. A specialist sharing its base
+  // class (e.g. a ram instead of a siege engine) cannot earn this deed.
+  if(!e.variant&&p.deeds!==7){
+    if(artillery){
+      if(shot==='bagel')award(p,'bagel')
+      if(p.faction==='mooch')award(p,'cookie')
+      if(p.faction==='husky')award(p,'peanut')
+      if(p.faction==='josh')award(p,'titan')
+    }else if(charge)award(p,'charge')
+    else if(climb)award(p,'climb')
+    else if(e.type==='scout')award(p,'tony')
+    else if(e.type==='spear')award(p,'pride')
+    else if(e.type==='archer')award(p,'music')
+    else if(e.type==='rider'&&p.age>=2)award(p,'king')
   }
   if(artillery) {
     nearby(space,b,3,v=>{
@@ -1163,6 +1185,7 @@ function act(g,space,e) {
         e.autoBonus%=100
       }
       if(e.autoLeft===0 && spawnUnit(g,p,e,e.autoType)){
+        award(p,'graduate')
         e.autoLeft=schoolTime(e.autoType)
         e.autoBonus=0
       }
@@ -1245,6 +1268,10 @@ function produce(g,p,b) {
     b.upgraded=true
   }else if(TYPES[q.type].kind==='upgrade'){
     finishUpgrade(g,p,q,statsFor)
+    if(q.type==='age'){
+      award(p,'oil')
+      award(p,'glasses')
+    }
   } else{
     if(!spawnUnit(g,p,b,q.type))return
     p.reserved--

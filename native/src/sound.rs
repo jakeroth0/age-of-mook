@@ -1,11 +1,41 @@
 // Local playback runs on its own clock. No audio event touches the simulation.
+use crate::sim::{Game, Kind};
 #[cfg(any(windows, test))]
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU8, Ordering::Relaxed};
+#[cfg(any(windows, test))]
+mod clan;
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cue {
+    Burp,
+    Hook,
+    Blitz,
+    Chord,
+    Shutter,
+    Coconut,
+    Charge,
+    Pumpjack,
+    Cookie,
+    Glasses,
+    Note,
+    Tony,
+    Titan,
+}
+
+const POWERS: [Cue; 6] = [
+    Cue::Burp,
+    Cue::Hook,
+    Cue::Blitz,
+    Cue::Chord,
+    Cue::Shutter,
+    Cue::Coconut,
+];
 
 pub struct Sound {
     pub music: bool,
     pub voices: bool,
-    #[cfg(windows)]
+    #[cfg(any(windows, test))]
     shared: std::sync::Arc<Controls>,
     #[cfg(windows)]
     worker: Option<std::thread::JoinHandle<()>>,
@@ -13,7 +43,7 @@ pub struct Sound {
 
 impl Sound {
     pub fn new() -> Self {
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         let shared = std::sync::Arc::new(Controls::new());
         #[cfg(windows)]
         let worker = {
@@ -26,7 +56,7 @@ impl Sound {
         Self {
             music: true,
             voices: true,
-            #[cfg(windows)]
+            #[cfg(any(windows, test))]
             shared,
             #[cfg(windows)]
             worker,
@@ -34,12 +64,12 @@ impl Sound {
     }
     pub fn toggle_music(&mut self) {
         self.music = !self.music;
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         self.shared.music.store(self.music, Relaxed);
     }
     pub fn toggle_voice(&mut self) {
         self.voices = !self.voices;
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         {
             self.shared.voices.store(self.voices, Relaxed);
             self.shared.reply.store(0, Relaxed);
@@ -48,16 +78,69 @@ impl Sound {
     /// Worker through trader (0..8), then select / move / work or attack (0..3).
     pub fn voice(&mut self, unit: usize, action: usize) {
         if self.voices && unit < 8 && action < 3 {
-            #[cfg(windows)]
+            #[cfg(any(windows, test))]
             self.shared
                 .reply
                 .store((1 + unit * 3 + action) as u8, Relaxed);
         }
     }
     pub fn cue(&mut self, n: usize) {
-        if n < 3 {
-            #[cfg(windows)]
+        if n < 2 {
+            #[cfg(any(windows, test))]
             self.shared.cues.fetch_or(1 << n, Relaxed);
+        }
+    }
+    fn signal(&self, cue: Cue) {
+        self.signal_mask(1 << cue as u8);
+    }
+    fn signal_mask(&self, mask: u16) {
+        #[cfg(any(windows, test))]
+        self.shared.signals.fetch_or(mask, Relaxed);
+        #[cfg(not(any(windows, test)))]
+        let _ = mask;
+    }
+    pub fn power(&self, clan: usize) {
+        if let Some(&cue) = POWERS.get(clan) {
+            self.signal(cue);
+        }
+    }
+    pub fn age(&mut self, clan: usize, age: u8) {
+        match (clan, age) {
+            (1, 2) => self.signal(Cue::Pumpjack),
+            (3, 2) => self.signal(Cue::Glasses),
+            _ => self.cue(0),
+        }
+    }
+    pub fn salute(&self, clan: usize, unit: Kind) {
+        if clan == 5 && matches!(unit, Kind::Scout | Kind::Rider) {
+            self.signal(Cue::Tony);
+        }
+    }
+    // Shots live for many ticks. Only the firing tick gets a sound. Group
+    // volleys into one cue per kind and never reveal an enemy through fog.
+    pub fn weapons(&self, game: &Game, me: usize) {
+        let mut issued = 0u16;
+        for shot in game
+            .strikes
+            .iter()
+            .rev()
+            .take_while(|s| s.tick == game.tick)
+        {
+            if shot.player != me || shot.variant.is_some() {
+                continue;
+            }
+            let cue = match (me, shot.weapon) {
+                (1, Kind::Rider) if shot.charged => Cue::Charge,
+                (2, Kind::Siege) => Cue::Cookie,
+                (3, Kind::Archer) => Cue::Note,
+                (5, Kind::Scout | Kind::Rider) => Cue::Tony,
+                (5, Kind::Siege) => Cue::Titan,
+                _ => continue,
+            };
+            issued |= 1 << cue as u8;
+        }
+        if issued != 0 {
+            self.signal_mask(issued);
         }
     }
     pub fn battle(&mut self, combat: bool) {
@@ -91,6 +174,7 @@ struct Controls {
     pulse: AtomicBool,
     reply: AtomicU8,
     cues: AtomicU8,
+    signals: AtomicU16,
     #[cfg(windows)]
     stop: AtomicBool,
 }
@@ -105,6 +189,7 @@ impl Controls {
             pulse: AtomicBool::new(false),
             reply: AtomicU8::new(0),
             cues: AtomicU8::new(0),
+            signals: AtomicU16::new(0),
             #[cfg(windows)]
             stop: AtomicBool::new(false),
         }
@@ -113,7 +198,7 @@ impl Controls {
 
 #[cfg(any(windows, test))]
 mod mix {
-    use super::{Controls, Relaxed};
+    use super::{clan, Controls, Relaxed};
     use std::f32::consts::TAU;
     pub const RATE: usize = 22_050;
     const LOOP: usize = 32 * RATE;
@@ -130,7 +215,7 @@ mod mix {
     // Synthesize short sounds once. Each effect has its own slot and a
     // retrigger delay, so a crowd of fighters never stacks hundreds of hits.
     fn effect(id: usize) -> Vec<f32> {
-        let duration = [0.19, 0.34, 0.77][id];
+        let duration = [0.19, 0.34][id];
         let mut seed = 0x75df41u32;
         let mut prev = 0.;
         (0..(duration * RATE as f32) as usize)
@@ -143,17 +228,11 @@ mod mix {
                 prev = white;
                 let x = match id {
                     0 => (0.13 * note(880.) + 0.067 * note(1320.)) * (-23. * t).exp(),
-                    1 => {
+                    _ => {
                         0.16 * edge * (-46. * t).exp()
                             + 0.19 * note(155.) * (-32. * t).exp()
                             + (0.074 * note(1547.) + 0.043 * note(2331.) + 0.042 * note(3259.))
                                 * (-14. * t).exp()
-                    }
-                    _ => {
-                        0.12 * (TAU * (130. * t + 520. * t * t)).sin() * (-6. * t).exp()
-                            + (0.16 * note(293.66) + 0.105 * note(440.) + 0.063 * note(587.33))
-                                * (-4.8 * t).exp()
-                            + 0.076 * white * (-15. * t).exp()
                     }
                 };
                 x * (t * 700.).min(1.) * ((duration - t) * 80.).min(1.)
@@ -170,9 +249,10 @@ mod mix {
         reply_frame: usize,
         next: [usize; 24],
         voice_gain: f32,
-        sounds: [Vec<f32>; 3],
-        pos: [usize; 3],
-        cooldown: [usize; 3],
+        clan: clan::Player,
+        sounds: [Vec<f32>; 2],
+        pos: [usize; 2],
+        cooldown: [usize; 2],
     }
     impl Mixer {
         pub fn new() -> Self {
@@ -188,7 +268,8 @@ mod mix {
                 voice_gain: 0.,
                 pos: std::array::from_fn(|i| sounds[i].len()),
                 sounds,
-                cooldown: [0; 3],
+                cooldown: [0; 2],
+                clan: clan::Player::new(),
             }
         }
         pub fn render(&mut self, ctl: &Controls, out: &mut [i16]) {
@@ -199,10 +280,11 @@ mod mix {
             }
             let fighting = ctl.pulse.swap(false, Relaxed) || ctl.combat.load(Relaxed);
             let triggers = ctl.cues.swap(0, Relaxed);
-            for i in 0..3 {
+            self.clan.trigger(ctl.signals.swap(0, Relaxed));
+            for i in 0..self.sounds.len() {
                 if triggers & (1 << i) != 0 && self.cooldown[i] == 0 {
                     self.pos[i] = 0;
-                    self.cooldown[i] = [RATE / 5, RATE / 2, RATE][i];
+                    self.cooldown[i] = [RATE / 5, RATE / 2][i];
                 }
             }
             if fighting {
@@ -254,13 +336,14 @@ mod mix {
                             + self.weight.sqrt() * sample(BATTLE, self.clock));
                 }
                 self.clock = (self.clock + 1) % LOOP;
-                for i in 0..3 {
+                for i in 0..self.sounds.len() {
                     if let Some(&v) = self.sounds[i].get(self.pos[i]) {
                         x += v;
                         self.pos[i] += 1;
                     }
                     self.cooldown[i] = self.cooldown[i].saturating_sub(1);
                 }
+                x += self.clan.sample(self.current.is_some());
                 // Soft knee only on coincident peaks. Preserve headroom.
                 let excess = (x.abs() - 0.82).max(0.);
                 let signal = if excess > 0. {

@@ -7,6 +7,7 @@ import {editBalance} from './lab.js'
 import {TYPES,powerFor,applyTuning,statsFor,command,tick,cost,vision,schoolTime} from './sim.js'
 import {unitName,skin,unitTip,duties} from './lineups.js'
 import {roster} from './roster.js'
+import {showDeeds,deedTracker,deedCount} from './deed-ui.js'
 import {openTree} from './tree-ui.js'
 import {PATHS} from './paths.js'
 import {wallTiles,capacity} from './defenses.js'
@@ -108,6 +109,7 @@ const shortcuts=[
   ['home','Castle','TC','H','Go to your Town Center'],
   ['tree','BookOpenText','Tech Tree','B','Explore age choices and research'],
   ['atlas','Map','Map','M','Open the field map'],
+  ['deeds','ShieldCheck','Deeds','L','See your clan’s optional goals and earned stories'],
   ['box','Scan','Box','','Drag a selection box']
 ]
 function sprite(el,type,owner,model){
@@ -256,6 +258,7 @@ export function battle(g,pid,session,exit,retry){
   const board=$('.battle'),map=$('#mapview'),mini=$('#mini'),world=createWorld(map,mini),cam=world.camera
   const dragbox=$('#rect'),orders=$('#orders'),selection=$('#selected'),tip=$('#tip'),hint=$('#instruction'),hover=$('#hover'),bar=$('#power')
   const updateVictory=victoryTracker(g,p,$('#victory-clock'),interrupt,resume,!!session)
+  const updateDeeds=deedTracker(p,session)
   const updateActivity=battleActivity({
     g,pid,board,mini,listen,select,center,queueName,binding,
     signal:e=>{lastEvent=e;sfx('alert')},
@@ -538,6 +541,7 @@ export function battle(g,pid,session,exit,retry){
   $('#relic-total').onclick=()=>{interrupt();guide(resume,0,!!session&&!gameOver());dialog.querySelector('#can-guide')?.scrollIntoView({block:'center'})}
   $('#home').onclick=$('#flag').onclick=findKeep
   $('#atlas').onclick=fieldMap
+  $('#deeds').onclick=fieldDeeds
   $('#tree').onclick=()=>showTree(null)
   $('#army').onclick=findArmy;$('#idle').onclick=findIdle;$('#scout').onclick=findScout
   $('#box').onclick=()=>setMode(box?'':'box')
@@ -608,6 +612,7 @@ export function battle(g,pid,session,exit,retry){
     mode:()=>mode,editBindings:()=>showBindings(resume),cancelTrain,setGrid,grid:()=>grid,
     follow:()=>{if(!ownUnits().length){notice('Select a unit to follow.');return}following=!following;notice(following?'Following selection':'Camera unlocked',1400)},
     latest:()=>lastEvent,
+    deeds:fieldDeeds,
     production:()=>{if(mode||grid)setMode();updateActivity.toggle()},
     raid:()=>{
       const latest=updateActivity.latest()
@@ -986,6 +991,7 @@ export function battle(g,pid,session,exit,retry){
     bar.style.setProperty('--rest',100*p.cooldown/power.cd+'%')
     write(bar.querySelector('small'),cooling?Math.ceil(p.cooldown/10)+'s':'Ready')
     updateActivity(mode)
+    updateDeeds(g.tick,!gameOver()&&!mode)
     sounds(fog)
     const finished=[]
     for(const id of studies)if(!completed.has(id)){
@@ -998,6 +1004,7 @@ export function battle(g,pid,session,exit,retry){
       const chosen=PATHS[p.faction]?.[p.age]?.[p.paths?.[p.age]]
       notice(ageName(p.age)+' · '+(chosen?chosen.name+' · '+chosen.desc:p.age===4?tips.age4:p.age===3?tips.age3:ageDetail),4400)
       if(p.faction==='salmon'&&p.age===2)clanSound('glasses')
+      else if(p.faction==='burd'&&p.age===2)clanSound('pumpjack')
       else sfx('ready')
     }
     if(queueLast&&p.reserved<queueLast&&!gameOver()){lastEvent=mine().filter(unit).at(-1)||home;sfx('ready')}
@@ -1013,6 +1020,11 @@ export function battle(g,pid,session,exit,retry){
     if(gameOver())return
     setMode();interrupt()
     openTree({g,pid,building:site,online:!!session,send:cmd=>issue(cmd,null,'train'),close:resume})
+  }
+  function fieldDeeds(){
+    interrupt()
+    showDeeds(p,resume,'Battlefield',!!session&&g.winner===null)
+    $('.deed-book').classList.add('in-field')
   }
   function fieldMap(){interrupt();fieldGuide(g,pid,cam,center,resume,!!session&&!gameOver())}
   function help(){interrupt();guide(resume,0,!!session&&!gameOver())}
@@ -1034,7 +1046,7 @@ export function battle(g,pid,session,exit,retry){
     if(gameOver()){results();return}
     interrupt()
     showModal('<h2>'+(session?'Battle menu':'Game paused')+'</h2><div class="summary">'+maps[g.map]+' · '+(session?'Online · Battle continues':levels[g.difficulty]+' bots')+' · '+formatTime(g.tick)+'</div>'+
-    '<div class="pause-options">'+button('continue','Resume','Play','gold')+button('how','How to play','BookOpen')+button('menu-tree','Tech Tree','BookOpenText')+button('roster-guide','Clan roster','Shield')+button('binds','Hotkeys','Settings')+button('macros','Macros','List')+
+    '<div class="pause-options">'+button('continue','Resume','Play','gold')+button('how','How to play','BookOpen')+button('menu-tree','Tech Tree','BookOpenText')+button('roster-guide','Clan roster','Shield')+button('review-deeds','Clan deeds','ShieldCheck')+button('binds','Hotkeys','Settings')+button('macros','Macros','List')+
     (!session?button('speed','Speed ×'+scale,'Timer')+button('balance',g.tuning?'Dev Mode · On':'Dev Mode','SlidersHorizontal'):'')+button('concede',session?'Surrender':'End skirmish','Flag')+'</div>'+audioSettings()+'<div class="row">'+soundControl('menu-sound')+fullControl('menu-full')+'</div>',resume)
     bindAudioSettings()
     $('#continue').onclick=resume
@@ -1043,7 +1055,8 @@ export function battle(g,pid,session,exit,retry){
     $('#macros').onclick=()=>editMacros(menu)
     $('#how').onclick=()=>guide(menu,0,!!session)
     $('#menu-tree').onclick=()=>showTree(null)
-    $('#roster-guide').onclick=()=>roster(p.faction,menu,!!session,p.color)
+    $('#roster-guide').onclick=()=>roster(p.faction,menu,!!session,p.color,p)
+    $('#review-deeds').onclick=()=>showDeeds(p,menu,'Menu',!!session)
     if($('#speed'))$('#speed').onclick=ev=>{scale=scale===1?1.5:scale===1.5?2:1;ev.currentTarget.innerHTML=I('Timer')+'Speed ×'+scale}
     $('#concede').onclick=()=>{
       showModal('<h2>'+(session?'Surrender your Town Center?':'End this skirmish?')+'</h2><p class="summary">'+(session?'Your army will fall and the remaining clans will keep playing.':'Your current battle will end.')+'</p><div class="row">'+button('back','Cancel','X')+button('confirm','Leave battle','LogOut','gold')+'</div>',menu)
@@ -1066,7 +1079,9 @@ export function battle(g,pid,session,exit,retry){
     const watch=!end||session
     showModal('<div class="finish">'+I(winner?'Trophy':'Flag')+'<h2>'+title+'</h2><p>'+subtitle+'</p><div class="summary">'+maps[g.map]+' · '+formatTime(g.tick)+'</div></div>'+
       '<div class="scores"><strong>Clan</strong><strong>Units slain</strong><strong>Buildings razed</strong>'+lineup.map(u=>'<div class="score-clan" style="--player:'+u.color+'">'+(teams?'T'+u.team+' · ':'')+esc(u.name)+(won(u)?' ★':'')+'</div><div>'+u.kills+'</div><div>'+u.buildings+'</div>').join('')+'</div>'+
+      '<div class="result-deeds">'+button('final-deeds','Clan deeds · '+deedCount(p)+'/3','ShieldCheck')+'</div>'+
       '<div class="row">'+button('exit','Main menu','LogOut')+(!session?button('again','Play again','RotateCcw',watch?'outline':'gold'):'')+(watch?button('spectate',end?'View map':'Spectate','Eye','gold'):'')+'</div>',resume,true)
+    $('#final-deeds').onclick=()=>showDeeds(p,results,'Results',!!session&&!end)
     $('#exit').onclick=leave
     if($('#again'))$('#again').onclick=retry
     if($('#spectate'))$('#spectate').onclick=()=>{resume()}

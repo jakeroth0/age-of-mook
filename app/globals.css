@@ -863,3 +863,74 @@ dialog:has(.tt-tree){width:min(96vw,940px);max-height:94dvh;padding:26px 30px 24
   #instruction.important~.raid-tray{bottom:64px}
   #roster:not(.fold):has(#names>:nth-child(4))~.raid-tray{right:min(220px,30vw)}
 }
+
+/* Clan deeds share the field guide's parchment trim and the owner's dye. */
+.book-title{padding-right:32px;flex-wrap:wrap}
+#roster-deeds{margin-left:auto;font-size:.9rem;padding:8px 14px;min-height:40px;white-space:nowrap}
+.result-deeds{text-align:center;margin:-8px 0 15px}
+.result-deeds .action{min-height:38px;font-size:.94rem}
+dialog:has(.deed-book){width:min(94vw,770px);max-height:94dvh;padding:26px 30px 22px;background:radial-gradient(ellipse at top left,#233f51,transparent 65%),#0b1723}
+.deed-book header{display:flex;align-items:center;gap:24px;padding-right:22px}
+.deed-book .portrait{position:relative;flex:none;width:120px;height:149px;box-shadow:0 0 0 2px #101b28,0 0 0 3px var(--brass),0 5px 14px #03091266}
+.deed-book .portrait:after{content:"";position:absolute;inset:0;border-bottom:4px solid var(--dye);box-shadow:inset 0 -22px 18px -18px #04101a}
+.deed-book header small,.deed-progress,.deed-book li small{color:var(--gold);font-size:.74rem;letter-spacing:.105em;font-weight:700;text-transform:uppercase}
+.deed-book header svg{width:17px;vertical-align:middle;margin-right:8px}
+.deed-book #deed-title{outline:0;text-align:left;font-size:clamp(1.35rem,3vw,1.85rem);margin:6px 0 9px;text-wrap:balance}
+.deed-book p{margin:0;font-size:.96rem;line-height:1.42}
+.deed-progress{display:flex;align-items:center;gap:14px;margin:20px 0 9px}
+.deed-progress i{flex:1;height:1px;background:var(--line)}
+.deed-progress output{font-size:1rem;letter-spacing:.04em}
+.deed-book ol{padding:0;margin:0;list-style:none}
+.deed-book li{display:grid;align-items:center;grid-template-columns:36px 1fr auto;gap:17px;background:#0c1a28aa;border-block:1px solid #8c9daf42;padding:14px 12px}
+.deed-book li+li{border-top:0}
+.deed-book h3{color:var(--ivory);font-size:1.06rem;line-height:1.24;margin-bottom:4px}
+.deed-book li>span{background:#0b1927;border:1px solid #857457;display:flex;align-items:center;justify-content:center;border-radius:50%;aspect-ratio:1;font:600 .92rem var(--title);color:var(--gold)}
+.deed-book li small{font-size:.65rem;color:var(--muted)}
+.deed-book .earned{background:linear-gradient(100deg,#61502e55,#2e302d44)}
+.deed-book .earned>span{background:linear-gradient(#ffe5b0,#cf9d53);border-color:#f6e1aa;color:#1b2228}
+.deed-book .earned>span svg{stroke-width:3}
+.deed-book .earned small{color:var(--gold)}
+.deed-book blockquote{margin:6px 0 0;color:#ffdb95;font:italic 1rem/1.35 Georgia,serif}
+.deed-book footer{display:flex;align-items:center;gap:18px;margin-top:18px}
+.deed-book footer p{font-size:.85rem;color:var(--muted)}
+.deed-book footer button{padding:8px 14px;min-height:39px;font-size:.95rem}
+#deeds{position:relative}
+#deeds.deed-earned{background:#584126;box-shadow:inset 3px 0 var(--gold);color:var(--gold)}
+.deed-toast{position:absolute;left:calc(100% + 8px);bottom:40px;pointer-events:none;z-index:2;width:250px}
+.deed-toast>div{padding:11px 14px;background:#0b1826f4;border:1px solid var(--brass);box-shadow:0 6px 20px #0004;animation:deed-reveal 4.8s ease both}
+.deed-toast b{display:flex;align-items:center;gap:9px;color:var(--gold);font-size:.95rem;line-height:1.16}
+.deed-toast svg{flex:none}
+.deed-toast q{display:block;margin-top:6px;color:var(--ivory);font:italic .98rem/1.35 Georgia,serif}
+@keyframes deed-reveal{0%,100%{opacity:0}7%,89%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.deed-toast>div{animation-timing-function:step-end}}
+@media(max-width:920px),(max-height:560px) and (orientation:landscape){
+  #deeds:not([data-count="0"]):after{content:attr(data-count);position:absolute;right:0;bottom:0;color:var(--gold);background:#0b1825;border:1px solid #8b744a;border-radius:4px;font-size:11px;min-width:15px;line-height:14px}
+  .deed-toast{visibility:hidden}
+}
+@media(max-height:680px) and (min-height:561px){.shortcuts button{padding-block:5px}}
+@media(max-width:740px) and (max-height:695px){.shortcuts button{padding-block:3px}}
+@media(max-width:740px) and (max-height:590px){.zoom{display:none}}
+@media(max-width:740px) and (max-height:525px) and (orientation:portrait){.shortcuts{display:grid;grid-template-columns:repeat(2,1fr)}}
+@media(max-width:650px){
+  dialog:has(.deed-book){padding:20px 15px 16px}
+  .deed-book header{display:grid;grid-template-columns:65px 1fr;gap:12px 17px;padding-right:0}
+  .deed-book header>div{display:contents}
+  .deed-book .portrait{width:65px;height:81px;grid-row:1/3}
+  .deed-book header small{align-self:end;font-size:.65rem;margin-right:26px}
+  .deed-book header svg{display:none}
+  .deed-book #deed-title{margin:0;align-self:start;font-size:1.26rem}
+  .deed-book header p{grid-column:1/-1}
+  .deed-book p{font-size:.88rem}
+  .deed-progress{margin:13px 0 7px}
+  .deed-book li{padding:12px 5px;gap:11px;grid-template-columns:28px 1fr}
+  .deed-book li small{position:absolute;clip-path:inset(50%)}
+  .deed-book h3{font-size:.98rem}
+  .deed-book blockquote{font-size:.93rem}
+  .deed-book footer{gap:12px}
+  .deed-book footer p{font-size:.76rem}
+  .deed-book footer{margin-top:12px}
+  .deed-book li{padding-block:9px}
+  .deed-book footer button{font-size:.86rem;padding:6px 10px}
+  #roster-deeds{font-size:.82rem;padding:7px 10px}
+}
+@media(max-width:495px){#roster-deeds{margin-left:0;width:100%}.book-title:has(#roster-deeds){padding-right:0}}

@@ -1,3 +1,4 @@
+import {showDeeds} from './deed-ui.js'
 import {musterReady} from './muster.js'
 import {PATHS,RESEARCH} from './paths.js'
 import {$,dialog,clans,showModal,hideModal,clanSound,sfx,I,badge} from './common.js'
@@ -26,15 +27,17 @@ export function cameo(el,type,faction,age=1,color=defaultColor(faction)){
   drawSprite(ctx,e,color,0,false,5);ctx.restore()
 }
 const detail=(n,v)=>'<div><small>'+n+'</small><b>'+v+'</b></div>'
-export function roster(f,close=hideModal,running=false,color=defaultColor(f)){
+export function roster(f,close=hideModal,running=false,color=defaultColor(f),player=null,preview=null){
   const c=clans[f],power=POWERS[f]
-  let unit=c.featured,age=1
+  let unit=preview?.unit||c.featured,age=preview?.age||1
   const button=(t)=>'<button data-unit="'+t+'"><canvas width="180" height="138"></canvas><span></span><small>'+TYPES[t].name+'</small></button>'
-  showModal('<div class="book"><div class="book-title">'+badge(f)+'<div><small>Clan roster</small><h2>'+c.name+'</h2></div></div>'+
+  showModal('<div class="book"><div class="book-title">'+badge(f)+'<div><small>Clan roster</small><h2>'+c.name+'</h2></div><button id="roster-deeds" class="action outline">'+I('ShieldCheck')+'Clan deeds</button></div>'+
     (running?'<p class="alert">The online battle continues.</p>':'')+'<p class="story">'+c.bio+' <strong>'+c.economy+'</strong></p><div class="eras"><small>Unit preview</small><div class="tabs"><button data-era="1">Age I</button><button data-era="2">Age II</button><button data-era="3">Age III</button><button data-era="4">Age IV</button></div></div>'+
     '<div class="squad">'+units.map(button).join('')+'</div><div class="squad specialists">'+specialists.map(button).join('')+'</div><div class="troop"><div class="sample"><canvas width="564" height="292" aria-label="Unit preview"></canvas></div><div id="kit" aria-live="polite"></div></div>'+
     '<div class="age-rule"></div>'+
     '<div class="preview-power"><div><h3>'+I(c.icon)+' '+power.name+'</h3><p>'+power.desc+'</p></div><button id="try-power" class="action outline">'+I('Play')+'Try power</button></div></div>',close)
+  $('#roster-deeds').onclick=()=>showDeeds(player||{faction:f,color},
+    ()=>roster(f,close,running,color,player,{unit,age}),'Roster',running)
   const cv=$('.sample canvas'),ctx=cv.getContext('2d')
   function sample(powerCast=false){
     const e={p:0,type:unit,id:1,faction:f,age,hit:6,progress:1,queue:[]}

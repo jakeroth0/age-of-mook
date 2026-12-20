@@ -1,4 +1,4 @@
-AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.2
+AGE OF MOOK   /   SIX CLANS, FOUR AGES   /   0.4.3
 
 START HERE
 
@@ -18,6 +18,13 @@ SKIRMISH   /   PLAY OFFLINE
 Pick a clan, map and match type, then click Start battle. All skirmish
 assets are included, so you can play against bots without a connection
 or any extra software. Try a clan power under View roster.
+
+CLAN DEEDS
+
+Choose View roster and Clan deeds before battle, or press L in a match.
+Try three optional goals inspired by your friend. Each completed goal
+reveals a joke. You can check the results after battle. Progress resets
+on a fresh match. Multiplayer keeps running while you read.
 
 ARMY COLORS
 
