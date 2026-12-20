@@ -225,13 +225,13 @@
   .field-ui #orders .cmd:active{border-color:var(--aqua)}
   .field-ui #site-switch{display:none}
   .field-ui .topstrip .clock{display:flex;font-variant-numeric:tabular-nums}
-  .field-ui .bottombar #orders:has(>.cmd:nth-child(7)){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
-  .field-ui .bottombar #orders:has(>.cmd:nth-child(7)) .cmd{max-width:none;min-height:0;width:100%;gap:0}
-  .field-ui .bottombar #orders:has(>.cmd:nth-child(7)) .cmd>:is(svg,canvas,kbd){display:none}
-  .field-ui .bottombar #orders:has(>.cmd:nth-child(9)){grid-template-columns:repeat(5,minmax(0,1fr))}
-  .field-ui .bottombar #orders:has(>.cmd:nth-child(11)){grid-template-columns:repeat(6,minmax(0,1fr))}
-  .field-ui .bottombar #orders:has(>.cmd:nth-child(7)) .cmd span{font-size:clamp(10px,2.6vw,12px);line-height:1}
-  .field-ui .bottombar #orders:has(>.cmd:nth-child(7)) .cmd small{display:none}
+  .field-ui:where(:not(.touch-ui)) .bottombar #orders:has(>.cmd:nth-child(7)){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
+  .field-ui:where(:not(.touch-ui)) .bottombar #orders:has(>.cmd:nth-child(7)) .cmd{max-width:none;min-height:0;width:100%;gap:0}
+  .field-ui:where(:not(.touch-ui)) .bottombar #orders:has(>.cmd:nth-child(7)) .cmd>:is(svg,canvas,kbd){display:none}
+  .field-ui:where(:not(.touch-ui)) .bottombar #orders:has(>.cmd:nth-child(9)){grid-template-columns:repeat(5,minmax(0,1fr))}
+  .field-ui:where(:not(.touch-ui)) .bottombar #orders:has(>.cmd:nth-child(11)){grid-template-columns:repeat(6,minmax(0,1fr))}
+  .field-ui:where(:not(.touch-ui)) .bottombar #orders:has(>.cmd:nth-child(7)) .cmd span{font-size:clamp(10px,2.6vw,12px);line-height:1}
+  .field-ui:where(:not(.touch-ui)) .bottombar #orders:has(>.cmd:nth-child(7)) .cmd small{display:none}
 }
 @media(max-height:735px) and (min-width:741px){
   #dialog:has(.pause-options){padding:16px 22px}

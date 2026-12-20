@@ -18,6 +18,7 @@ import {coachButton,bindCoach} from './coach-ui.js'
 import {startFullscreen} from './fullscreen-keys.js'
 import {openSettings} from './settings.js'
 import {frontMenu} from './front-menu.js'
+import {touchLayout} from './touch-hud.js'
 
 const formats={ffa:'Free-for-all','2v2':'2v2','3v3':'3v3','2v2v2':'2v2v2','4v2':'4v2 co-op'}
 const computers=Array.from({length:5},()=>({faction:'',difficulty:'easy'}))
@@ -47,17 +48,27 @@ const desktopAction=desktop&&(
 )
 // The installed and LAN clients have separate entry points. Keep invitations
 // and reconnected seats on the direct path to their original room.
-const hasMenu=globalThis.mookBrowser&&matchMedia('(pointer: fine), (min-width: 961px)').matches
+const hasMenu=globalThis.mookBrowser
+const touchMenu=touchLayout()
+if(touchMenu){
+  const sheet=document.createElement('link')
+  sheet.rel='stylesheet'
+  sheet.href='/game/mobile-menu.css'
+  document.head.append(sheet)
+}
 let practice=false
 function showFront(page='home',focus){
   if(busy)return
+  if(touchMenu)window.scrollTo(0,0)
   history.replaceState(null,'',location.pathname)
   frontMenu({page,focus,current,color:manualColor,setup:choice=>{
     online=choice==='host'||choice==='join'
     practice=choice==='practice'
     if(online)mode=choice
     makeMain()
-    $(choice==='join'?'#code':practice?'#sandbox':'.clan[aria-pressed=true]').focus({preventScroll:true})
+    // Tapping Join should leave the clan picker visible until the player
+    // actually wants to type. Focusing a text input summons the OS keyboard.
+    if(!touchMenu)$(choice==='join'?'#code':practice?'#sandbox':'.clan[aria-pressed=true]').focus({preventScroll:true})
   }})
 }
 if(hasMenu)document.addEventListener('keydown',e=>{
@@ -78,6 +89,7 @@ function header(lobby=false){
   (desktopAction&&!lobby?desktopAction.button:'')+'</div></header>'
 }
 function makeMain(home=false){
+  if(touchMenu)window.scrollTo(0,0)
   lobbyChat?.dispose()
   lobbyChat=null
   hideModal()
@@ -92,8 +104,10 @@ function makeMain(home=false){
       '<span class="portrait"></span><i class="clan-dye"></i><span class="chosen">'+I('Check')+'</span>'+
       '<span class="clan-title">'+c.name.replace(/^Mook /,'')+'</span></button>'
   }).join('')
+  const heading=touchMenu?iconButton('prev-clan','ChevronLeft','Previous clan')+'Choose your clan'+iconButton('next-clan','ChevronRight','Next clan'):
+    '<i></i>Choose your clan<i></i>'
   app.innerHTML='<div class="hall">'+header()+'<section class="setup">'+
-    '<div class="clan-council"><h1 id="clan-heading"><i></i>Choose your clan<i></i></h1>'+
+    '<div class="clan-council"><h1 id="clan-heading">'+heading+'</h1>'+
     '<div class="deck" role="group" aria-labelledby="clan-heading">'+banners+'</div>'+
     '<div id="skills"></div><div id="army-picker"></div></div>'+
     '<aside id="setup-controls" aria-label="Match settings"></aside></section></div>'
@@ -116,6 +130,11 @@ function makeMain(home=false){
   $('#solo').onclick=()=>changeTab(false)
   $('#multi').onclick=()=>changeTab(true)
   const choices=Array.from(app.querySelectorAll('[data-clan]'))
+  if(touchMenu){
+    const step=n=>choices[(factions.indexOf(current)+n+choices.length)%choices.length].click()
+    $('#prev-clan').onclick=()=>step(-1)
+    $('#next-clan').onclick=()=>step(1)
+  }
   $('.deck').onkeydown=e=>{
     if(busy||e.altKey||e.ctrlKey||e.metaKey)return
     const idx=choices.indexOf(e.target),n=choices.length
@@ -187,8 +206,11 @@ function skills(){
   const coin=currency(current)
   const resources='<div class="clan-resources"><b title="Food">'+foodIcon(current)+esc(food(current).name)+'</b><b title="'+esc(coin.name)+'" aria-label="'+esc(coin.name)+'">'+currencyIcon(current)+esc(coin.ticker)+'</b></div>'
   const profile='<div class="clan-profile"><div><h2>'+c.name+'</h2><p><strong>'+c.role+'</strong> '+character[current]+'</p></div>'+squad+'</div>'
-  $('#skills').innerHTML=profile+block(c.sigil,c.trait,current==='davis'?'Build 25% faster. Pair landmarks to rank up. Iron Archers gain range.':p.passive,'Passive')+
+  const abilities=block(c.sigil,c.trait,current==='davis'?'Build 25% faster. Pair landmarks to rank up. Iron Archers gain range.':p.passive,'Passive')+
     block(c.icon,p.name,p.desc,p.cd/10+'s cooldown')
+  const expanded=touchMenu&&$('#skills details')?.open
+  $('#skills').innerHTML=profile+(touchMenu?
+    '<details class="clan-abilities"'+(expanded?' open':'')+'><summary>Clan abilities '+I('ChevronDown')+'</summary>'+abilities+'</details>':abilities)
   const color=manualColor||defaultColor(current)
   cameo($('#view-units canvas'),c.featured,current,1,color)
   $('#view-units').onclick=()=>roster(current,hideModal,false,color)
@@ -221,12 +243,21 @@ function settings(){
   const onlineTabs='<div class="online-choice"><div class="tabs"><button id="host" aria-pressed="'+(mode==='host')+'">Host a game</button><button id="join" aria-pressed="'+(mode==='join')+'">Join a game</button></div>'+
     (resume?'<button id="resume">'+I('RotateCcw')+'Rejoin '+esc(resume)+'</button>':'')+'</div>'
   const joinFields='<label class="field">'+I('UsersRound')+'<span>Room code</span><input id="code" autocomplete="off" autocapitalize="characters" maxlength="6" value="'+esc(invite)+'" placeholder="6 characters"/></label>'+
-    '<p class="match-note">Enter the six-character code from your host. You can change your clan and color in the room.</p>'
+    '<p class="match-note">'+(touchMenu?'You can change clan and color in the room.':'Enter the six-character code from your host. You can change your clan and color in the room.')+'</p>'
   const joining=online&&mode==='join'
+  // Invitations go straight to name and code. On a phone, keep hosting
+  // defaults one tap away and retain the disclosure when a choice redraws it.
+  const touchHost=touchMenu&&online&&!joining
+  const fields=touchHost
+    ? '<div class="match-fields">'+nick+'</div>'+
+      '<details class="room-rules"'+($('.room-rules')?.open?' open':'')+'>'+
+        '<summary><span>Map &amp; rules<small>'+maps[map]+' · '+formats[format]+'</small></span>'+I('ChevronDown')+'</summary>'+
+        '<div class="match-fields">'+options+'</div>'+hint+
+      '</details>'
+    : '<div class="match-fields">'+(online?nick:'')+(joining?joinFields:options)+'</div>'+
+      (online?'':soloOptions)+(joining?'':hint)
   const launch=!online?(practice?action('sandbox','Start sandbox','Hammer'):action('start','Start battle','Swords')):joining?action('enter','Join room','UsersRound'):action('create','Create room','Plus')
-  controls.innerHTML=(online?onlineTabs:'<h2>'+(practice?'Sandbox':'Skirmish')+'</h2>')+
-    '<div class="match-fields">'+(online?nick:'')+(joining?joinFields:options)+'</div>'+
-    (online?'':soloOptions)+(joining?'':hint)+
+  controls.innerHTML=(online?onlineTabs:'<h2>'+(practice?'Sandbox':'Skirmish')+'</h2>')+fields+
     (online&&globalThis.mookBrowser?'<label class="net-share"><input id="share-network" type="checkbox" '+(shareNetwork()?'checked':'')+'><span>Share network stats with players and the game owner<small>Reports use seat numbers. No names or chat.</small></span></label>':'')+
     '<div class="match-launch">'+(online?'':'<div id="sandbox-launch"></div>')+launch+'</div>'
   if($('#map')){
@@ -266,7 +297,7 @@ function settings(){
   $('#nickname').oninput=e=>{name=e.target.value;save('name',name)}
   $('#nickname').onkeydown=e=>{if(e.key==='Enter')$('#create')?$('#create').click():invite.length===6?$('#enter').click():$('#code').focus()}
   $('#host').onclick=()=>{mode='host';sfx();settings();$('#host').focus({preventScroll:true})}
-  $('#join').onclick=()=>{mode='join';sfx();settings();$('#code').focus()}
+  $('#join').onclick=()=>{mode='join';sfx();settings();if(!touchMenu)$('#code').focus()}
   if($('#resume'))$('#resume').onclick=()=>enter(resume)
   if($('#create'))$('#create').onclick=()=>enter()
   else{
@@ -356,6 +387,9 @@ async function changeArmy(action,selector){
   }
 }
 function showRoom(data){
+  // Enter the lobby at its invite controls, without moving the viewport
+  // when a new guest joins or someone changes seats.
+  if(touchMenu&&!room)window.scrollTo(0,0)
   busy=false;room=data
   const colors=resolveColors(room.players)
   const me=room.players[room.pid]
@@ -405,6 +439,18 @@ function showRoom(data){
   $('#leave').onclick=leaveLobby
   $('#copy').onclick=()=>copyInvite(false)
   $('#copy-message').onclick=()=>copyInvite(true)
+  if(touchMenu&&typeof navigator.share==='function'){
+    const actions=$('.invite-actions')
+    actions.insertAdjacentHTML('afterbegin',action('share-invite','Share invite','UsersRound'))
+    $('#copy').className='action outline'
+    $('#share-invite').onclick=async()=>{
+      try{
+        await navigator.share({title:'Age of Mook',text:'Join my Age of Mook game!',url:inviteText(data.code,false)})
+      }catch(error){
+        if(error.name!=='AbortError')notice('Sharing is unavailable. Tap Copy invite link instead.')
+      }
+    }
+  }
   async function copyInvite(message){
     const text=inviteText(room.code,message)
     const label=appOnline?'Room code':'Invite link'
@@ -422,7 +468,7 @@ function showRoom(data){
       inviteInput.select()
       let copied=false
       try { copied=document.execCommand('copy') } catch {}
-      notice(copied?copiedText:'Press Ctrl+C to copy the selected invitation.')
+      notice(copied?copiedText:touchMenu?'Press and hold to copy the invitation.':'Press Ctrl+C to copy the selected invitation.')
     }
   }
   if(room.host){

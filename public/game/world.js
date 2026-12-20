@@ -63,8 +63,8 @@ function field(values,stride,x,y) {
   return (values[i]*(1-tx)+values[i+1]*tx)*(1-ty)
        + (values[i+stride]*(1-tx)+values[i+stride+1]*tx)*ty
 }
-function paintGround(g,random) {
-  const scale=25, w=N*scale
+function paintGround(g,random,scale=25) {
+  const w=N*scale
   const texture=buffer(w)
   const c=texture.getContext('2d',{willReadFrequently:true})
   const campus=isCampus(g.map)
@@ -212,13 +212,15 @@ function pebbles(c,x,y,random) {
     polygon(c,[a-w,b, a-.4*w,b-w, a+.6*w,b-.93*w, a,b-.39*w],'#e3cea4')
   }
 }
-function buildTerrain(g) {
+function buildTerrain(g,handheld) {
   const random=rng(g.seed)
-  const floor=buffer(N*56,N*29)
+  // Keep the baked terrain under 4096 px wide on smaller devices. The
+  // projection, world coordinates, simulation and source sprites stay intact.
+  const floor=handheld?buffer(N*40,N*21):buffer(N*56,N*29)
   const c=floor.getContext('2d')
-  const texture=paintGround(g,random)
+  const texture=paintGround(g,random,handheld?17:25)
   c.translate(floor.width/2,0)
-  c.scale(28/X,14.5/Y)
+  c.scale(floor.width/(2*N*X),floor.height/(2*N*Y))
   c.save();c.transform(X,Y,-X,Y,0,0)
   c.drawImage(texture,0,0,N,N)
   c.restore()
@@ -1078,7 +1080,7 @@ function unitArt(g,e,p,mask,view){
   return flip===e.flip?e:{...e,flip}
 }
 
-export function createWorld(canvas,mini) {
+export function createWorld(canvas,mini,handheld=false) {
   const c=canvas.getContext('2d',{alpha:false})
   const camera={x:40,y:40,zoom:1,angle:0}
   const map=smallMap(mini,camera), fog=fogTexture()
@@ -1155,7 +1157,7 @@ export function createWorld(canvas,mini) {
   }
   function draw(g,pid,ui) {
     if(current!==g) {
-      current=g;terrain=buildTerrain(g)
+      current=g;terrain=buildTerrain(g,handheld)
     }
     const now=performance.now(),time=now/1000
     const dpr=Math.min(2,window.devicePixelRatio||1)

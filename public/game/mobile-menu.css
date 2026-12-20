@@ -1,0 +1,294 @@
+/* Touch browser only. Loaded by main.js after the normal hall styles. */
+.hall {
+  --safe-l:max(12px,env(safe-area-inset-left));
+  --safe-r:max(12px,env(safe-area-inset-right));
+  --safe-b:max(8px,env(safe-area-inset-bottom));
+  --space:10px;
+  min-height:100dvh;
+  padding:env(safe-area-inset-top) var(--safe-r) var(--safe-b) var(--safe-l);
+}
+.hall.front-hall {padding-top:calc(76px + env(safe-area-inset-top))}
+.front-hall .front-tools {top:calc(10px + env(safe-area-inset-top));right:var(--safe-r);gap:4px;padding:4px 8px}
+.front-hall .front-tools .icon-button,.hall #clan-heading button,.hall .nav .settings button {
+  width:44px;
+  height:44px;
+  padding:0;
+}
+.front-hall .front-panel {padding-block:20px}
+.front-hall .front-nav button {min-height:max(48px,var(--item-height))}
+.front-hall .front-nav [data-front=back] kbd {display:none}
+.front-hall [data-front=back] span {display:block}
+.front-hall .front-nav [data-front=back] span:before {content:'‹ '}
+.hall .nav {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  height:auto;
+  gap:0;
+  padding:2px var(--safe-r) 0 var(--safe-l);
+  margin-inline:calc(-1 * var(--safe-l)) calc(-1 * var(--safe-r));
+}
+.hall .nav nav {height:44px}
+.hall .nav .settings {gap:0}
+.hall .nav .settings em,.hall .nav .settings button span,.hall .waiting-title {display:none}
+.hall .nav .settings button svg,.hall .nav #dev-mode svg {width:19px;display:block}
+.hall .nav nav button {height:44px;gap:6px;padding:0 8px}
+.hall .match-fields label.field:has(select) {height:54px;display:flex;align-items:start;padding:5px 9px}
+.hall .match-fields label.field select {position:absolute;inset:0;height:100%;padding:17px 22px 0 9px}
+.hall .match-fields label.field svg:last-child {top:15px}
+.hall #front-home {min-height:44px;padding:0 6px}
+.hall .setup,.hall .lobby {width:min(100%,960px);padding:8px 0;gap:12px;min-height:0}
+.hall .clan-council {justify-content:start;padding:0}
+.hall #clan-heading {
+  display:flex;
+  gap:4px;
+  justify-content:space-between;
+  font-size:clamp(17px,5.3vw,24px);
+  margin:0;
+}
+.hall #clan-heading button {color:var(--gold);background:#09192694}
+.hall .deck {
+  position:relative;
+  display:flex;
+  overflow-x:auto;
+  gap:8px;
+  margin:0;
+  width:100%;
+  padding:10px 4px 15px;
+  scroll-snap-type:x proximity;
+  overscroll-behavior-x:contain;
+  scrollbar-width:none;
+}
+.hall .deck::-webkit-scrollbar {display:none}
+.hall .deck .clan {
+  width:clamp(80px,23.8vw,126px);
+  flex:1 0 auto;
+  min-height:0;
+  max-height:none;
+  aspect-ratio:.68;
+  scroll-snap-align:center;
+}
+.hall .deck .clan-title {font-size:14px}
+.hall .deck .clan[aria-pressed=true] {transform:translateY(-3px)}
+.hall #skills {display:block;margin:0;padding:2px 4px}
+.hall .clan-profile {padding:0 0 7px}
+.hall .clan-profile strong {display:block;font-size:11px}
+.hall .clan-profile p {margin-top:3px;font-size:13px}
+.hall .clan-profile h2 {font-size:clamp(19px,5vw,24px)}
+.hall #view-units {min-height:48px;min-width:106px;flex-shrink:0}
+.hall #view-units span {display:block}
+.hall #view-units canvas {display:none}
+.hall :is(.clan-abilities,.room-rules) summary {
+  display:flex;
+  min-height:42px;
+  align-items:center;
+  justify-content:space-between;
+  color:var(--gold);
+  cursor:pointer;
+  list-style:none;
+  font-weight:700;
+  touch-action:manipulation;
+}
+.hall :is(.clan-abilities,.room-rules) summary::-webkit-details-marker {display:none}
+.hall .room-rules summary {gap:8px;padding:6px 9px;background:#163349;border:1px solid #aeccdb54}
+.hall .room-rules summary small {display:block;text-transform:none;letter-spacing:normal;color:var(--ivory);font-size:14px;font-weight:400}
+.hall .room-rules .match-fields,.hall .room-rules .win-options {margin-top:8px}
+.hall :is(.clan-abilities,.room-rules)[open] summary svg {transform:rotate(180deg)}
+.hall .clan-abilities .skill {margin:4px 0 14px}
+.hall #army-picker {display:grid;padding:6px 0 0;grid-template-columns:1fr auto;gap:2px}
+.hall #army-picker .army-dyes {display:contents}
+.hall #army-picker .dye-label {grid-column:1;grid-row:1;flex-wrap:wrap;gap:1px 8px}
+.hall #army-picker .dye-samples {grid-column:1/-1;grid-row:2;width:calc(100% - 58px);justify-content:space-around}
+.hall #army-picker .army-auto {grid-column:2;grid-row:2;justify-self:end;padding:4px 8px}
+.hall #army-picker .clan-resources {grid-column:2;grid-row:1;max-width:175px;width:auto;justify-content:end;gap:1px 8px;flex-wrap:wrap}
+.hall .army-dyes {width:100%;gap:4px;display:grid;grid-template-columns:1fr auto}
+.hall .army-options {min-width:0}
+.hall .room-clan {gap:6px}
+.hall .room-clan small {white-space:nowrap}
+.hall .army-dyes .dye-label {display:flex;gap:10px;align-items:center;min-width:0}
+.hall .army-dyes .dye-samples {grid-column:1/-1;width:100%;justify-content:space-between}
+.hall .army-dyes .army-swatch {height:44px;flex:1;max-width:48px}
+.hall .army-auto {min-height:40px;grid-column:2;grid-row:1;padding:4px 11px}
+.hall .clan-resources b {font-size:12px}
+.hall .match-fields :is(input,select),.hall .room-clan select,.hall .seat-side select,.hall .link-area :is(input,textarea),.radio-lobby :is(input,select) {font-size:16px}
+.hall #setup-controls,.hall #setup-controls:has(#code) {padding:12px;align-self:start;gap:10px}
+.hall .match-fields {gap:7px}
+.hall .match-fields .field {padding:5px 9px;gap:1px;min-height:52px}
+.hall .match-fields .field span {letter-spacing:.07em}
+.hall .match-fields .field .icon:last-child {right:5px}
+.hall .match-fields .field select {min-height:24px;padding-right:14px}
+.hall .match-fields:has(#code) .field {grid-column:auto}
+.hall .match-note {font-size:14px}
+.hall .win-options {gap:0;padding-top:2px}
+.hall .net-share,.hall .win-options label,.hall #resume,.hall .tabs button {min-height:44px}
+.hall .net-share {margin:0}
+.hall .net-share input {width:19px;height:19px}
+.hall .match-launch {margin-top:0}
+.hall .lobby>.row {
+  position:sticky;
+  bottom:0;
+  background:linear-gradient(transparent,#091926 10%);
+  padding:8px 0 var(--safe-b);
+  z-index:3;
+}
+.hall .match-launch .action {min-height:48px;padding-inline:7px;white-space:normal}
+.hall .match-launch .outline {font-size:14px}
+.hall .match-launch .gold {font-size:15px}
+.hall .lobby:has(.army-options) {gap:8px;padding-bottom:0}
+.hall .lobby h1 {font-size:22px}
+.hall .lobby .invite {gap:8px;padding:12px}
+.hall .lobby .invite b {font-size:25px}
+.hall .lobby .invite-actions {gap:6px}
+.hall .lobby .invite-actions .action {min-height:44px;padding:8px;font-size:14px}
+.hall .lobby .invite-actions #share-invite {flex-basis:100%}
+.hall .army-options {gap:6px;padding:6px 10px;margin:0}
+.hall .room-clan {display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.hall .room-clan select,.hall .seat-side select {min-height:44px}
+.hall .room-clan svg {top:50%;transform:translateY(-50%)}
+.hall .seat-side select {width:94px}
+.hall .seats {gap:6px}
+.hall .lobby .seat {min-height:58px;padding:6px;gap:7px}
+.hall .lobby .seat>div {min-width:0}
+.hall .lobby .seat .badge {height:42px;width:36px}
+.hall .lobby .seat .icon-button {min-width:40px;min-height:44px;padding:0}
+.hall .lobby .seat.empty {min-height:40px}
+.hall .lobby-summary {font-size:14px}
+.hall .lobby>.row {width:100%;padding-left:54px;gap:6px;flex-wrap:nowrap;z-index:7}
+.hall .lobby>.row .action {white-space:normal;flex:1;padding:6px;font-size:14px;min-height:48px}
+.hall .lobby>.row span {flex:1;font-size:14px}
+.radio-lobby {left:max(12px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom))}
+.radio-lobby #chat {width:46px;height:46px;padding:0}
+.radio-lobby #chat span {display:none}
+.radio-lobby :is(.radio-card,.radio-feed) {bottom:54px;width:min(410px,calc(100vw - max(24px,env(safe-area-inset-left) + env(safe-area-inset-right))))}
+.radio-lobby .radio-card header button {height:44px;width:44px}
+dialog:has(.game-settings) .settings-body nav button {min-height:44px}
+dialog:has(.game-settings) .settings-body input {min-height:24px}
+dialog:has(.game-settings) .settings-body input[type=range] {min-height:40px}
+dialog:has(:is(.game-settings,.rp-history)) #close {width:44px;height:44px;top:6px;right:6px}
+dialog .rp .rp-nav {flex-wrap:nowrap;width:auto;overflow-x:auto}
+dialog .rp .rp-nav button {min-height:44px;flex-shrink:0;font-size:13px;letter-spacing:.025em;padding:6px 9px}
+dialog .rp footer .action {min-height:44px}
+dialog .rp .rp-legend button,dialog .rp .rp-categories button {min-height:40px}
+dialog .rp .rp-key {font-size:13px}
+dialog .rp {
+  padding-inline:max(var(--edge),env(safe-area-inset-left)) max(var(--edge),env(safe-area-inset-right));
+  padding-block:max(2dvh,env(safe-area-inset-top)) max(2dvh,env(safe-area-inset-bottom));
+}
+dialog .rp .rp-table :is(th,td) {padding-inline:6px}
+dialog .rp .rp-table th[scope=row] {background:#202d44}
+dialog .rp .rp-table td {font-size:13px}
+dialog .rp .rp-table thead th {font-size:11px}
+dialog .rp .rp-nav:has(button:nth-child(5)) {flex-wrap:wrap}
+dialog .rp .rp-options label {min-height:34px}
+dialog .rp :is(.rp-tools select,.rp-expand,.rp-log button,.rp-side-head button) {min-height:40px}
+dialog .rp .rp-tools select {font-size:16px;padding:3px 5px}
+dialog .rp .rp-network summary {min-height:44px}
+dialog .ai-sheet select {min-height:44px;font-size:16px}
+dialog .game-settings footer #full {min-width:44px;height:44px}
+dialog .game-settings footer button.action {padding-inline:8px;min-width:0;font-size:14px}
+dialog .game-settings footer {gap:8px}
+dialog:has(.game-settings) .settings-body nav {scrollbar-width:thin}
+.hall #edit-ai {min-height:44px}
+@media(max-width:620px){
+  dialog:has(.game-settings) .settings-body nav {justify-content:space-between;gap:0}
+  dialog:has(.game-settings) .settings-body nav button {padding:8px 5px;width:auto;flex:1;font-size:13px}
+}
+@media(max-height:480px) {
+  dialog .rp .rp-frame {min-height:0;overflow:visible;display:block}
+  dialog .rp .rp-frame #rp-body {overflow:visible}
+  dialog .rp .rp-frame aside {max-height:220px}
+  dialog .rp footer {display:flex;flex-wrap:wrap}
+  dialog .rp footer .action {flex:1;padding:4px;min-width:max-content;font-size:12px}
+}
+@media(max-width:800px) {
+  .hall .nav nav {order:3;width:100%}
+  .hall .nav nav button {flex:1}
+  dialog .rp .rp-nav {width:100%;justify-content:space-around;flex-wrap:wrap}
+  dialog .rp .rp-stamp {font-size:12px}
+  dialog .rp .rp-nav button {min-width:max-content}
+}
+@media(max-width:700px) {
+  .hall .lobby .invite-actions {width:100%;display:grid;grid-template-columns:1fr 1fr}
+  .hall .lobby .invite-actions #share-invite {grid-column:1/-1}
+  .hall .lobby .room-clan {width:100%;border-bottom:1px solid var(--line)}
+}
+@media(max-width:540px) {
+  .hall .nav .settings #full,.hall .nav .settings #history {display:none}
+  .hall .nav:has(#front-home) .settings #guide {display:flex}
+  .hall .match-launch svg {display:none}
+  .hall .clan-council,.hall .lobby-summary {background:#05152370}
+  .hall .front-panel h1 {font-size:clamp(32px,5.6svh,48px);margin-bottom:5svh}
+  .hall .front-nav {--item-height:clamp(52px,8svh,72px)}
+  .hall #clan-heading {margin-top:4px;padding-inline:4px}
+}
+@media(max-width:370px) {
+  .hall .nav .settings #guide {display:none}
+  .hall #clan-heading button {width:38px}
+  .hall #clan-heading {font-size:16px}
+  .hall .nav #front-home {font-size:14px}
+  .hall .nav nav button {font-size:14px}
+  .hall .match-fields select {font-size:16px}
+  .hall .lobby .invite-actions .action {font-size:13px}
+  .hall #army-picker .clan-resources {max-width:145px}
+  dialog .game-settings footer button.action {font-size:13px}
+  .hall .nav .settings button {width:39px}
+  .hall .lobby .seat .badge {display:none}
+  .hall .lobby .invite-actions .action {white-space:normal}
+}
+@media(min-width:620px) and (max-width:1060px) {
+  .hall .setup {grid-template-columns:minmax(0,1fr) minmax(285px,43%);align-items:start}
+  .hall #clan-heading {font-size:20px}
+  .hall .deck .clan {width:clamp(80px,10.5vw,108px)}
+  .hall .clan-council {position:sticky;top:4px}
+  .hall .match-fields #map,.hall .match-fields:not(:has(#nickname)) #map {
+    grid-column:1/-1;grid-row:auto;grid-template-columns:38% 1fr;padding:0 24px 0 0;justify-items:start;
+  }
+  .hall .match-fields #map canvas {width:100%;grid-row:1/3}
+  .hall .match-fields #map b {align-self:start}
+  .hall .match-fields:not(:has(#nickname)) #map span {display:block;align-self:end}
+  .hall .match-fields :is(.field:has(#nickname),.field:has(#format)) {grid-column:1/-1}
+  .hall .match-fields:has(#code) .field {grid-column:1/-1}
+  .hall .seats {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-height:560px) and (orientation:landscape) {
+  .hall.front-hall {justify-content:flex-start;padding-top:env(safe-area-inset-top)}
+  .front-hall .front-tools {top:calc(12px + env(safe-area-inset-top))}
+  .front-hall .front-panel {width:min(46vw,370px);padding:6px 0;margin-left:3vw}
+  .hall .front-panel h1 {font-size:26px;margin-bottom:10px}
+  .hall .front-nav {--item-height:46px;min-height:0}
+  .hall .front-nav h2 {font-size:18px;height:36px}
+  .hall .front-nav button {font-size:17px;padding:5px 7%}
+  .hall .front-nav button small {font-size:13px}
+  .hall .clan-council {position:static}
+  .hall .clan-profile p {margin-top:0}
+  .hall .match-fields:has(#code) .field {grid-column:auto}
+  .hall .lobby .invite {flex-direction:row}
+  .hall .lobby .invite-actions {display:flex;width:auto;flex:1}
+  .hall .lobby .invite-actions #share-invite {flex-basis:auto}
+  .hall .lobby .invite-actions .action {font-size:13px}
+  .hall .lobby .invite b {font-size:20px}
+  .hall .deck .clan {width:clamp(78px,9.8vw,98px)}
+  .hall .clan-council {min-height:0}
+  .hall .nav .settings :is(#history,#full) {display:none}
+  .hall .setup {gap:9px}
+  .hall .room-rules .match-fields #map {grid-column:1/-1}
+  .hall #setup-controls {gap:6px;padding:9px}
+  .hall #army-picker {margin-top:0}
+  .hall .lobby .room-clan {display:grid;justify-items:start;gap:0}
+  .hall .lobby .room-clan svg {top:auto;bottom:0}
+}
+@media(min-width:600px) and (max-height:560px) and (orientation:landscape) {
+  .hall .nav nav {order:0;width:auto}
+  .hall .nav nav button {font-size:14px;padding-inline:5px}
+  .hall .nav .settings button {width:40px}
+  .hall .lobby .army-options {flex-direction:row}
+  .hall .lobby .room-clan {width:auto;border-bottom:0}
+}
+
+
+@media (pointer:coarse), (hover:none) and (max-width:1024px){
+ .radio-lobby:has(.radio-card:not([hidden])){bottom:max(8px,env(safe-area-inset-bottom),calc(6px + var(--keyboard,0px)))}
+ .radio-lobby .radio-card:not([hidden]){display:flex;flex-direction:column;bottom:0;max-height:calc(var(--visible-height,100dvh) - 18px)}
+ .radio-lobby .radio-card :is(header,.radio-send){flex:none}
+ .radio-lobby .radio-card :is(.radio-log,.radio-book,.radio-options){min-height:0}
+}

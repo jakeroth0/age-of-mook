@@ -2,6 +2,7 @@ import {I,esc,read,save,notice,sfx,soundEnabled,dialog} from './common.js'
 import {TAUNTS,parseTaunt,playTaunt,tauntList,stopTaunts} from './taunts.js'
 import {mapSignals,signals} from './pings.js'
 import {binding,chatFor} from './keymap.js'
+import {touchLayout} from './touch-hud.js'
 
 const bubble='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 4h18v13H9l-6 4zM7 9h10M7 13h6"/></svg>'
 const labels={team:'Team',all:'All',self:'Only me'}
@@ -24,6 +25,7 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
   const players=()=>g?.players||room.players
   const mine=()=>g?pid:room.pid
   const teams=(g||room).format && (g||room).format!=='ffa'
+  const touch=touchLayout()
   const local=!session
   const privateOnly=()=>local||!teams
   const state=roomCache.get(session)||{history:[],muted:new Set()}
@@ -49,6 +51,19 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
     '<input aria-label="Chat message" type="text" maxlength="180" autocomplete="off" placeholder="Message or /112">'+
     '<button type="submit" title="Send (Enter)" aria-label="Send message">'+I('Navigation')+'</button></form></section>'
   ;(battle?map.parentElement:document.body).append(root)
+  // An on-screen keyboard may shrink only the visual viewport. Keep the
+  // composer above it without resizing or panning the battlefield.
+  if(touch&&globalThis.visualViewport){
+    const viewport=globalThis.visualViewport
+    const fit=()=>{
+      const keyboard=Math.max(0,innerHeight-viewport.height-viewport.offsetTop)
+      root.style.setProperty('--keyboard',Math.round(keyboard)+'px')
+      root.style.setProperty('--visible-height',Math.round(viewport.height)+'px')
+    }
+    on(viewport,'resize',fit)
+    on(viewport,'scroll',fit)
+    fit()
+  }
   const find=s=>root.querySelector(s)
   const card=find('.radio-card'),log=find('.radio-log'),feed=find('.radio-feed')
   const book=find('.radio-book'),options=find('.radio-options'),preview=find('.radio-preview')
@@ -182,9 +197,9 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
   }
   function chatHint(){
     const key=binding('chat')
-    toggle.title='Chat'+(key==='Unbound'?'':' ('+key+')')
+    toggle.title='Chat'+(touch||key==='Unbound'?'':' ('+key+')')
     toggle.setAttribute('aria-label',toggle.title)
-    if(!local&&teams)input.title='Tab switches Team and All. Shift+Tab selects the audience menu.'
+    if(!local&&teams)input.title=touch?'Choose Team or All beside your message.':'Tab switches Team and All. Shift+Tab selects the audience menu.'
     if(battle)for(const [type,id] of Object.entries({attention:'ping',attack:'attackPing',defend:'defendPing'})){
       const button=find('.radio-signals [data-mark="'+type+'"]')
       const hotkey=binding(id)
@@ -224,7 +239,9 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
     if(!root.contains(e.target)&&!dialog.open&&(!card.hidden||(!find('.radio-signals').hidden)))close()
     if(e.target.closest('#sound,#menu-sound'))stopTaunts()
   },true)
-  log.innerHTML='<p class="radio-empty">'+(local?'Practice a taunt or mark a location for yourself.':(teams?'Tab switches Team and All. ':'')+'Enter sends and Esc closes.')+'</p>'
+  const hint=touch?(teams?'Choose Team or All before sending. ':'')+'Tap the book for taunts or type a message.':
+    (teams?'Tab switches Team and All. ':'')+'Enter sends and Esc closes.'
+  log.innerHTML='<p class="radio-empty">'+(local?'Practice a taunt or mark a location for yourself.':hint)+'</p>'
   state.history.forEach(m=>show(m,false))
   const unsubscribe=session?.onSignal(receive)
   return {

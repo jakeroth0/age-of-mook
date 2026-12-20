@@ -35,6 +35,7 @@ export function battleHud({board,g,p,listen,select,tree,resource,binding,selecti
   const get=s=>board.querySelector(s)
   const bottom=get('.bottombar'),wallet=get('.resources'),idle=get('#idle'),flag=get('#flag')
   const dial=get('#age-dial'),groupBar=get('#control-groups'),button=get('#mini-size')
+  const handheld=board.classList.contains('touch-ui')
   const desktop=matchMedia('(min-width: 1000px) and (min-height: 610px)')
   let size=0,groups={},recall,groupStamp='',dialStamp=''
   try{size=sizes[Number(localStorage.getItem('aom.minimap'))]?Number(localStorage.getItem('aom.minimap')):0}catch{}
@@ -50,12 +51,12 @@ export function battleHud({board,g,p,listen,select,tree,resource,binding,selecti
   function resize(){
     // Reparent the same controls. Tooltips, focus, coach and all click
     // handlers survive a move to a smaller window and back.
-    if(desktop.matches){
+    if(desktop.matches&&!handheld){
       bottom.prepend(wallet)
       wallet.append(idle)
     }else{
       flag.after(wallet)
-      get('.shortcuts').prepend(idle)
+      if(!handheld)get('.shortcuts').prepend(idle)
     }
     renderSize()
   }
@@ -123,10 +124,10 @@ export function battleHud({board,g,p,listen,select,tree,resource,binding,selecti
   }
   return {
     toggleMini,renderSize,
-    get desktop(){return desktop.matches},
+    get desktop(){return desktop.matches&&!handheld},
     onGroups(data,choose){groups=data;recall=choose;refreshGroups()},
     update(workerCount){
-      if(!desktop.matches)return
+      if(!desktop.matches&&!handheld)return
       const count=get('#worker-count')
       if(count.textContent!==String(workerCount))count.textContent=workerCount
       advancement()

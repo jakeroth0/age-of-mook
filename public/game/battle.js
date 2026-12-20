@@ -15,6 +15,8 @@ import {construction,emblem} from './command-grid.js'
 import {selectionInfo,selectionStyle} from './selection-info.js'
 import {buildingPanel,distributeTraining} from './building-panel.js'
 import {gatherMeter,shortages,compass} from './field-info.js'
+import {touchGestures} from './touch-gestures.js'
+import {touchHud,touchLayout,touchPlans} from './touch-hud.js'
 import {battleHud} from './battle-hud.js'
 import {createAutoVillagers} from './auto-villagers.js'
 import {battleKeys,edgeScrolling,fieldSelection,militaryGrid,plans,schoolChanges,buildBinding} from './controls.js'
@@ -244,7 +246,9 @@ export function battle(g,pid,session,exit,retry){
   const controls=new AbortController()
   const listen=(node,event,f,extra={})=>node.addEventListener(event,f,{signal:controls.signal,...extra})
   const mine=()=>g.entities.filter(e=>e.p===pid)
-  const touch=()=>matchMedia('(pointer:coarse)').matches
+  const handheld=touchLayout()
+  let finger,pad,queued=false,catalog=false
+  const touch=()=>handheld||matchMedia('(pointer:coarse)').matches
   const gameOver=()=>p.dead||g.winner!==null
   const teamAlive=()=>teams&&g.players.some(u=>!u.dead&&u.team===p.team)
   const keep=()=>g.entities.find(e=>e.p===pid&&e.type==='keep')
@@ -328,7 +332,8 @@ export function battle(g,pid,session,exit,retry){
     '<div class="bottombar"><div class="miniplate">'+compass+'<canvas id="mini" aria-label="Minimap"></canvas><button id="mini-size">'+I('Map')+'<span>+</span></button></div>'+
     '<div class="build-sequence"></div><div id="site-switch" role="group" aria-label="Building shortcuts" hidden></div><div id="selected"></div><div id="orders"></div>'+
     '<button id="power" data-tip="'+esc(power.desc+' '+power.cd/10+'s cooldown. (R)')+'">'+I(c.icon)+'<strong>'+power.name+'</strong><small>Ready</small><kbd>R</kbd></button></div><div id="tip" hidden></div></div>'
-  const board=$('.battle'),map=$('#mapview'),mini=$('#mini'),world=createWorld(map,mini),cam=world.camera
+  const board=$('.battle'),map=$('#mapview'),mini=$('#mini'),world=createWorld(map,mini,handheld),cam=world.camera
+  if(handheld)board.classList.add('touch-ui')
   const dragbox=$('#rect'),orders=$('#orders'),selection=$('#selected'),tip=$('#tip'),hint=$('#instruction'),hover=$('#hover'),bar=$('#power')
   const syncClock=()=>board.querySelector('.clock').classList.toggle('hide-time',!preferences.timer)
   syncClock()
@@ -350,7 +355,7 @@ export function battle(g,pid,session,exit,retry){
   const mapPos=(ev,node=map)=>{const r=node.getBoundingClientRect();return {x:ev.clientX-r.left,y:ev.clientY-r.top}}
   const edge=edgeScrolling({listen,pan,blocked:()=>paused||dialog.open||!!drag||!!pinch||minidrag!=null||keys.size||comms.busy()})
   const comms=communications({session,g,pid,map,mini,world,center,reset:()=>{
-    edge.reset();keys.clear();clearDrag();ui.append=false;tip.hidden=hover.hidden=true
+    edge.reset();keys.clear();clearDrag();ui.append=queued;tip.hidden=hover.hidden=true
   }})
   const tools=practice?sandboxTools({g,map,world,listen,interrupt,resume,dev,focus:center,
     refresh:()=>{stamp='';refresh();coach.update(!!mode,true)},reset:()=>{clearDrag();setMode();edge.reset();keys.clear()}}):null
@@ -372,7 +377,7 @@ export function battle(g,pid,session,exit,retry){
     const q=world.cameraPoint(map.clientWidth/2+x,map.clientHeight/2+y)
     center(q.x,q.y)
   }
-  const initialZoom=()=>clamp(Math.min(map.clientWidth/1240,map.clientHeight/508),.62,1.77)
+  const initialZoom=()=>clamp(Math.min(map.clientWidth/1240,map.clientHeight/508),handheld ? .78 : .62,1.77)
   function rotate(angle){
     const turn=Math.PI*2
     cam.angle=((cam.angle||0)+angle)%turn
@@ -391,11 +396,13 @@ export function battle(g,pid,session,exit,retry){
   startView()
   let prevSize=map.clientWidth
   listen(window,'resize',()=>{
-    if(map.clientWidth!==prevSize)cam.zoom=clamp(cam.zoom*Math.sqrt(map.clientWidth/prevSize),.42,2.5)
+    finger?.cancel()
+    if(!handheld&&map.clientWidth!==prevSize)cam.zoom=clamp(cam.zoom*Math.sqrt(map.clientWidth/prevSize),.42,2.5)
     prevSize=map.clientWidth
   })
   function applyMode(next='',type=null,repeat=false){
     field.reset()
+    catalog=false
     repeating=repeat
     grid='';mode=next;ui.build=type;ui.wallStart=null;ui.wallAnchor=null;ui.power=mode==='power';box=mode==='box'
     if(mode!=='spell')ui.spell=null
@@ -596,7 +603,7 @@ export function battle(g,pid,session,exit,retry){
   facing.hidden=true
   facing.setAttribute('aria-hidden','true')
   map.parentNode.append(facing)
-  function clearDrag(){ui.wallStart=null;drag=null;pinch=null;pointers.clear();dragbox.hidden=true;minidrag=null;facing.hidden=true}
+  function clearDrag(){finger?.cancel();ui.wallStart=null;drag=null;pinch=null;pointers.clear();dragbox.hidden=true;minidrag=null;facing.hidden=true}
   function previewDirection(from,to){
     facing.hidden=false
     const dx=to.x-from.x,dy=to.y-from.y
@@ -612,12 +619,22 @@ export function battle(g,pid,session,exit,retry){
   }
   listen(map,'contextmenu',e=>e.preventDefault())
   const trackShift=ev=>{
-    if(!ev.shiftKey)replyTo.release()
-    ui.append=!!ev.shiftKey
+    if(!ev.shiftKey&&!queued)replyTo.release()
+    ui.append=queued||!!ev.shiftKey
     if(repeating&&!ui.append)setMode()
   }
   listen(window,'keydown',trackShift)
   listen(window,'keyup',trackShift)
+  if(handheld){
+    finger=touchGestures({map,listen,mapPos,world,pan,zoom,field,dragbox,mine,unit,spriteSize,
+      mode:()=>mode,ui,lineBuild,click,at,rallyEligible,goTo,pid,point:q=>{pointer=q},
+      shift:()=>ui.append,blocked:()=>paused||dialog.open||comms.busy()})
+    pad=touchHud({board,listen,I,notice,at,
+      queue:value=>{queued=value;trackShift({shiftKey:false});pad.setQueued(value)},
+      chooseVillager:()=>cycle(mine().filter(e=>e.type==='worker'&&e.hp>0&&!e.sheltered),'Train villagers at your Town Center.'),
+      selectIdle:()=>idle().length?select(idle(),false,true):notice('All villagers are busy.'),
+      clear:()=>{queued=false;trackShift({shiftKey:false});select([])}})
+  }
   listen(map,'pointerdown',ev=>{
     trackShift(ev)
     ev.preventDefault();map.setPointerCapture(ev.pointerId)
@@ -689,7 +706,7 @@ export function battle(g,pid,session,exit,retry){
     ev.preventDefault()
     if(cancelTarget(ev))return
     const q=miniPos(ev)
-    if(ev.button===2||['attackMove','move','power','spell','rally','patrol'].includes(mode)){goTo(q,null,true,ev.shiftKey);return}
+    if(ev.button===2||['attackMove','move','power','spell','rally','patrol'].includes(mode)){goTo(q,null,true,ev.shiftKey||queued);return}
     mini.setPointerCapture(ev.pointerId);minidrag=ev.pointerId;center(q.x,q.y)
   })
   listen(mini,'pointermove',ev=>{if(minidrag===ev.pointerId){const q=miniPos(ev);center(q.x,q.y)}})
@@ -733,6 +750,7 @@ export function battle(g,pid,session,exit,retry){
     setMode(mode==='power'?'':'power')
   }
   function useOrder(action,append=ui.append){
+    if(handheld&&action==='buildMenu'){applyMode();catalog=true;refresh();return}
     if(action==='cancel'){setMode();return}
     if(action==='autoVillagers'){
       const list=at(),id=list[0]?.id
@@ -812,9 +830,9 @@ export function battle(g,pid,session,exit,retry){
     if(!b)return
     if(b.dataset.shortcut){$('#'+b.dataset.shortcut).click();return}
     if(mode==='build'&&b.dataset.act&&b.dataset.act!=='cancel')setMode()
-    if(b.dataset.act){useOrder(b.dataset.act,ev.shiftKey);return}
+    if(b.dataset.act){useOrder(b.dataset.act,ev.shiftKey||queued);return}
     if(b.dataset.study){study(b.dataset.study);return}
-    if(b.dataset.type)product(b.dataset.type,ev.shiftKey)
+    if(b.dataset.type)product(b.dataset.type,ev.shiftKey||!!pad?.trainBatch())
   }
   function cancelTrain(){
     const site=at().find(e=>e.p===pid&&isLandmark(e.type)&&e.progress<1)
@@ -872,8 +890,8 @@ export function battle(g,pid,session,exit,retry){
       if(!issue({kind:'train',id,type},null,i?'power':'train'))break
     }
   }
-  const capture=desktop?null:fullscreenKeys({board,signal:controls.signal,notice})
-  if(!desktop)fullscreenReminder({board,signal:controls.signal,icon:I,notice})
+  const capture=desktop||handheld?null:fullscreenKeys({board,signal:controls.signal,notice})
+  if(!desktop&&!handheld)fullscreenReminder({board,signal:controls.signal,icon:I,notice})
   const bindKey=battleKeys({g,pid,keys,cam,hasLock:capture?.active,
     rotate,resetCamera,canRelease,
     toggleTimer:()=>{setControl('timer',!preferences.timer);syncClock()},
@@ -900,7 +918,7 @@ export function battle(g,pid,session,exit,retry){
     },
     onModifier(active){board.classList.toggle('ctrl-held',active)},
     at,select,mine,cycle,inView,unit,building,focus,center,findIdle,findScout,findArmy,
-    onGroups:hud.onGroups,toggleMini:hud.toggleMini,
+    onGroups:(data,choose)=>{hud.onGroups(data,choose);pad?.groups(data,choose)},toggleMini:hud.toggleMini,
     ping:comms.arm,lastPing:comms.jump,
     idle,army,findKeep,useOrder,fieldMap,powerMode,menu,help,zoom,startView,resume,product,clearMode:()=>setMode(),
     spellbook:toggleBook,armCard,mode:()=>mode,editBindings:()=>showBindings(resume),cancelTrain,setGrid,grid:()=>grid,
@@ -1124,7 +1142,7 @@ export function battle(g,pid,session,exit,retry){
   }
   function primaryAction(e){
     const placing=mode==='build'&&classicKeys&&hud.desktop&&e?.type==='worker'&&e.p===pid&&ownUnits().every(u=>u.type==='worker')
-    if(mode&&!placing)return cmdButton('cancel')
+    if(mode&&!placing)return cmdButton('cancel')+(handheld?'<p class="touch-task">'+esc(instruction(e))+'</p>':'')
     if(gameOver())return '<p class="empty-state">Spectating the battlefield</p>'
     if(partner(e))return '<p class="empty-state">Send a trader here from your market.</p>'
     if(allied(e))return '<p class="empty-state">Ally · Team '+p.team+'</p>'
@@ -1154,6 +1172,12 @@ export function battle(g,pid,session,exit,retry){
     if(ownUnits().every(e=>e.type==='worker')){
       const available=type=>(type!=='school'||p.faction==='mooks')&&(type!=='monument'||g.objectives)
       const advance=g.landmarks&&(p.age<3||p.faction==='davis')?['landmark']:[]
+      if(handheld&&!grid){
+        if(catalog)return '<div class="touch-plan-head"><strong>Choose a building</strong>'+cmdButton('cancel')+'</div>'+
+          touchPlans(available).map(type=>option(type)).join('')
+        return '<button class="cmd basic" data-act="buildMenu">'+I('Hammer')+'<span>Build</span></button>'+
+          option('house')+option('farm')+[...advance,'shelter','stop','clear'].map(cmdButton).join('')
+      }
       if(classicKeys&&hud.desktop)return construction({grid,placing,option,cmdButton,advance,available,gridKey,esc})
       if(grid){
         const plansHere=Object.values(plans[grid])
@@ -1186,6 +1210,12 @@ export function battle(g,pid,session,exit,retry){
   }
   function instruction(e){
     if(gameOver())return 'Battle report'
+    if(handheld&&mode==='build'){
+      if(lineBuild(ui.build))return ui.wallAnchor?'Tap the next corner or turn off Queue':'Drag a wall or use Queue to tap corners'
+      if(gateBase[ui.build])return 'Tap your wall, even while it is being built'
+      const name=landmarkInfo(p.faction,ui.build)?.name||TYPES[ui.build].name
+      if(!gatheringSites[ui.build]&&ui.build!=='farm')return 'Tap to place '+name+' or drag to preview'
+    }
     if(classicKeys&&grid){
       const page={q:'I',w:'II',e:'III',r:'Wonder'}[grid]
       return 'Build · '+page+'   '+gridText(({q:'Q House · A Farm · S Barracks · Z Tower',w:'Q Blacksmith · W Market · A Range · S Stable',
@@ -1283,7 +1313,8 @@ export function battle(g,pid,session,exit,retry){
       return e&&(e.p===pid||g.winner!==null||p.dead&&!teamAlive()||fog[Math.floor(e.x)+80*Math.floor(e.y)]>=(e.p<0?1:2))
     })
     const list=at(), e=list[0]
-    if(!list.length)grid=''
+    if(!list.length){grid='';catalog=false}
+    if(queued&&!list.some(u=>u.p===pid&&unit(u))){queued=false;ui.append=false}
     if(!list.length&&['trade','rally','move','attackMove','patrol','build','garrison'].includes(mode))applyMode()
     const productionStamp=building(e)&&list.map(b=>[b.progress===1,b.autoType,b.paused,b.upgraded,!!canRelease(b),villagers.enabled(b.id)].join(':')).join('|')
     // A second site can start or cancel the research displayed on this one.
@@ -1295,13 +1326,16 @@ export function battle(g,pid,session,exit,retry){
       }
     }
     const studies=Object.keys(p.research)
-    const newStamp=[ui.selected.join('-'),mode,grid,ui.build,productionStamp,p.monument,p.faction==='josh'&&e?.type==='workshop'&&hasBehemoth(g,pid),p.productionBonus,p.age,studies.length,activeStudies,hud.desktop,e?.age,e?.garrison?.length,p.twins?.[2],p.twins?.[3],e?.carrying,e?.order?.returning,e?.hunted,e?.relics,e?.upgraded,building(e)&&producers().some(b=>b.queue.length),e?.progress<1,e?.queue?.filter(q=>TYPES[q.type].kind==='upgrade').map(q=>q.type).join(','),gameOver()].join('/')
+    const newStamp=[ui.selected.join('-'),mode,grid,catalog,ui.build,productionStamp,p.monument,p.faction==='josh'&&e?.type==='workshop'&&hasBehemoth(g,pid),p.productionBonus,p.age,studies.length,activeStudies,hud.desktop,e?.age,e?.garrison?.length,p.twins?.[2],p.twins?.[3],e?.carrying,e?.order?.returning,e?.hunted,e?.relics,e?.upgraded,building(e)&&producers().some(b=>b.queue.length),e?.progress<1,e?.queue?.filter(q=>TYPES[q.type].kind==='upgrade').map(q=>q.type).join(','),gameOver()].join('/')
     if(stamp!==newStamp){
       stamp=newStamp
       tip.hidden=true;tipSource=null
       board.classList.toggle('unselected',!e&&!mode&&!gameOver())
       selection.innerHTML=info(list,e)
+      if(handheld&&catalog&&(gameOver()||e?.type!=='worker'||e.p!==pid))catalog=false
       orders.innerHTML=primaryAction(e)
+      pad?.update({catalog,mode,queued,unit:!!ownUnits().length,
+        producer:!!orders.querySelector('[data-train]:not([data-auto])')})
       board.querySelector('.build-sequence').innerHTML=buildSequence()
       facilities.navigation(hud.desktop&&classicKeys&&e?.p===pid&&building(e)&&!mode&&!gameOver()?e:null)
       for(const cv of board.querySelectorAll('canvas[data-sprite]')){
@@ -1312,6 +1346,7 @@ export function battle(g,pid,session,exit,retry){
       }
     }
     write(hint,instruction(e))
+    if(handheld&&mode)write(orders.querySelector('.touch-task'),hint.textContent)
     hint.classList.toggle('important',!!mode||gameOver())
     // Preserve the situational guidance without a permanent banner across the field.
     if(selection.dataset.tip!==hint.textContent)selection.dataset.tip=hint.textContent
@@ -1531,7 +1566,7 @@ export function battle(g,pid,session,exit,retry){
     if(!crew.length)return notice('Train a villager or release one from shelter first.')
     select(crew)
     setMode('build',type)
-    notice('Click clear ground to build '+landmarkInfo(p.faction,type).name+'.')
+    notice((handheld?'Tap':'Click')+' clear ground to build '+landmarkInfo(p.faction,type).name+'.')
   }
   function showTree(site){
     if(gameOver())return

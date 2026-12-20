@@ -1,0 +1,239 @@
+/* Loaded for touch browsers. Controls surround the canvas so a change of
+   selection never shifts the camera or steals a gesture in progress. */
+.battle.field-ui.touch-ui{
+ --top:44px;--bottom:148px;--edge:7px;--key:47px;--rail:48px;
+ --mt:env(safe-area-inset-top,0px);--mb:env(safe-area-inset-bottom,0px);
+ --ml:env(safe-area-inset-left,0px);--mr:env(safe-area-inset-right,0px);
+ position:fixed;inset:0;width:100%;height:100%;height:100dvh;overflow:hidden;
+ display:grid;grid-template:var(--top) minmax(0,1fr) var(--bottom) / minmax(0,1fr);
+ padding:var(--mt) var(--mr) var(--mb) var(--ml);
+ background:#071623;isolation:isolate;-webkit-touch-callout:none;touch-action:manipulation;
+ --rim:1px solid #dfbe7966;--panel:linear-gradient(135deg,#152e40f7,#071826fc);
+ --button:linear-gradient(155deg,#25495e,#102737 78%);
+}
+.touch-ui button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.touch-ui button:active{filter:brightness(1.33)}
+.touch-ui [hidden],.touch-ui kbd,.touch-ui .zoom,.touch-ui #instruction,.touch-ui .compass,
+.touch-ui #control-groups,.touch-ui #site-switch,.touch-ui #tip,.touch-ui #hover,
+.touch-ui #flag,.touch-ui #mini-size,.touch-ui .build-sequence,.touch-ui .topstrip #work-strip,
+.touch-ui .topstrip .settings>:not(#menu),.touch-ui .topstrip .stat :is(.resource-name,.currency-ticker),
+.touch-ui .topstrip .clock>svg,.touch-ui .topstrip .clock #tuned{display:none!important}
+.touch-ui .fieldview{position:relative;inset:auto;grid-area:2/1;width:100%;height:100%;overflow:hidden}
+.touch-ui #mapview{touch-action:none}
+.touch-ui .topstrip{grid-area:1/1;display:flex;position:relative;inset:auto;align-items:center;justify-content:space-between;
+ padding:0 3px 0 7px;gap:3px;background:var(--panel);border-bottom:var(--rim);height:100%;width:100%;pointer-events:auto}
+.touch-ui .topstrip .resources{display:flex;position:static;width:auto;flex:1;height:100%;gap:clamp(3px,1vw,12px);
+ align-items:center;justify-content:flex-start;background:none;border:0;padding:0;flex-direction:row;min-width:0}
+.touch-ui .topstrip :is(.stat,#relic-total){display:flex;align-items:center;justify-content:center;gap:3px;
+ flex:none;padding:0 2px;position:relative;flex-direction:row;width:auto;height:100%;background:none;border:none}
+.touch-ui .topstrip .stat b,.touch-ui #relic-total b{font:700 clamp(12px,3.3vw,15px)/1 'DM Sans';color:var(--paper);text-shadow:none}
+.touch-ui .topstrip .stat :is(i,svg,img){width:17px;height:17px;font-size:16px}
+.touch-ui .topstrip .stat small{display:block;font-size:10px;color:#97d9d1;align-self:flex-end;margin-bottom:7px;line-height:1}
+.touch-ui .topstrip .stat small:before{content:none}
+.touch-ui .topstrip .stat:before,.touch-ui .topstrip .stat:after{display:none}
+.touch-ui .topstrip #age-dial{position:relative;inset:auto;transform:none;order:1;display:grid;place-items:center;
+ width:37px;height:37px;padding:3px;border:0;border-radius:50%;background:conic-gradient(#e9c378 var(--funded),#526172 0);color:#f7dda2}
+.touch-ui .topstrip #age-dial b{background:#0b2031;border-radius:100%;font:700 17px/31px var(--title);height:31px;width:31px}
+.touch-ui .topstrip #age-dial[data-stage=ready] b{background:#ffde91;color:#142430;box-shadow:0 0 12px #f5c46088}
+.touch-ui .topstrip #age-dial :is(span),.touch-ui .topstrip #age-dial:before,.touch-ui .topstrip #age-dial:after{display:none}
+.touch-ui .topstrip .clock{order:2;background:none;border:0;display:flex;gap:0;flex-direction:column;padding:0 3px;min-width:0;
+ font:700 12px 'DM Sans';pointer-events:auto;font-variant-numeric:tabular-nums}
+.touch-ui #network-ping{font-size:10px!important;line-height:15px;min-width:40px}
+.touch-ui .topstrip .settings{order:3;display:flex;position:static;padding:0;border:0;background:none}
+.touch-ui #menu{width:40px;height:40px;display:grid;place-content:center;padding:0;color:var(--gold)}
+.touch-ui #menu svg{width:21px;height:21px}
+.touch-ui .fieldview .shortcuts,.touch-ui .touch-tools{
+ display:flex;flex-direction:column;gap:0;position:absolute;left:var(--edge);top:50%;transform:translateY(-50%);
+ z-index:4;border:var(--rim);background:var(--panel);border-radius:7px;overflow:hidden;box-shadow:0 3px 10px #04132170;
+ width:var(--rail);height:max-content;padding:0;pointer-events:auto}
+.touch-ui .touch-tools{left:auto;right:var(--edge)}
+.touch-ui .fieldview :is(.shortcuts,.touch-tools) button{
+ display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;color:#f5dfb3;font-weight:700;
+ min-height:0;width:100%;height:var(--key);padding:0;position:relative;border:0;background:none}
+.touch-ui .fieldview :is(.shortcuts,.touch-tools) button+button{border-top:1px solid #9cb9cb38}
+.touch-ui .fieldview :is(.shortcuts,.touch-tools) button svg{width:19px;height:19px;display:block;flex:none}
+.touch-ui .fieldview :is(.shortcuts,.touch-tools) button span{display:block;font:700 10px/1 'DM Sans';letter-spacing:-.15px}
+.touch-ui .fieldview :is(.shortcuts,.touch-tools) button:is(.armed,[aria-pressed=true],[aria-expanded=true]){
+ background:linear-gradient(135deg,#f8d787,#b88b48);color:#102536}
+.touch-ui .fieldview #idle.waiting{color:#79f7cf;background:#205c58a6}
+.touch-ui .fieldview #idle:after{display:none}
+.touch-ui .fieldview #roster{position:absolute;right:var(--edge);top:var(--edge);left:auto;max-width:min(210px,54%);z-index:6}
+.touch-ui #roster #players{min-height:34px}
+.touch-ui #roster #names{max-height:35vh;overflow:auto}
+.touch-ui .fieldview #victory-clock{left:var(--edge);top:var(--edge);right:auto;bottom:auto;transform:none;max-width:52%}
+.touch-ui .fieldview .radio-battle{position:absolute;left:var(--edge);right:auto;bottom:var(--edge);top:auto;z-index:8}
+.touch-ui .radio-battle .radio-tools{border-radius:7px;overflow:hidden}
+.touch-ui .radio-battle .radio-tools button{height:39px;min-width:44px;padding:0 10px}
+.touch-ui .radio-battle .radio-tools button span{display:none}
+.touch-ui .radio-battle :is(.radio-card,.radio-signals,.radio-feed){bottom:46px;width:min(382px,calc(100vw - 26px - var(--ml) - var(--mr)))}
+.touch-ui .radio-card input,.touch-ui .radio-card select{font-size:16px}
+.touch-ui .radio-card{max-height:calc(100dvh - var(--top) - var(--bottom) - 70px);overflow:auto;overscroll-behavior:contain}
+.touch-ui .radio-card .radio-log{max-height:20vh}
+.touch-ui .fieldview .radio-card:not([hidden]){max-height:calc(100dvh - 25px)}
+.touch-ui .fieldview .radio-battle:has(.radio-card:not([hidden])){position:fixed;left:max(8px,var(--ml));bottom:max(8px,var(--mb));z-index:30}
+.touch-ui .fieldview:has(.radio-card:not([hidden])){z-index:20;overflow:visible}
+.touch-ui .fieldview .radio-card:not([hidden]){bottom:0}
+.touch-ui #touch-utilities{
+ position:absolute;inset:auto var(--edge) 8px auto;max-height:calc(100% - 16px);width:min(340px,calc(100% - 16px));z-index:18;
+ color:var(--paper);background:var(--panel);border:var(--rim);border-radius:8px;padding:8px 10px;box-shadow:0 4px 19px #02091299;
+ overflow:auto;overscroll-behavior:contain}
+.touch-ui :is(#touch-utilities header,.touch-plan-head){display:flex;align-items:center;justify-content:space-between;color:var(--gold);font:700 16px var(--title)}
+.touch-ui #touch-utilities header button{display:grid;place-items:center;width:42px;height:38px}
+.touch-ui .touch-utility-grid,.touch-ui .touch-squads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.touch-ui .touch-utility-grid button,.touch-ui .touch-squads button{
+ display:flex!important;align-items:center;justify-content:center;flex-direction:column;gap:3px;border:var(--rim);
+ border-radius:4px;height:53px;width:100%;color:var(--gold);background:var(--button);font:700 12px/1.1 'DM Sans';padding:2px}
+.touch-ui .touch-utility-grid button svg{width:19px;height:19px}
+.touch-ui .touch-utility-grid button span{display:block}
+.touch-ui .touch-utility-grid #worker-total{display:grid!important;grid-template-columns:auto auto;justify-items:center;gap:1px 5px}
+.touch-ui .touch-utility-grid #worker-total span{grid-column:1/-1}
+.touch-ui #touch-utilities #learn:after{content:'Guide'}
+.touch-ui #touch-utilities #sound:after{content:'Sound'}
+.touch-ui .touch-squads{margin-top:9px}
+.touch-ui .touch-squads button{height:40px;margin-top:3px}
+.touch-ui .touch-squads button:disabled{opacity:.54}
+.touch-ui #touch-utilities details{color:#d1e6ef;line-height:1.35;font-size:14px}
+.touch-ui #touch-utilities summary{padding:12px 2px 5px;color:var(--gold)}
+.touch-ui #touch-utilities p{margin:7px 2px}
+.touch-ui .bottombar{
+ position:relative;inset:auto;grid-area:3/1;display:grid;grid-template:66px 70px / 96px minmax(0,1fr) 84px;
+ background:var(--panel);border-top:var(--rim);padding:4px;gap:4px;width:100%;height:100%;align-items:stretch;pointer-events:auto}
+.touch-ui .bottombar .miniplate{grid-area:1/1;display:block;width:100%;height:100%;border:var(--rim);background:#071624;position:relative;inset:auto;padding:0;transform:none}
+.touch-ui .bottombar #mini{position:static;display:block;width:100%;height:100%;transform:none;touch-action:none;border:0;clip-path:none}
+.touch-ui .bottombar #selected{grid-area:1/2;display:flex;min-width:0;min-height:0;width:100%;height:100%;padding:1px;align-items:center;justify-content:center;overflow:hidden}
+.touch-ui .bottombar .selection-card{width:100%;max-width:100%;padding:0;min-width:0}
+.touch-ui .bottombar #selected h3{font-size:12px}
+.touch-ui .bottombar #selected p{font-size:11px}
+.touch-ui .bottombar #power{
+ display:flex;grid-area:1/3;flex-direction:column;align-items:center;justify-content:center;min-width:0;
+ height:100%;width:100%;padding:2px;border-radius:5px;overflow:hidden}
+.touch-ui .bottombar #power strong{font:700 11px/1.1 'DM Sans'}
+.touch-ui .bottombar #power svg{height:17px;width:17px}
+.touch-ui .bottombar #power small{font-size:9px}
+.touch-ui .bottombar #orders{grid-area:2/1/3/-1;display:flex;position:static;min-width:0;gap:4px;padding:0;height:100%;width:100%;
+ align-items:stretch;justify-content:flex-start;background:none;border:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x}
+.touch-ui #orders::-webkit-scrollbar{display:none}
+.touch-ui #orders .cmd{position:relative;display:flex;flex:1 0 72px;align-items:center;justify-content:center;
+ max-width:105px;width:auto;min-width:0;min-height:0;height:100%;gap:1px;border:1px solid #7a9db288;
+ background:var(--button);color:var(--paper);border-radius:5px;padding:2px;scroll-snap-align:start;touch-action:pan-x;overflow:hidden}
+.touch-ui #orders .cmd[data-act=buildMenu],.touch-ui #orders .cmd[data-act=landmark]{border-color:#cfad6e;color:#ffdf9f}
+.touch-ui #orders .cmd:is([data-locked],.short){background:#102435;color:#bac9d2}
+.touch-ui #orders .cmd canvas,.touch-ui #orders .cmd>svg{display:block;width:100%;height:29px;max-height:42%;object-fit:contain;flex:none}
+.touch-ui #orders .cmd>svg{height:21px;color:var(--gold)}
+.touch-ui #orders .cmd span,.touch-ui #orders:has(.cmd:nth-child(6)) .cmd span{
+ font:700 11px/1.07 'DM Sans';display:block;white-space:normal;text-align:center;max-width:100%;letter-spacing:-.1px;text-transform:none}
+
+.touch-ui #orders .cmd small{font-size:10px;line-height:1.1;gap:2px;white-space:nowrap}
+.touch-ui #orders .cmd small :is(svg,i,img){width:11px;height:11px;font-size:11px}
+.touch-ui #orders :is(.empty-state,.touch-task){margin:auto;padding:4px 6px;text-align:center;font-size:13px;color:#d7e3ea;line-height:1.3}
+.touch-ui .bottombar #touch-next{grid-area:2/1/3/-1;z-index:3;align-self:stretch;justify-self:end;
+ background:linear-gradient(90deg,#102433e8,#27485c);color:var(--gold);width:35px;display:grid;place-items:center;border:var(--rim);border-radius:4px}
+.touch-ui #touch-next span{display:none}
+.touch-ui #touch-next.restart svg{transform:scaleX(-1)}
+.touch-ui:not(.catalog) .bottombar:has(#touch-next:not([hidden])) #orders{width:calc(100% - 39px)}
+.battle.touch-ui.catalog .bottombar #orders{
+ position:fixed;inset:auto auto var(--mb) 50%;transform:translateX(-50%);z-index:15;
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));grid-auto-rows:70px;grid-template-rows:44px;
+ width:min(690px,calc(100vw - var(--ml) - var(--mr)));height:max-content;max-height:calc(100dvh - var(--mt) - var(--mb) - var(--top) - 8px);
+ grid-area:auto;overflow:auto;touch-action:pan-y;scroll-snap-type:none;background:linear-gradient(155deg,#142e42,#081826);border:var(--rim);border-radius:12px 12px 0 0;padding:0 7px 9px;box-shadow:0 -3px 25px #0208119c}
+.touch-ui.catalog #orders .cmd{touch-action:pan-y;max-width:none}
+.touch-ui.catalog .touch-plan-head{grid-column:1/-1;position:sticky;top:0;background:#132d40;z-index:2;padding-left:6px}
+.touch-ui.catalog #orders .touch-plan-head button{flex-basis:86px;max-width:86px;height:36px;flex-direction:row;gap:4px}
+.touch-ui.catalog #orders .touch-plan-head button svg{width:18px}
+.touch-ui .fieldview #production-list{max-height:calc(100% - 12px);max-width:calc(100% - 16px);top:6px;left:8px}
+@media (max-width:365px){
+ .touch-ui .topstrip #relic-total,.touch-ui .topstrip .stat small{display:none}
+ .touch-ui .topstrip .stat b{font-size:11px}
+ .touch-ui .bottombar{grid-template-columns:80px minmax(0,1fr) 73px}
+}
+@media (min-width:620px), (min-width:480px) and (orientation:landscape){
+ .battle.field-ui.touch-ui{--bottom:83px;--top:42px}
+ .touch-ui .topstrip .resources{gap:14px}
+ .touch-ui .topstrip .clock{flex-direction:row;gap:9px;padding-inline:10px}
+ .touch-ui .bottombar{grid-template:minmax(0,1fr) / 110px clamp(102px,17vw,190px) minmax(0,1fr) 82px;gap:5px;padding:4px}
+ .battle.touch-ui:not(.catalog) .bottombar #orders{grid-area:1/3}
+ .touch-ui .bottombar #power{grid-area:1/4}
+ .touch-ui .bottombar #touch-next{grid-area:1/3}
+ .touch-ui .fieldview .radio-battle{left:auto;right:var(--edge)}
+}
+@media (max-height:545px) and (orientation:landscape){
+ .battle.field-ui.touch-ui{--edge:5px;--rail:45px;--key:clamp(36px,calc((100dvh - 147px)/5),47px)}
+ .touch-ui .fieldview #victory-clock{left:56px}
+ .touch-ui .fieldview .radio-battle{left:56px;right:auto}
+ .touch-ui .fieldview #roster{right:56px}
+ .touch-ui .fieldview :is(.shortcuts,.touch-tools) button svg{width:16px;height:16px}
+ .touch-ui .fieldview :is(.shortcuts,.touch-tools) button{gap:2px}
+ .touch-ui .fieldview:has(.radio-card:not([hidden])) .radio-battle{left:max(6px,var(--ml))}
+ .touch-ui .fieldview .radio-battle:has(.radio-card[hidden]) .radio-tools button{height:35px}
+ .touch-ui .fieldview .radio-battle:has(.radio-card[hidden]) :is(.radio-feed,.radio-signals){left:-46px}
+ .touch-ui .fieldview .radio-battle:has(.radio-card[hidden]) .radio-signals{max-height:calc(100dvh - 160px);overflow:auto}
+}
+
+
+.touch-ui .bottombar #orders .cmd{container-type:normal}
+.battle.field-ui.touch-ui:not(.catalog) .bottombar #orders:not(:empty){
+ width:100%;max-width:none;height:100%;display:flex;flex-wrap:nowrap;gap:4px;padding:0;border:none;box-shadow:none;background:none;visibility:visible}
+.battle.field-ui.touch-ui:not(.catalog) .bottombar:has(#touch-next:not([hidden])) #orders:not(:empty){width:calc(100% - 39px)}
+.battle.field-ui.touch-ui:not(.catalog) .bottombar #orders>.cmd{flex:1 0 var(--card-w,70px);max-width:114px}
+.battle.field-ui.touch-ui.catalog .bottombar #orders{grid-template-columns:repeat(auto-fit,minmax(70px,1fr));max-width:690px}
+.battle.field-ui.touch-ui .bottombar #orders .cmd[data-type] small{display:flex}
+.battle.field-ui.touch-ui .bottombar #orders .cmd[data-type] canvas{height:30px;max-height:44%}
+.battle.field-ui.touch-ui .bottombar .arcana-controls{grid-area:1/3;height:100%;min-height:0;grid-template:1fr 1fr/1fr;align-self:stretch;gap:3px}
+.battle.field-ui.touch-ui .arcana-controls :is(#power,#spellbook){grid-area:auto;width:100%;height:100%;min-height:0;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:3px;padding:0 1px}
+.battle.field-ui.touch-ui .arcana-controls :is(#power,#spellbook) svg{height:14px;width:14px}
+.battle.field-ui.touch-ui .arcana-controls #power strong,.battle.field-ui.touch-ui #spellbook span{font-size:10px}
+.battle.field-ui.touch-ui .arcana-controls #power small{display:none}
+@media(min-width:620px),(min-width:480px) and (orientation:landscape){
+ .battle.field-ui.touch-ui .bottombar .arcana-controls{grid-area:1/4}
+}
+@media(max-height:360px) and (orientation:landscape){
+ .battle.field-ui.touch-ui{--bottom:74px;--top:39px;--key:calc((100dvh - 126px - var(--mb) - var(--mt))/5)}
+ .touch-ui .bottombar{grid-template-columns:85px 100px minmax(0,1fr) 67px}
+ .touch-ui .fieldview .shortcuts button{min-height:0}
+ .touch-ui .fieldview .shortcuts button svg{height:14px;width:14px}
+ .touch-ui .bottombar #power{font-size:10px}
+}
+
+.touch-ui .bottombar #orders .cmd span{font-size:11px!important}
+.touch-ui .bottombar #orders .cmd small{font-size:10px}
+.touch-ui .bottombar #orders .cmd[data-act=buildMenu]{background:linear-gradient(155deg,#645030,#382e20);color:#ffdb92}
+.touch-ui .bottombar #orders .cmd[data-act=buildMenu] svg{width:24px;height:24px}
+.touch-ui .bottombar #orders .cmd[data-act=buildMenu] span{font-size:13px!important}
+.touch-ui .bottombar #orders .cmd[data-locked]{filter:saturate(.5);color:#e0dedd}
+.touch-ui .bottombar #orders .cmd[data-locked] small{color:#ffdc9b}
+.touch-ui .bottombar #orders .cmd[data-locked] canvas{opacity:.72}
+.touch-ui .bottombar #orders .cmd[data-type] small{display:flex}
+.touch-ui #selected .selection-card .details{overflow:hidden}
+.touch-ui .fieldview #roster{height:max-content;bottom:auto;min-height:0}
+.touch-ui .fieldview .shortcuts{border-radius:6px}
+.touch-ui .fieldview .radio-card :is(input,select,button){min-height:38px}
+@media(min-width:1000px) and (min-height:610px){
+ .touch-ui .topstrip .clock{position:static;transform:none;font-size:14px}
+ .touch-ui .fieldview #roster{inset:var(--edge) var(--edge) auto auto}
+ .touch-ui .bottombar #selected .selection-card{padding:2px 0;background:transparent;box-shadow:none;grid-template-rows:auto 0 auto;align-content:center}
+ .touch-ui .bottombar #selected .selection-portrait{display:none}
+ .touch-ui .bottombar #selected .selection-card:has(.selection-types){grid-template-rows:auto 1fr auto}
+ .touch-ui .bottombar #selected .selection-card h3{border:0}
+ .touch-ui .bottombar .miniplate:before,.touch-ui .bottombar .miniplate:after{display:none}
+ .touch-ui .topstrip .resources{position:static;display:flex;justify-content:flex-start}
+ .touch-ui .bottombar #orders{max-width:none;justify-self:stretch;justify-content:start;grid-template:none;flex-wrap:nowrap}
+ .touch-ui .bottombar #orders .cmd{flex:1 0 74px;max-width:112px}
+}
+
+.touch-ui .fieldview .touch-intro{position:absolute;bottom:10px;right:9px;left:105px;margin:auto;
+ max-width:345px;font-size:12px;border-radius:6px;background:#091927ec;color:#fff1cb;text-align:center;line-height:1.25;
+ padding:7px 10px;border:var(--rim);pointer-events:none;animation:touch-welcome 6s both}
+@keyframes touch-welcome{0%,86%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.touch-ui .fieldview .touch-intro{display:none}}
+@media (min-width:620px){
+ .touch-ui .fieldview .touch-intro{left:145px;right:145px}
+}
+@media (max-height:360px){
+ .touch-ui .fieldview .touch-intro{display:none}
+}
+.touch-ui .fieldview .radio-battle:has(.radio-card:not([hidden])){
+ bottom:max(6px,var(--mb),calc(5px + var(--keyboard,0px)))}
+.touch-ui .fieldview .radio-card:not([hidden]){max-height:calc(var(--visible-height,100dvh) - 16px);display:flex;flex-direction:column}
+.touch-ui .radio-battle .radio-card :is(header,.radio-send){flex:none}
+.touch-ui .radio-battle .radio-card :is(.radio-options,.radio-log,.radio-book){min-height:0}
+.touch-ui .radio-battle .radio-card .radio-preview{max-height:2.9em;overflow:auto}
