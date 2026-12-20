@@ -1,4 +1,7 @@
-// Read-only HUD. Local notifications never enter the simulation or LAN replay.
+import {QUEUE_LIMIT} from './queue-limit.js'
+import {queueStacks,stackText,stripTiles} from './queue-view.js'
+import {davisTrainingRate} from './davis.js'
+// Only explicit player orders change the simulation. Queue visibility stays local.
 import {TYPES,schoolTime} from './sim.js'
 import {ageFor} from './progression.js'
 import {I} from './icons.js'
@@ -8,46 +11,60 @@ const jobKind=job=>ageFor[job.type]?'Age '+numerals[ageFor[job.type]]:TYPES[job.
 
 // Keep each building separate, including identical producers. A Military School
 // owns a repeating timer instead of a paid queue, and can stall at population cap.
-export function productionRows(g,pid,name) {
+export function productionRows(g,pid,name,upgradesOnly=false) {
   const p=g.players[pid],rows=[]
   if(p.dead||g.winner!==null)return rows
   for(const site of g.entities){
     if(site.p!==pid||site.hp<=0||site.progress!==1)continue
     const school=site.type==='school'
-    const jobs=school?[{type:site.autoType,left:site.autoLeft,total:schoolTime(site.autoType)}]:site.queue
-    if(!jobs?.length)continue
+    const queue=school?[{type:site.autoType,left:site.autoLeft,total:schoolTime(site.autoType)}]:site.queue
+    if(!queue?.length)continue
+    const jobs=upgradesOnly?queue.filter(j=>TYPES[j.type].kind==='upgrade'):queue
+    if(!jobs.length)continue
     const job=jobs[0]
-    const state=site.stun>0?'Stunned':school&&site.paused?'Paused':
+    // A technology waiting behind a unit has no running timer yet.
+    const waiting=job!==queue[0]
+    const rate=p.twins&&TYPES[job.type].kind==='unit'?davisTrainingRate(p):1
+    const describe=j=>ageFor[j.type]?jobKind(j)+' · '+name(j):name(j)
+    const state=waiting?'Queued':site.stun>0?'Stunned':school&&site.paused?'Paused':
       school&&p.pop+p.reserved>=p.cap?'Pop full':
-      job.left===0?(p.pop>=p.cap?'Pop full':'Exit blocked'):
-      Math.ceil(job.left/(10*(1+(p.productionBonus||0)/100)))+'s'
+      job.left===0?(p.pop>=p.cap?(p.cap>=200?'Pop full':'Needs housing'):'Exit blocked'):
+      Math.ceil(job.left/(10*(rate+(p.productionBonus||0)/100)))+'s'
     rows.push({
       id:site.id,building:TYPES[site.type].name,type:job.type,kind:school?'Auto':jobKind(job),
-      jobs:jobs.map(j=>ageFor[j.type]?jobKind(j)+' · '+name(j):name(j)),
-      state,progress:Math.round(100*(1-job.left/job.total))
+      jobs:jobs.map(describe),stacks:queueStacks(jobs,describe,true),runs:queueStacks(jobs,describe),
+      state,progress:waiting?0:Math.round(100*(1-job.left/job.total))
     })
   }
   return rows
 }
 
 const jobIcons={
-  worker:'Pickaxe',scout:'Compass',monk:'Sparkles',trader:'Coins',spear:'Sword',rider:'Swords',
+  planeswalker:'Sparkles',worker:'Pickaxe',scout:'Compass',monk:'Sparkles',trader:'Coins',spear:'Sword',rider:'Swords',
   archer:'BowArrow',crossbow:'Crosshair',guard:'Shield',siege:'Target',ram:'Hammer',behemoth:'Skull'
 }
 const setText=(el,t)=>{if(el.textContent!==t)el.textContent=t}
 
-// One running job per producer. Orders waiting behind the visible jobs
-// contribute to the overflow count, never to a second running timer.
-function workStrip(strip,listen,focusSite,showQueue){
-  const slots=[0,1].map(()=>{
+// Keep the leading jobs readable. When several sites are busy, use compact
+// portraits with live progress and a count instead of clipping the job list.
+function workStrip(strip,listen,visitSite,showQueue,miniature,draw,player){
+  const slots=[]
+  let capacity=2
+  function measure(){
+    if(strip.clientWidth)capacity=Math.max(1,Math.min(10,Math.floor((strip.clientWidth-53)/48)))
+  }
+  measure()
+  listen(window,'resize',measure)
+  function makeSlot(){
     const button=document.createElement('button')
     button.className='work-job'
     button.hidden=true
-    button.innerHTML='<span></span><strong></strong><small></small><i></i>'
+    button.innerHTML='<span></span><strong></strong><small></small><i></i><b></b>'
+    listen(button,'click',e=>visitSite(button.dataset.site,e,button.dataset.job))
+    slots.push(button)
     strip.append(button)
-    listen(button,'click',()=>focusSite(button.dataset.site))
-    return button
-  })
+  }
+  makeSlot();makeSlot()
   const more=document.createElement('button')
   more.className='work-more'
   more.hidden=true
@@ -56,39 +73,55 @@ function workStrip(strip,listen,focusSite,showQueue){
   strip.append(more)
   listen(more,'click',showQueue)
   function update(rows,count){
+    const tiles=stripTiles(rows)
+    const visible=Math.min(capacity,tiles.length)
+    while(slots.length<visible)makeSlot()
+    let remaining=count
     for(const [i,button] of slots.entries()){
-      const row=rows[i]
-      if(!row){
+      const tile=i<visible?tiles[i]:null
+      if(!tile){
         if(!button.hidden)button.hidden=true
         continue
       }
       if(button.hidden)button.hidden=false
-      if(button.dataset.site!==String(row.id))button.dataset.site=row.id
-      const [symbol,title,timer,progress]=button.children
-      if(button.dataset.job!==row.type){
-        button.dataset.job=row.type
-        symbol.innerHTML=I(jobIcons[row.type]||(ageFor[row.type]?'Castle':'Anvil'))
-        button.classList.toggle('work-study',TYPES[row.type].kind==='upgrade')
+      remaining-=tile.count
+      const [symbol,title,timer,progress,badge]=button.children
+      if(button.dataset.site!==String(tile.id))button.dataset.site=tile.id
+      if(button.dataset.job!==tile.type){
+        button.dataset.job=tile.type
+        const unit=TYPES[tile.type].kind==='unit'
+        if(unit&&miniature){
+          symbol.innerHTML=miniature(tile.type)
+          draw(symbol.firstElementChild,tile.type,player)
+        }else symbol.innerHTML=I(jobIcons[tile.type]||(ageFor[tile.type]?'Castle':'Anvil'))
+        button.classList.toggle('work-study',!unit)
       }
-      setText(title,row.jobs[0])
-      if(timer.textContent!==row.state){
-        timer.textContent=row.state
-        button.classList.toggle('work-stalled',!/^\d+s$/.test(row.state))
+      if(button.dataset.count!==String(tile.count)||button.dataset.auto!==String(tile.auto)){
+        button.dataset.count=tile.count
+        button.dataset.auto=tile.auto
+        setText(badge,tile.auto?'∞':String(tile.count))
       }
-      const done=row.progress+'%'
+      setText(title,tile.name)
+      if(timer.textContent!==tile.state){
+        timer.textContent=tile.state
+        button.classList.toggle('work-queued',tile.state==='Queued')
+        button.classList.toggle('work-stalled',tile.state!=='Queued'&&!/^\d+s$/.test(tile.state))
+      }
+      const done=tile.progress+'%'
       if(progress.style.width!==done)progress.style.width=done
-      const tip='Go to '+row.building+' · '+row.jobs.join(' → ')
-      if(button.dataset.tip!==tip)button.dataset.tip=tip
-      const label='Go to '+row.building+', '+row.jobs[0]+', '+row.state
-      if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label)
+      const tip=stackText(tile)+' · '+tile.state+' · Go to '+tile.building+
+        (tile.auto?' · Automatic':' · Ctrl + click to cancel newest '+tile.name)
+      if(button.dataset.tip!==tip){
+        button.dataset.tip=tip
+        button.setAttribute('aria-label',tip)
+      }
     }
-    const remaining=count-Math.min(rows.length,slots.length)
-    const hide=remaining===0
-    if(more.hidden!==hide)more.hidden=hide
-    if(remaining&&more.textContent!=='+'+remaining){
-      more.textContent='+'+remaining
-      more.dataset.tip='View production queue · '+remaining+' more '+(remaining===1?'job':'jobs')
-      more.setAttribute('aria-label',more.dataset.tip)
+    if(more.hidden!==!count)more.hidden=!count
+    if(count){
+      const label=remaining?'+'+remaining:'All'
+      setText(more,label)
+      const tip='View all production · '+count+' orders'+(remaining?' · '+remaining+' more':'')
+      if(more.dataset.tip!==tip){more.dataset.tip=tip;more.setAttribute('aria-label',tip)}
     }
   }
   return {more,update}
@@ -142,7 +175,7 @@ export function raidTracker(){
   }
 }
 
-export function battleActivity({g,pid,board,mini,listen,select,center,queueName,signal,binding,reset,selection}){
+export function battleActivity({g,pid,board,mini,listen,select,center,queueName,signal,binding,reset,selection,cancelLast,miniature,draw}){
   const field=board.querySelector('.fieldview'),bar=board.querySelector('.shortcuts')
   const toggle=document.createElement('button')
   toggle.id='production-toggle'
@@ -155,7 +188,7 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
   panel.hidden=true
   panel.setAttribute('aria-label','Production queue')
   panel.innerHTML='<header>Production<button aria-label="Close production queue">'+I('X')+'</button></header>'+
-    '<p>Train units or start research to see progress here.</p><div></div>'
+    '<aside>Click to go to a building. Ctrl + click a stack to refund one.</aside><p>Train units or start research to see progress here.</p><div></div>'
   const list=panel.querySelector('div'),empty=panel.querySelector('p')
   const tray=document.createElement('div')
   tray.className='raid-tray'
@@ -168,7 +201,17 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
 
   const raids=raidTracker(),sites=new Map(),markers=new Map()
   const strip=board.querySelector('#work-strip')
-  const work=strip&&workStrip(strip,listen,focusSite,showQueue)
+  const work=strip&&workStrip(strip,listen,visitSite,showQueue,miniature,draw,g.players[pid])
+  const modes=['All','Upgrades','Off']
+  let display=0
+  function renderStrip(rows){
+    if(!work)return
+    const hidden=display===2
+    if(strip.hidden!==hidden)strip.hidden=hidden
+    if(hidden)return
+    const shown=display===1?productionRows(g,pid,queueName,true):rows
+    work.update(shown,shown.reduce((n,row)=>n+row.jobs.length,0))
+  }
   let alerts=[],lastMode,lastSelection
   function align(){
     if(!panel.hidden)panel.style.left=(bar.offsetLeft+bar.offsetWidth+8)+'px'
@@ -199,13 +242,18 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
       close();e.preventDefault();e.stopImmediatePropagation()
     }
   },{capture:true})
-  function focusSite(id){
+  function visitSite(id,event,type){
     const building=g.ids[id]
-    if(building?.p===pid&&building.hp>0){close();select([building],false,true)}
+    if(building?.p!==pid||building.hp<=0)return
+    if(cancelLast&&(event.ctrlKey||event.metaKey)&&building.type!=='school'){
+      if(building.queue?.length)cancelLast(building.id,type)
+      return
+    }
+    close();select([building],false,true)
   }
   listen(list,'click',ev=>{
     const item=ev.target.closest('[data-site]')
-    if(item)focusSite(item.dataset.site)
+    if(item)visitSite(item.dataset.site,ev,item.dataset.stack)
   })
 
   function renderQueue(rows){
@@ -215,19 +263,42 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
     for(const row of rows){
       let node=sites.get(row.id)
       if(!node){
-        node=document.createElement('button')
-        node.dataset.site=row.id
-        node.innerHTML='<small></small><strong></strong><b></b><i></i><em></em>'
+        node=document.createElement('section')
+        node.className='production-site'
+        const head=document.createElement('button')
+        head.dataset.site=row.id
+        head.innerHTML='<small></small><strong></strong><b></b><i></i>'
+        const runs=document.createElement('div')
+        runs.className='order-runs'
+        node.append(head,runs)
         sites.set(row.id,node)
         list.append(node)
       }
-      const [header,title,state,line,next]=node.children
-      setText(header,row.building+(row.kind.startsWith('Age ')?'':' · '+row.kind))
+      const [head,runs]=node.children
+      const [header,title,state,line]=head.children
+      const auto=row.kind==='Auto'
+      const badge=auto?'Auto':row.jobs.length+' / '+QUEUE_LIMIT
+      setText(header,row.building+' · '+badge)
       setText(title,row.jobs[0])
       setText(state,row.state)
-      setText(next,row.jobs.length>1?'Next · '+row.jobs.slice(1).join(' → '):'')
       line.style.setProperty('--done',row.progress+'%')
-      node.title='Go to '+row.building+' · '+row.jobs.join(' → ')
+      head.title='Go to '+row.building+(auto?'':' · Ctrl + click to cancel last order')
+      const stamp=row.runs.map(s=>s.type+'-'+s.count+'-'+s.name).join('/')
+      if(runs.dataset.stamp!==stamp){
+        runs.dataset.stamp=stamp
+        runs.innerHTML=''
+        for(const stack of row.runs){
+          const chip=document.createElement('button')
+          chip.dataset.site=row.id
+          chip.dataset.stack=stack.type
+          chip.dataset.count=stack.count
+          chip.innerHTML=I(jobIcons[stack.type]||(ageFor[stack.type]?'Castle':'Anvil'))+'<span></span>'
+          setText(chip.querySelector('span'),stackText(stack))
+          chip.title='Go to '+row.building+(auto?'':' · Ctrl + click to cancel newest '+stack.name)
+          chip.setAttribute('aria-label',stackText(stack)+' · '+chip.title)
+          runs.append(chip)
+        }
+      }
     }
   }
 
@@ -269,15 +340,17 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
     lastSelection=current;lastMode=mode
     const rows=productionRows(g,pid,queueName)
     const count=rows.reduce((n,row)=>n+row.jobs.length,0)
-    work?.update(rows,count)
-    const key=binding('production')
-    if(toggle.dataset.count!==String(count)||toggle.dataset.key!==key){
+    renderStrip(rows)
+    const key=binding('production'),cycleKey=binding('queueMode')
+    if(toggle.dataset.count!==String(count)||toggle.dataset.key!==key||toggle.dataset.cycleKey!==cycleKey){
       const bound=key!=='Unbound'
       toggle.dataset.key=key
+      toggle.dataset.cycleKey=cycleKey
       toggle.querySelector('kbd').textContent=bound?key:''
       toggle.querySelector('kbd').hidden=!bound
       const shortcut=bound?' ('+key+')':''
-      toggle.dataset.tip='View all training and research. Select a row to jump to its building.'+shortcut
+      toggle.dataset.tip='View all training and research'+shortcut+'. Select a row to jump to its building.'+
+        (cycleKey&&cycleKey!=='Unbound'?' '+cycleKey+' cycles the global queue.':'')
       toggle.dataset.count=count
       toggle.querySelector('b').textContent=count
       toggle.setAttribute('aria-label','Production queue, '+count+(count===1?' job':' jobs')+shortcut)
@@ -288,6 +361,11 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
     renderAlerts(binding('raid'))
   }
   update.toggle=showQueue
+  update.cycle=()=>{
+    display=(display+1)%modes.length
+    renderStrip(productionRows(g,pid,queueName))
+    return modes[display]
+  }
   update.latest=()=>{
     if(!alerts.length)return
     if(!panel.hidden)close()

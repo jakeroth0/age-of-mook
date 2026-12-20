@@ -6,7 +6,7 @@ In a match, press **F9** to choose **Classic RTS** or **Mook original**. Search 
 
 Starting a match requests fullscreen and game hotkeys automatically. If the host starts the match while you’re waiting in the lobby, or you rejoin after refreshing, your browser may require a click. Choose **Play fullscreen** on the battlefield or dismiss the reminder to stay windowed. You can also use the fullscreen button later. Look for **Fullscreen hotkeys on**. Browser fullscreen from F11 alone does not enable this feature.
 
-Select troops and press **Ctrl+1**. Select something else, then press **1** to recall your troops or double-tap **1** to center on them. **Ctrl+Shift+1** adds the current selection to group 1. The same controls work with digits 0 through 9.
+Select troops and press **Ctrl+1**. Select something else, then press **1** to recall your troops or double-tap **1** to center on them. **Shift+1** adds the current selection to group 1. The same controls work with digits 0 through 9.
 
 With keyboard capture on, tap **Esc** to cancel an order or hold **Esc** to leave fullscreen. You can also click the fullscreen button again. Leaving fullscreen or finishing a match releases keyboard capture. Your operating system may keep some shortcuts.
 
@@ -26,20 +26,21 @@ The game can handle only keys the browser sends to the page. To save camera 4, h
 | Find an idle villager or idle soldier | Period or comma. Hold Ctrl to select all idle units of that kind |
 | Find a scout or monk | Slash or apostrophe |
 | Cycle food gatherers or gold miners | Ctrl+F or Ctrl+G |
-| Seek shelter with selected villagers, then return everyone to work | G, then Shift+G |
+| Seek shelter with selected villagers, then return everyone to work | G, then Ctrl+Shift+R |
 | Select all villagers, military or units | Ctrl+Shift+V, Ctrl+Shift+C or Ctrl+Shift+A |
 | Select military, economy, research or landmark buildings | F1, F2, F3 or F4 |
 | Cycle types or individual buildings of the same kind | Tab, Shift+Tab to go back. Keep cycling to return to the group |
 | Focus the selection or show players | F5 or F6 |
-| Save a control group or add to one | Alt+Shift+number or Ctrl+number saves. Ctrl+Shift+number adds |
+| Save a control group or add to one | Alt+Shift+number or Ctrl+number saves. Shift+number adds |
 | Remove selected units from one or all groups | Ctrl+Alt+number or Ctrl+Backspace |
-| Recall a group or add it to your selection | Number or Shift+number. Double-tap to center |
-| Attack-move, stop, hold or patrol | A, S, V or P. Hold Shift when placing additional orders |
+| Recall a group | Number. Double-tap to center |
+| Attack-move, stop, hold or patrol | A, S, V or D. Hold Shift when placing additional orders |
 | Aim your clan power | Alt+R |
-| Show the global production queue | Alt+P |
+| Show the full production queue | Alt+P |
+| Cycle all orders, upgrades only and hidden | Ctrl+Shift+Q |
 | Resize the minimap or open the field map | M or Alt+M |
 | Open team chat or all chat | Enter or Shift+Enter. In team games, Tab changes the audience while typing |
-| Mark a location, attack or defense for teammates | Alt+G, Alt+C or Alt+V, then click the field or minimap |
+| Mark a location, attack or defense for teammates | Ctrl+E, Ctrl+R or Ctrl+T, then click the field or minimap |
 | Mark a location for yourself | Alt+Shift+click or Alt+H then click |
 | Network diagnostics | Click the ping reading or press Ctrl+Alt+N |
 | Run a macro | Alt+1 through Alt+9 |
@@ -58,9 +59,14 @@ Select a villager. On a desktop-sized screen you can click any building directly
 
 | Page | Buildings |
 | --- | --- |
-| Q · Age I | Q house, W mill, R mining camp, A farm, S barracks, D Heron Military School, Z tower, X palisade, C wooden gate |
+| Q · Age I | Q house, W mill, R mining camp, A farm, S barracks, F Heron Military School, Z tower, X palisade, C wooden gate |
 | W · Age II | Q blacksmith, W market, A archery range, S stable, X stone wall, C stone gate |
-| E · Age III | Q monastery, A siege workshop, Z castle, X Monument in Open victory |
+| E · Age III | Q monastery, A siege workshop, Z castle |
+| R · Wonder | Z Monument in Open victory |
+
+Hold Shift and click the same patch of ground to place more buildings on nearby clear tiles. Buildings can share an edge. With a wall selected, Shift-click the first post and each new corner. Every click pays only for new sections. Release Shift to finish. Dragging still works.
+
+Send several villagers to one farm to spread them across nearby plots. Extra hands wait together for selection. When a food or gold deposit runs out, villagers seek another explored, reachable source of the same resource.
 
 ## Managing production
 
@@ -69,6 +75,14 @@ Select **F1** for military sites, **F2** for economy buildings, **F3** for resea
 On large screens, the command grid shows recruits on top and research below. Use the displayed keys or click the icons. **G** aims a rally point. You can also right-click a destination. Select a queue row to focus that building, or Shift-click to remove it from the selection.
 
 With one type of production building selected, **Q** trains its main unit. **W** trains its specialist where available. With mixed military buildings, use **Q** for spearmen, **W** for archers, **E** for riders and **T** for siege. Hold **Shift** while pressing a recruitment key or clicking a unit icon to queue up to five paid units. Training is spread across the shortest available queues.
+
+Each building accepts **30 prepaid orders**. Housing limits when units can enter the battle. The first finished recruit waits for space and production resumes when a place opens. A gold border marks the first job. Numbers group consecutive matching orders. **Alt+P** shows the full sequence across all buildings.
+
+Click a global stack to visit its building. **Ctrl+click** refunds the most recent order of that type there. **Delete** cancels the last order at a selected building. **Ctrl+Shift+Q** cycles all orders, upgrades only and hidden.
+
+Husky can press **W** at an Age II Monastery to train a **Planeswalker**. This wizard fires arcane bolts and automatically blinks back up to two tiles when threatened at close range, once per 12 seconds.
+
+In Conquest a clan stays in play while it has a Town Center or completed age landmark. Foundations and Monuments do not count. Open victory also allows Sacred Sites and Monument timers.
 
 Some browser shortcuts can take priority. Use F9 to remap them. Mook original keeps M for the field map, R for clan power, G for defenses and F for specialists.
 

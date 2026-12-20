@@ -22,3 +22,29 @@ export function resolveColors(players){
   const free=available.values()
   return colors.map(color=>color||free.next().value)
 }
+
+// A renderer caches terrain by game identity. Give each viewer one stable
+// display object, inheriting the live match without modifying its players.
+// Only pass this view to drawing code, never to simulation or replay storage.
+const views=new WeakMap()
+function viewFor(g,pid){
+  let seats=views.get(g)
+  if(!seats){seats=new Map();views.set(g,seats)}
+  if(!seats.has(pid)){
+    const state={byTeam:false}
+    const team=g.format==='ffa'?null:g.players[pid].team
+    const players=g.players.map((player,id)=>{
+      const tint=id===pid?'#4099ff':team!=null&&team===player.team?'#ffd344':'#f04451'
+      return Object.create(player,{color:{get:()=>state.byTeam?tint:player.color}})
+    })
+    state.game=Object.create(g,{players:{value:players}})
+    seats.set(pid,state)
+  }
+  return seats.get(pid)
+}
+export const colorView=(g,pid)=>viewFor(g,pid).game
+export function toggleTeamColors(g,pid){
+  const state=viewFor(g,pid)
+  state.byTeam=!state.byTeam
+  return state.byTeam
+}

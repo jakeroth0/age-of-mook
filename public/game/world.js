@@ -22,15 +22,14 @@ import { isCampus } from './campus.js'
 import { drawCampusTurf, paintCampus } from './grounds.js'
 import { createWear } from './trails.js'
 import { siteRadius } from './sites.js'
+import { isometric, X, Y } from './camera.js'
 
 const N = 80
-const X = 33, Y = 17
 const TAU = 2 * Math.PI
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x))
 const cell = (x,y) => Math.floor(y)*N + Math.floor(x)
 const inside = (x,y) => x>=0 && y>=0 && x<N && y<N
-const sx = (x,y) => (x-y)*X
-const sy = (x,y) => (x+y)*Y
+const {sx,sy} = isometric()
 const colorOf = (g,p) => g.players[p]?.color || '#f0d88e'
 const allied=(g,pid,id)=>id>=0&&id!==pid&&g.players[pid]?.team!=null&&g.players[id]?.team===g.players[pid].team
 const mint='#80ffce'
@@ -301,7 +300,7 @@ function resize(canvas,ctx,dpr) {
 // Align the whole field once in backing-store pixels. At constant zoom the
 // painted roof courses, foundations, gates and ground now move by exactly the
 // same whole-pixel delta, even with fractional pan steps or browser scaling.
-function fieldView(camera,w,h,dpr) {
+function fieldView(camera,w,h,dpr,{sx,sy}) {
   const rx=w?Math.round(w*dpr)/w:dpr,ry=h?Math.round(h*dpr)/h:dpr
   const left=Math.round((w/2-sx(camera.x,camera.y)*camera.zoom)*rx)
   const top=Math.round((h/2-sy(camera.x,camera.y)*camera.zoom)*ry)
@@ -344,7 +343,7 @@ function smallMap(canvas,camera) {
   const base=buffer(1), markers=buffer(1), known=new Uint8Array(N*N)
   const wet=[]
   let match,lastMask,lastTick,lastEntities,lastCount,lastSelected=new Set()
-  let w,h,dpr,aw,ah,lastX,lastY,lastCW,lastCH
+  let w,h,dpr,aw,ah,lastX,lastY,lastCW,lastCH,lastAngle
   const px=(x,y)=>w*.5+(x-y)*aw,py=(x,y)=>inset+(x+y)*ah
   function miniPoint(x,y) {
     const a=(x-canvas.clientWidth/2)*N*2/(canvas.clientWidth-2*inset)
@@ -461,7 +460,7 @@ function smallMap(canvas,camera) {
     for(const id of selected)if(!lastSelected.has(id))return true
     return false
   }
-  function draw(g,pid,mask,sw,sh,selected,objects) {
+  function draw(g,pid,mask,sw,sh,selected,objects,point) {
     const ratio=Math.min(2,window.devicePixelRatio||1)
     const size=resize(canvas,ctx,ratio)
     if(size.w<=inset*2||size.h<=inset*2){w=0;return}
@@ -492,15 +491,25 @@ function smallMap(canvas,camera) {
     }
     const cw=sw*aw/(camera.zoom*X),ch=sh*ah/(camera.zoom*Y)
     const x=px(camera.x,camera.y)-cw/2,y=py(camera.x,camera.y)-ch/2
-    if(!replot&&x===lastX&&y===lastY&&cw===lastCW&&ch===lastCH)return
-    lastX=x;lastY=y;lastCW=cw;lastCH=ch
+    if(!replot&&x===lastX&&y===lastY&&cw===lastCW&&ch===lastCH&&camera.angle===lastAngle)return
+    lastX=x;lastY=y;lastCW=cw;lastCH=ch;lastAngle=camera.angle
     ctx.save();ctx.resetTransform()
     ctx.clearRect(0,0,canvas.width,canvas.height)
     ctx.drawImage(markers,0,0)
     ctx.scale(dpr,dpr)
     diamond(ctx);ctx.clip()
-    ctx.lineWidth=2.6;ctx.strokeStyle='#0a1822a0';ctx.strokeRect(x,y,cw,ch)
-    ctx.lineWidth=1.25;ctx.strokeStyle='#fff8de';ctx.strokeRect(x,y,cw,ch)
+    // Keep the map north-up. Only the outline of the visible ground turns.
+    if(camera.angle){
+      ctx.beginPath()
+      for(const [u,v] of [[0,0],[sw,0],[sw,sh],[0,sh]]){
+        const p=point(u,v)
+        ctx.lineTo(px(p.x,p.y),py(p.x,p.y))
+      }
+      ctx.closePath()
+    }
+    const outline=()=>camera.angle?ctx.stroke():ctx.strokeRect(x,y,cw,ch)
+    ctx.lineWidth=2.6;ctx.strokeStyle='#0a1822a0';outline()
+    ctx.lineWidth=1.25;ctx.strokeStyle='#fff8de';outline()
     ctx.restore()
   }
   return {draw,miniPoint}
@@ -522,7 +531,7 @@ function siteMarker(c,g,s,index,x,y,r){
 
 // Inset stone compass with team-colored inlay. The circle always matches the
 // actual capture radius, even at maximum zoom. Its owner is public in fog.
-function drawSites(c,g,zoom,mouse){
+function drawSites(c,g,zoom,mouse,{sx,sy,angle}){
   g.sites?.forEach((s,i)=>{
     const x=sx(s.x,s.y),y=sy(s.x,s.y),r=X*Math.SQRT2*siteRadius
     const color=s.owner===null?'#efd99e':colorOf(g,s.owner)
@@ -536,6 +545,7 @@ function drawSites(c,g,zoom,mouse){
     // Shallow stone dais and alternating paving stones.
     oval(c,0,6,51,51,'#302b25cb')
     oval(c,0,0,51,51,'#4f4d41')
+    if(angle)c.rotate(angle)
     for(let k=0;k<16;k++){
       c.beginPath();c.arc(0,0,49,k*TAU/16+.018,(k+1)*TAU/16-.018)
       c.arc(0,0,39,(k+1)*TAU/16-.018,k*TAU/16+.018,true)
@@ -649,7 +659,7 @@ function emblem(c,faction,type,zoom) {
 }
 // A projected one-tile displacement on each isometric axis is 33 x 17.
 // Project the whole circle, not the bounding box of the building art.
-function rangeRing(c,{x,y},radius,zoom,kind){
+function rangeRing(c,{x,y},radius,zoom,kind,{sx,sy}){
   const a=radius*Math.SQRT2*X,b=radius*Math.SQRT2*Y
   const cx=sx(x,y),cy=sy(x,y)
   const attack=kind==='attack'
@@ -677,22 +687,24 @@ function rangeRing(c,{x,y},radius,zoom,kind){
   c.restore()
 }
 
-function coverage(c,info,zoom){
+function coverage(c,info,zoom,view){
   const {point,range,gather,district}=info
-  if(district)rangeRing(c,district.home,district.radius,zoom,'district')
-  if(range)rangeRing(c,point,range,zoom,'attack')
-  if(info.blockedRadius)rangeRing(c,point,info.blockedRadius,zoom,'blocked')
+  if(district)rangeRing(c,district.home,district.radius,zoom,'district',view)
+  if(range)rangeRing(c,point,range,zoom,'attack',view)
+  if(info.blockedRadius)rangeRing(c,point,info.blockedRadius,zoom,'blocked',view)
   if(!gather)return
-  rangeRing(c,point,gather.radius,zoom,point.upgraded?'upgraded':'gather')
+  rangeRing(c,point,gather.radius,zoom,point.upgraded?'upgraded':'gather',view)
   c.save()
   for(const {e,improved} of gather.nodes){
     c.setLineDash(improved?[]:[3/zoom,4/zoom])
     const tone=improved?(point.upgraded?'#ffda69':'#a3f3c5'):'#dad0bb'
-    const x=sx(e.x,e.y),y=sy(e.x,e.y)
+    const x=view.sx(e.x,e.y),y=view.sy(e.x,e.y)
     if(e.type==='farm'){
-      c.beginPath();c.moveTo(x-62,y);c.lineTo(x,y+32);c.lineTo(x+62,y);c.lineTo(x,y-32);c.closePath()
+      c.save();c.translate(x,y);view.ground(c)
+      c.beginPath();c.moveTo(-62,0);c.lineTo(0,32);c.lineTo(62,0);c.lineTo(0,-32);c.closePath()
       c.lineWidth=4/zoom;c.strokeStyle='#14202899';c.stroke()
       c.lineWidth=2/zoom;c.strokeStyle=tone;c.stroke()
+      c.restore()
     }else ring(c,x,y,spriteSize(e).radius+1,tone,1.8/zoom)
   }
   c.restore()
@@ -702,12 +714,26 @@ function fenceAxis(barriers,{x,y}){
   const a=next(x-1,y)+next(x+1,y),b=next(x,y-1)+next(x,y+1)
   return a&&b?'corner':b?'y':'x'
 }
-function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok,axis}) {
+// A barrier is a vertical plane along one tile axis. Match its baseline
+// to the turned tile while keeping the posts vertical, even at corners.
+function barrier(c,art,color,time,tick,axis,view){
+  if(!view.rotated)return drawSprite(c,{...art,axis},color,time,false,tick)
+  const u=axis==='y'?0:1,v=1-u
+  const dx=view.sx(u,v),dy=view.sy(u,v)
+  const reverse=dx*dy<0
+  c.save()
+  // Show the thickness of the end of the wall when viewed end-on.
+  c.transform(Math.max(.31,Math.abs(dx)/X),((dx<0?-dy:dy)-(reverse?-Y:Y))/X,0,1,0,0)
+  drawSprite(c,{...art,axis:reverse?'y':'x'},color,time,false,tick)
+  c.restore()
+}
+function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok,axis},view) {
   const r=Math.floor(TYPES[ui.build].radius)
   const fill=ok?'#6afa8c5e':'#f131356b',line=ok?'#c6ffb8':'#ffbeab'
   c.save()
-  c.translate(sx(x,y),sy(x,y))
+  c.translate(view.sx(x,y),view.sy(x,y))
   if(ui.build==='farm'){
+    view.ground(c)
     c.globalAlpha=ok?.76:.52
     farmIcon(c,colorOf(g,pid))
     c.globalAlpha=1
@@ -716,16 +742,20 @@ function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok,axis}) {
     c.restore()
     return
   }
+  if(view.rotated){c.save();view.ground(c)}
   for(let u=-r;u<=r;u++) for(let v=-r;v<=r;v++) {
     const a=sx(u,v),b=sy(u,v)
     polygon(c,[a-X,b,a,b-Y,a+X,b,a,b+Y],fill)
     c.strokeStyle=line;c.lineWidth=1/zoom;c.stroke()
   }
+  if(view.rotated)c.restore()
   c.globalAlpha=ok ? .72 : .45
-  drawSprite(c,{x,y,id:0,p:pid,faction:g.players[pid].faction,age:g.players[pid].age,type:ui.build,axis,progress:1,queue:[],hit:-100},colorOf(g,pid),time,false,g.tick)
+  const art={x,y,id:0,p:pid,faction:g.players[pid].faction,age:g.players[pid].age,type:ui.build,axis,progress:1,queue:[],hit:-100}
+  if(isFence(ui.build))barrier(c,art,colorOf(g,pid),time,g.tick,axis,view)
+  else drawSprite(c,art,colorOf(g,pid),time,false,g.tick)
   c.restore()
 }
-function spellGhost(c,g,pid,{mouse,spell},mask,zoom,scene) {
+function spellGhost(c,g,pid,{mouse,spell},mask,zoom,scene,{sx,sy}) {
   const id=spell.card,card=CARDS[id],x=sx(mouse.x,mouse.y),y=sy(mouse.x,mouse.y)
   const range=card.radius*Math.hypot(X,X)
   const targets=spellTargets(g,g.players[pid],id,mouse.x,mouse.y)
@@ -742,7 +772,7 @@ function spellGhost(c,g,pid,{mouse,spell},mask,zoom,scene) {
   caption(c,label,x,y-32/zoom,zoom,color)
   c.restore()
 }
-function powerGhost(c,g,pid,mouse,mask,zoom) {
+function powerGhost(c,g,pid,mouse,mask,zoom,{sx,sy}) {
   const x=sx(mouse.x,mouse.y), y=sy(mouse.x,mouse.y)
   const radius=powerFor(g.players[pid]).radius*Math.hypot(X,X)
   const valid=inside(mouse.x,mouse.y)&&mask[cell(mouse.x,mouse.y)]===2
@@ -751,7 +781,7 @@ function powerGhost(c,g,pid,mouse,mask,zoom) {
   c.setLineDash([8,5]);c.lineWidth=2.4/zoom;c.strokeStyle=valid?'#ffee84':'#ff8064';c.stroke()
   c.restore()
 }
-function pulse(c,mark,time,zoom) {
+function pulse(c,mark,time,zoom,{sx,sy}) {
   const age=(time-mark.time)/820
   if(age<0||age>1)return
   const x=sx(mark.x,mark.y),y=sy(mark.x,mark.y)
@@ -773,7 +803,7 @@ function pulse(c,mark,time,zoom) {
 function motion() {
   let match=null,tick=-1
   const positions=new Map()
-  return (g,alpha=1)=>{
+  return (g,alpha=1,view)=>{
     if(match!==g){match=g;tick=-1;positions.clear()}
     if(tick!==g.tick) {
       const contiguous=tick+1===g.tick
@@ -796,7 +826,9 @@ function motion() {
       const m=positions.get(e.id)
       if(!m)return e
       if(m.progress!=null)return {...e,progress:m.before+(m.progress-m.before)*alpha}
-      return {x:m.ax+(m.x-m.ax)*alpha,y:m.ay+(m.y-m.ay)*alpha}
+      const p={x:m.ax+(m.x-m.ax)*alpha,y:m.ay+(m.y-m.ay)*alpha}
+      if(view?.rotated&&e.moving&&(m.x!==m.ax||m.y!==m.ay))p.flip=view.sx(m.x-m.ax,m.y-m.ay)<0
+      return p
     }
   }
 }
@@ -812,7 +844,7 @@ function destination(g,order,mask) {
 }
 // Show both endpoints but animate only the active leg. Do not infer a
 // navigable road from the connector; units still follow the terrain.
-function tradeLeg(c,x,y,terminal,active,zoom) {
+function tradeLeg(c,x,y,terminal,active,zoom,{sx,sy}) {
   const a=sx(terminal.x,terminal.y),b=sy(terminal.x,terminal.y)
   c.save()
   c.beginPath();c.moveTo(x,y);c.lineTo(a,b)
@@ -878,7 +910,7 @@ export function queuedWaypoints(g,queued,pid,mask){
   }
   return points
 }
-function drawWaypoints(c,points,zoom){
+function drawWaypoints(c,points,zoom,{sx,sy}){
   c.save()
   c.scale(1/zoom,1/zoom)
   c.font='700 12px "DM Sans",sans-serif'
@@ -896,7 +928,8 @@ function drawWaypoints(c,points,zoom){
   }
   c.restore()
 }
-function orders(c,g,selected,pid,mask,now,zoom,position) {
+function orders(c,g,selected,pid,mask,now,zoom,position,view) {
+  const {sx,sy}=view
   const flags=[],queued=new Set()
   if(!selected.size)return {flags,queued}
   c.save();c.lineCap='round'
@@ -926,8 +959,8 @@ function orders(c,g,selected,pid,mask,now,zoom,position) {
       const home=g.ids[e.order.home],target=destination(g,e.order,mask)
       if(!home||!target)continue
       const back=e.order.returning
-      tradeLeg(c,x,y,back?target:home,false,zoom)
-      tradeLeg(c,x,y,back?home:target,true,zoom)
+      tradeLeg(c,x,y,back?target:home,false,zoom,view)
+      tradeLeg(c,x,y,back?home:target,true,zoom,view)
       x=sx(home.x,home.y);y=sy(home.x,home.y)
     }
     for(let j=e.order?.kind==='trade'?0:-1;j<n;j++) {
@@ -997,13 +1030,34 @@ function shade(c,w,h) {
   c.fillStyle=fade;c.fillRect(0,0,w,h)
 }
 
+// Crops and their rails are painted on the ground, while mills and all
+// character art stand upright at their projected feet.
+function groundPlots(scene){
+  return scene.filter(({e})=>e.type==='farm'||e.type==='mill')
+    .map(({e})=>({e,x:sx(e.x,e.y),y:sy(e.x,e.y)}))
+}
+function unitArt(g,e,p,mask,view){
+  let flip=p.flip
+  if(flip===undefined){
+    const aim=g.ids[e.foe]||g.ids[e.order?.target]
+    if(aim&&mask[cell(aim.x,aim.y)]===2)flip=view.sx(aim.x-e.x,aim.y-e.y)<0
+    else flip=view.cos<0?!e.flip:e.flip
+  }
+  return flip===e.flip?e:{...e,flip}
+}
+
 export function createWorld(canvas,mini) {
   const c=canvas.getContext('2d',{alpha:false})
-  const camera={x:40,y:40,zoom:1}
+  const camera={x:40,y:40,zoom:1,angle:0}
   const map=smallMap(mini,camera), fog=fogTexture()
   let current=null,terrain=null
   const interpolate=motion()
-  const view=()=>fieldView(camera,canvas.clientWidth,canvas.clientHeight,Math.min(2,window.devicePixelRatio||1))
+  let axes=isometric()
+  function projection(){
+    if(axes.angle!==camera.angle)axes=isometric(camera.angle)
+    return axes
+  }
+  const view=()=>fieldView(camera,canvas.clientWidth,canvas.clientHeight,Math.min(2,window.devicePixelRatio||1),projection())
   const scene=[]
   // Follow a visible, moving target up to contact. Once struck, ground dust
   // should stay where the projectile landed, even if the rider keeps moving.
@@ -1013,16 +1067,18 @@ export function createWorld(canvas,mini) {
   function cameraPoint(x,y) {
     const u=(x-canvas.clientWidth/2)/(camera.zoom*X)
     const v=(y-canvas.clientHeight/2)/(camera.zoom*Y)
-    return {x:camera.x+(u+v)/2,y:camera.y+(v-u)/2}
+    const offset=projection().inverse(u,v)
+    return {x:camera.x+offset.x,y:camera.y+offset.y}
   }
   function point(x,y) {
     const {left,top,rx,ry}=view()
     const u=(x-left/rx)/(camera.zoom*X)
     const v=(y-top/ry)/(camera.zoom*Y)
-    return {x:(u+v)/2,y:(v-u)/2}
+    return projection().inverse(u,v)
   }
   function screen(x,y) {
     const {left,top,rx,ry}=view()
+    const {sx,sy}=projection()
     return {
       x:left/rx+sx(x,y)*camera.zoom,
       y:top/ry+sy(x,y)*camera.zoom
@@ -1030,6 +1086,7 @@ export function createWorld(canvas,mini) {
   }
   function hit(clientX,clientY) {
     const u=point(clientX,clientY)
+    const {sx,sy}=projection()
     const xx=sx(u.x,u.y),yy=sy(u.x,u.y)
     const pad=clamp(5/camera.zoom,3,10)
     let best=null,cost=Infinity,ground=null
@@ -1073,7 +1130,8 @@ export function createWorld(canvas,mini) {
     const {w,h}=resize(canvas,c,dpr)
     if(w<=0||h<=0)return
     const zoom=camera.zoom
-    const {left,top,rx,ry}=fieldView(camera,w,h,dpr)
+    const basis=projection(),{sx,sy}=basis
+    const {left,top,rx,ry}=fieldView(camera,w,h,dpr,basis)
     const minX=-left/(rx*zoom),minY=-top/(ry*zoom)
     const maxX=minX+w/zoom,maxY=minY+h/zoom
     const active=g.winner==null&&!g.players[pid]?.dead
@@ -1082,7 +1140,7 @@ export function createWorld(canvas,mini) {
     const mask=restricted?vision(g,pid):fullVision
     const alpha=clamp(ui.alpha??1,0,1)
     const selected=new Set(ui.selected)
-    const base=interpolate(g,alpha)
+    const base=interpolate(g,alpha,basis)
     const position=ui.predictions?ui.predictions.frame(base,now):base
     // Resolve wall orientation in map space. Include offscreen neighbors but
     // never let an unseen enemy wall influence an exposed gate or its preview.
@@ -1096,7 +1154,8 @@ export function createWorld(canvas,mini) {
       if(isFence(e.type))barriers.add(cell(e.x,e.y))
       const p=position(e),x=sx(p.x,p.y),y=sy(p.x,p.y)
       if(x<minX-120||x>maxX+120||y<minY-102||y>maxY+180)continue
-      scene.push({e,x,y,level,art:e.progress<1?p:e})
+      const art=basis.rotated&&TYPES[e.type].kind==='unit'?unitArt(g,e,p,mask,basis):e.progress<1?p:e
+      scene.push({e,x,y,level,art})
     }
     scene.sort((a,b)=>a.y-b.y || a.x-b.x)
 
@@ -1104,10 +1163,12 @@ export function createWorld(canvas,mini) {
     c.save()
     c.setTransform(rx*zoom,0,0,ry*zoom,left,top)
     const half=N*X,end=N*Y
+    const bounds=basis.bounds(minX,minY,maxX,maxY)
+    if(basis.rotated){c.save();basis.ground(c)}
     c.drawImage(terrain.floor,-half,0,half*2,end*2)
-    shimmer(c,terrain.water,time,minX,minY,maxX,maxY)
-    terrain.wear.draw(c,mask,minX,minY,maxX,maxY)
-    paintFarms(c,scene,selected,ui.hover,zoom,p=>colorOf(g,p))
+    shimmer(c,terrain.water,time,...bounds)
+    terrain.wear.draw(c,mask,...bounds)
+    paintFarms(c,basis.rotated?groundPlots(scene):scene,selected,ui.hover,zoom,p=>colorOf(g,p))
     if(restricted) {
       c.save();c.transform(X,Y,-X,Y,0,0)
       c.drawImage(fog(mask,g.tick,isCampus(g.map)),0,0,N,N)
@@ -1116,8 +1177,9 @@ export function createWorld(canvas,mini) {
     c.strokeStyle='#a98b54';c.lineWidth=1.5/zoom
     c.beginPath();c.moveTo(0,0);c.lineTo(half,end);c.lineTo(0,end*2)
     c.lineTo(-half,end);c.closePath();c.stroke()
-    drawDucks(c,g,mask,time,zoom)
-    drawSites(c,g,zoom,ui.mouse)
+    if(basis.rotated)c.restore()
+    drawDucks(c,g,mask,time,zoom,basis)
+    drawSites(c,g,zoom,ui.mouse,basis)
     // A matching resource can move a station's foundation to an open tile.
     // Use the same snapped point for its production radius and its ghost.
     const aiming=active&&ui.mouse&&inside(ui.mouse.x,ui.mouse.y)
@@ -1125,8 +1187,8 @@ export function createWorld(canvas,mini) {
     const info=preview||(active&&!ui.build&&!ui.power&&!ui.spell&&selected.size===1?
       selectionInfo(g,pid,g.ids[ui.selected[0]],mask):null)
     if(preview)constructionGrid(c,preview.point,mask,zoom,sx,sy)
-    if(info)coverage(c,info,zoom)
-    const {flags,queued}=orders(c,g,selected,pid,mask,now,zoom,position)
+    if(info)coverage(c,info,zoom,basis)
+    const {flags,queued}=orders(c,g,selected,pid,mask,now,zoom,position,basis)
     for(let i=0;i<scene.length;i++) {
       const {e,x,y,level}=scene[i]
       if(e.type==='farm')continue
@@ -1144,7 +1206,7 @@ export function createWorld(canvas,mini) {
       const recoil=g.tick+alpha-e.hit
       if(e.type==='siege'&&e.variant!=='behemoth'&&recoil>=0&&recoil<3) {
         const kick=1-recoil/3
-        c.translate((e.flip?1:-1)*4*kick*kick,0)
+        c.translate((scene[i].art.flip?1:-1)*4*kick*kick,0)
       }
       let art=scene[i].art
       // A lethal hit can trigger a new target or move order before the
@@ -1157,10 +1219,9 @@ export function createWorld(canvas,mini) {
         const axis=fenceAxis(barriers,e)
         // Cross the two wall segments at turns to close the half-tile gap.
         if(axis==='corner'&&(e.type==='wall'||e.type==='palisade'))
-          drawSprite(c,{...art,axis:'y'},color,time,false,g.tick+alpha)
-        art={...art,axis:axis==='corner'?'x':axis}
-      }
-      drawSprite(c,art,color,time,e.moving,g.tick+alpha)
+          barrier(c,art,color,time,g.tick+alpha,'y',basis)
+        barrier(c,art,color,time,g.tick+alpha,axis==='corner'?'x':axis,basis)
+      }else drawSprite(c,art,color,time,e.moving,g.tick+alpha)
       if(e.ceremonyTick!=null||e.healedTick!=null)drawBoon(c,e,g.tick+alpha,spriteSize(e).height)
       if(e.type==='gold'||e.type==='food')emblem(c,g.players[pid].faction,e.type,zoom)
       if(e.progress===1)drawStandard(c,e,color,time)
@@ -1228,23 +1289,23 @@ export function createWorld(canvas,mini) {
     if(ui.pendingOrders?.length)for(const order of ui.pendingOrders){
       if(order.kind!=='build'||!order.tiles)continue
       const ghost={build:order.type}
-      for(const tile of order.tiles)buildGhost(c,g,pid,ghost,time,zoom,tile)
+      for(const tile of order.tiles)buildGhost(c,g,pid,ghost,time,zoom,tile,basis)
     }
-    if(queued.size)drawWaypoints(c,queuedWaypoints(g,queued,pid,mask),zoom)
-    if(ui.marker)pulse(c,ui.marker,now,zoom)
+    if(queued.size)drawWaypoints(c,queuedWaypoints(g,queued,pid,mask),zoom,basis)
+    if(ui.marker)pulse(c,ui.marker,now,zoom,basis)
     if(preview){
       // Use exactly the same neighbor rule for a drag and its finished wall.
       if(isFence(ui.build))for(const pt of preview.points)barriers.add(cell(pt.x,pt.y))
       for(const pt of preview.points){
-        buildGhost(c,g,pid,ui,time,zoom,{...pt,axis:fenceAxis(barriers,pt)})
+        buildGhost(c,g,pid,ui,time,zoom,{...pt,axis:fenceAxis(barriers,pt)},basis)
       }
-    }else if(aiming&&ui.spell)spellGhost(c,g,pid,ui,mask,zoom,scene)
-    else if(aiming&&ui.power)powerGhost(c,g,pid,ui.mouse,mask,zoom)
+    }else if(aiming&&ui.spell)spellGhost(c,g,pid,ui,mask,zoom,scene,basis)
+    else if(aiming&&ui.power)powerGhost(c,g,pid,ui.mouse,mask,zoom,basis)
     c.restore()
     shade(c,w,h)
     if(info)drawPlacementCard(c,info,screen(info.point.x,info.point.y),w,h,zoom,
       preview?screen(ui.mouse.x,ui.mouse.y):null)
-    map.draw(g,pid,mask,w,h,selected,objects)
+    map.draw(g,pid,mask,w,h,selected,objects,point)
   }
   return {camera,draw,point,cameraPoint,screen,hit,interpolate,miniPoint:map.miniPoint}
 }

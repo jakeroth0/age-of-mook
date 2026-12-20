@@ -2,6 +2,7 @@
 import {I,esc,dialog,showModal,notice,sfx} from './common.js'
 import {objectivesStatus} from './objectives.js'
 import {siteCount} from './sites.js'
+import {conquestSite} from './landmarks.js'
 
 const clock=n=>[Math.floor(n/60),n%60].map(v=>String(v).padStart(2,'0')).join(':')
 const goal=kind=>kind==='sites'?'Sacred Sites':'Monument'
@@ -59,15 +60,16 @@ export function victoryText(g,p){
 export function victoryTracker(g,p,button,interrupt,resume,online,center){
   if(!button)return ()=>{}
   const sites=g.sites||[],rivals=g.players.filter(u=>u.team!==p.team)
-  const conquest='Destroy all rival Town Centers. Protect your own to stay in the fight.'
+  const conquest=g.landmarks?
+    'Destroy each rival’s Town Center and all their completed age landmarks. Keep at least one of yours standing. Foundations do not count.':
+    'Destroy all rival Town Centers. Protect your own to stay in the fight.'
   button.classList.toggle('conquest-only',!g.objectives)
-  if(!g.objectives)button.dataset.tip=conquest
-  let stamp='',previous=new Set()
+  let stamp='',previous=new Set(),standing=0
   let owners=sites.map(s=>s.owner)
   const owner=row=>g.players[row.pid]
   const raceLabel=row=>label(g,owner(row))+' · '+goal(row.kind)
-  function goals(rows,held,defeated,stage){
-    let html=objective('conquest','Conquest',defeated+' / '+rivals.length+' defeated',conquest)
+  function goals(rows,held,defeated,stage,tip){
+    let html=objective('conquest',g.landmarks?'Landmarks':'Conquest',defeated+' / '+rivals.length+' defeated',tip)
     if(g.objectives){
       const dots='<span class="site-owners">'+sites.map(s=>{
         const u=g.players[s.owner]
@@ -90,7 +92,7 @@ export function victoryTracker(g,p,button,interrupt,resume,online,center){
     interrupt()
     showModal('<div class="victory-details"><h2>'+(g.objectives?'Open victory':'Conquest')+'</h2><p class="summary">'+
       (online?'The match continues while you read.':'Battle paused.')+'</p><div id="objectives-list"></div>'+
-      '<h3>'+I('Castle')+' '+(g.objectives?'Conquest':'Town Centers')+'</h3><p>'+conquest+'</p>'+
+      '<h3>'+I('Castle')+' '+(g.landmarks?'Landmarks':g.objectives?'Conquest':'Town Centers')+'</h3><p>'+conquest+'</p>'+
       (g.objectives?
       '<h3>'+I('Trophy')+' Sacred Sites</h3><p>Hold all three sites as a team for two minutes. An empty-handed monk claims a neutral circle in five seconds and can then leave.</p>'+
       '<p>Troops or monks can neutralize a rival site in five uncontested seconds to reset the timer. Bud Light relics earn gold only.</p>'+
@@ -101,16 +103,25 @@ export function victoryTracker(g,p,button,interrupt,resume,online,center){
   function update(){
     const rows=objectivesStatus(g),lead=rows[0],held=g.objectives?siteCount(g,p):0
     const defeated=rivals.filter(u=>u.dead).length
+    // Never report the count or position of a rival's hidden landmarks.
+    let count=0
+    if(g.landmarks)for(const b of g.entities)if(b.p===p.id&&b.hp>0&&conquestSite(g,b))count++
     const own=g.objectives&&p.monument?g.ids[p.monument]:null
     const stage=own?.progress<1?Math.floor(100*own.progress)+'%':p.age<3?'Age III':'0 / 1'
-    const key=[defeated,stage,held,...sites.map(s=>s.owner),...rows.map(r=>r.pid+r.kind+r.remaining)].join('/')
+    const key=[defeated,count,stage,held,...sites.map(s=>s.owner),...rows.map(r=>r.pid+r.kind+r.remaining)].join('/')
     if(stamp===key)return
     stamp=key
+    const defense=g.landmarks?'Your landmarks standing · '+count:''
+    const tip=defense?defense+'. '+conquest:conquest
+    if(!g.objectives)button.dataset.tip=tip
     const names=new Set(rows.map(row=>owner(row).team+'-'+row.kind))
     const started=rows.find(row=>!previous.has(owner(row).team+'-'+row.kind))
     const changed=sites.findIndex((s,i)=>s.owner!==owners[i])
     owners=sites.map(s=>s.owner)
-    if(started&&g.winner===null){
+    if(count<standing&&count>0&&g.winner===null){
+      notice(count===1?'Defend your last landmark!':'Landmark lost. You have '+count+' left.',3700)
+      sfx('alert')
+    }else if(started&&g.winner===null){
       notice(raceLabel(started)+' · '+clock(started.remaining)+' to victory',3700)
       sfx(owner(started).team===p.team?'ready':'alert')
     }else if(previous.size>names.size&&g.winner===null)notice('Victory countdown interrupted.')
@@ -119,22 +130,24 @@ export function victoryTracker(g,p,button,interrupt,resume,online,center){
       const who=side?.team===p.team?'Your side':side&&label(g,side)
       notice('Sacred Site '+(changed+1)+' · '+(who?who+' took control':'Neutral'))
     }
+    standing=count
     previous=names
     button.classList.toggle('urgent',!!lead&&owner(lead).team!==p.team)
     button.classList.toggle('leading',!!lead&&owner(lead).team===p.team)
     const team=lead&&owner(lead).team===p.team?'Your side':lead?label(g,owner(lead)):''
     const progress=defeated+' of '+rivals.length+(rivals.length===1?' rival':' rivals')+' defeated'
     const accessible=['Open victory objectives',progress]
+    if(defense)accessible.push(defense)
     if(g.objectives)accessible.push(held+' of 3 Sacred Sites',...rows.map(row=>raceLabel(row)+' '+clock(row.remaining)))
     button.setAttribute('aria-label',accessible.join(', '))
     const compact=g.objectives?I('Trophy')+(lead?'<em>'+esc(team)+'</em>':'')+'<span>'+(lead?goal(lead.kind):'Sacred Sites')+'</span><b>'+
       (lead?clock(lead.remaining):held+'/3')+'</b>'+(rows.length>1?'<small>+'+(rows.length-1)+'</small>':''):''
-    button.innerHTML=compact+goals(rows,held,defeated,stage)
+    button.innerHTML=compact+goals(rows,held,defeated,stage,tip)
     const detail=dialog.querySelector('#objectives-list')
     if(!detail)return
-    if(!g.objectives){detail.textContent=progress;return}
+    if(!g.objectives){detail.textContent=defense?progress+'. '+defense:progress;return}
     const focus=detail.contains(document.activeElement)&&document.activeElement.dataset.site
-    detail.innerHTML='<p>Your side holds '+held+' of 3 Sacred Sites. Select a site to view it.</p>'+g.sites.map((s,i)=>{
+    detail.innerHTML=(defense?'<p>'+defense+'</p>':'')+'<p>Your side holds '+held+' of 3 Sacred Sites. Select a site to view it.</p>'+g.sites.map((s,i)=>{
       const player=g.players[s.owner]
       return '<button type="button" data-site="'+i+'" style="--player:'+(player?.color||'#baa477')+'"><b>Site '+(i+1)+'</b><strong>'+esc(player?label(g,player):'Neutral')+'</strong>'+I('ChevronRight')+'</button>'
     }).join('')+rows.map(row=>

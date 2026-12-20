@@ -32,18 +32,18 @@ const notes=new Map([
 ])
 const classicNotes=new Map([
   ['. Q Q','Place a house'],['. Q W','Place a mill'],['. Q R','Place a mining camp'],
-  ['. Q A','Place a farm'],['. Q S','Place a barracks'],['. Q D','Place a Heron Military School'],['. Q Z','Place a watchtower'],
+  ['. Q A','Place a farm'],['. Q S','Place a barracks'],['. Q F','Place a Heron Military School'],['. Q Z','Place a watchtower'],
   ['. Q X','Place a palisade'],['. Q C','Place a wooden gate'],['. W Q','Place a blacksmith'],['. W W','Place a market'],
   ['. W A','Place an archery range'],['. W S','Place a stable'],['. W X','Place a stone wall'],['. W C','Place a stone gate'],
   ['. E Q','Place a monastery'],['. E A','Place a workshop'],['. E Z','Place a castle'],
-  ['. E X','Place a Monument in Open victory']
+  ['. R Z','Place a Monument in Open victory']
 ])
 const punctuation={'.':'Period',',':'Comma','/':'Slash',"'":'Quote'}
 const digits=[...'123456789']
 const fixed=new Set(['Ctrl+H','Ctrl+M'])
 const allowed=new Set(['town','idle','allIdle','scout','monk','age3','trader','idleArmy','idleTroops','army',
   'villagers','screen','all','attack','stop','hold','patrol','power','cancelTrain',
-  'food','gold','defend','unload','shelter','returnWork','military','economy','tech','landmarks','focus'])
+  'food','gold','wood','stone','garrison','defend','unload','shelter','returnWork','military','economy','tech','landmarks','focus'])
 
 // Check current bindings as well as key names. A shortcut remapped to
 // the menu, field map or another modal cannot be triggered by a macro.
@@ -137,8 +137,10 @@ export function editMacros(close=hideModal){
     ['. W Q  ·  . W W  ·  . W A  ·  . W S','Place a blacksmith, market, archery range or stable.'],
     ['. E Q  ·  . E A  ·  . E Z','Place a monastery, workshop or castle.'],
     ['. G  ·  H X','Seek shelter or release sheltered villagers.'],
-    ...reference.slice(6).filter(([keys])=>!keys.startsWith('A  P')),
-    ['A  P  V  S','Attack-move, patrol, hold or stop.']
+    ['. Q F  ·  . R Z','Place a Heron Military School or a Monument in Open victory.'],
+    ...reference.slice(6).filter(([keys])=>!keys.startsWith('A  P')&&!keys.startsWith('1–9')),
+    ['1–9  Ctrl+1  Shift+1','Recall, assign or add units to a control group.'],
+    ['A  D  V  S','Attack-move, patrol, hold or stop.']
   ]:reference
   if(!document.querySelector('link[href="/game/macros.css"]')){
     const sheet=document.createElement('link')
@@ -147,7 +149,7 @@ export function editMacros(close=hideModal){
   showModal('<section class="macro-editor" aria-labelledby="macros-title">'+
     '<h2 id="macros-title">Battle macros</h2>'+
     '<p>Press <b>Alt + 1–9</b> during battle to run a sequence once. On Mac, use Option. Type up to eight keys separated by spaces.</p>'+
-    '<details><summary>Default key reference · '+(classicKeys?'Classic RTS':'Mook original')+'</summary><dl>'+help.map(([keys,hint])=>'<dt>'+keys+'</dt><dd>'+hint+'</dd>').join('')+'</dl></details>'+
+    '<details><summary>Default key reference · '+(classicKeys?'Grid keys':'Mook original')+'</summary><dl>'+help.map(([keys,hint])=>'<dt>'+keys+'</dt><dd>'+hint+'</dd>').join('')+'</dl></details>'+
     '<div class="macro-list">'+digits.map(slot).join('')+'</div>'+
     '<div class="macro-foot"><p role="status"></p><button type="button" data-defaults>'+I('RotateCcw')+'Reset defaults</button>'+
     '<button type="button" data-empty>Clear all</button><button type="button" class="action gold" data-commit>'+I('Check')+'Save macros</button></div></section>',close)

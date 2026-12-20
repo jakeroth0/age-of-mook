@@ -1,6 +1,6 @@
 // Read-only map hints. buildSite and statsFor are also used by the game,
 // so a preview follows the real foundation, including a snapped resource site.
-import {TYPES,statsFor,buildSite,buildRequirement,cost,DISTRICT_RADIUS,districtCount,districtBonus,inDistrict} from './sim.js'
+import {TYPES,statsFor,buildSite,buildRequirement,constructionMargin,cost,DISTRICT_RADIUS,districtCount,districtBonus,inDistrict} from './sim.js'
 import {currency,food} from './currency.js'
 import {wallTiles,isFence,isGate} from './defenses.js'
 import {stationFor,pickFarmer} from './harvest.js'
@@ -34,8 +34,7 @@ function siteReason(g,p,type,{x,y,ring},mask) {
   for(const e of g.entities){
     if(e.hp<=0||e.sheltered||mask[cell(e.x,e.y)]!==2)continue
     if(type==='farm'&&TYPES[e.type].kind==='unit')continue
-    if(isFence(type)&&e.type==='tower'||type==='tower'&&isFence(e.type))continue
-    const margin=TYPES[e.type].radius+radius
+    const margin=constructionMargin(type,e.type)
     if(Math.abs(x-e.x)>=margin||Math.abs(y-e.y)>=margin)continue
     if(isGate(type)&&isFence(e.type)){
       const base=type==='gate'?'palisade':'wall'
@@ -91,18 +90,123 @@ export function selectionInfo(g,pid,e,mask){
   return {point:e,...info}
 }
 
+// Project the local player's unconfirmed purchases onto a read-only view.
+// The real simulation still validates each command as it arrives. Pending
+// foundations participate in ordinary footprint, farm and landmark checks.
+function pendingView(g,p,orders){
+  const paid={...p},sites=[],jobs=new Map()
+  for(const cmd of orders){
+    if(cmd.kind!=='build'&&cmd.kind!=='train')continue
+    if(cmd.kind==='train'&&g.ids[cmd.id]?.type==='school')continue
+    const count=cmd.kind==='build'?cmd.tiles?.length:1
+    if(!count)continue
+    for(const [key,value] of Object.entries(cost(p,cmd.type)))paid[key]-=count*value
+    if(cmd.kind!=='build')continue
+    for(const {x,y} of cmd.tiles){
+      sites.push({type:cmd.type,p:p.id,x,y,hp:1,progress:0,id:g.next+sites.length})
+    }
+    for(const id of cmd.ids||[]){
+      // A fresh order replaces existing waypoints and starts the first
+      // construction immediately. Each additional wall segment is queued.
+      const prev=jobs.get(id)??g.ids[id]?.pending?.length??0
+      jobs.set(id,cmd.append?prev+count:count-1)
+    }
+  }
+  if(!sites.length)return {game:g,paid,jobs,sites}
+  const blocked=g.blocked.slice()
+  for(const site of sites){
+    if(site.type==='farm')continue
+    const r=Math.floor(TYPES[site.type].radius)
+    for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++)blocked[cell(site.x+x,site.y+y)]=1
+  }
+  return {game:{...g,entities:g.entities.concat(sites),blocked},paid,jobs,sites}
+}
+
+// Repeated clicks can otherwise surround an earlier foundation with eight
+// more houses and leave the first one permanently unfinished. Flood from
+// the edge of the local patch using the same cardinal steps as pathfinding.
+// Never inspect obstacles in the fog. Manually placed walls remain exact.
+function accessCheck(g,pid,type,raw,mask){
+  if(type==='farm')return ()=>true
+  const nearby=g.entities.filter(e=>e.p===pid&&e.progress<1&&e.hp>0&&e.type!=='farm'&&
+    Math.abs(e.x-raw.x)<=7&&Math.abs(e.y-raw.y)<=7)
+  if(!nearby.length)return ()=>true
+  const size=21,left=Math.floor(raw.x)-10,top=Math.floor(raw.y)-10
+  const base=new Uint8Array(size*size),edges=[]
+  for(let y=1;y<size-1;y++)for(let x=1;x<size-1;x++){
+    if(!inside(x+left,y+top))continue
+    const k=cell(x+left,y+top),i=y*size+x
+    if(mask[k]===2&&g.blocked[k])continue
+    base[i]=1
+    if(x===1||x===size-2||y===1||y===size-2)edges.push(i)
+  }
+  const index=e=>(Math.floor(e.y)-top)*size+Math.floor(e.x)-left
+  const steps=[1,-1,size,-size]
+  function approaches(point){
+    const land=base.slice(),front=[]
+    if(point){
+      const r=Math.floor(TYPES[point.type].radius),i=index(point)
+      for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++)land[i+y*size+x]=0
+    }
+    const visit=i=>{if(land[i]===1){land[i]=2;front.push(i)}}
+    for(const i of edges)visit(i)
+    while(front.length){
+      const i=front.pop()
+      for(const d of steps)visit(i+d)
+    }
+    return e=>{
+      const r=Math.floor(TYPES[e.type].radius)+1,i=index(e)
+      for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++)if(land[i+y*size+x]===2)return true
+      return false
+    }
+  }
+  const targets=nearby.filter(approaches())
+  return site=>{
+    const point={...site,type},reached=approaches(point)
+    return reached(point)&&targets.every(reached)
+  }
+}
+
+// Restrict repeated clicks to the neighborhood the player can see. Search
+// by distance to the cursor, with a stable tie break at exact tile centers.
+const offsets=[]
+for(let dx=-6;dx<=6;dx++)for(let dy=-6;dy<=6;dy++){
+  if(dx*dx+dy*dy<=36&&(dx||dy))offsets.push({dx,dy})
+}
+function nearestPlot(g,pid,type,raw,mask){
+  if(!inside(raw.x,raw.y)||mask[cell(raw.x,raw.y)]!==2)return
+  const x=tile(raw.x),y=tile(raw.y)
+  const accessible=accessCheck(g,pid,type,raw,mask)
+  const distance=({dx,dy})=>(x+dx-raw.x)**2+(y+dy-raw.y)**2
+  for(const {dx,dy} of offsets.slice().sort((a,b)=>distance(a)-distance(b))){
+    const site=buildSite(g,pid,type,x+dx,y+dy)
+    // A farm or station may have its own snap rules. Only accept a point
+    // the simulation will place exactly where the ghost appears.
+    if(site&&site.x===x+dx&&site.y===y+dy&&accessible(site))return site
+  }
+}
+
 export function placementInfo(g,pid,ui,mask) {
   const p=g.players[pid],type=ui.build,{x,y}=ui.mouse
+  const pending=ui.pendingOrders?.length?pendingView(g,p,ui.pendingOrders):null
+  const view=pending?.game||g,paid=pending?.paid||p
   const drag=line(type)&&ui.wallStart
   const tiles=drag?wallTiles(drag.x,drag.y,x,y):[{x,y}]
   const tooLong=!tiles.length
   if(tooLong)tiles.push({x,y})
-  const requirement=buildRequirement(g,p,type)
+  const requirement=buildRequirement(view,p,type)||
+    (type==='monument'&&pending?.sites.some(e=>e.type===type)?'Only one Monument per player':null)
+  let snapped=false
   const points=tiles.map(raw=>{
     const attempt={x:tile(raw.x),y:tile(raw.y)}
-    const site=!tooLong&&!requirement&&buildSite(g,pid,type,raw.x,raw.y,attempt)
+    let site=!tooLong&&!requirement&&buildSite(view,pid,type,raw.x,raw.y,attempt)
+    if(site?.replace&&pending?.sites.some(e=>e.x===site.x&&e.y===site.y))site=null
+    if(!site&&ui.append&&!requirement&&!isFence(type)){
+      site=nearestPlot(view,pid,type,raw,mask)
+      snapped=!!site
+    }
     const reason=tooLong?'Limit of 24 wall sections':requirement||
-      (!site?siteReason(g,p,type,attempt,mask):null)
+      (!site?siteReason(view,p,type,attempt,mask):null)
     return {...(site||attempt),type,p:pid,reason,ok:!reason}
   })
   const point=points.at(-1)
@@ -110,14 +214,14 @@ export function placementInfo(g,pid,ui,mask) {
   if(landmark)point.name=landmark.name
   const blocked=points.find(pt=>!pt.ok)
   const price=Object.entries(cost(p,type)).filter(([,v])=>v>0)
-    .map(([k,v])=>({name:label(p,k),total:v*points.length,need:Math.max(0,Math.ceil(v*points.length-p[k]))}))
+    .map(([k,v])=>({name:label(p,k),total:v*points.length,need:Math.max(0,Math.ceil(v*points.length-paid[k]))}))
   const short=price.filter(v=>v.need>0)
   let reason=blocked?.reason
   if(!reason&&short.length)reason='Need '+short.map(v=>v.need+' more '+v.name).join(' + ')
   if(!reason){
     const workers=ui.selected.map(i=>g.ids[i]).filter(w=>w?.type==='worker'&&w.p===pid&&w.hp>0&&!w.sheltered)
     if(!workers.length)reason='Select a villager first'
-    else if(ui.append&&workers.some(w=>(w.pending?.length||0)+points.length>24))reason='Order queue full'
+    else if(ui.append&&workers.some(w=>(pending?.jobs.get(w.id)??w.pending?.length??0)+points.length>24))reason='Order queue full'
     else if(type==='farm'&&!pickFarmer(g,workers,point,ui.append))reason='Choose another villager'
   }
   // A blocked tile should stand out in an otherwise clear wall. A budget
@@ -131,5 +235,5 @@ export function placementInfo(g,pid,ui,mask) {
     if(station(type))info.blockedRadius=GATHER_RADIUS
     if(p.faction==='mooch'&&!isFence(type))info.district={home:g.starts[pid],radius:DISTRICT_RADIUS}
   }
-  return {point,points,reason,price:tooLong?[]:price,...info}
+  return {point,points,snapped,reason,price:tooLong?[]:price,...info}
 }

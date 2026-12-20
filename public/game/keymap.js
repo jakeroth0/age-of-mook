@@ -51,6 +51,7 @@ const original = {
     ['unload','Release sheltered villagers at your Town Center','X'],
     ['cancelTrain','Cancel training','Delete'],
     ['food','Cycle food gatherers','Ctrl+F'],
+    ['wood','Cycle villagers clearing trees','Ctrl+B'],
     ['gold','Cycle gold miners','Ctrl+G'],
   ],
   Grid: [
@@ -95,31 +96,44 @@ const original = {
 }
 const classicOverrides={
   power:'Alt+R',shelter:'G',returnWork:'Ctrl+Shift+R',minimap:'M',atlas:'Alt+M',
-  ...(desktop?{ping:'Ctrl+E',attackPing:'Ctrl+R',defendPing:'Ctrl+T',production:'Ctrl+Shift+Q'}:
-    {attackPing:'Alt+C',defendPing:'Alt+V',returnWork:'Shift+G'})
+  ping:'Ctrl+E',attackPing:'Ctrl+R',defendPing:'Ctrl+T',patrol:'D',wood:'Ctrl+W'
 }
 const classic=Object.fromEntries(Object.entries(original).map(([category,items])=>[
   category,items.filter(([id])=>id!=='defend').map(([id,label,key])=>[
-    id,id==='shelter'?'Seek shelter or set a building rally point':label,classicOverrides[id]??key
+    id,({shelter:'Seek shelter or set a building rally point',age3:'Advance with villagers or a Town Center',idle:'Cycle idle economy units',hold:'Stand ground',army:'Select all military units',unload:'Ungarrison Town Center'})[id]||label,classicOverrides[id]??key
   ])
 ]))
+classic.Orders.push(
+  ['stone','Cycle stone miners','Ctrl+S'],
+  ['garrison','Garrison villagers in a chosen Town Center','F']
+)
+classic.View.push(
+  ['queueMode','Cycle global queue display','Ctrl+Shift+Q'],
+  ['turnLeft','Rotate camera left','['],['turnRight','Rotate camera right',']'],
+  ['teamColors','Toggle team colors','Insert'],
+  ...(!desktop?[['timer','Toggle game time','F11']]:[])
+)
 classic.Grid=[
   ['gridQ','Age I, house, blacksmith, monastery or recruit','Q'],
   ['gridW','Age II, mill, market, scout or specialist','W'],
   ['gridE','Age III, Age II advance or monk','E'],
-  ['gridR','Mining camp','R'],
+  ['gridR','Monument page or mining camp','R'],
   ['gridA','Farm, archery range, siege workshop or research','A'],
   ['gridS','Barracks, stable or research','S'],
-  ['gridD','Heron Military School or research','D'],
-  ['gridZ','Tower, castle, Quakehorn or research','Z'],
-  ['gridX','Palisade, stone wall, Monument or research','X'],
+  ['gridD','Return to work at a Town Center or research','D'],
+  ['gridF','Heron Military School','F'],
+  ['gridZ','Tower, castle, Monument, Quakehorn or research','Z'],
+  ['gridX','Palisade, stone wall or research','X'],
   ['gridC','Wooden gate, stone gate or research','C'],
   ['gridT','Siege in a mixed group','T']
 ]
 const classicBuildHelp=[
-  ['Age I · Q','Q house · W mill · R mine · A farm · S barracks · D Heron school · Z tower · X palisade · C gate'],
+  ['Age I · Q','Q house · W mill · R mine · A farm · S barracks · F Heron school · Z tower · X palisade · C gate'],
   ['Age II · W','Q blacksmith · W market · A archery range · S stable · X stone wall · C stone gate'],
-  ['Age III · E','Q monastery · A siege workshop · Z castle · X Monument with Open victory'],
+  ['Age III · E','Q monastery · A siege workshop · Z castle'],
+  ['Wonder · R','Z Monument with Open victory'],
+  ['Advance','T with villagers, then Q or W to choose a landmark. Click clear ground to build.'],
+  ['Town Center','D returns sheltered villagers to work.'],
   ['Research','Q at a camp or mill for Improved Tools'],
   ['Heron school','Q spear · W archer · E rider · T siege · Repeat to pause or resume']
 ]
@@ -173,9 +187,19 @@ const sharedTopics=new Set(['Town Center','Training','Quakehorn','Mixed sites','
 const classicHelp=[
   ...fixed.find(([heading])=>heading==='Current grid')[1].filter(([topic])=>sharedTopics.has(topic)),
   ['Site upgrades','Use A S D or Z X C when those research slots appear at a building.'],
-  ['Specialists','W at a barracks for a guard, workshop for a ram or archery range for a crossbow.'],
+  ['Specialists','W at a barracks for a guard, workshop for a ram or archery range for a crossbow. W at Husky’s Monastery trains a Planeswalker.'],
   ...classicBuildHelp
 ]
+function helpRows(heading,items){
+  if(!classicKeys)return items
+  if(heading==='Current grid')return classicHelp
+  if(heading==='Control groups')return items.filter(([label])=>label!=='Add group to selection')
+    .map(row=>row[0]==='Add to group'?['Add selected units to a group','Shift + number']:row)
+  if(heading==='Navigation')return [...items,
+    ['Rotate camera','Hold Alt and move the mouse, or use the bracket keys.'],
+    ['Facing move','Hold the right mouse button and drag from the destination to choose the facing.']]
+  return items
+}
 let pages,defaults,labels,gridIDs,globals,storage,current
 const sessionLayouts=new Map()
 function loadProfile(){
@@ -202,7 +226,7 @@ const specials={
   Delete:'Delete',Insert:'Insert',PageUp:'Page Up',PageDown:'Page Down',
   Pause:'Pause',Backspace:'Backspace',Space:'Space',Enter:'Enter',NumpadEnter:'Enter'
 }
-const fKeys=Array.from({length:9},(_,n)=>'F'+(n+1))
+const fKeys=Array.from({length:9},(_,n)=>'F'+(n+1)).concat(desktop?[]:['F11'])
 const choices=[...letters,...new Set(Object.values(specials)),...fKeys]
 const mods=['Ctrl','Shift','Alt']
 const reserved=new Set(['Shift+/',
@@ -239,6 +263,10 @@ function conflictReason(bindings,id,key){
   if(grid&&(isChat(id)||['gridQ','gridW','gridE'].includes(grid)||(classicKeys&&grid==='gridR')))return 'Used by '+labels[grid]+'. Change it under Grid first.'
   return ''
 }
+// Only defaults introduced after the original releases may yield to an
+// earlier custom shortcut. Treat other duplicate entries as damaged data.
+const laterDefaults=new Set(['wood','age3','trader','defend','unload','tree','stone','production','raid','deeds','spellbook'])
+const laterGridDefaults=new Set(['patrol','garrison','returnWork','ping','attackPing','defendPing','queueMode','turnLeft','turnRight','teamColors','timer'])
 function load(){
   const bindings={...defaults}
   try{
@@ -250,13 +278,22 @@ function load(){
       const key=Object.hasOwn(saved,id)?saved[id]:defaults[id]
       if(isGrid(id)){bindings[id]=key;continue}
       // Keep older custom bindings intact when adding a new default key.
-      if(['age3','trader','defend','unload','tree','stone','production','raid','deeds','spellbook'].includes(id)&&!Object.hasOwn(saved,id)&&Object.keys(saved).some(other=>!isGrid(other)&&saved[other]===key)){
+      if((laterDefaults.has(id)||classicKeys&&laterGridDefaults.has(id))&&!Object.hasOwn(saved,id)&&
+        Object.keys(saved).some(other=>Object.hasOwn(defaults,other)&&!isGrid(other)&&saved[other]===key)){
         bindings[id]=null
         continue
       }
       if(key===null){bindings[id]=null;continue}
       if(!valid(key)||seen.has(key))return {...defaults}
       seen.add(key);bindings[id]=key
+    }
+    // A saved layout predating the F slot may have reused that letter.
+    if(classicKeys&&!Object.hasOwn(saved,'gridF')&&gridIDs.some(id=>id!=='gridF'&&bindings[id]==='F')){
+      bindings.gridF=letters.find(k=>!Object.values(bindings).includes(k))||letters.find(k=>!gridOwner(bindings,k))
+    }
+    // A newly introduced action must also yield to a saved grid prefix.
+    if(classicKeys)for(const id of laterGridDefaults){
+      if(Object.hasOwn(bindings,id)&&!Object.hasOwn(saved,id)&&conflictReason(bindings,id,bindings[id]))bindings[id]=null
     }
     if(new Set(gridIDs.map(id=>bindings[id])).size!==gridIDs.length||
         Object.entries(bindings).some(([id,key])=>conflictReason(bindings,id,key)))return {...defaults}
@@ -278,8 +315,12 @@ export function chatFor(event){
 }
 export function actionFor(event){
   if(event.repeat||textEntry(event))return null
-  const id=owner(combo(event))
-  return isChat(id)?null:id
+  const key=combo(event)
+  const id=owner(key)
+  if(id||!classicKeys)return isChat(id)?null:id
+  // Alternate chords also work in windowed browsers that intercept Ctrl.
+  const alt=({'Alt+G':'ping','Alt+C':'attackPing','Alt+V':'defendPing','Shift+G':'returnWork','Ctrl+B':'wood','Page Up':'returnWork'})[key]
+  return alt&&current[alt]===defaults[alt]?alt:null
 }
 function persist(){
   const serialized=JSON.stringify(Object.fromEntries(Object.entries(current).filter(([id,key])=>key!==defaults[id])))
@@ -329,9 +370,9 @@ export function editKeys(close=hideModal){
     const changes=Object.keys(defaults).filter(id=>current[id]!==defaults[id]).length
     root.innerHTML='<h2>Hotkeys</h2>'+
       '<div class="key-profiles" role="group" aria-label="Hotkey layout">'+
-      '<button data-profile="classic" aria-pressed="'+classicKeys+'">Classic RTS</button>'+
+      '<button data-profile="classic" aria-pressed="'+classicKeys+'">Grid keys</button>'+
       '<button data-profile="original" aria-pressed="'+!classicKeys+'">Mook original</button></div>'+
-      '<p class="key-intro">'+(classicKeys?gridText('Q W E')+' building groups.':'Economy, military, advanced and defense menus.')+' Each layout saves its own hotkeys and macros here.</p>'+
+      '<p class="key-intro">'+(classicKeys?gridText('Q W E R')+' building groups.':'Economy, military, advanced and defense menus.')+' Each layout saves its own hotkeys and macros here.</p>'+
       '<div class="key-search"><input type="search" maxlength="60" autocomplete="off" placeholder="Find an action or key" aria-label="Search all shortcuts"><button data-changes aria-pressed="'+changedOnly+'">Changed · '+changes+'</button></div>'+
       '<div class="tabs">'+[...Object.keys(pages),'Help'].map(category=>'<button data-page="'+category+'">'+category+'</button>').join('')+'</div>'+
       '<div class="key-scroll" tabindex="0" aria-label="Shortcuts"></div>'+
@@ -353,7 +394,7 @@ export function editKeys(close=hideModal){
         return (all?'<h3>'+name+'</h3>':'')+(name==='Grid'?'<p class="key-note">One letter per slot, shared across menus. Hold Shift to train five.</p>':'')+matches
       }).join('')
       scroll.innerHTML=!all&&page==='Help'?fixed.map(([heading,items])=>
-        '<h3>'+heading+'</h3>'+(classicKeys&&heading==='Current grid'?classicHelp:items).map(([label,text])=>{
+        '<h3>'+heading+'</h3>'+helpRows(heading,items).map(([label,text])=>{
           const hint=heading==='Current grid'?gridText(text).replace('F1 selects',binding('military')+' selects'):text
           return '<div class="key-help"><b>'+esc(heading==='Current grid'?gridText(label):label)+'</b><span>'+esc(hint)+'</span></div>'
         }).join('')).join(''):
@@ -381,7 +422,7 @@ export function editKeys(close=hideModal){
     root.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;offset=0;changedOnly=false;query='';list()})
     find('[data-reset]').onclick=()=>{
       offset=scroll.scrollTop;confirmReset=true
-      confirmChoice('Reset hotkeys?','Restore defaults for '+(classicKeys?'Classic RTS':'Mook original')+' only. Your other layout and macros stay as they are.','Reset all',()=>{current={...defaults};changedOnly=false;query='';saved('Default hotkeys restored.')})
+      confirmChoice('Reset hotkeys?','Restore defaults for '+(classicKeys?'Grid keys':'Mook original')+' only. Your other layout and macros stay as they are.','Reset all',()=>{current={...defaults};changedOnly=false;query='';saved('Default hotkeys restored.')})
     }
     find('[data-done]').onclick=()=>close()
     const target=previous?find('[data-key="'+previous+'"]'):wasReset?find('[data-reset]'):find('[aria-selected=true]')

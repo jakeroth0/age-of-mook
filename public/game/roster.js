@@ -14,7 +14,7 @@ const units=['worker','scout','spear','archer','rider','siege','monk','trader']
 const specialists=['guard','crossbow','ram']
 const quakeShot={type:'faultfire',eType:'siege',sourceId:1,targetId:5,tick:6,flight:4,duration:16,radius:2.1}
 const requiredAge=t=>TYPES[t].minAge||(['siege','monk','trader'].includes(t)?2:1)
-const school={behemoth:'Workshop · Age III',guard:'Barracks · Age II',crossbow:'Archery Range · Age III',ram:'Workshop · Age II',worker:'Town Center',monk:'Monastery or TC · Age II',scout:'Town Center',spear:'Barracks',archer:'Archery Range',rider:'Stable',siege:'Workshop · Age II',trader:'Market · Age II'}
+const school={planeswalker:'Monastery · Age II',behemoth:'Workshop · Age III',guard:'Barracks · Age II',crossbow:'Archery Range · Age III',ram:'Workshop · Age II',worker:'Town Center',monk:'Monastery or TC · Age II',scout:'Town Center',spear:'Barracks',archer:'Archery Range',rider:'Stable',siege:'Workshop · Age II',trader:'Market · Age II'}
 const sampleShot={
   josh:{siege:'crag',behemoth:'faultfire'},mooks:{archer:'pulse'},burd:{archer:'round'},mooch:{siege:'cookie'},
   salmon:{archer:'note'},husky:{spear:'rope',archer:'disc',siege:'boulder'},davis:{siege:'golf'}
@@ -33,7 +33,7 @@ const detail=(n,v)=>'<div><small>'+n+'</small><b>'+v+'</b></div>'
 export function roster(f,close=hideModal,running=false,color=defaultColor(f),player=null,preview=null){
   const c=clans[f],power=POWERS[f]
   const opponent=color===defaultColor('davis')?defaultColor('burd'):'#ed685c'
-  const schoolUnits=f==='josh'?[...specialists,'behemoth']:specialists
+  const schoolUnits=f==='husky'?[...specialists,'planeswalker']:f==='josh'?[...specialists,'behemoth']:specialists
   let unit=preview?.unit||c.featured,age=preview?.age||1
   const button=(t)=>'<button data-unit="'+t+'"><canvas width="180" height="138"></canvas><span></span><small>'+TYPES[t].name+'</small></button>'
   showModal('<div class="book"><div class="book-title">'+badge(f)+'<div><small>Clan roster</small><h2>'+c.name+'</h2></div><button id="roster-deeds" class="action outline">'+I('ShieldCheck')+'Clan deeds</button></div>'+
@@ -47,7 +47,7 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f),pla
   function sample(powerCast=false){
     const e={p:0,type:unit,id:1,faction:f,age,hit:6,progress:1,queue:[]}
     const start=performance.now()
-    const shot=f==='mooks'&&unit==='siege'&&age>=3?'bagel':sampleShot[f]?.[unit]||({archer:'arrow',crossbow:'arrow',siege:'stone'})[unit]||'hit'
+    const shot=f==='mooks'&&unit==='siege'&&age>=3?'bagel':sampleShot[f]?.[unit]||({planeswalker:'pulse',archer:'arrow',crossbow:'arrow',siege:'stone'})[unit]||'hit'
     const play=t=>{
       if(!cv.isConnected||sample.last!==start)return
       const dt=(t-start)/1000

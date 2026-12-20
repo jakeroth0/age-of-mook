@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { gatherPercent } from '../public/game/economy.js'
 import { food, currency } from '../public/game/currency.js'
+import { QUEUE_LIMIT } from '../public/game/queue-limit.js'
 import { createGame, command, canBuild, buildSite, tick, TYPES, statsFor, POP_LIMIT } from '../public/game/sim.js'
 
 const pairs = [['mill','food'],['mine','gold']]
@@ -161,11 +162,11 @@ test('Age III requires completed Age II, is paid once, and cannot queue twice or
   assert.ok(train('age3'))
   advance(TYPES.age.time)
   assert.equal(p.age,2)
-  for(let i=0;i<6;i++)start('worker')
+  for(let i=0;i<QUEUE_LIMIT;i++)start('worker')
   const full=balances()
   assert.ok(train('age3'))
   assert.deepEqual(balances(),full)
-  for(let i=0;i<6;i++)assert.equal(cancel(),undefined)
+  for(let i=0;i<QUEUE_LIMIT;i++)assert.equal(cancel(),undefined)
   assert.equal(p.reserved,0)
   p.gold=TYPES.age3.gold-1
   const short=balances()
@@ -188,13 +189,12 @@ test('Age III requires completed Age II, is paid once, and cannot queue twice or
 })
 
 test('at the 200 population limit, Age III can queue, cancel and finish without occupying a seat',()=>{
-  const {p,train,start,complete,cancel,advance}=ages()
+  const {p,tc,start,complete,cancel,advance}=ages()
   complete('age')
   assert.equal(POP_LIMIT,200)
   p.pop=p.cap=POP_LIMIT
   const held=()=>[p.food,p.gold,p.pop,p.reserved]
   const before=held()
-  assert.ok(train('worker'))
   start('age3')
   advance(30)
   assert.equal(p.reserved,0)
@@ -205,6 +205,13 @@ test('at the 200 population limit, Age III can queue, cancel and finish without 
   assert.equal(p.age,3)
   assert.equal(p.pop,POP_LIMIT)
   assert.equal(p.reserved,0)
+  start('worker')
+  advance(TYPES.worker.time+1)
+  assert.equal(tc.queue[0].left,0)
+  assert.deepEqual([p.pop,p.reserved],[POP_LIMIT,1])
+  const paid=p.food
+  assert.equal(cancel(),undefined)
+  assert.deepEqual([p.pop,p.reserved,p.food],[POP_LIMIT,0,paid+TYPES.worker.food])
 })
 
 test('an upgrade in a mixed queue costs no population when either cancelled or destroyed',()=>{

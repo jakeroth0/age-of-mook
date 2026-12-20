@@ -1,3 +1,4 @@
+import {shortages} from './field-info.js'
 import {cost} from './sim.js'
 import {landmarkInfo,isLandmark} from './landmarks.js'
 import {ageFor} from './progression.js'
@@ -21,9 +22,10 @@ export function ageProgress(g,p,price=cost){
       if(job)return {stage:'building',percent:Math.floor(100*(1-job.left/job.total)),site}
     }
   }
-  const needs=Object.entries(price(p,jobs[next])).filter(([,amount])=>amount>0)
+  const bill=price(p,jobs[next])
+  const needs=Object.entries(bill).filter(([,amount])=>amount>0)
   const required=needs.reduce((sum,[,n])=>sum+n,0)
-  const missing=needs.map(([r,n])=>[r,Math.ceil(n-p[r])]).filter(([,n])=>n>0)
+  const missing=shortages(bill,p)
   if(!missing.length)return {stage:'ready',percent:100}
   const short=missing.reduce((sum,[,n])=>sum+n,0)
   return {stage:'saving',missing,percent:Math.max(0,Math.floor(100*(required-short)/required))}
@@ -77,7 +79,7 @@ export function battleHud({board,g,p,listen,select,tree,resource,binding,selecti
     if(dialStamp===stamp)return
     dialStamp=stamp
     dial.dataset.stage=stage
-    dial.dataset.tip=detail
+    dial.dataset.tip=label+' · '+detail
     dial.setAttribute('aria-label','Age '+roman[p.age]+' · '+label+'. '+detail)
     dial.style.setProperty('--funded',percent+'%')
     dial.querySelector('b').textContent=roman[p.age]

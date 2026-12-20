@@ -1,16 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {setTimeout as timeout} from 'node:timers'
-import {createGame} from '../public/game/sim.js'
+import {createGame,place,clean} from '../public/game/sim.js'
 
 const dialog={querySelector(){return null},showModal(){}}
 globalThis.document={addEventListener(){},querySelector:key=>key==='#dialog'?dialog:{}}
 test.mock.method(globalThis,'setTimeout',(...args)=>timeout(...args).unref())
 const {victoryTracker}=await import('../public/game/victory-ui.js')
 
-function setup(objectives=true){
+function setup(objectives=true,landmarks=false){
   const players=[1,2,1,2].map((team,id)=>({team,faction:'husky',name:'Player '+id}))
-  const g=createGame({players,format:'2v2',objectives})
+  const g=createGame({players,format:'2v2',objectives,landmarks})
   const flags={},button={dataset:{},classList:{toggle(key,value){flags[key]=value}},setAttribute(key,value){this[key]=value}}
   const update=victoryTracker(g,g.players[0],button,()=>{},()=>{})
   update()
@@ -27,6 +27,27 @@ test('Conquest counts opponents only and omits disabled victory conditions',()=>
   button.onclick()
   assert.match(dialog.innerHTML,/Destroy all rival Town Centers/)
   assert.doesNotMatch(dialog.innerHTML,/Sacred Sites|Monument/)
+})
+
+test('landmark conquest shows only friendly survival information, with no hidden enemy totals',()=>{
+  const {g,button,update}=setup(false,true)
+  assert.match(button.innerHTML,/Landmarks/)
+  assert.match(button.dataset.tip,/Your landmarks standing · 1/)
+  const original=button.innerHTML
+  place(g,'landmark2a',1,49,55)
+  const b=place(g,'landmark2a',0,18,13,0,.8)
+  update()
+  assert.equal(button.innerHTML,original)
+  b.progress=1
+  update()
+  assert.match(button['aria-label'],/Your landmarks standing · 2/)
+  g.entities.find(e=>e.p===0&&e.type==='keep').hp=0
+  clean(g)
+  update()
+  assert.match(button.dataset.tip,/Your landmarks standing · 1/)
+  button.onclick()
+  assert.match(dialog.innerHTML,/completed age landmarks/)
+  assert.match(dialog.innerHTML,/Foundations do not count/)
 })
 
 test('the overlay uses public site ownership and private construction progress only for the local player',()=>{

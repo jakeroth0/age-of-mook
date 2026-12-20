@@ -11,7 +11,7 @@ const info={
   isles:{tag:'Island control',desc:'Move from island to island. Guard the closest bridges and keep a second route open.'}
 }
 const region=id=>isCampus(id)?'Virginia Tech':'Classic'
-export const mapControl=id=>'<button class="field map-choice" id="map" aria-haspopup="dialog" aria-label="Choose map, '+region(id)+', '+maps[id]+'">'+I('Map')+'<span>'+ (isCampus(id)?'Virginia Tech':'Classic map')+'</span><b>'+maps[id]+'</b>'+I('ChevronDown')+'</button>'
+export const mapControl=id=>'<button class="field map-choice" id="map" aria-haspopup="dialog" aria-label="Choose map, '+region(id)+', '+maps[id]+'"><canvas width="308" height="182" aria-hidden="true"></canvas><span>'+ (isCampus(id)?'Virginia Tech':'Classic map')+'</span><b>'+maps[id]+'</b>'+I('ChevronRight')+'</button>'
 const panel='<canvas class="chart" width="1760" height="1040" role="img"></canvas>'
 const W=880,H=520,dx=5.14,dy=3,top=20
 const project=(x,y)=>[W/2+(x-y)*dx,top+(x+y)*dy]
@@ -40,10 +40,13 @@ function rose(c){
 }
 // Render scenery from a fixed example. Live markers are limited to team
 // starts, friendly markets, visible supplies and discovered trade posts.
-function paint(canvas,id,live){
+export function previewMap(canvas,id){
+  if(canvas?.getContext)paint(canvas,id,null,true)
+}
+function paint(canvas,id,live,thumbnail=false){
   const g=createGame({map:id,seed:1972,players:Array.from({length:6},()=>({faction:'mooks'}))})
   const c=canvas.getContext('2d')
-  c.setTransform(2,0,0,2,0,0)
+  c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
   const bg=c.createRadialGradient(440,224,32,440,225,510)
   bg.addColorStop(0,'#274250');bg.addColorStop(1,'#06111d')
   c.fillStyle=bg;c.fillRect(0,0,W,H)
@@ -51,7 +54,7 @@ function paint(canvas,id,live){
   for(let i=-W;i<W*2;i+=48){
     c.beginPath();c.moveTo(i,0);c.lineTo(i+H*dx/dy,H);c.moveTo(i,0);c.lineTo(i-H*dx/dy,H);c.stroke()
   }
-  rose(c)
+  if(!thumbnail)rose(c)
   c.save();c.transform(dx,dy,-dx,dy,W/2,top)
   c.strokeStyle='#c6ab70';c.lineWidth=.24;c.strokeRect(-.98,-.98,81.96,81.96)
   c.strokeStyle='#ebd294';c.lineWidth=.57;c.strokeRect(0,0,80,80)
@@ -88,6 +91,7 @@ function paint(canvas,id,live){
     circle(c,x,y-4,r*.8,amber?'#de8c2a':tree.solid?'#326238':'#41743f')
     circle(c,x-1.4,y-5,r*.46,amber?'#eebf4f':'#6f9941')
   }
+  if(thumbnail)return
   const labels=info[id].labels||[]
   c.font='700 23px "DM Sans", sans-serif';c.textAlign='center';c.textBaseline='middle'
   const tags=[]

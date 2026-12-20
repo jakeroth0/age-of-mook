@@ -26,10 +26,9 @@ test('Quakehorn reserves one slot across Workshops, refunds correctly and can be
   const funds=()=>[p.food,p.gold,p.reserved]
   const before=funds()
   p.cap=p.pop
-  assert.match(train(g,a),/house/)
-  p.cap=14
   assert.equal(train(g,a),undefined)
   assert.match(train(g,b),/already/)
+  p.cap=14
   assert.deepEqual(funds(),[before[0]-300,before[1]-200,1])
   applyTuning(g,{'siege.cost':150})
   assert.equal(cancel(g,a),undefined)

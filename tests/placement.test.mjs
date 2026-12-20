@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createGame,command,vision,statsFor,buildSite,districtCount} from '../public/game/sim.js'
+import {createGame,command,vision,statsFor,buildSite,districtCount,tick} from '../public/game/sim.js'
 import {placementInfo,selectionInfo} from '../public/game/placement.js'
 import {cardBox} from '../public/game/placement-hud.js'
 import {representativeTrails} from '../public/game/world.js'
@@ -180,6 +180,122 @@ test('wall budgets, terrain, queue limits and finished gate upgrades match comma
   assert.equal(preview('gate',segment).point.replace,segment.id)
   assert.equal(build('gate',spot(41)),undefined)
   assert.equal(segment.type,'gate')
+})
+
+test('small plots sit flush against each other and larger footprints without overlap',()=>{
+  const {g,preview,build}=setup('mooks')
+  for(const [type,x] of [['house',36],['house',37],['barracks',39],['tower',41],['mill',42],['mine',43]]){
+    const point=spot(x)
+    assert.equal(preview(type,point).reason,undefined)
+    assert.equal(build(type,point,{append:true}),undefined)
+    assert.ok(preview('house',point).reason)
+    assert.ok(build('house',point))
+  }
+  for(let x=36;x<=43;x++)assert.equal(g.blocked[cell(spot(x))],1)
+  assert.ok(preview('barracks',spot(44)).reason)
+  assert.equal(preview('barracks',spot(45)).reason,undefined)
+})
+
+test('repeat Shift clicks project different nearest plots before a multiplayer reply',()=>{
+  const {g,p,worker,preview,build}=setup()
+  const raw={x:40.91,y:40.5},pendingOrders=[]
+  const next=g.next
+  for(let i=0;i<5;i++){
+    const plan=preview('house',raw,{append:true,pendingOrders})
+    assert.equal(plan.reason,undefined)
+    assert.equal(plan.snapped,i!==0)
+    if(i===1)assert.deepEqual([plan.point.x,plan.point.y],[41.5,40.5])
+    const point=plan.snapped?plan.point:raw
+    pendingOrders.push({kind:'build',type:'house',ids:[worker.id],append:true,
+      x:point.x,y:point.y,tiles:plan.points})
+  }
+  assert.equal(new Set(pendingOrders.map(o=>cell(o.tiles[0]))).size,5)
+  assert.deepEqual([g.next,p.food,worker.pending.length],[next,1000,0])
+  for(const {x,y,tiles} of pendingOrders){
+    assert.equal(build('house',{x,y},{append:true}),undefined)
+    assert.deepEqual([g.entities.at(-1).x,g.entities.at(-1).y],[tiles[0].x,tiles[0].y])
+  }
+  assert.equal(p.food,675)
+  assert.equal(worker.pending.length,4)
+  assert.ok(preview('house',raw).reason)
+  assert.ok(preview('house',raw,{append:true}).snapped)
+})
+
+test('a single builder can finish all twelve rapidly queued houses without getting boxed out',()=>{
+  const {g,p,worker,preview,build}=setup()
+  Object.assign(worker,{x:34.5,y:35.5})
+  const pendingOrders=[],raw={x:40.9,y:40.5}
+  for(let i=0;i<12;i++){
+    const plan=preview('house',raw,{append:true,pendingOrders})
+    assert.equal(plan.reason,undefined)
+    pendingOrders.push({kind:'build',type:'house',ids:[worker.id],append:true,tiles:plan.points})
+  }
+  assert.equal(p.food,1000)
+  for(const o of pendingOrders)assert.equal(build('house',o.tiles[0],{append:true}),undefined)
+  const houses=g.entities.filter(e=>e.type==='house')
+  assert.equal(houses.length,12)
+  for(let n=0;n<1600&&houses.some(e=>e.progress<1);n++)tick(g)
+  assert.ok(houses.every(e=>e.progress===1))
+})
+
+test('pending wall orders, unit purchases and duplicate gates reserve the right resources and space',()=>{
+  const {p,preview,keep,worker,add,build,g}=setup('mooks')
+  const school=add('school',50,42)
+  const tiles=[spot(),spot(41),spot(42)]
+  const pendingOrders=[
+    {kind:'train',id:keep.id,type:'worker'},
+    {kind:'train',id:school.id,type:'spear'},
+    {kind:'build',ids:[worker.id],type:'palisade',tiles,append:true}
+  ]
+  p.food=100
+  const plan=preview('house',spot(),{pendingOrders,append:true})
+  assert.equal(plan.snapped,true)
+  assert.equal(plan.price[0].need,29)
+  assert.match(plan.reason,/29 more/)
+  assert.equal(p.food,100)
+  const line=preview('palisade',spot(45),{wallStart:spot(42),pendingOrders,append:true})
+  assert.deepEqual(line.points.map(pt=>pt.ok),[false,true,true,true])
+  p.food=500
+  worker.pending=Array(21).fill({kind:'move'})
+  assert.match(preview('house',spot(44),{pendingOrders,append:true}).reason,/queue full/)
+  assert.equal(build('palisade',spot()),undefined)
+  g.entities.at(-1).progress=1
+  const gate=preview('gate')
+  assert.equal(gate.reason,undefined)
+  assert.ok(preview('gate',spot(),{append:true,pendingOrders:[{kind:'build',type:'gate',tiles:gate.points}]}).reason)
+})
+
+test('snapping respects explored ground, map bounds and intentionally placed defenses',()=>{
+  const {mask,preview,add}=setup()
+  add('house',40,40)
+  const shift=type=>preview(type,spot(),{append:true})
+  assert.ok(shift('wall').reason)
+  assert.ok(shift('palisade').reason)
+  assert.ok(shift('gate').reason)
+  mask[cell(spot())]=1
+  assert.match(shift('house').reason,/Scout/)
+  assert.match(preview('house',spot(80),{append:true}).reason,/map/)
+  mask.fill(1)
+  mask[cell(spot())]=2
+  mask[cell(spot(47))]=2
+  assert.ok(shift('house').reason)
+  mask[cell(spot(43))]=2
+  assert.deepEqual([shift('house').point.x,shift('house').point.y],[43.5,40.5])
+})
+
+test('farm rings and resource clicks retain native snapping through pending builds',()=>{
+  const {preview,add,worker}=setup()
+  const mill=add('mill',40,40)
+  const farm=preview('farm',mill)
+  const pendingOrders=[{kind:'build',ids:[worker.id],type:'farm',tiles:farm.points}]
+  const second=preview('farm',mill,{append:true,pendingOrders})
+  assert.equal(second.reason,undefined)
+  assert.equal(second.snapped,false)
+  assert.deepEqual([second.point.x,second.point.y],[42.5,38.5])
+  const node=add('gold',50,40,{p:-1})
+  const mine=preview('mine',node,{append:true,pendingOrders})
+  assert.equal(mine.snapped,false)
+  assert.equal(mine.point.node,node.id)
 })
 
 test('large armies keep one central order trail per formation, capped at four, respecting fog',()=>{

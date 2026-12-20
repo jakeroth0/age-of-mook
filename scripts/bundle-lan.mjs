@@ -66,7 +66,7 @@ const embed = (path) => {
   if (!bytes || !type) throw new Error('Cannot embed '+path)
   return 'data:'+type+';base64,'+bytes.toString('base64')
 }
-const sheet = ['public/style.css','public/game/keymap.css','public/game/dev.css','public/game/sparring.css','public/game/communications.css'].map(key=>files.get(key).toString())
+const sheet = ['public/style.css','public/game/keymap.css','public/game/dev.css','public/game/sparring.css','public/game/communications.css','public/game/hall.css','public/game/council.css','public/game/field.css','public/game/production.css'].map(key=>files.get(key).toString())
   .concat(read('offline/desktop.css').toString()).join('\n')
   .replace(/url\(['"]?(\/[^'")]+)['"]?\)/g, (_,path)=>"url('"+embed(path)+"')")
 const client = buildSync({

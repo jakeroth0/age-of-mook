@@ -95,6 +95,43 @@ export function warDirector(){
   }
 }
 
+const speakingRole=u=>u.variant==='planeswalker'?u.variant:u.type
+
+// A route can contain many Shift-clicks. Acknowledge its first order, then
+// let the quiet placement sounds confirm the remaining points.
+export function routeReplies(){
+  let previous='',held=false
+  function response(cmd,target,units){
+    const next=replyTo(cmd,target,units)
+    if(!next)return
+    const key=cmd.ids.join(',')+'/'+next.join('/')
+    if(cmd.append&&previous===key&&held)return
+    previous=key
+    held=true
+    return next
+  }
+  response.release=()=>{held=false}
+  return response
+}
+
+// Playback order is local to this client. If recordings arrive after launch,
+// the next acknowledgement uses them without restarting the match.
+export function takeSelector(hasClip){
+  const turns=new Map()
+  return (type,action)=>{
+    const stem='unit-'+type+'-'+action
+    const choices=hasClip(stem)?[stem]:[]
+    for(let i=1;i<=8;i++){
+      const key=stem+'-'+i
+      if(hasClip(key))choices.push(key)
+    }
+    if(!choices.length)return stem
+    const turn=turns.get(stem)||0
+    turns.set(stem,turn+1)
+    return choices[turn%choices.length]
+  }
+}
+
 // Only the unit actually responding to a group order should speak.
 export function replyTo(cmd,target,list) {
   if (!list.length) return
@@ -105,11 +142,11 @@ export function replyTo(cmd,target,list) {
       : target?.type==='post'||target?.type==='market'&&list.every(u=>u.type==='trader') ? 'trader'
       : target?.p<0||target?.p===list[0].p ? 'worker' : null
     const speaker = job ? list.find(u=>u.type===job) : list.find(u=>u.type!=='monk'&&u.type!=='trader')
-    if (speaker) return [speaker.type,2]
+    if (speaker) return [speakingRole(speaker),2]
   } else if (cmd.kind==='attackMove') {
     const speaker=list.find(u=>u.type!=='monk'&&u.type!=='trader')
-    return speaker ? [speaker.type,2] : [list[0].type,1]
-  } else if (['move','patrol','hold','stop'].includes(cmd.kind)) return [list[0].type,1]
+    return speaker ? [speakingRole(speaker),2] : [speakingRole(list[0]),1]
+  } else if (['move','patrol','hold','stop'].includes(cmd.kind)) return [speakingRole(list[0]),1]
 }
 
 export function createSoundscape({read,save,load=fetchPCM}) {
@@ -119,6 +156,7 @@ export function createSoundscape({read,save,load=fetchPCM}) {
   }
   const volume = {music:level('music',35),voices:level('voices',80)}
   const buffers = {}, waiting = {}, hits = new Map()
+  const chooseTake=takeSelector(clipUrl)
   const variants = new Uint8Array(units.length*3)
   let ctx, active=false, hidden=false, battle=false, until=0
   let tracks, voice, pending, direct=warDirector()
@@ -302,10 +340,12 @@ export function createSoundscape({read,save,load=fetchPCM}) {
       })
     },
     say(type,action=0) {
-      const unit=units.indexOf(type)
+      const unit=units.indexOf(type==='planeswalker'?'monk':type)
       if (!active||hidden||!ctx||!volume.voices||unit<0||![0,1,2].includes(action)) return
       // Only retain the most recent acknowledgement during a burst of clicks.
-      pending={index:unit*3+action,time:ctx.currentTime,key:'unit-'+type+'-'+action}
+      const key=chooseTake(type,action)
+      if(clipUrl(key))loadBank(key)
+      pending={index:unit*3+action,time:ctx.currentTime,key}
       playReply()
     }
   }

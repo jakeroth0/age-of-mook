@@ -142,6 +142,78 @@ test('Davis can finish a second path out of age order without rewriting the firs
   assert.equal(statsFor(keep).damage,before*1.25)
   assert.deepEqual(landmarkChoices(g,p),[])
   for(const i of [0,1,2,3])assert.equal(researchError(g,p,'davisPath'+i),undefined)
+  const last=g.entities.find(e=>e.p===0&&e.type==='landmark3a')
+  for(const e of g.entities)if(e.p===0&&(e.type==='keep'||isLandmark(e.type))&&e!==last)e.hp=0
+  clean(g)
+  assert.equal(p.dead,false)
+  last.hp=0
+  clean(g)
+  assert.equal(g.winner,1)
+})
+
+test('surviving villagers advance again after losing the Town Center and fight until the final landmark falls',()=>{
+  const {g,p,ids,keep,issue,build}=world()
+  const first=build('landmark2b')
+  complete(g,first)
+  for(let i=0;i<12;i++)issue({kind:'train',id:keep.id,type:'worker'})
+  keep.hp=0
+  clean(g)
+  assert.equal(g.ids[keep.id],undefined)
+  assert.deepEqual([p.dead,p.reserved,g.winner],[false,0,null])
+  assert.ok(ids.every(id=>g.ids[id]?.hp>0))
+  const last=build('landmark3a')
+  complete(g,last)
+  assert.equal(p.age,3)
+  first.hp=0
+  clean(g)
+  assert.equal(g.winner,null)
+  assert.equal(counters(p).events.some(e=>e.kind==='out'),false)
+  const enemy=place(g,'siege',1,last.x,last.y+4)
+  g.players[1].pop++
+  step(g,3)
+  last.hp=1
+  assert.equal(command(g,1,{kind:'target',ids:[enemy.id],target:last.id}),undefined)
+  step(g,60)
+  assert.deepEqual([p.dead,p.pop,g.winner],[true,0,1])
+  assert.deepEqual(counters(p).events.filter(e=>e.kind==='out').map(e=>e.type),['landmark3a'])
+})
+
+test('the Town Center alone sustains a clan, an unfinished age landmark does not',()=>{
+  const {g,p,keep,build}=world()
+  const first=build('landmark2a')
+  complete(g,first)
+  first.hp=0
+  clean(g)
+  assert.deepEqual([p.dead,g.winner],[false,null])
+  const unfinished=build('landmark3a')
+  assert.ok(unfinished.progress<1)
+  keep.hp=0
+  clean(g)
+  assert.deepEqual([p.dead,g.winner],[true,1])
+  assert.equal(g.ids[unfinished.id],undefined)
+})
+
+test('AI raids, building and simultaneous destruction work after both Town Centers fall',()=>{
+  const {g,p,keep,build,ids,issue}=world()
+  const base=build('landmark2a')
+  complete(g,base)
+  issue({kind:'stop',ids})
+  const rival=g.entities.find(e=>e.p===1&&e.type==='keep')
+  const target=place(g,'landmark2b',1,rival.x-4,rival.y)
+  keep.hp=rival.hp=0
+  clean(g)
+  assert.equal(g.winner,null)
+  const unit=place(g,'spear',0,base.x,base.y+3)
+  p.pop++
+  p.bot=true
+  g.tick=9000
+  tick(g)
+  assert.equal(unit.order.kind,'attackMove')
+  assert.deepEqual([unit.order.x,unit.order.y],[target.x,target.y])
+  assert.ok(g.entities.some(e=>e.p===0&&e.progress<1&&isLandmark(e.type)))
+  base.hp=target.hp=0
+  clean(g)
+  assert.equal(g.winner,-1)
 })
 
 test('sandbox shortcuts never duplicate an age or bypass active landmark construction',()=>{

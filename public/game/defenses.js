@@ -30,6 +30,14 @@ export function wallTiles(x,y,x2,y2){
   return points
 }
 
+// A Shift chain already paid for its previous corner. Share the next
+// segment's start between the preview and command, including diagonals.
+export function nextWallStart(anchor,end){
+  const line=wallTiles(anchor.x,anchor.y,end.x,end.y)
+  if(!line.length)return anchor // Preserve the normal out-of-range warning.
+  return line[1]||null
+}
+
 export function gateUpgrade(g,pid,type,x,y){
   if(!isGate(type)||!inside(x)||!inside(y))return
   const wall=g.ids[g.fences?.[tile({x,y})]]

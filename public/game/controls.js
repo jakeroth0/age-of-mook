@@ -3,6 +3,7 @@
 import {$,notice,dialog,sfx,classicKeys,desktop} from './common.js'
 import {isLandmark} from './landmarks.js'
 import {actionFor,binding,gridKey,canUseBackquote,gridSlot,siteNames,textEntry} from './keymap.js'
+import {preferences} from './preferences.js'
 import {runMacro} from './macros.js'
 
 // The command bar and the keyboard read the same layout. Paid production
@@ -35,15 +36,19 @@ const originalPlans={
 // The labels and physical slots of the age pages stay fixed when their
 // shortcut letters are reassigned.
 const agePlans={
-  q:{Q:'house',W:'mill',R:'mine',A:'farm',S:'barracks',D:'school',Z:'tower',X:'palisade',C:'gate'},
+  q:{Q:'house',W:'mill',R:'mine',A:'farm',S:'barracks',F:'school',Z:'tower',X:'palisade',C:'gate'},
   w:{Q:'blacksmith',W:'market',A:'range',S:'stable',X:'wall',C:'stonegate'},
-  e:{Q:'monastery',A:'workshop',Z:'castle',X:'monument'},
+  e:{Q:'monastery',A:'workshop',Z:'castle'},
+  r:{Z:'monument'},
   g:{}
 }
+// The fourth building group is only useful in matches with Monument victory.
+const buildPage=(slot,objectives)=>['Q','W','E'].includes(slot)||(slot==='R'&&classicKeys&&objectives)
 export const plans={
   get q(){return classicKeys?agePlans.q:originalPlans.q},
   get w(){return classicKeys?agePlans.w:originalPlans.w},
   get e(){return classicKeys?agePlans.e:originalPlans.e},
+  get r(){return classicKeys?agePlans.r:{}},
   get g(){return classicKeys?agePlans.g:originalPlans.g}
 }
 // A construction submenu consumes the next key, not its opening prefix.
@@ -74,7 +79,7 @@ const selectionType=e=>e.variant||e.type
 export function edgeScrolling({listen,blocked,pan}){
   let direction
   const reset=()=>{direction=null}
-  const inactive=()=>document.hidden||!document.hasFocus()||blocked()
+  const inactive=()=>!preferences.edge||document.hidden||!document.hasFocus()||blocked()
   const axis=(position,size)=>position<10?-1:position>=size-10?1:0
   function track(ev){
     if(ev.pointerType!=='mouse'||ev.buttons||inactive())return reset()
@@ -99,7 +104,7 @@ export function edgeScrolling({listen,blocked,pan}){
   function update(dt){
     if(!direction)return
     if(inactive())return reset()
-    const {x,y}=direction,d=Math.min(dt,40)*.44/(x&&y?Math.SQRT2:1)
+    const {x,y}=direction,d=Math.min(dt,40)*.44*preferences.panSpeed/100/(x&&y?Math.SQRT2:1)
     pan(x*d,y*d)
   }
   return {reset,update}
@@ -148,8 +153,12 @@ export function battleKeys(api){
   }
   function group(d,ctrl,shift){
     const owned=at().filter(e=>e.p===pid),stored=(groups[d]||[]).map(id=>g.ids[id]).filter(Boolean)
-    if(ctrl){
+    if(ctrl||classicKeys&&shift){
       lastGroup=''
+      if(classicKeys&&preferences.exclusive&&owned.length){
+        const moving=new Set(owned.map(u=>u.id))
+        for(const id of Object.keys(groups))if(id!==d)groups[id]=groups[id].filter(i=>!moving.has(i))
+      }
       const merged=shift?[...stored,...owned]:owned
       groups[d]=[...new Set(merged.map(u=>u.id))]
       api.onGroups?.(groups,group)
@@ -159,7 +168,7 @@ export function battleKeys(api){
     if(!stored.length){notice('Save a selection with '+(desktop||api.hasLock?.()?'Ctrl':'Alt + Shift')+' + '+d+'.');return}
     const now=performance.now(),double=lastGroup===d&&now-lastPress<435
     tabState=null
-    select(shift?[...new Set([...owned,...stored])]:stored,false,double)
+    select(shift?[...new Set([...owned,...stored])]:stored,false,double||classicKeys&&preferences.focusGroups)
     lastPress=now;lastGroup=d
   }
   function removeFromGroups(digit){
@@ -211,7 +220,8 @@ export function battleKeys(api){
   const noArmy='No idle military units.'
   const idleArmy=()=>army().filter(e=>!e.order&&!e.foe)
   const civilians=()=>mine().filter(u=>u.type==='worker')
-  const gather=type=>()=>cycle(civilians().filter(e=>e.order?.resource===type),'No villagers gathering '+type+'.')
+  const gathering=type=>civilians().filter(e=>e.order?.resource===type||type==='wood'&&e.order?.kind==='clear')
+  const gather=type=>()=>cycle(gathering(type),type==='wood'?'No villagers clearing trees.':'No villagers gathering '+type+'.')
   const categories={
     military:militaryTypes,economy:['keep','market','monastery','mill','mine','house','farm'],
     tech:['blacksmith','workshop'],landmarks:['keep','landmark','monument']
@@ -249,11 +259,21 @@ export function battleKeys(api){
     ping:()=>api.ping?.(false),attackPing:()=>api.ping?.(false,'attack'),defendPing:()=>api.ping?.(false,'defend'),
     personalPing:()=>api.ping?.(true),lastPing:()=>api.lastPing?.(),
     town:()=>matchingSites(['keep']).length>1?cycleType('keep'):findKeep(),
-    idle:findIdle, allIdle:()=>all(idle(),'All villagers are busy.'), scout:findScout,
+    idle:()=>{
+      if(!classicKeys)return findIdle()
+      const traders=mine().filter(t=>t.type==='trader'&&available(t)&&!t.order&&!t.pending?.length)
+      if(traders.length)cycle([...idle(),...traders],'All economy units are busy.')
+      else findIdle()
+    }, allIdle:()=>all(idle(),'All villagers are busy.'), scout:findScout,
     monk:()=>cycle(mine().filter(e=>e.type==='monk'),'Train a monk at a monastery or Town Center in Age II.'),
     trader:()=>cycle(mine().filter(e=>e.type==='trader').sort((a,b)=>Number(!!a.order)-Number(!!b.order)),'Train a trader at a market in Age II.'),
     age3:()=>{
-      if(mode()||!at().some(e=>e.type==='keep'&&e.p===pid))return
+      if(mode())return
+      if(classicKeys&&!grid()&&g.landmarks&&at().some(e=>e.p===pid&&(e.type==='worker'||e.type==='keep'))){
+        useOrder('landmark')
+        return
+      }
+      if(!at().some(e=>e.type==='keep'&&e.p===pid))return
       const age=g.players[pid].age
       if(age===2)product('age3',false)
       else notice(age===1?'Advance to Age II first.':'Already in Age III.')
@@ -266,13 +286,17 @@ export function battleKeys(api){
     tree:()=>useOrder('tree'),
     defend:()=>{if(!mode()&&at().length&&at().every(e=>e.type==='worker'&&e.p===pid))useOrder('defend')},
     shelter:()=>{if(!mode()&&at().some(e=>e.type==='worker'&&e.p===pid))useOrder('shelter')},
+    garrison:()=>{if(!mode()&&at().some(e=>e.type==='worker'&&e.p===pid))useOrder('garrison')},
     returnWork:()=>useOrder('returnWork'),
     unload:()=>{if(!mode()&&at()[0]?.type==='keep'&&at()[0].p===pid)useOrder('unload')},
     idleArmy:()=>cycle(idleArmy(),noArmy), idleTroops:()=>all(idleArmy(),noArmy),army:findArmy,
     villagers:()=>all(civilians()),screen:()=>all(mine().filter(e=>unit(e)&&inView(e))),
     all:()=>all(mine().filter(unit)),
     focus:()=>focus(at()),players:()=>$('#players').click(),minimap:()=>api.toggleMini?.(),
-    follow,reset:startView,food:gather('food'),gold:gather('gold'),
+    follow,reset:()=>classicKeys&&api.resetCamera?api.resetCamera():startView(),
+    food:gather('food'),gold:gather('gold'),wood:gather('wood'),stone:gather('stone'),
+    turnLeft:()=>api.rotate?.(-Math.PI/4),turnRight:()=>api.rotate?.(Math.PI/4),
+    queueMode:()=>api.queueMode?.(),timer:()=>api.toggleTimer?.(),teamColors:()=>api.teamColors?.(),
     atlas:fieldMap,power:powerMode,pause:menu,attack:()=>useOrder('attackMove'),
     stop:()=>useOrder('stop'),hold:()=>useOrder('hold'),patrol:()=>useOrder('patrol'),cancelTrain,hotkeys:editBindings
   }
@@ -292,11 +316,15 @@ export function battleKeys(api){
     if(mode()){
       // The previous placement or attack tool stays armed while Shift is
       // held. Let villagers switch plans without dropping that modifier.
-      if(!shift||!['Q','W','E'].includes(slot)||!['build','move','attackMove','patrol'].includes(mode())||
+      if(!shift||!buildPage(slot,g.objectives)||!['build','move','attackMove','patrol'].includes(mode())||
           !builders)return false
       clearMode()
     }
     if(building(head)){
+      if(classicKeys&&head.type==='keep'&&slot==='D'&&!shift&&!macro&&api.canRelease?.(head)){
+        useOrder('unload')
+        return true
+      }
       const troops=militaryGrid(selection,g.players[pid].faction)
       if(troops){
         const choice=troops.units.find(t=>key===troops.keys[t])||
@@ -314,12 +342,15 @@ export function battleKeys(api){
       if(troops)return false
       const index=['Q','W','E'].indexOf(slot)
       if(index===-1)return false
-      const type=({keep:['worker','scout',g.players[pid].age>=2?'monk':'age'],market:['trader'],monastery:['monk'],mill:['tools'],mine:['tools']})[head.type]?.[index]
+      const type=({keep:['worker','scout',g.players[pid].age>=2?'monk':'age'],market:['trader'],monastery:g.players[pid].faction==='husky'?['monk','planeswalker']:['monk'],mill:['tools'],mine:['tools']})[head.type]?.[index]
       if(type){product(type,shift);return true}
     }
     if(builders){
       if(grid()){
-        const type=slot&&plans[grid()]?.[slot]
+        // Support saved command sequences from before the school and
+        // monument were moved to the F and R Z slots.
+        const old=macro&&classicKeys&&({qD:'school',eX:'monument'})[grid()+slot]
+        const type=slot&&(plans[grid()]?.[slot]||old)
         setGrid('')
         if(type==='monument'&&!g.objectives)return false
         if(type){
@@ -328,7 +359,7 @@ export function battleKeys(api){
           return true
         }
       }
-      if(['Q','W','E'].includes(slot)){
+      if(buildPage(slot,g.objectives)){
         setGrid(slot.toLowerCase());sfx();return true
       }
     }
@@ -362,6 +393,10 @@ export function battleKeys(api){
       return
     }
     const fire=fn=>{e.preventDefault();if(!e.repeat)fn()}
+    if(classicKeys&&!macro&&!alt&&!ctrl&&!shift&&['Numpad4','Numpad6','Numpad0'].includes(code)){
+      fire(code==='Numpad0'?actions.reset:code==='Numpad4'?actions.turnRight:actions.turnLeft)
+      return
+    }
     const d=/^(Digit|Numpad)([0-9])$/.exec(code)?.[2]
     if(d!==undefined){
       if(!macro&&!alt&&!ctrl&&!shift&&mode()==='book'&&/^[1-3]$/.test(d)){
@@ -383,8 +418,8 @@ export function battleKeys(api){
               monk:()=>mine().filter(u=>u.type==='monk'),scout:()=>mine().filter(u=>u.type==='scout'),
               trader:()=>mine().filter(u=>u.type==='trader'),
               villagers:civilians,
-              food:()=>civilians().filter(w=>w.order?.resource==='food'),
-              gold:()=>civilians().filter(w=>w.order?.resource==='gold'),
+              wood:()=>gathering('wood'),stone:()=>gathering('stone'),
+              food:()=>gathering('food'),gold:()=>gathering('gold'),
             })[id]
             if(candidates&&!candidates().length)aborted=true
             if(!x.ctrlKey&&!x.shiftKey&&/^Digit/.test(x.code)&&!groups[x.code.at(-1)]?.some(n=>g.ids[n]))aborted=true
@@ -397,8 +432,8 @@ export function battleKeys(api){
     }
     if(/^F[1-8]$/.test(code)&&(!!shift!==!!ctrl)&&!alt){
       fire(()=>{
-        if(ctrl){bookmarks[code]={x:cam.x,y:cam.y,z:cam.zoom};notice('Camera saved · Shift + '+code,1400)}
-        else if(bookmarks[code]){const s=bookmarks[code];center(s.x,s.y);cam.zoom=s.z}
+        if(ctrl){bookmarks[code]={x:cam.x,y:cam.y,z:cam.zoom,angle:cam.angle};notice('Camera saved · Shift + '+code,1400)}
+        else if(bookmarks[code]){const s=bookmarks[code];center(s.x,s.y);cam.zoom=s.z;if(s.angle!==undefined)cam.angle=s.angle}
         else notice('Save this camera with '+(desktop?'Ctrl':'the key above Tab')+' + '+code+'.')
       })
       return
@@ -406,6 +441,9 @@ export function battleKeys(api){
     if(code==='Tab'&&!alt){fire(()=>tab(ctrl||shift));return}
     if(code==='Escape'&&!macro){fire(()=>{if(mode()||grid())clearMode();else if(at().length)select([]);else menu()});return}
     if(code==='F10'&&!macro){fire(menu);return}
+    if(classicKeys&&!macro&&ctrl&&!alt&&!shift&&['ArrowUp','ArrowDown'].includes(code)){
+      fire(code==='ArrowUp'?actions.allIdle:actions.idleTroops);return
+    }
     if(!alt&&(['Minus','Equal','NumpadAdd','NumpadSubtract'].includes(code)||
       (!desktop&&ctrl&&['+','=','-'].includes(e.key)))){
       const out=code==='Minus'||code==='NumpadSubtract'||e.key==='-'
@@ -416,6 +454,7 @@ export function battleKeys(api){
     }
     if(!macro&&e.key==='?'&&!ctrl&&!alt){fire(help);return}
     if(!ctrl&&!alt&&!e.repeat&&context(code,shift,macro)){e.preventDefault();return}
+    if(classicKeys&&!ctrl&&!alt&&e.repeat&&gridSlot(code.slice(3))){e.preventDefault();return}
     let action=actionFor(shortcut)
     // Auto-repeat must not fall through to a browser command such as Find.
     if(!desktop&&!macro&&e.repeat&&(ctrl||alt||/^F[0-9]+$/.test(code))&&actionFor({code,ctrlKey:ctrl,shiftKey:shift,altKey:alt})){
@@ -433,6 +472,7 @@ export function battleKeys(api){
         return
       }
     }
+    if(classicKeys&&action==='patrol'&&!at().some(e=>e.p===pid&&unit(e)))return
     if(!action&&!ctrl&&!shift&&!alt&&code==='KeyI'&&binding('idle')==='.')action='idle'
     if(!action&&shift&&!ctrl&&!alt){
       // Keep a held Shift available while arming the next waypoint. An

@@ -1,0 +1,254 @@
+/* Shared field materials. The compact touch interface keeps its own geometry. */
+.battle.field-ui{
+  --paper:#fff2d7;--gold:#debb77;--aqua:#89dcd4;--line:#d9ba7663;
+  --rim:1px solid var(--line);
+  --dock:linear-gradient(140deg,#143347fb,#0b2131fa 48%,#081721fa);
+  --frame:inset 0 1px #fce2a847,inset 0 0 0 3px #07142170,0 -1px 10px #03132266;
+  --tile:linear-gradient(145deg,#25485e,#102935);
+  --tile-edge:#8cacc556;
+  color:var(--paper);
+}
+.field-ui .compass{display:none}
+.field-ui :is(#hover,#tip,#instruction,.shortcuts,.zoom,.topstrip .settings){
+  border-radius:0;background:var(--dock);border:var(--rim);color:var(--paper);
+}
+.field-ui #tip,.field-ui #hover{box-shadow:0 5px 20px #020a11a1,inset 0 0 0 2px #06111b66}
+.field-ui #instruction.important{color:var(--paper);border-color:var(--gold)}
+.field-ui #tip:has(.order-help){max-width:min(335px,85vw);padding:0;border-color:#d5b678}
+.field-ui .order-help strong{background:linear-gradient(110deg,#1e455a,#132736);font:700 16px/1.24 var(--title);padding:9px 12px;color:var(--gold);border-bottom:var(--rim)}
+.field-ui .order-help strong span,.field-ui .order-help .order-price,.field-ui .order-price span{display:flex;align-items:center;gap:4px}
+.field-ui .order-help kbd{padding:2px 5px;background:#07131f;color:var(--paper)}
+.field-ui .order-help .order-price{gap:14px;flex-wrap:wrap;font-size:14px;padding:9px 0;color:var(--paper)}
+.field-ui .order-price span:last-child{margin-left:auto;color:#b9d6de}
+.field-ui .order-price svg{width:18px;height:18px}
+.field-ui .order-help .need,.field-ui .order-help b{color:#ffb393}
+.field-ui .order-help p{font-size:14px;padding:8px 0 10px;color:#d6e2e9}
+.field-ui #orders .cmd{border-radius:1px}
+.field-ui :is(.shortcuts button,.zoom button,#flag,#worker-total):is(:hover,:focus-visible){color:var(--aqua)}
+.field-ui #orders .cmd:focus-visible,.field-ui button:focus-visible{outline:2px solid var(--aqua);outline-offset:-2px}
+.field-ui :is(.topstrip,.bottombar){background:var(--dock)}
+.field-ui .topstrip .settings{border:0;box-shadow:none;background:none}
+#dialog:has(.pause-options){width:min(92vw,540px);background:linear-gradient(142deg,#153448,#091926 58%);border:1px solid #debb7799;box-shadow:inset 0 0 0 4px #09141e,inset 0 0 0 5px #debb7733,0 12px 40px #02091288}
+#dialog:has(.pause-options) h2{color:#eed09b}
+#dialog .pause-options{gap:6px}
+#dialog .pause-options .action{border-radius:0}
+#dialog .pause-options .outline{background:#1933438c;border:1px solid #739baa55}
+#dialog .pause-options .outline:hover{color:#89dcd4;background:#1c4353;border-color:#89dcd4}
+#dialog .pause-options #concede{grid-column:1/-1;color:#f0b69b;background:transparent;border:0}
+#dialog .pause-options #concede:hover{background:#ac60442b}
+@media(min-width:1000px) and (min-height:610px){
+  .battle.field-ui{
+    --bottom:clamp(132px,min(20vh,12.3vw),225px);
+    --ledger:clamp(160px,13.6vw,249px);
+    --chart:min(17.5vw,29vh);
+  }
+  .field-ui :is(.topstrip,.bottombar){background:transparent}
+  /* Header, clock and advancement. The ring fills as resources accrue,
+     then changes color to track construction. */
+  .field-ui .topstrip{gap:0;padding:6px 8px}
+  .field-ui .topstrip :is(#flag,#worker-total,.settings){
+    height:36px;border:var(--rim);background:var(--dock);box-shadow:0 2px 6px #020b1344;
+  }
+  .field-ui .topstrip #flag{border-left:3px solid var(--team);padding:3px 10px 3px 5px;color:var(--paper)}
+  .field-ui .topstrip #flag .badge{border-radius:0;border:1px solid #c8ae75a3;box-shadow:none}
+  .field-ui .topstrip #worker-total{border-inline:0}
+  .field-ui .topstrip .settings{padding:1px 3px;gap:2px}
+  .field-ui .topstrip .settings .icon-button:hover{color:var(--aqua);background:#65a7bd27}
+  .field-ui .topstrip #menu{background:#dfbc7817}
+  .field-ui .topstrip #work-strip .work-job{background:var(--dock);border-radius:0}
+  .field-ui .topstrip #age-dial{
+    --scale:clamp(42px,5.8vh,60px);--arc:#edc67a;top:5px;
+    background:radial-gradient(circle closest-side,#143447 0%,#071625 83%,#040e19 84% 88%,transparent 89%),
+      conic-gradient(var(--arc) var(--funded),#3f4f55 var(--funded));
+    border:1px solid #101d23;box-shadow:0 0 0 1px #d2b375,0 4px 10px #060b17b8;
+  }
+  .field-ui .topstrip #age-dial[data-stage=building]{--arc:var(--aqua)}
+  .field-ui .topstrip #age-dial[data-stage=ready]{box-shadow:0 0 0 1px #ffdc85,0 0 14px #f8ba55d6}
+  .field-ui .topstrip #age-dial b{font:600 calc(.58 * var(--scale))/1 var(--title);color:#ffdf9d}
+  .field-ui .topstrip #age-dial:before,.field-ui .topstrip #age-dial:after{
+    width:clamp(35px,3.7vw,76px);height:9px;top:calc(50% - 4.5px);
+    background:linear-gradient(90deg,#f8d795,#ca994b);
+    clip-path:polygon(0 41%,72% 41%,80% 5%,88% 41%,100% 50%,88% 59%,80% 95%,72% 59%,0 59%);
+  }
+  .field-ui .topstrip #age-dial:after{transform:scaleX(-1)}
+  .field-ui .topstrip .clock{background:#081a27f5;border:var(--rim);color:var(--paper);padding:2px 9px;pointer-events:auto}
+  .field-ui .topstrip #age-dial span{background:var(--dock);color:#ffdf9d;top:calc(100% + 32px);font-size:13px}
+  .field-ui #age-dial:is(:hover,:focus-visible) span{display:none}
+  .battle.field-ui .fieldview #victory-clock{
+    top:7px;left:7px;width:clamp(205px,18vw,248px);border-left:2px solid #debb77a8;
+    background:linear-gradient(90deg,#091926f5,#0b2131df 85%,#0b2131a6);box-shadow:0 2px 8px #050e1a33;
+  }
+  .field-ui #victory-clock .victory-row{padding:0 10px 0 6px;gap:6px;height:clamp(24px,2.6vh,30px)}
+  .field-ui #victory-clock .victory-row small{display:none}
+  .field-ui #victory-clock .victory-row b{font-size:13px}
+  .field-ui .fieldview .shortcuts{
+    top:clamp(104px,21vh,340px);left:7px;gap:0;padding:2px;background:var(--dock);border:var(--rim);box-shadow:0 3px 10px #030b1360;
+  }
+  .field-ui .shortcuts button{
+    width:clamp(31px,2.6vw,44px);height:clamp(31px,4.25vh,45px);
+    background:none;border:0;box-shadow:none;display:flex;position:relative;align-items:center;justify-content:center;
+    padding:0;gap:0;border-radius:0;
+  }
+  .field-ui .shortcuts button+button{border-top:1px solid #88a9ba38}
+  .field-ui .shortcuts button:is(:hover,:focus-visible,[aria-expanded=true]){background:#4a8c993a}
+  .field-ui .shortcuts button:is(:hover,:focus-visible,[aria-expanded=true]) svg{color:var(--aqua)}
+  .field-ui .shortcuts button svg{width:53%;height:53%}
+  .field-ui .shortcuts button :is(kbd,span){display:none}
+  .field-ui #control-groups button,.field-ui .radio-battle .radio-tools,.field-ui .zoom{border-radius:0;background:var(--dock);border:var(--rim)}
+  .field-ui #control-groups button:is([aria-pressed=true],:hover){border-color:var(--gold);background:#235065}
+  /* Left ledger. Align the stocks and assigned villager counts across both rows. */
+  .field-ui .bottombar .resources{
+    grid-template-columns:minmax(0,1fr) 34px 34px;grid-template-rows:.85fr 1.25fr 1.25fr;
+    padding:2px clamp(5px,.55vw,10px) 4px;border-top-color:var(--gold);
+  }
+  .field-ui .bottombar .resources .stat{gap:clamp(4px,.48vw,8px);border-top-color:#c9bc9852}
+  .field-ui .bottombar .resources .stat .res{width:clamp(20px,1.6vw,30px)}
+  .field-ui .bottombar .resources .stat svg{width:100%;height:auto}
+  .field-ui .bottombar .stat .resource-name{
+    display:flex;flex-direction:column;gap:4px;white-space:nowrap;overflow:hidden;line-height:1.15;
+    font-size:clamp(12px,.9vw,15px);font-weight:700;color:var(--paper)
+  }
+  .field-ui .resource-name em{font:400 clamp(11px,.78vw,14px)/1 'DM Sans',sans-serif;color:var(--aqua)}
+  .field-ui .bottombar .resources .stat b{font-size:clamp(15px,1.18vw,22px);letter-spacing:-.02em}
+  .field-ui .bottombar .resources .stat #res-pop{font-size:clamp(14px,1vw,19px)}
+  .field-ui .bottombar .resources .stat small,.field-ui .bottombar .resources #idle{
+    background:#071a27;border:1px solid #89b9c24a;gap:3px;color:#d6e5e4;
+  }
+  .field-ui .bottombar .resources #idle{height:78%;align-self:center}
+  .field-ui .bottombar .resources #idle.waiting{background:#754424;color:#ffdf98;border-color:#d8ab5b}
+  .field-ui .bottombar .resources .stat:hover{background:#49849642}
+  .field-ui .bottombar .resources #res-pop.at-cap{color:#ffac87}
+  /* Selection, action grids, and building shortcuts share one baseline. */
+  .field-ui .bottombar{grid-template-columns:var(--ledger) min(16.5vw,320px) minmax(0,1fr) clamp(70px,6.4vw,112px) var(--cartography);gap:3px}
+  .field-ui .bottombar #selected .selection-card{
+    background:radial-gradient(ellipse at 18% 45%,#4672828a,transparent 65%);box-shadow:none;padding-inline:6px;
+  }
+  .field-ui .bottombar #selected .selection-card h3{
+    color:#edce91;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    font-size:clamp(12px,min(7.8cqw,13cqh),20px);letter-spacing:.025em;border-bottom-color:#cdb58466;
+  }
+  .field-ui .bottombar #selected .selection-stats b{color:#c0d3de}
+  .field-ui .bottombar #selected .selection-stats svg{color:var(--gold)}
+  .field-ui .bottombar #selected .selection-card .health{box-shadow:0 0 0 1px #acbece5c;height:clamp(4px,3cqh,7px)}
+  .field-ui .bottombar #selected .selection-card #queue{color:var(--aqua)}
+  .field-ui .bottombar #site-switch{left:calc(var(--ledger) + 3px);bottom:calc(100% + 4px)}
+  .field-ui #site-switch button:is(:focus-visible,:hover){background:#28556a}
+  .field-ui .bottombar #orders:has(.site-panel){max-width:840px}
+  .field-ui .site-panel .site-grid:before{background:repeating-linear-gradient(0deg,#7da4b41a 0 1px,transparent 1px calc(100% / 3)),repeating-linear-gradient(90deg,#7da4b41a 0 1px,transparent 1px 20%),#06172452}
+  .field-ui #orders .site-grid .cmd{border-color:#d6a05694;background:linear-gradient(150deg,#95683b,#402e25)}
+  .field-ui #orders .site-grid .cmd[data-act],.field-ui #orders:not(:has(.construction,.site-panel))>.cmd[data-act]{background:var(--tile);border-color:var(--tile-edge)}
+  .field-ui #orders .site-grid .cmd:is([data-type=worker],[data-type=monk],[data-type=trader]){background:linear-gradient(145deg,#3f887f,#103c46);border-color:#81c6bcab}
+  .field-ui #orders .site-grid .cmd[data-type=age],.field-ui #orders .site-grid .cmd[data-type=age3]{background:radial-gradient(ellipse,#866633,#3a3226);border-color:#f1d68a}
+  .field-ui #orders .site-grid .cmd:is(.study,[data-type=tools]){background:linear-gradient(145deg,#286558,#142e31);border-color:#74b59c99}
+  .field-ui #orders .site-grid .cmd:is(.short,[data-locked]){filter:saturate(.57) brightness(.76)}
+  .field-ui #orders .site-grid .cmd[data-act=undo]{background:#472720;border-color:#c883648a;color:#ffbf92}
+  .field-ui #orders .site-grid .cmd[data-act=undo] svg{color:inherit}
+  .field-ui .bottombar #orders .cmd:is(:hover,:focus-visible){border-color:#ffe0a1;filter:brightness(1.18);box-shadow:inset 0 0 0 1px #edc68099}
+  .field-ui .bottombar #orders .cmd[aria-pressed=true]{border-color:var(--aqua);box-shadow:inset 0 0 0 1px var(--aqua)}
+  .field-ui .bottombar #orders .cmd kbd{border-radius:0;color:var(--paper);background:#061421e3;min-width:14px}
+  .field-ui .bottombar #orders:has(.construction){height:100%}
+  .field-ui .bottombar .construction{
+    --bar:clamp(21px,2.7vh,31px);--space:3px;max-width:850px;grid-template-columns:2.2fr 4fr 3fr 2.15fr;
+  }
+  .field-ui .construction>div,.field-ui .construction>.era{
+    padding:calc(var(--bar) + 3px) 4px 4px;gap:2px;
+  }
+  .field-ui .construction .era-key,.field-ui .construction .cmd-title{
+    display:flex;position:absolute;align-items:center;justify-content:center;inset:0 0 auto 0;gap:5px;
+    width:100%;height:var(--bar);min-height:0;padding:0 2px;transform:none;white-space:nowrap;
+    color:var(--gold);font:700 clamp(11px,.87vw,15px)/1 var(--title);border-bottom:1px solid #edce913b;
+  }
+  .field-ui .construction button.era-key:active{transform:none}
+  .field-ui .construction .era-key b,.field-ui .construction .era-key kbd{
+    display:inline;box-shadow:none;border:0;background:transparent;width:auto;height:auto;aspect-ratio:auto;padding:0;
+    font:inherit;
+  }
+  .field-ui .construction .era-key kbd{
+    font:700 11px/1.1 'DM Sans',sans-serif;color:#d3e5ed;border:1px solid #9ab7c452;border-radius:1px;background:#081923;padding:0 2px;min-width:14px;
+  }
+  .field-ui .construction .era.era-active{background:linear-gradient(140deg,#245364,#0d293b);border-color:var(--aqua)}
+  .field-ui .construction .era-key:is(:hover,[aria-pressed=true]){background:#e7c485;color:#102131}
+  .field-ui .construction .era-key:is(:hover,[aria-pressed=true]) :is(b,kbd){background:none;color:inherit}
+  .field-ui #orders .construction .build-basics .cmd,.field-ui #orders .construction .cmd[data-type]{background:var(--tile);border-color:var(--tile-edge)}
+  .field-ui #orders .construction .cmd[data-type]{position:relative;isolation:isolate;background:radial-gradient(ellipse at top,#496078,#172f40)}
+  .field-ui #orders .construction .cmd:has(.craft){background:radial-gradient(ellipse at top,#428377,#183c3f)}
+  .field-ui #orders .construction .cmd:has(.troops){background:radial-gradient(ellipse at top,#946344,#452d20)}
+  .field-ui #orders .construction .cmd:has(.faith){background:radial-gradient(ellipse at top,#795879,#332742)}
+  .field-ui #orders .construction .cmd[data-type] canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(1px 2px 1px #020b1280)}
+  .field-ui #orders .construction .cmd[data-type]>.crest{display:none}
+  .field-ui #orders .construction .cmd[data-locked]{filter:saturate(.35) brightness(.62)}
+  .field-ui #orders .construction .cmd[data-locked]::after,.field-ui #orders .site-grid .cmd[data-locked]::after{
+    content:'';position:absolute;right:2px;top:2px;width:10px;height:12px;background:#fff0ce;
+    clip-path:polygon(0 100%,0 43%,15% 43%,15% 16%,30% 0,70% 0,85% 16%,85% 43%,65% 43%,65% 23%,57% 17%,43% 17%,35% 23%,35% 43%,100% 43%,100% 100%);
+    filter:drop-shadow(0 1px 2px #000);pointer-events:none;
+  }
+  .field-ui .bottombar>#power{
+    background:radial-gradient(ellipse at top,#5a4830,#291f1a 84%);border:1px solid #d6ae6e;box-shadow:inset 0 0 0 3px #110d074a,inset 0 0 0 4px #ffdb8724;
+  }
+  .field-ui .bottombar>#power svg{width:clamp(30px,2.5vw,43px);height:auto;filter:drop-shadow(0 2px 4px #170f0880)}
+  .field-ui .bottombar>#power strong{font-size:clamp(11px,.88vw,16px);line-height:1.15}
+  .field-ui .bottombar>#power small{color:var(--aqua);font-weight:700;letter-spacing:.07em}
+  .field-ui .bottombar>#power.armed{border-color:var(--aqua);box-shadow:inset 0 0 0 2px var(--aqua)}
+  /* Do not cover any part of the clickable map or the raid and ping layers. */
+  .field-ui .bottombar .miniplate{background:none;isolation:isolate}
+  .field-ui .miniplate .compass{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none;z-index:-1;filter:drop-shadow(0 0 5px #0211178a)}
+  .field-ui .miniplate #mini-size{background:#0a1b2b;border-color:#d6b77aab}
+  .field-ui .fieldview #roster{bottom:calc(var(--cartography) + 10px);right:7px;padding:0 7px;background:linear-gradient(90deg,#091926e0,#0a2132f2);border:var(--rim)}
+  .field-ui .fieldview #roster #players{min-height:25px;color:var(--gold)}
+  .field-ui #names>div{margin:3px 0;padding-block:2px}
+  .field-ui #names .live-score{color:var(--paper)}
+}
+@media(min-width:1000px) and (min-height:610px) and (max-width:1199px){
+  .field-ui .topstrip #worker-total{padding-inline:5px}
+  .field-ui .topstrip #flag{padding-right:6px}
+  .field-ui .topstrip .settings{gap:0}
+  .field-ui .shortcuts button{height:31px;width:31px}
+  .field-ui .bottombar .construction{--space:2px}
+  .field-ui .construction>div,.field-ui .construction>.era{padding-inline:2px}
+  .field-ui .construction .era-key{gap:2px}
+  .field-ui #orders .construction .cmd[data-type]>.crest{display:block}
+  .field-ui #orders .construction .cmd[data-type] canvas{display:none}
+}
+/* Size containment on the portrait requires a definite grid height. */
+@media(max-width:999px),(max-height:609px){
+  .field-ui .bottombar #selected{align-self:stretch;min-height:0;height:100%}
+  .field-ui #selected .selection-card .details{grid-row:3;min-height:0}
+  .field-ui #selected .selection-card h3,.field-ui #selected .selection-card #state{
+    white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+  }
+  .field-ui #selected .selection-card:has(.selection-types) h3{display:none}
+  .field-ui #selected .selection-types{grid-row:2}
+  .field-ui :is(#orders .cmd,.shortcuts,.topstrip,.bottombar){border-color:#d0b06b85}
+  .field-ui #orders .cmd{background:var(--tile)}
+  .field-ui #orders .cmd.short{filter:saturate(.55) brightness(.82)}
+  .field-ui #orders .cmd[data-locked]{filter:saturate(.3) brightness(.67)}
+  .field-ui #orders .cmd:active{border-color:var(--aqua)}
+  .field-ui #site-switch{display:none}
+  .field-ui .topstrip .clock{display:flex;font-variant-numeric:tabular-nums}
+  .field-ui .bottombar #orders:has(>.cmd:nth-child(7)){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
+  .field-ui .bottombar #orders:has(>.cmd:nth-child(7)) .cmd{max-width:none;min-height:0;width:100%;gap:0}
+  .field-ui .bottombar #orders:has(>.cmd:nth-child(7)) .cmd>:is(svg,canvas,kbd){display:none}
+  .field-ui .bottombar #orders:has(>.cmd:nth-child(9)){grid-template-columns:repeat(5,minmax(0,1fr))}
+  .field-ui .bottombar #orders:has(>.cmd:nth-child(11)){grid-template-columns:repeat(6,minmax(0,1fr))}
+  .field-ui .bottombar #orders:has(>.cmd:nth-child(7)) .cmd span{font-size:clamp(10px,2.6vw,12px);line-height:1}
+  .field-ui .bottombar #orders:has(>.cmd:nth-child(7)) .cmd small{display:none}
+}
+@media(max-height:735px) and (min-width:741px){
+  #dialog:has(.pause-options){padding:16px 22px}
+  #dialog:has(.pause-options) .summary{margin:5px auto 10px}
+  #dialog .pause-options{margin-bottom:6px}
+  #dialog .pause-options .action{min-height:34px;padding-block:6px}
+  #dialog:has(.pause-options) .mixers{padding:8px 0;margin-bottom:5px;row-gap:5px}
+}
+
+/* Each building group follows the same physical keyboard rows. */
+@media(min-width:1000px) and (min-height:610px){
+  .field-ui .bottombar .construction{grid-template-columns:2.2fr repeat(3,minmax(0,4fr))}
+  .field-ui .bottombar .construction:has(.era-r){grid-template-columns:2.2fr repeat(4,minmax(0,4fr))}
+  .field-ui .bottombar .construction>.era{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .field-ui .construction .vacant{
+    pointer-events:none;background:#03142144;box-shadow:inset 0 0 0 1px #a2c5cc18;
+  }
+  .field-ui .construction .era-active .vacant{box-shadow:inset 0 0 0 1px #89dcd431}
+  .field-ui #orders .construction .cmd{min-width:0;min-height:0}
+}

@@ -3,7 +3,7 @@
 // validation without ever treating a field from a network packet as trusted.
 import { tradePartner, tradeOrigin, tradeGold } from './trade.js'
 import { wallTiles } from './defenses.js'
-import { pickFarmer } from './harvest.js'
+import { farmPlan } from './harvest.js'
 
 const base = Symbol('execute now')
 const commands = new Set(['move','attackMove','stop','hold','patrol','target','build','rally','cancel'])
@@ -14,7 +14,7 @@ const alive = e=>e && e.hp>0
 const unarmed = e=>e.type==='monk'||e.type==='trader'
 const allied = (g,pid,target)=>target.p>=0&&g.players[pid].team!=null&&g.players[target.p].team===g.players[pid].team
 
-export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire}){
+export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire,workPaths}){
   const handles = c=>!c[base]&&commands.has(c.kind)
   const direct = (g,pid,c)=>command(g,pid,{...c,[base]:true})
   const unit = e=>TYPES[e.type].kind==='unit'
@@ -27,9 +27,16 @@ export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe
     if(!alive(b)||b.p!==pid||b.progress!==1||!TYPES[b.type].trains?.length)return 'Select your own production building'
     if(c.kind==='cancel'){
       if(!b.queue.length)return 'Nothing in the training queue'
-      // The last job has already been paid. Removing it before refunding
-      // prevents a repeated cancel from ever crediting that same job twice.
-      const job=b.queue.pop(),p=g.players[pid],paid=job.paid??cost(p,job.type)
+      // A type targets the newest matching job even if the queue advanced
+      // during transit. An ordinary cancel still undoes the last purchase.
+      let index=b.queue.length-1
+      if(c.type!==undefined){
+        if(typeof c.type!=='string'||!TYPES[b.type].trains.includes(c.type))return 'Invalid production type'
+        index=b.queue.findLastIndex(job=>job.type===c.type)
+        if(index<0)return 'That item is no longer queued'
+      }
+      const [job]=b.queue.splice(index,1)
+      const p=g.players[pid],paid=job.paid??cost(p,job.type)
       for(const key of ['food','gold'])p[key]+=paid[key]||0
       if(TYPES[job.type].kind!=='upgrade')p.reserved--
       return
@@ -153,8 +160,13 @@ export function createOrders({TYPES,order,cost,canBuild,command,march,visibleFoe
       }
       else if(t.p<0)units=units.filter(e=>e.type==='worker')
       else if(t.p===pid&&t.type==='farm'&&(t.progress<1||t.hp===t.maxHp)){
-        const hand=pickFarmer(g,units.filter(e=>e.type==='worker'),t,true)
-        units=hand?[hand]:[]
+        const workers=units.filter(e=>e.type==='worker')
+        if(!workers.length)return 'Select a villager first'
+        const plan=farmPlan(g,t,workers,workPaths(g,t),true)
+        if(!plan.length)return 'No free farms nearby. Build another farm.'
+        if(plan.some(([e])=>e.pending?.length>=limit))return 'Order queue full'
+        for(const [e,item] of plan)schedule(e,item)
+        return
       }
       else if(t.p===pid)units=units.filter(e=>
         (e.type==='worker'&&TYPES[t.type].kind==='building'&&(t.hp<t.maxHp||t.type==='farm'||t.type==='keep'))||

@@ -12,8 +12,8 @@ test('a batch balances training between finished sites without changing simulati
   assert.deepEqual(distributeTraining([],5),[])
 })
 
-test('rapid taps account for outgoing train orders and stop at six per site',()=>{
-  const a=site(1,10,20,30,40,50),b=site(2,30,40,50,60,70)
+test('rapid taps account for outgoing train orders and stop at 30 per site',()=>{
+  const a=site(1,...Array(29).fill(10)),b=site(2,...Array(29).fill(30))
   const pending=[{id:1,kind:'train'},{id:2,kind:'build'},{id:3,kind:'train'}]
   assert.deepEqual(distributeTraining([a,b],5,pending),[2])
   assert.deepEqual(distributeTraining([a],1,pending),[])

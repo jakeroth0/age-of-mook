@@ -181,13 +181,11 @@ test('repeated, malformed or unauthorized orders cannot charge resources or take
   ]) assert.equal(typeof command(g,0,cmd),'string')
   assert.equal(JSON.stringify(g),snapshot)
   p.food=2000
-  for(let i=0;i<6;i++)issue(g,{kind:'train',id,type:'worker'})
-  assert.ok(command(g,0,{kind:'train',id,type:'worker'}))
+  for(let i=0;i<10;i++)issue(g,{kind:'train',id,type:'worker'})
+  assert.equal(p.pop+p.reserved,p.cap+2)
   advance(g,2*TYPES.worker.time)
-  for(let i=0;i<2;i++)issue(g,{kind:'train',id,type:'worker'})
-  advance(g,60)
-  assert.ok(command(g,0,{kind:'train',id,type:'worker'}))
-  assert.equal(p.pop+p.reserved,p.cap)
+  assert.equal(p.pop,8)
+  assert.equal(p.reserved,8)
   invariants(g)
 })
 

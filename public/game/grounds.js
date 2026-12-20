@@ -10,7 +10,7 @@ function sports(c){
     for(let i=-6;i<6;i+=2)c.fillRect(i,-3.72,1,7.44)
     c.beginPath();c.rect(-5.8,-3.55,11.6,7.1);c.moveTo(0,-3.55);c.lineTo(0,3.55)
     for(let side of [-1,1]){c.rect(side*5.8,-1.95,-1.75*side,3.9);c.rect(side*5.8,-.89,-.66*side,1.78)}
-    c.moveTo(.98,0);c.arc(0,0,.98,0,tau);c.strokeStyle='#f6f6d887';c.lineWidth=.095;c.stroke()
+    c.moveTo(.98,0);c.arc(0,0,.98,0,Math.PI*2);c.strokeStyle='#f6f6d887';c.lineWidth=.095;c.stroke()
     c.restore()
   }
   c.restore()

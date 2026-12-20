@@ -1,6 +1,7 @@
 // Wildlife is cosmetic. Derive little swimming lanes from the actual pond
 // outline once, without touching the simulation's random stream or entities.
 import {paintWildlife} from './wildlife-sheet.js'
+import {isometric} from './camera.js'
 const ponds = {campus:[[13,43],[21,40]], pond:[[24,43],[53,37]]}
 const routes = new WeakMap()
 const tau = Math.PI*2
@@ -100,7 +101,7 @@ function duck(c,x,y,dx,dy,time,kind) {
   c.restore()
 }
 
-export function drawDucks(ctx,g,mask,time,zoom) {
+export function drawDucks(ctx,g,mask,time,zoom,view=isometric()) {
   if(!ponds[g.map] || zoom<.42)return
   if(!routes.has(g)) routes.set(g,ponds[g.map].map((p,i)=>lane(g,p,i)).filter(Boolean))
   for(const {u,v,radius:r,side,phase} of routes.get(g)) {
@@ -114,7 +115,9 @@ export function drawDucks(ctx,g,mask,time,zoom) {
       const x=u+a+b,y=v-a+b
       const i=tile(x,y)
       if(g.tiles[i]!=='water'||mask[i]!==2)continue
-      duck(ctx,33*(x-y),17*(x+y),-dir*sin,dir*cos*.693,time+phase+k*1.5,side?(k?2:1):k)
+      const dx=-dir*sin,dy=dir*cos*.693
+      duck(ctx,view.sx(x,y),view.sy(x,y),view.cos*dx-view.sin*dy,view.sin*dx+view.cos*dy,
+        time+phase+k*1.5,side?(k?2:1):k)
     }
   }
 }

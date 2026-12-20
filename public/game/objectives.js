@@ -1,6 +1,7 @@
 // Optional land victories. Time is counted in simulation ticks, never in
 // frames, elapsed wall time or client clock values.
 import {updateSites,nearestRivalSite} from './sites.js'
+import {conquestSite} from './landmarks.js'
 export const monument={name:'Monument',kind:'building',age:3,food:750,gold:600,
   time:300,radius:1.5,hp:2200,sight:11,trains:[]}
 const duration=1200,required=3
@@ -56,5 +57,5 @@ export function objectiveTarget(g,p,enemies,known){
   if(!rival)return
   if(rival.kind==='sites')return nearestRivalSite(g,p,g.players[rival.pid].team)
   const objective=known.find(e=>e.p===rival.pid&&e.type==='monument')
-  return objective||enemies.find(e=>e.type==='keep'&&e.p===rival.pid)
+  return objective||enemies.find(e=>e.p===rival.pid&&conquestSite(g,e))
 }

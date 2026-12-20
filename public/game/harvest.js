@@ -1,5 +1,5 @@
-// Gathering jobs use the resource credited to the player. The source itself
-// stays distinct, so hunters follow their herd and never turn into farmers.
+// A gathering job records both the resource credited and its current source.
+// Wild food can come from a herd or a food patch. Farms stay separate.
 export const yields = type => type==='deer'||type==='farm' ? 'food' : type
 export const stationFor = type => {
   switch(yields(type)){
@@ -41,6 +41,25 @@ export function gatherOrder(node){
   return job
 }
 
+const tile=e=>Math.floor(e.y)*80+Math.floor(e.x)
+const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
+const byDistance=origin=>(a,b)=>distance2(origin,a)-distance2(origin,b)||a.id-b.id
+
+// Use the same passability field as movement. A vein across an unbridged
+// river or behind a closed wall must not strand the whole mining party.
+export function nextHarvest(g,worker,job,paths){
+  let best,range=Infinity
+  for(const node of g.entities){
+    if(node.hp<=0||paths[tile(node)]<0)continue
+    if(job.source==='farm'){
+      if(node.type!=='farm'||node.p!==worker.p||node.progress<1||farmer(g,node))continue
+    }else if(node.p!==-1||!node.amount||yields(node.type)!==job.resource||!g.masks[worker.p][tile(node)])continue
+    const distance=distance2(node,worker)
+    if(distance<range||distance===range&&node.id<best.id){best=node;range=distance}
+  }
+  return best
+}
+
 // Assign one villager per placement. Spread repeated Shift-clicks across
 // the shortest queues, then prefer idle and nearby villagers deterministically.
 export function pickFarmer(g,workers,site,append) {
@@ -62,13 +81,74 @@ export function pickFarmer(g,workers,site,append) {
   return best
 }
 
-export function assignFarm(g,plot,workers,order) {
-  const current=plot.progress===1?farmer(g,plot):g.entities.find(u=>
-    u.p===plot.p&&u.hp>0&&u.order?.kind==='build'&&u.order.target===plot.id)
-  if(current && !workers.includes(current))return 'Farm occupied. Build another farm.'
-  const hand=current||pickFarmer(g,workers,plot,false)
-  if(!hand)return 'Select another villager for this farm'
-  order(hand,plot.progress===1?gatherOrder(plot):{kind:'build',target:plot.id})
+// Reserve a tight patch of clear ground beside the fields. Normal move
+// orders end on arrival, so all of the spare workers are then idle together.
+function waitingArea(g,plot,paths,plots,count){
+  const width=Math.ceil(Math.sqrt(count))
+  const radius=8+width,open=new Map()
+  for(let y=Math.max(0,Math.floor(plot.y)-radius);y<=Math.min(79,Math.floor(plot.y)+radius);y++){
+    for(let x=Math.max(0,Math.floor(plot.x)-radius);x<=Math.min(79,Math.floor(plot.x)+radius);x++){
+      const id=y*80+x
+      if(paths[id]<0||!g.masks[plot.p][id])continue
+      const point={x:x+.5,y:y+.5,id}
+      if(plots.every(f=>distance2(f,point)>=4))open.set(id,point)
+    }
+  }
+  const cells=[...open.values()].sort(byDistance(plot))
+  for(const cell of cells){
+    if(cell.x+width>80.5)continue
+    const patch=[]
+    for(let i=0;i<count;i++){
+      const point=open.get(cell.id+i%width+80*Math.floor(i/width))
+      if(!point)break
+      patch.push(point)
+    }
+    if(patch.length===count)return patch
+  }
+  // Coastlines or a cramped base may not fit a rectangle.
+  return cells.length?cells.sort(byDistance(cells[0])).slice(0,count):[]
+}
+
+// Use the clicked farm first, then neighboring plots. Existing tenders,
+// builders and queued orders reserve their plots even while walking there.
+export function farmPlan(g,plot,workers,paths,append=false){
+  const plots=g.entities.filter(e=>e.p===plot.p&&e.type==='farm'&&e.hp>0)
+  const reserved=new Set(),busy=new Set()
+  for(const u of g.entities){
+    if(u.type!=='worker'||u.p!==plot.p||u.hp<=0)continue
+    const job=u.order
+    if((job?.kind==='gather'||job?.kind==='build')&&g.ids[job.target]?.type==='farm'){
+      reserved.add(job.target)
+      if(job.target===plot.id||workers.length>1||job.kind==='build'&&!append)busy.add(u)
+    }
+    for(const next of u.pending||[])if(next.kind==='target')reserved.add(next.target)
+  }
+  const available=workers.filter(w=>!busy.has(w)&&paths[tile(w)]>=0)
+  const free=plots.filter(f=>!reserved.has(f.id)&&paths[tile(f)]>=0&&distance2(f,plot)<=8**2)
+    .sort(byDistance(plot))
+  const plan=[]
+  for(const site of free){
+    if(!available.length)break
+    const hand=pickFarmer(g,available,site,append)
+    if(!hand)break
+    plan.push([hand,{kind:'target',target:site.id}])
+    available.splice(available.indexOf(hand),1)
+  }
+  if(workers.length>1&&available.length){
+    available.sort((a,b)=>a.id-b.id)
+    const points=waitingArea(g,plot,paths,plots,available.length)
+    for(const [i,pt] of points.entries())plan.push([available[i],{kind:'move',x:pt.x,y:pt.y}])
+  }
+  return plan
+}
+
+export function assignFarm(g,plot,workers,order,paths){
+  const plan=farmPlan(g,plot,workers,paths)
+  if(!plan.length&&!workers.some(w=>w.order?.target===plot.id))return 'No free farms nearby. Build another farm.'
+  for(const [hand,item] of plan){
+    const field=g.ids[item.target]
+    order(hand,!field?item:field.progress===1?gatherOrder(field):{kind:'build',target:field.id})
+  }
 }
 
 // Acquiring a deer is a short, visible hunt. Once downed, all approaching

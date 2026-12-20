@@ -1,6 +1,7 @@
 // Local advice reads only the player's own economy. No orders, mutable
 // history, target searches through fog, or inputs to the lockstep simulation.
 import {cost,POP_LIMIT} from './sim.js'
+import {QUEUE_LIMIT} from './queue-limit.js'
 import {isLandmark,landmarkType,landmarkInfo} from './landmarks.js'
 
 const ages=['','I','II','III']
@@ -98,7 +99,7 @@ export function coachAdvice(g,p){
   const advancing=projects.some(e=>landmarkInfo(p.faction,e.type).age===next)||
     town.queue.some(q=>q.type===job)
   const price=next<=3&&!advancing?cost(p,g.landmarks?landmarkType(next):job):null
-  if(price&&covers(p,price)&&(g.landmarks||town.queue.length<6)){
+  if(price&&covers(p,price)&&(g.landmarks||town.queue.length<QUEUE_LIMIT)){
     const spend=price.food+' food and '+price.gold+' gold.'
     return tip('advance-'+next,'age','Ready for '+age,
       (g.landmarks?'Choose a landmark and place it. ':'Choose an age path at the Town Center. ')+spend,

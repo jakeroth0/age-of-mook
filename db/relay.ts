@@ -133,7 +133,7 @@ function info(code: string, lobby: Lobby, pid: number, started: boolean) {
 // A client may submit intentions, never another seat number, a game tick,
 // or edits to the running game. The simulation checks ownership and cost.
 const queueable = new Set(["target", "move", "attackMove", "patrol", "hold", "build"]);
-function validCommand(c: unknown) {
+function validCommand(c: unknown): boolean {
   if (!validObject(c) || typeof c.kind !== "string") return false;
   if (c.append !== undefined && (typeof c.append !== "boolean" || !queueable.has(c.kind))) return false;
   const id = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
@@ -145,7 +145,7 @@ function validCommand(c: unknown) {
     case "target": return units && id(c.target) && (c.repair === undefined || typeof c.repair === "boolean");
     case "stop": case "hold": return units;
     case "rally": return id(c.id) && pos && (c.target === undefined || id(c.target));
-    case "cancel": return id(c.id);
+    case "cancel": return id(c.id) && (c.type === undefined || validCommand({ kind: "train", id: c.id, type: c.type }));
     case "power": return pos;
     case "cycle": case "spell":
       return typeof c.slot === "number" && Number.isInteger(c.slot) && c.slot >= 0 && c.slot < 3 &&
@@ -166,7 +166,7 @@ function validCommand(c: unknown) {
       if (!id(c.id) || typeof c.type !== "string") return false;
       if (["age", "age3"].includes(c.type)) return c.branch === undefined || c.branch === 0 || c.branch === 1;
       return c.branch === undefined && (Object.hasOwn(RESEARCH,c.type) ||
-        ["worker", "scout", "spear", "archer", "rider", "siege", "monk", "trader", "tools", "guard", "crossbow", "ram", "behemoth"].includes(c.type));
+        ["worker", "scout", "spear", "archer", "rider", "siege", "monk", "trader", "tools", "guard", "crossbow", "ram", "behemoth", "planeswalker"].includes(c.type));
     default: return false;
   }
 }

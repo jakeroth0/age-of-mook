@@ -4,7 +4,7 @@ import {createGame,powerFor,applyTuning} from './sim.js'
 import {activeRules,editBalance} from './lab.js'
 import {roster,cameo} from './roster.js'
 import {unitName} from './lineups.js'
-import {pickMap,mapControl} from './atlas.js'
+import {pickMap,mapControl,previewMap} from './atlas.js'
 import {appOnline,connect,inviteText,resumeCode} from './online.js'
 import {communications} from './communications.js'
 import {createSandbox} from './sandbox.js'
@@ -15,6 +15,8 @@ import {sides,seats,computerSeats,commonDifficulty,soloPlayers} from './single-p
 import {soloOptions,bindComputers} from './single-player-ui.js'
 import {coachButton,bindCoach} from './coach-ui.js'
 import {startFullscreen} from './fullscreen-keys.js'
+import {openSettings} from './settings.js'
+import {frontMenu} from './front-menu.js'
 
 const formats={ffa:'Free-for-all','2v2':'2v2','3v3':'3v3','2v2v2':'2v2v2','4v2':'4v2 co-op'}
 const computers=Array.from({length:5},()=>({faction:'',difficulty:'easy'}))
@@ -31,7 +33,7 @@ let manualColor=PALETTE.includes(linkedColor)?linkedColor:undefined
 // cached once and reused for the rest of the match.
 const artReady=Promise.all([resourcesReady,wildlifeReady,projectileReady()])
 const ready=async()=>{await artReady;return import('./battle.js')}
-// Short card lines remain visible even when nobody has opened the roster.
+// The profile pairs a short introduction with the active clan's powers.
 const character={
   mooks:'Bagels, code and Star Trek', burd:'Writes code. Casts lines.',
   mooch:'Bears fan and snack thief',salmon:'Plain chips and midnight piano',
@@ -42,25 +44,63 @@ const desktopAction=desktop&&(
   (location.protocol==='http:'||appOnline)?{command:'home',button:iconButton('desktop-quit','House','Back to main menu (F8)','aria-keyshortcuts="F8"')}:
   location.protocol==='file:'?{command:'quit',button:iconButton('desktop-quit','LogOut','Exit game')}:null
 )
+// The installed and LAN clients have separate entry points. Keep invitations
+// and reconnected seats on the direct path to their original room.
+const hasMenu=globalThis.mookBrowser&&matchMedia('(pointer: fine), (min-width: 961px)').matches
+let practice=false
+function showFront(page='home',focus){
+  if(busy)return
+  history.replaceState(null,'',location.pathname)
+  frontMenu({page,focus,current,color:manualColor,setup:choice=>{
+    online=choice==='host'||choice==='join'
+    practice=choice==='practice'
+    if(online)mode=choice
+    makeMain()
+    $(choice==='join'?'#code':practice?'#sandbox':'.clan[aria-pressed=true]').focus({preventScroll:true})
+  }})
+}
+if(hasMenu)document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||busy||dialog.open||e.defaultPrevented||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return
+  if($('.hall .setup')){
+    e.preventDefault()
+    sfx('cancel')
+    showFront(online?'multi':'solo',online?mode:practice?'practice':'skirmish')
+  }
+})
 function header(lobby=false){
-  return '<header class="nav"><div class="wordmark" role="img" aria-label="Age of Mook"><img src="/favicon.svg" width="47" height="50" alt=""/>Age <em>of</em> <span>Mook</span></div>'+
+  const brand=hasMenu&&!lobby?'<button id="front-home" title="Main menu">'+I('House')+'Home</button>':
+    '<div class="wordmark" role="img" aria-label="Age of Mook"><img src="/favicon.svg" width="47" height="50" alt=""/>Age <em>of</em> <span>Mook</span></div>'
+  return '<header class="nav">'+brand+
   (lobby?'<div class="waiting-title">'+I('UsersRound')+' Multiplayer</div>':'<nav><button id="solo" aria-pressed="'+!online+'">'+I('Swords')+'Single Player</button><button id="multi" aria-pressed="'+online+'">'+I('UsersRound')+'Multiplayer</button></nav>')+
-  '<div class="settings">'+(lobby?'':'<button id="dev-mode" aria-haspopup="dialog">'+I('SlidersHorizontal')+'Dev Mode<small hidden></small></button><button id="history" aria-haspopup="dialog" title="Match history" aria-label="Match history">'+I('Clock3')+'<span>History</span></button>')+coachButton('coach-setup')+'<button id="guide" aria-label="How to play">'+I('BookOpen')+'<span>How to play</span></button><em></em>'+soundControl()+fullControl()+
+  '<div class="settings">'+(lobby?'':'<button id="dev-mode" aria-label="Dev Mode" aria-haspopup="dialog">'+I('SlidersHorizontal')+'<span>Dev Mode</span><small hidden></small></button><button id="history" aria-haspopup="dialog" title="Match history" aria-label="Match history">'+I('Clock3')+'<span>History</span></button>')+coachButton('coach-setup')+'<button id="guide" title="How to play" aria-label="How to play">'+I('BookOpen')+'<span>How to play</span></button><em></em>'+soundControl()+fullControl()+
+  (hasMenu?iconButton('setup-settings','Settings','Settings','aria-haspopup="dialog"'):'')+
   (desktopAction&&!lobby?desktopAction.button:'')+'</div></header>'
 }
-function makeMain(){
+function makeMain(home=false){
   lobbyChat?.dispose()
   lobbyChat=null
   hideModal()
   if(stopGame)stopGame()
   stopGame=null;room=null;session=null;busy=false
   $('#connection').textContent=''
+  if(hasMenu&&home)return showFront()
   if(globalThis.mookBrowser&&!invite)history.replaceState(null,'',location.pathname)
-  app.innerHTML='<div class="hall">'+header()+'<section class="setup"><h1><i></i>Choose your clan<i></i></h1><div class="deck">'+factions.map(f=>{
-    let c=clans[f]
-    return '<button class="clan" data-clan="'+f+'" style="'+portrait(f)+'" aria-pressed="'+(current===f)+'"><span class="portrait"></span><span class="corners"></span><i class="clan-dye" title="Default color · '+colorName(c.accent)+'"></i><span class="chosen">'+I('Check')+'</span><span class="clan-title">'+c.name+'</span><span class="role"><i></i>'+c.role+'<i></i></span><span class="clan-flavor">'+character[f]+'</span></button>'
-  }).join('')+'</div><div id="skills"></div><div id="army-picker"></div><div id="setup-controls"></div></section></div>'
+  const banners=factions.map(f=>{
+    const c=clans[f],active=current===f
+    return '<button class="clan" data-clan="'+f+'" style="'+portrait(f)+'" aria-pressed="'+active+'" tabindex="'+(active?0:-1)+'" aria-label="'+c.name+', '+c.role+'" title="'+c.name+' · '+c.role+'">'+
+      '<span class="portrait"></span><i class="clan-dye"></i><span class="chosen">'+I('Check')+'</span>'+
+      '<span class="clan-title">'+c.name.replace(/^Mook /,'')+'</span></button>'
+  }).join('')
+  app.innerHTML='<div class="hall">'+header()+'<section class="setup">'+
+    '<div class="clan-council"><h1 id="clan-heading"><i></i>Choose your clan<i></i></h1>'+
+    '<div class="deck" role="group" aria-labelledby="clan-heading">'+banners+'</div>'+
+    '<div id="skills"></div><div id="army-picker"></div></div>'+
+    '<aside id="setup-controls" aria-label="Match settings"></aside></section></div>'
   bindCoach('coach-setup')
+  if(hasMenu){
+    $('#front-home').onclick=()=>showFront('home',online?'multi':'solo')
+    $('#setup-settings').onclick=()=>openSettings()
+  }
   if(desktopAction)$('#desktop-quit').onclick=()=>window.chrome.webview.postMessage(desktopAction.command)
   $('#guide').onclick=()=>guide()
   $('#history').onclick=async()=>{const {showHistory}=await import('./results.js');showHistory()}
@@ -74,12 +114,25 @@ function makeMain(){
   }
   $('#solo').onclick=()=>changeTab(false)
   $('#multi').onclick=()=>changeTab(true)
-  app.querySelectorAll('[data-clan]').forEach(b=>b.onclick=()=>{
+  const choices=Array.from(app.querySelectorAll('[data-clan]'))
+  $('.deck').onkeydown=e=>{
+    if(busy||e.altKey||e.ctrlKey||e.metaKey)return
+    const idx=choices.indexOf(e.target),n=choices.length
+    const next={ArrowLeft:(idx+n-1)%n,ArrowRight:(idx+1)%n,Home:0,End:n-1}[e.key]
+    if(idx<0||!Number.isInteger(next))return
+    e.preventDefault()
+    choices[next].focus({preventScroll:true})
+    choices[next].click()
+  }
+  choices.forEach(b=>b.onclick=()=>{
     if(busy)return
     if(current!==b.dataset.clan)manualColor=undefined
     sfx('select');current=b.dataset.clan;save('clan',current)
-    app.querySelectorAll('[data-clan]').forEach(c=>c.setAttribute('aria-pressed',String(c===b)))
-    skills();centerClan('smooth')
+    choices.forEach(c=>{
+      c.setAttribute('aria-pressed',String(c===b))
+      c.tabIndex=c===b?0:-1
+    })
+    skills();centerClan(matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth')
     if($('#nickname'))$('#nickname').placeholder=clans[current].name
   })
   skills();settings()
@@ -91,6 +144,7 @@ function centerClan(behavior){
 }
 function changeTab(v){
   if(busy)return
+  if(v!==online)practice=false
   online=v;sfx()
   history.replaceState(null,'',location.pathname)
   $('#solo').setAttribute('aria-pressed',String(!v));$('#multi').setAttribute('aria-pressed',String(v))
@@ -105,7 +159,7 @@ function colorPicker(faction,color,pinned,blocked=[]){
   return '<div class="army-dyes" role="group" aria-label="Army color"><div class="dye-label"><small>Army color</small><strong aria-live="polite">'+colorName(color)+'</strong></div>'+
     '<div class="dye-samples">'+swatches+'</div><button type="button" class="army-auto" data-color="auto" title="'+tip+'" aria-label="Automatic color. '+tip+'" aria-pressed="'+!pinned+'">Auto</button></div>'
 }
-function paintPicker(){
+function paintPicker(resources){
   const color=manualColor||defaultColor(current)
   // Show the selected army's actual dye without changing any other clan's
   // default. Clicking a different clan always starts that clan on Auto.
@@ -116,7 +170,7 @@ function paintPicker(){
     swatch.style.setProperty('--dye',dye)
     swatch.title=(active?'Army color':'Default color')+' · '+colorName(dye)
   })
-  $('#army-picker').innerHTML=colorPicker(current,color,!!manualColor)
+  $('#army-picker').innerHTML=colorPicker(current,color,!!manualColor)+resources
   app.querySelectorAll('[data-color]').forEach(button=>button.onclick=()=>{
     if(busy)return
     const value=button.dataset.color
@@ -127,15 +181,17 @@ function paintPicker(){
 }
 function skills(){
   const p=powerFor({faction:current,tuning:online?null:activeRules}),c=clans[current]
-  const block=(i,title,text,meta,detail='')=>'<div class="skill"><span class="medal">'+I(i)+'</span><div><h3>'+title+' <span>'+meta+'</span></h3><p>'+text+'</p>'+detail+'</div></div>'
+  const block=(i,title,text,meta)=>'<div class="skill"><span class="medal">'+I(i)+'</span><div><h3>'+title+' <span>'+meta+'</span></h3><p>'+text+'</p></div></div>'
   const squad='<button id="view-units" aria-haspopup="dialog" aria-label="View '+c.name+' roster"><canvas width="168" height="148"></canvas><span>'+unitName(current,c.featured)+'<small>View roster '+I('ChevronRight')+'</small></span></button>'
   const coin=currency(current)
   const resources='<div class="clan-resources"><b title="Food">'+foodIcon(current)+esc(food(current).name)+'</b><b title="'+esc(coin.name)+'" aria-label="'+esc(coin.name)+'">'+currencyIcon(current)+esc(coin.ticker)+'</b></div>'
-  $('#skills').innerHTML=block(c.sigil,c.trait,current==='davis'?'Build 25% faster. Pair landmarks to rank up. Iron Archers gain range.':p.passive,'Passive',resources)+'<em></em>'+block(c.icon,p.name,p.desc,p.cd/10+'s cooldown')+squad
+  const profile='<div class="clan-profile"><div><h2>'+c.name+'</h2><p><strong>'+c.role+'</strong> '+character[current]+'</p></div>'+squad+'</div>'
+  $('#skills').innerHTML=profile+block(c.sigil,c.trait,current==='davis'?'Build 25% faster. Pair landmarks to rank up. Iron Archers gain range.':p.passive,'Passive')+
+    block(c.icon,p.name,p.desc,p.cd/10+'s cooldown')
   const color=manualColor||defaultColor(current)
   cameo($('#view-units canvas'),c.featured,current,1,color)
   $('#view-units').onclick=()=>roster(current,hideModal,false,color)
-  paintPicker()
+  paintPicker(resources)
 }
 const select=(key,label,icon,values,value)=>'<label class="field">'+I(icon)+'<span>'+label+'</span><select id="'+key+'" aria-label="'+label+'">'+Object.entries(values).map(([k,v])=>'<option value="'+k+'" '+(k==value?'selected':'')+'>'+v+'</option>').join('')+'</select>'+I('ChevronDown')+'</label>'
 const botOptions=()=>Object.fromEntries([0,1,2,3,4,5].filter(n=>n||online).map(n=>[n,n===0?'No bots':n+' bot'+(n>1?'s':'')]))
@@ -153,18 +209,31 @@ function settings(){
     ? select('team','Your team','UsersRound',Object.fromEntries(sides(format).map(t=>[t,'Team '+t])),team)
     : select('bots',online?'Fill seats':'AI players','UsersRound',botOptions(),online?onlineBots:bots)
   const options=mapControl(map)+select('format','Match type','Swords',formats,format)+slots+select('difficulty','Difficulty','Shield',levels,difficulty)
-  const victory='<div class="win-options"><label title="Conquest always wins. Enable two extra paths to victory."><input type="checkbox" id="objectives" '+(objectives?'checked':'')+'>'+I('Trophy')+'Open victory</label><span id="win-description">Also win by holding all three Sacred Sites or defending a Monument for two minutes.</span></div>'
+  const victoryText=()=>objectives?'Also win by holding all three Sacred Sites or defending a Monument for two minutes.':'Conquest only. Destroy each rival’s Town Centers and completed age landmarks.'
+  const victory='<div class="win-options"><label title="Conquest always wins. Enable two extra paths to victory."><input type="checkbox" aria-describedby="win-description" id="objectives" '+(objectives?'checked':'')+'>'+I('Trophy')+'Open victory</label><span id="win-description">'+victoryText()+'</span></div>'
   const teamHint=format==='4v2'
     ? online?'Bring up to three friends against two bots. Bots fill open spots on your team.':'You and three AI allies face two computer opponents.'
     : online?'Choose sides in the room. Bots fill empty seats when you start.':'Bots fill the other seats. Teammates share vision and can trade.'
   const hint=victory+(teamGame?'<p class="match-note">'+teamHint+'</p>':'')
   const nick='<label class="field">'+I('UserRound')+'<span>Player name</span><input autocomplete="off" id="nickname" maxlength="18" placeholder="'+clans[current].name+'" value="'+esc(name)+'"></label>'
   const resume=resumeCode()
-  if(!online)controls.innerHTML='<div class="config match-setup">'+options+action('start','Start battle','Swords')+'</div>'+soloOptions+hint
-  else controls.innerHTML='<div class="online-choice"><div class="tabs"><button id="host" aria-selected="'+(mode==='host')+'">Host a game</button><button id="join" aria-selected="'+(mode==='join')+'">Join a game</button></div>'+(resume?'<button id="resume">'+I('RotateCcw')+'Rejoin '+esc(resume)+'</button>':'')+'</div>'+
-  (mode==='host'?'<div class="config hosting match-setup">'+nick+options+action('create','Create room','Plus')+'</div>'+hint:'<div class="config joining">'+nick+'<label class="field">'+I('UsersRound')+'<span>Room code</span><input id="code" autocomplete="off" autocapitalize="characters" maxlength="6" value="'+esc(invite)+'" placeholder="6 characters"/></label>'+action('enter','Join room','UsersRound')+'</div>')
+  const onlineTabs='<div class="online-choice"><div class="tabs"><button id="host" aria-pressed="'+(mode==='host')+'">Host a game</button><button id="join" aria-pressed="'+(mode==='join')+'">Join a game</button></div>'+
+    (resume?'<button id="resume">'+I('RotateCcw')+'Rejoin '+esc(resume)+'</button>':'')+'</div>'
+  const joinFields='<label class="field">'+I('UsersRound')+'<span>Room code</span><input id="code" autocomplete="off" autocapitalize="characters" maxlength="6" value="'+esc(invite)+'" placeholder="6 characters"/></label>'+
+    '<p class="match-note">Enter the six-character code from your host. You can change your clan and color in the room.</p>'
+  const joining=online&&mode==='join'
+  const launch=!online?(practice?action('sandbox','Start sandbox','Hammer'):action('start','Start battle','Swords')):joining?action('enter','Join room','UsersRound'):action('create','Create room','Plus')
+  controls.innerHTML=(online?onlineTabs:'<h2>'+(practice?'Sandbox':'Skirmish')+'</h2>')+
+    '<div class="match-fields">'+(online?nick:'')+(joining?joinFields:options)+'</div>'+
+    (online?'':soloOptions)+(joining?'':hint)+
+    '<div class="match-launch">'+(online?'':'<div id="sandbox-launch"></div>')+launch+'</div>'
   if($('#map')){
-    $('#objectives').onchange=e=>{objectives=e.target.checked;sfx()}
+    previewMap($('#map canvas'),map)
+    $('#objectives').onchange=e=>{
+      objectives=e.target.checked
+      $('#win-description').textContent=victoryText()
+      sfx()
+    }
     $('#map').onclick=()=>pickMap(map,id=>{map=id;settings();$('#map').focus({preventScroll:true})})
     $('#format').onchange=e=>{
       format=e.target.value
@@ -186,14 +255,14 @@ function settings(){
     updateDifficulty()
   }
   if(!online){
+    $('#sandbox-launch').innerHTML=practice?action('start','Skirmish','Swords','outline'):'<button id="sandbox" class="action outline" title="Practice with these clans. Place either army, freeze time or enable AI.">'+I('Hammer')+'Sandbox</button>'
     $('#start').onclick=()=>skirmish()
-    $('#sandbox-launch').innerHTML='<button id="sandbox" class="action outline" style="min-height:38px;padding:7px 14px;font-size:.94rem;gap:8px;background:#0a1826d9" title="Practice with these clans. Place either army, freeze time or enable AI.">'+I('Hammer')+'Sandbox</button>'
     $('#sandbox').onclick=()=>skirmish(true)
     return
   }
   $('#nickname').oninput=e=>{name=e.target.value;save('name',name)}
   $('#nickname').onkeydown=e=>{if(e.key==='Enter')$('#create')?$('#create').click():invite.length===6?$('#enter').click():$('#code').focus()}
-  $('#host').onclick=()=>{mode='host';sfx();settings()}
+  $('#host').onclick=()=>{mode='host';sfx();settings();$('#host').focus({preventScroll:true})}
   $('#join').onclick=()=>{mode='join';sfx();settings();$('#code').focus()}
   if($('#resume'))$('#resume').onclick=()=>enter(resume)
   if($('#create'))$('#create').onclick=()=>enter()
@@ -299,7 +368,7 @@ function showRoom(data){
     const side=teamGame?sidePicker(data,p,i):'<span>'+role+'</span>'
     const title=esc(p.name)+(i===room.pid?' (you)':'')
     const dye='<p class="seat-color"><i style="--dye:'+colors[i]+'"></i>'+colorName(colors[i])+'</p>'
-    return '<div class="seat"'+(teamGame?' data-side="'+p.team+'"':'')+'>'+badge(p.faction)+'<div><strong>'+title+'</strong><p>'+clans[p.faction].name+(teamGame&&i===0?' · Host':'')+'</p>'+dye+'</div>'+side+kick+'</div>'
+    return '<div class="seat'+(i===room.pid?' local-seat':'')+'"'+(teamGame?' data-side="'+p.team+'"':'')+'>'+badge(p.faction)+'<div><strong>'+title+'</strong><p>'+clans[p.faction].name+(teamGame&&i===0?' · Host':'')+'</p>'+dye+'</div>'+side+kick+'</div>'
   }).join('')
   const humanCount=n-room.bots
   const seatInfo=type==='4v2'?humanCount+' of 4 players':teamGame?humanCount+' player'+(humanCount===1?'':'s'):n+' of 6 seats'
@@ -328,6 +397,7 @@ function showRoom(data){
     finally{lobby.inert=false}
   })
   bindCoach('coach-setup')
+  if(hasMenu)$('#setup-settings').onclick=()=>openSettings()
   $('#guide').onclick=()=>guide(hideModal,3)
   $('#leave').onclick=leaveLobby
   $('#copy').onclick=()=>copyInvite(false)
@@ -369,13 +439,13 @@ async function launch(g,pid){
     lobbyChat=null
     hideModal();notice('');sfx('start')
     const {battle}=await ready()
-    stopGame=battle(g,pid,session,()=>{makeMain()},()=>{makeMain();skirmish()})
+    stopGame=battle(g,pid,session,()=>{makeMain(true)},()=>{makeMain();skirmish()})
     busy=false
   }catch(e){
     console.error(e)
     disable(false);notice('Unable to load the battlefield. Refresh to try again.',7500)
   }
 }
-makeMain()
+makeMain(!invite&&!resumeCode()&&location.hash!=='#multiplayer')
 // Only a matching token from this tab can reclaim a previous seat.
 if(globalThis.mookBrowser&&resumeCode()&&(!invite||invite===resumeCode()))enter(resumeCode())

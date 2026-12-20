@@ -205,3 +205,52 @@ dialog:has(.key-editor){width:min(94vw,660px);max-height:94dvh;padding:26px 30px
 @media(max-width:740px){
   #victory-clock em,#victory-clock em+span:before{display:none}
 }
+
+/* The same controls are available from the title and a running game. */
+dialog:has(.game-settings){width:min(95vw,840px);padding:24px 32px 20px}
+.game-settings h2,.game-pause h2{font-variant:small-caps;letter-spacing:.04em;color:#ffe4a6}
+.settings-body{display:grid;grid-template-columns:minmax(125px,24%) 1fr;border-block:1px solid #d4b16c4d;background:#030e1a44}
+.settings-body nav{padding-block:18px;border-right:1px solid #d4b16c4d;background:#05111c66}
+.settings-body nav button{font-weight:650;display:block;width:100%;padding:13px 16px;text-align:left;border-left:3px solid transparent}
+.settings-body nav button:is(:hover,[aria-pressed=true]){color:#ffe6a8;border-left-color:#e9be70;background:linear-gradient(90deg,#cca25338,transparent)}
+.settings-body>section{padding:20px 24px;min-height:348px}
+.settings-body h3{font-size:1.15rem;margin:0 0 10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.settings-body label[data-control],.settings-audio,.game-settings footer{display:flex;align-items:center;gap:14px}
+.settings-body label[data-control],.settings-audio{padding:12px 0;font-weight:600;cursor:pointer;min-height:50px}
+.settings-body span,.game-settings footer small{margin-right:auto}
+.settings-body small,.game-settings footer small{text-transform:none;letter-spacing:normal;display:block;color:#b6c4d0;line-height:1.35;font-weight:450;font-size:.9rem;margin-top:3px}
+.settings-body input{accent-color:#efc578;cursor:pointer}
+.settings-body input[type=checkbox]{width:21px;height:21px;flex-shrink:0}
+.settings-body input[type=range]{width:35%}
+.settings-body output{width:3em;text-align:right;color:#ffe3ab;font-variant-numeric:tabular-nums}
+.settings-body .mixers input{width:100%}
+.game-settings footer{padding-top:18px}
+.game-settings footer button.action{font-size:.95rem;min-width:114px}
+.battle .clock.hide-time>:is(svg,#time){display:none}
+.battle .topstrip .clock.hide-time:not(:has(#tuned:not([hidden]))){visibility:hidden}
+@media(min-width:761px){
+  dialog:has(.game-pause){width:min(90vw,486px);padding:26px 34px}
+  .game-pause h2{margin-bottom:10px}
+  .game-pause .summary{font-size:.91rem;margin-bottom:16px}
+  .game-pause .pause-options{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0}
+  .game-pause .pause-options .action{height:clamp(36px,5.8vh,49px);min-height:36px;padding:4px 8px;font-size:.95rem}
+  .game-pause .pause-options :is(#continue,#battle-settings,#concede){grid-column:1/-1}
+  .game-pause #balance{grid-column:1/-1}
+  .game-pause #concede{color:#ffbfaf;border-color:#a75d4f;margin-top:6px}
+  .game-pause .pause-options button:is(:hover,:focus-visible){outline:1px solid #ffe1a9;outline-offset:1px}
+  dialog:has(.key-editor){width:min(94vw,810px)}
+  .key-editor .key-scroll{height:clamp(156px,94dvh - 397px,560px)}
+}
+@media(max-width:620px){
+  dialog:has(.game-settings){padding:22px 15px}
+  .settings-body{display:block}
+  .settings-body nav{display:flex;overflow:auto;padding:2px 0}
+  .settings-body nav button{padding:9px 7px;font-size:.88rem}
+  .settings-body>section{padding:14px;min-height:0}
+  .game-settings footer{flex-wrap:wrap}
+  .game-settings footer small{display:none}
+}
+.facing-preview{pointer-events:none;position:absolute;z-index:4;height:3px;transform-origin:0 50%;background:linear-gradient(90deg,#ffe89e80,#fff0b5);filter:drop-shadow(0 1px 2px #112331)}
+.facing-preview::before,.facing-preview::after{content:"";position:absolute;top:50%}
+.facing-preview::before{left:0;transform:translate(-50%,-50%);border:2px solid #ffe697;border-radius:50%;width:21px;height:21px;background:#15263499}
+.facing-preview::after{right:-5px;transform:translateY(-50%);width:19px;height:19px;clip-path:polygon(0 0,100% 50%,0 100%,22% 50%);background:#fff0bf}

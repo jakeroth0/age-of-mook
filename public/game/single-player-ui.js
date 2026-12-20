@@ -3,7 +3,6 @@ import {commonDifficulty} from './single-player.js'
 
 const style=`
 .solo-options{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 15px;margin-top:12px}
-.solo-options #sandbox-launch:empty{display:none}
 #edit-ai{min-height:38px;padding:7px 14px;font-size:.94rem;gap:8px;background:#0a1826d9}
 #edit-ai:hover{background:#243542}
 #edit-ai span{font:600 .86rem 'DM Sans',sans-serif;color:#cfdfec;border-left:1px solid #bc9b5f66;padding-left:10px}
@@ -28,7 +27,7 @@ const style=`
 
 export const soloOptions='<style>'+style+'</style><div class="solo-options">'+
   '<button id="edit-ai" type="button" class="action outline" aria-haspopup="dialog"></button>'+
-  '<div id="sandbox-launch"></div></div>'
+  '</div>'
 
 export function bindComputers(rows,team,apply){
   const button=$('#edit-ai'),preset=$('#difficulty')

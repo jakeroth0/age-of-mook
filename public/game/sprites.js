@@ -49,7 +49,9 @@ const metrics = new Map()
 const quakeSize={width:144,height:88,radius:38}
 const cannonSize={width:40,height:38,radius:28}
 const bombardSize={width:40*bombardScale,height:38*bombardScale,radius:32}
+const walkerSize={width:44,height:44,radius:17}
 export function spriteSize(e) {
+  if((e.variant||e.type)==='planeswalker')return walkerSize
   if((e.variant||e.type)==='behemoth')return quakeSize
   const special=specialistSize(e)
   if(special)return special
@@ -1178,7 +1180,43 @@ function quakeSprite(c,e,color,moving,tick){
   }
   c.restore()
 }
+// The Planeswalker wears the monastery's robes. Three gilt cards orbit a
+// violet gate behind the shoulders. A blink briefly expands the outer rim.
+function planeswalker(c,e,color,time,moving,tick){
+  const t=time*1.6+(e.id||0)*.46
+  const blink=Math.max(0,1-(tick-(e.lastBlink??-100))/6)
+  const cast=Math.max(0,1-(tick-e.hit)/5)
+  c.save()
+  c.translate(0,-21)
+  c.scale(1+blink*.33,1+blink*.15)
+  const glow=c.createRadialGradient(0,0,3,0,0,21)
+  glow.addColorStop(0,'#221638cc')
+  glow.addColorStop(.78,'#5e3da6ae')
+  glow.addColorStop(1,'#ad78ff00')
+  c.fillStyle=glow;c.fillRect(-22,-22,44,44)
+  c.strokeStyle=blink?'#ffefff':'#b189ef'
+  c.lineWidth=1.2+blink*2
+  c.beginPath();c.ellipse(0,0,15,19,0,0,Math.PI*2);c.stroke()
+  c.strokeStyle='#ead5a6';c.lineWidth=.65
+  for(let i=0;i<8;i++){
+    const a=t*.36+i*Math.PI/4
+    c.beginPath();c.ellipse(0,0,17,21,0,a,a+.4);c.stroke()
+  }
+  c.restore()
+  drawSprite(c,{...e,type:'monk',variant:undefined,carrying:false},color,time,moving,tick)
+  for(let i=0;i<3;i++){
+    const angle=t+Math.PI*2*i/3
+    c.save()
+    c.translate((16+cast*3)*Math.cos(angle),-19+8*Math.sin(angle))
+    c.rotate(.35*Math.sin(angle)-.1)
+    c.fillStyle='#211939';c.strokeStyle='#f7d48d';c.lineWidth=1
+    c.fillRect(-2.3,-3.5,4.6,7);c.strokeRect(-2.3,-3.5,4.6,7)
+    c.fillStyle='#c9b7ff';c.rotate(Math.PI/4);c.fillRect(-1,-1,2,2)
+    c.restore()
+  }
+}
 export function drawSprite(c,e,color=defaultColor(e.faction),time=0,moving=false,tick=0) {
+  if((e.variant||e.type)==='planeswalker')return planeswalker(c,e,color,time,moving,tick)
   if(Object.hasOwn(landmarkSizes,e.type))return drawLandmark(c,e,color,time,drawSprite)
   if(e.type==='relic')return drawRelic(c)
   if((e.variant||e.type)==='behemoth')return quakeSprite(c,e,color,moving,tick)

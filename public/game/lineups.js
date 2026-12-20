@@ -57,7 +57,7 @@ export const clans={
     name:'Mook Husky',role:'The Warden',icon:'Camera',trait:'Peanut Ammo',sigil:'Bean',accent:ARMIES.husky,
     bio:'Husky brings a deck of spells to every game night. His mages tuck enchanted CDs between the cards, pack a camera and a climbing rope, and deal the first hand by the fire.',
     economy:'Each mill also houses 8 people. Your Town Center gains a tile of attack range each time you advance.',
-    featured:'archer',highlight:'Open the spellbook with K. Cast from a three-card hand or cycle a card to find an answer. Camera Flash shares your mana.',
+    featured:'archer',highlight:'Open the spellbook with K. Train Planeswalkers at the Monastery in Age II. Camera Flash shares your mana.',
     units:{
       spear:['Crag Pike','Mountain infantry trained to breach walls. Deals double damage to buildings.'],
       archer:['Camp Mage','A spell from Husky’s deck gives each arrow 25% extra damage.'],
@@ -107,6 +107,7 @@ export function unitName(faction,type,age=1){
   return skin(faction,type,age)?.[0]||TYPES[type].name
 }
 export const duties={
+  planeswalker:'Fires arcane bolts. After striking a nearby enemy, blinks back two tiles if the path is clear. Blink recovers in 12 seconds.',
   worker:'Gathers resources, builds structures and repairs damaged buildings.',
   monk:'Bring Bud Light cans to your monastery or Town Center for steady income.',
   scout:'Reveals hidden ground.',

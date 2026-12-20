@@ -51,7 +51,7 @@ function fixture(){
     select:items=>choose(...items.map(u=>u.id)),grid:()=>grid,setGrid:g=>{grid=g},clearMode:()=>{grid=''},
     product:(type,batch)=>events.push([type,batch]),useOrder:id=>events.push(id),
     toggleMini:()=>events.push('mini'),fieldMap:()=>events.push('map'),powerMode:()=>events.push('power'),
-    production:()=>events.push('queue'),ping:(personal,type)=>events.push(personal?'self':type||'team'),
+    production:()=>events.push('queue'),queueMode:()=>events.push('mode'),ping:(personal,type)=>events.push(personal?'self':type||'team'),
     onGroups:(slots,change)=>{groups=slots;group=change;events.push('groups')}
   })
   const press=(label,extra)=>{const e=key(label,extra);keyboard(e);return !!e.defaultPrevented}
@@ -60,8 +60,8 @@ function fixture(){
 
 test('new desktop users get classic defaults and each page dispatches its displayed shortcut',()=>{
   assert.equal(binding('minimap'),'M')
-  assert.equal(binding('wood'),'Unbound')
-  assert.equal(binding('stone'),'Unbound')
+  assert.equal(binding('wood'),'Ctrl+W')
+  assert.equal(binding('stone'),'Ctrl+S')
   const f=fixture()
   for(const [page,first] of Object.entries({q:'Q',w:'W',e:'E'})){
     for(const [second,type] of Object.entries(plans[page])){
@@ -74,7 +74,7 @@ test('new desktop users get classic defaults and each page dispatches its displa
       assert.deepEqual(f.events.pop(),[type,false])
     }
   }
-  f.press('R');assert.equal(f.grid(),'');f.press('Escape')
+  f.press('R');assert.equal(f.grid(),'r');f.press('Escape')
   assert.equal(f.grid(),'')
   assert.equal(proposeBinding('power','R').layout,undefined)
   assert.equal(proposeBinding('power','Alt+R').error,undefined)
@@ -98,11 +98,11 @@ test('one production type offers its specialist with W, mixed sites preserve mil
 
 test('desktop shortcuts distinguish maps, pings, orders and chat without stealing typed text',()=>{
   const f=fixture()
-  for(const label of ['M','Alt+M','Alt+R','Ctrl+Shift+Q','Ctrl+E','Ctrl+R','Ctrl+T','Alt+H','G','Ctrl+Shift+R','Shift+A','Shift+P']){
+  for(const label of ['M','Alt+M','Alt+R','Alt+P','Ctrl+Shift+Q','Ctrl+E','Ctrl+R','Ctrl+T','Alt+H','G','Ctrl+Shift+R','Shift+A','Shift+D']){
     assert.equal(f.press(label,{target:{matches:()=>true}}),false)
     assert.ok(f.press(label),label)
   }
-  assert.deepEqual(f.events,['groups','mini','map','power','queue','team','attack','defend','self','shelter','returnWork','attackMove','patrol'])
+  assert.deepEqual(f.events,['groups','mini','map','power','queue','mode','team','attack','defend','self','shelter','returnWork','attackMove','patrol'])
   assert.equal(chatFor(key('Enter')),'chat')
   assert.equal(chatFor(key('Shift+Enter')),'chatAll')
   assert.equal(f.press('Ctrl+Q'),false)

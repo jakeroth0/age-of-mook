@@ -86,7 +86,7 @@ test('production strip focuses active buildings, counts overflow orders and open
   assert.equal(first.children[3].style.width,'50%')
   assert.equal(second.dataset.job,'tools')
   assert.equal(more.textContent,'+2')
-  assert.match(first.dataset.tip,/Town Center.*Scout/)
+  assert.match(first.dataset.tip,/Town Center.*Villager/)
   second.click()
   assert.deepEqual(selected,[[[entities[1]],false,true]])
   more.click()
@@ -103,7 +103,7 @@ test('production strip focuses active buildings, counts overflow orders and open
   entities[0].queue=[]
   entities[1].stun=2
   update()
-  assert.equal(more.hidden,true)
+  assert.equal(more.textContent,'All')
   assert.equal(first.children[2].textContent,'Stunned')
   second.click()
   assert.deepEqual(selected.at(-1),[[entities[2]],false,true])

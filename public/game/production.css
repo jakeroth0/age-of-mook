@@ -1,0 +1,215 @@
+/* Only the selected buildings use this queue. Global production stays separate. */
+.battle .site-panel > .site-line {
+  padding: 4px clamp(4px, .5vw, 9px);
+  background: linear-gradient(165deg, #143347, #091926 76%);
+  gap: 3px;
+}
+.battle .site-line header {
+  padding: 3px 1px 5px;
+  color: #debb77;
+  font: 700 clamp(12px, 5.8cqw, 16px)/1.1 'DM Sans', sans-serif;
+}
+.battle .site-line header span { color: #f7e5bf }
+.battle .site-line footer {
+  padding: 4px 0 2px;
+  font-size: clamp(11px, 5.5cqw, 14px);
+  text-align: center;
+  justify-content: center;
+}
+.battle .site-line .site-list {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #778c92 #091926;
+  align-content: start;
+  touch-action: pan-y;
+}
+.battle .production-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px;
+  font: 700 clamp(12px, 6cqw, 15px)/1.15 'DM Sans', sans-serif;
+  --slot-height: clamp(16px, calc(50cqh - 28px), 28px);
+}
+.battle .production-row:only-child {
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 5px;
+  --slot-height: clamp(18px, calc(100cqh - 63px), 48px);
+}
+.battle .production-row button {
+  min-width: 0;
+  min-height: 0;
+  padding: 3px 1px 6px;
+  gap: 3px;
+  border-radius: 2px;
+  outline-offset: -2px;
+}
+.battle .production-row [data-producer] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  background: linear-gradient(to right, #89dcd4 var(--progress, 0%), #5c819455 var(--progress, 0%))
+      left bottom / 100% 3px no-repeat;
+}
+.battle .production-row [data-producer]:is(:hover, :focus-visible) { background-color: #29546a }
+.battle .production-row:only-child [data-producer] { gap: 6px }
+.battle .production-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.battle .production-head > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.battle .production-head strong { color: #89dcd4; font-size: inherit; white-space: nowrap }
+.battle .production-slots {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(1px, 1cqw, 4px);
+}
+.battle .production-slots i {
+  display: grid;
+  width: 100%;
+  height: var(--slot-height);
+  aspect-ratio: auto;
+  place-items: center;
+  background: #143347;
+  border: 1px solid #6b8a9b;
+  border-radius: 2px;
+  color: #ffe7b0;
+  font-style: normal;
+}
+.battle .production-slots i:empty {
+  background: #091926a6;
+  border-color: #64839759;
+}
+.battle .production-slots i:first-child:not(:empty) {
+  background: linear-gradient(#285466, #143347);
+  border-color: #debb77;
+}
+.battle .production-slots i svg { inset: 10%; width: 80%; height: 80% }
+.battle .production-slots:has(> svg) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #a3c9d3;
+}
+.battle .production-slots:has(> svg) i { width: var(--slot-height) }
+.battle .production-row [data-cancel-last] {
+  align-self: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 3px 4px;
+  color: #f5d3bd;
+  border: 1px solid #c5927188;
+  background: #261b1a66;
+}
+.battle .production-row [data-cancel-last] svg { width: 14px; height: 14px }
+.battle .production-row [data-cancel-last]:is(:hover, :focus-visible) {
+  background: #6e332b;
+  border-color: #ffbe96;
+  color: white;
+}
+.battle .production-row:not(:only-child) [data-cancel-last] span { display: none }
+.battle .production-row:not(:only-child) { padding-bottom: 3px }
+
+/* Paid jobs stay in order. A number groups consecutive matching orders. */
+.battle .site-line header [data-all-orders] {
+  display:flex; align-items:center; gap:6px; padding:1px 2px; font:inherit; color:#deb976;
+}
+.battle [data-all-orders] svg {width:16px;height:16px}
+.battle [data-all-orders]:hover {background:#2a4858}
+.battle .production-row .production-slots {
+  display:flex; gap:4px; align-items:center; min-width:0;
+}
+.battle .site-list .production-row .production-slots i {
+  width:var(--slot-height); max-width:calc(20% - 3.3px); flex-shrink:1; pointer-events:auto;
+  height:auto; aspect-ratio:1; position:relative; cursor:pointer;
+}
+.battle .site-list .production-row:not(:only-child) .production-slots i {
+  width:27px; max-width:calc(25% - 3px);
+}
+.battle .site-list .production-row .production-slots i:hover {border-color:#fff1b5;background:#295569}
+.battle .production-row.stalled .production-head strong {color:#ffbd83}
+.battle .production-row .production-slots .more-jobs {font:700 12px 'DM Sans',sans-serif}
+.battle .site-list [data-stack] > b, .battle #work-strip .work-job > b {
+  position:absolute; right:-2px; bottom:-1px; padding:1px 3px; color:#fff7d5; background:#071422ed;
+  font:800 12px/1 'DM Sans',sans-serif; font-variant-numeric:tabular-nums; border-radius:2px; pointer-events:none;
+}
+.battle .site-list .production-row:not(:only-child) i > b {font-size:11px;right:-3px;bottom:-2px}
+.battle .site-line .production-row:not(:only-child) [data-producer]{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.battle .site-line .production-row:not(:only-child) .production-slots {max-width:46cqw}
+.battle .site-line .production-row:not(:only-child) .production-slots i {min-width:18px}
+.battle .production-row .production-head b {color:#edc67a}
+.battle .site-line .production-row:not(:only-child) .production-head strong {font-size:11px}
+.battle .site-line .production-row:only-child [data-producer]{gap:4px}
+.battle #work-strip {gap:4px}
+.battle #work-strip .work-job {
+  container-type:inline-size; min-width:40px; max-width:155px; padding:0; gap:0;
+  grid-template-columns:38px minmax(0,1fr); grid-template-rows:1fr 1fr;
+}
+.battle #work-strip .work-job span {
+  display:grid; place-items:center; position:relative; height:100%; width:38px;
+}
+.battle #work-strip .work-job span canvas {position:absolute;inset:0;height:100%;width:100%;object-fit:contain}
+.battle #work-strip .work-job span svg {width:22px;height:22px}
+.battle #work-strip .work-job > b {left:1px;right:auto;bottom:3px}
+.battle #work-strip .work-job strong {padding:3px 4px 0 2px}
+.battle #work-strip .work-job small {padding:0 4px 3px 2px}
+.battle #work-strip .work-job i {height:3px}
+.battle #work-strip .work-job.work-queued {--work-color:#c3ccda;border-style:dashed}
+.battle #work-strip .work-more {order:1;padding:0 6px;background:#07192beb}
+@container (width < 83px) {
+  .battle #work-strip .work-job :is(strong,small){display:none}
+  .battle #work-strip .work-job span {width:100cqw}
+}
+.battle #production-list {width:min(360px,calc(100% - 94px));background:#071827fa}
+.battle #production-list aside {padding:8px 12px;font-size:.8rem;line-height:1.3;color:#bbccdb}
+.battle #production-list .production-site > button {padding:8px 12px 5px}
+.battle #production-list .order-runs {display:flex;gap:5px;flex-wrap:wrap;padding:3px 12px 10px}
+.battle #production-list .order-runs button {
+  display:inline-flex;align-items:center;gap:5px;padding:5px 7px;width:auto;max-width:100%;
+  background:#122c3e;color:#c2d6e6;border:1px solid #365365;font:600 13px/1.2 'DM Sans',sans-serif;
+}
+.battle #production-list .order-runs button:first-child {color:#fff1c1; border-color:#aa905a}
+.battle #production-list .order-runs button:hover {background:#315368}
+.battle #production-list .order-runs svg {width:15px;height:15px;flex-shrink:0}
+
+/* Keep the first key on the page and the second on its physical tile. */
+.build-sequence{display:none}
+@media(min-width:1000px) and (min-height:610px) {
+  .battle .bottombar .build-sequence:not(:empty){
+    position:absolute;left:calc(var(--ledger) + 3px);bottom:calc(100% + 5px);
+    display:flex;gap:10px;align-items:center;color:#e3ecf1;
+    background:var(--dock,#0b1d2bee);padding:4px 8px;
+    border:1px solid #b7955a99;font:650 clamp(11px,.92vw,15px)/1.3 'DM Sans',sans-serif;
+    white-space:nowrap;pointer-events:none
+  }
+  .build-sequence span{display:flex;gap:4px;align-items:center}
+  .battle .bottombar .build-sequence kbd,.field-ui #orders .construction .era .era-key kbd{
+    display:inline-block;min-width:17px;text-align:center;line-height:1.22;padding:0 3px;
+    border:1px solid #daba7b;border-radius:2px;background:#081725;color:#ffda94;font:bold 12px/1.22 'DM Sans',sans-serif
+  }
+  .field-ui #orders .construction .era .era-key kbd{order:-1;color:#102334;background:#f1d391}
+  .field-ui #orders .construction .era-active .era-key kbd{background:#102334;color:#fff}
+  .field-ui .bottombar #orders .construction .era .cmd[data-type] kbd{
+    font:800 clamp(11px,1.55vh,16px)/1.1 'DM Sans',sans-serif;
+    color:#ffdf9d;min-width:14px;padding:1px 2px;background:#041221ed;border:1px solid #bba26b80;
+    bottom:0;right:0;z-index:2;pointer-events:none
+  }
+  .field-ui .bottombar #orders .construction .era-active .cmd[data-type] kbd{
+    color:#052128;background:#a2f3e3;text-shadow:none;border-color:#e6fff7
+  }
+  .field-ui .bottombar #orders .construction .era .cmd[data-locked] {filter:none}
+  .field-ui .bottombar #orders .construction .era .cmd[data-locked] canvas{filter:saturate(.3) brightness(.6)}
+  .field-ui .bottombar #orders .construction .era .cmd[data-locked] kbd{color:#d4dce1;border-color:#607685}
+  .battle .fieldview #production-list {top:92px;max-height:calc(100% - var(--bottom) - 144px)}
+  .battle #work-strip .work-job span canvas{inset:0;width:100%;height:100%;max-width:100%;max-height:100%}
+}
+@media(min-width:1000px) and (max-width:1190px) {
+  .battle .bottombar .build-sequence:not(:empty){gap:7px;padding-inline:5px}
+  .battle .bottombar .build-sequence span:nth-child(4){display:none}
+}

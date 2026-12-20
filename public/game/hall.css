@@ -1,0 +1,509 @@
+/* The council shares the battlefield's ink and brass. Keep the valley open
+   behind the banners and give the setup controls their own reading surface. */
+.hall {
+  --ivory:#fff2d7;
+  --gold:#debb77;
+  --spark:#89dcd4;
+  --line:#deb97754;
+  --ink:#091926;
+  --slate:#143347;
+  --space:clamp(16px,2.6vh,30px);
+  color:var(--ivory);
+}
+.hall:after {
+  background:linear-gradient(#0815232b,#0a213333 38%,#061522a8 68%,#050f1bf5),
+    radial-gradient(ellipse at 40% 35%,transparent 35%,#03111f78);
+}
+.hall .nav {
+  background:linear-gradient(180deg,#071521fc,#091926ee);
+  border-bottom-color:var(--line);
+  padding-inline:3vw;
+}
+.hall .nav nav button[aria-pressed=true] {background:linear-gradient(transparent,#2778843b);color:var(--ivory)}
+.hall .nav :is(button:hover,button:focus-visible):not(:disabled) {color:var(--spark)}
+.hall :focus-visible {outline:2px solid var(--spark)}
+
+/* The valley painting fills the menu. Only the area behind the text is shaded. */
+.front-hall {
+  --menu-width:clamp(335px,min(32vw,53vh),540px);
+  --menu-pad:clamp(48px,7.5vw,185px);
+  display:flex;
+  align-items:center;
+  min-height:100svh;
+}
+.hall.front-hall:after {
+  background:
+    linear-gradient(90deg,#03101ef0,#061525c9 18%,#08192b45 42%,transparent 64%),
+    linear-gradient(0deg,#040e1ce6,transparent 32% 82%,#0614274f);
+}
+.front-tools {
+  position:absolute;
+  inset:clamp(18px,3.8vh,48px) 3vw auto auto;
+  display:flex;
+  gap:8px;
+  align-items:center;
+  padding:5px 10px;
+  background:linear-gradient(110deg,#081a2ba6,#061624ed);
+  border-block:1px solid #eac98775;
+}
+.front-tools button {color:var(--ivory)}
+.front-tools button:hover {color:var(--spark)}
+#front-clan {
+  padding:0 8px 0 16px;
+  margin-left:4px;
+  border-left:1px solid #eac98761;
+  font-weight:700;
+  text-align:left;
+}
+#front-clan .badge {width:40px;height:46px;border-radius:0}
+#front-clan small {display:block;color:var(--gold);font-size:.75rem;text-transform:uppercase;letter-spacing:.1em}
+.front-panel {
+  margin-left:var(--menu-pad);
+  width:var(--menu-width);
+  padding-block:5vh;
+}
+.hall .front-panel h1 {
+  flex-direction:column;
+  color:#ffecbd;
+  gap:0;
+  margin-bottom:clamp(24px,6vh,80px);
+  text-transform:uppercase;
+  font-size:clamp(36px,min(4vw,7vh),67px);
+  line-height:.98;
+  filter:drop-shadow(0 .06em .05em #020917bf);
+  text-shadow:none;
+}
+.front-panel h1 span {
+  display:flex;
+  width:90%;
+  align-items:center;
+  justify-content:center;
+  gap:.19em;
+  letter-spacing:.055em;
+}
+.front-panel h1 span:before,.front-panel h1 span:after {
+  content:"";
+  flex:1;
+  height:7px;
+  background:linear-gradient(90deg,#dcc38b22,#e6c683);
+  clip-path:polygon(0 48%,88% 36%,94% 0,100% 50%,94% 100%,88% 64%,0 52%);
+}
+.front-panel h1 span:after {transform:rotate(180deg)}
+.front-panel h1 em {font:italic 400 .76em/1 Georgia,serif;letter-spacing:0;text-transform:lowercase}
+.front-panel h1 strong {
+  background:linear-gradient(#ffe5a6,#fff5d3 35%,#cc9650 78%,#ffdf98);
+  background-clip:text;
+  color:transparent;
+  letter-spacing:.012em;
+  font-size:1.97em;
+  font-weight:750;
+  padding:.04em .08em;
+}
+.front-nav {
+  display:grid;
+  align-content:start;
+  --item-height:clamp(56px,8vh,86px);
+  min-height:calc(5 * var(--item-height));
+}
+.front-nav h2 {
+  display:flex;
+  align-items:center;
+  padding-left:7%;
+  font-size:clamp(20px,2vw,32px);
+  color:var(--gold);
+  height:var(--item-height);
+}
+.front-nav button {
+  position:relative;
+  isolation:isolate;
+  width:100%;
+  min-height:var(--item-height);
+  text-align:left;
+  justify-content:flex-start;
+  font:600 clamp(20px,min(1.8vw,3.45vh),32px)/1.2 var(--title);
+  letter-spacing:.018em;
+  gap:.88em;
+  padding:8px 7%;
+  text-shadow:0 2px 4px #020c18;
+}
+.front-nav button:before,.front-nav button:last-child:after {
+  content:"";
+  position:absolute;
+  inset:0 0 auto;
+  height:1px;
+  background:linear-gradient(90deg,#dfc6898c,#d1b9884f,transparent);
+}
+.front-nav button:last-child:after {top:auto;bottom:0}
+.front-nav button svg {width:1.16em;height:1.16em;color:var(--gold);stroke-width:1.6}
+.front-nav button small {
+  display:block;
+  font:400 .94rem/1.3 'DM Sans',Arial,sans-serif;
+  margin-top:3px;
+  color:#d1e4ed;
+  letter-spacing:0;
+}
+.front-nav button.highlight {
+  color:#ffdf97;
+  background:linear-gradient(90deg,#9869326b,#91633042 56%,transparent);
+  box-shadow:inset 3px 0 #fada94;
+}
+.front-nav button:focus-visible {outline:none}
+.front-nav button:focus-visible:not(.highlight) {box-shadow:inset 3px 0 var(--spark)}
+.front-nav button.highlight:before {background:linear-gradient(90deg,#f7d68e,transparent)}
+.front-nav button[data-front=back] {font:700 1rem 'DM Sans',Arial,sans-serif;color:#dce6ef}
+.front-nav [data-front=back] kbd {
+  border:1px solid currentColor;
+  padding:2px 6px;
+  color:var(--gold);
+  font:600 .8rem 'DM Sans',Arial,sans-serif;
+}
+.hall #front-home {justify-self:start;padding:10px 14px;font-size:1.05rem;color:var(--gold)}
+@media(max-height:590px) {
+  .front-panel {padding-block:20px}
+  .hall .front-panel h1 {font-size:32px;margin-bottom:18px}
+  .front-nav {--item-height:48px}
+}
+@media(max-width:740px) {
+  .front-hall {justify-content:center;padding-top:80px;--menu-width:min(88vw,370px);--menu-pad:0}
+  .front-tools {inset:12px 5vw auto auto}
+  .hall.front-hall:after {background:linear-gradient(180deg,#06152732,#061527b3 40%,#061323e6)}
+  .hall .nav:has(#front-home) {grid-template-columns:auto 1fr}
+  .hall #front-home {font-size:.93rem;padding:3px}
+}
+@media(max-width:390px) {
+  .hall .nav:has(#front-home) .settings #guide {display:none}
+}
+.hall .setup {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) clamp(330px,29vw,444px);
+  width:min(93vw,1560px);
+  gap:clamp(20px,2.8vw,50px);
+  align-items:stretch;
+  align-content:center;
+  padding:var(--space) 0;
+}
+.clan-council {
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  min-width:0;
+  padding-top:8px;
+}
+.hall .clan-council h1 {
+  justify-content:center;
+  font:600 clamp(30px,min(3vw,5vh),50px)/1.16 var(--title);
+  letter-spacing:.025em;
+  margin-bottom:var(--space);
+}
+.hall .deck {
+  gap:clamp(3px,.36vw,7px);
+  margin:0;
+  align-items:stretch;
+}
+.hall .clan {
+  aspect-ratio:.67;
+  min-height:122px;
+  max-height:clamp(145px,26vh,248px);
+  padding:0 0 13px;
+  background:var(--ink);
+  border:1px solid #ceb68b91;
+  box-shadow:0 7px 15px #010b1766;
+}
+.hall .clan .portrait {inset:0;filter:saturate(.82) brightness(.89)}
+.hall .clan:is(:hover,[aria-pressed=true]) .portrait {filter:none}
+.hall .clan:before {
+  background:linear-gradient(to top,#041421 0%,#05111fe8 8%,#041320b5 16%,transparent 48%);
+  box-shadow:inset 0 0 10px #0a192947;
+}
+.hall .clan:after {inset:3px;border:1px solid transparent}
+.hall .clan:hover {border-color:var(--spark);transform:translateY(-3px)}
+.hall .clan[aria-pressed=true] {
+  border-color:#ffe19e;
+  transform:translateY(-5px);
+  box-shadow:0 0 0 1px #b79356,0 2px 0 1px #f4d08d,0 9px 22px #020b15b8;
+  z-index:1;
+}
+.hall .clan[aria-pressed=true]:after {border-color:#ffc96394}
+.hall .clan-title {font-size:clamp(14px,1.22vw,21px);letter-spacing:.005em}
+.hall .clan-dye {top:0;left:10px;width:16px;height:22px}
+.hall .chosen {bottom:-10px;width:30px;height:16px}
+.hall #skills {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:var(--space) 4%;
+  width:100%;
+  min-height:0;
+  margin-top:8px;
+  padding:var(--space) 0;
+  align-items:start;
+}
+.clan-profile {
+  display:flex;
+  grid-column:1/-1;
+  gap:10px;
+  align-items:center;
+  justify-content:space-between;
+  padding-bottom:calc(var(--space) * .8);
+  border-bottom:1px solid var(--line);
+  text-shadow:0 1px 5px #03101e;
+}
+.clan-profile h2 {font-size:clamp(26px,2.6vw,44px);font-weight:650}
+.clan-profile p {margin-top:6px;line-height:1.35;color:#f3edde}
+.clan-profile strong {
+  color:var(--gold);
+  letter-spacing:.11em;
+  text-transform:uppercase;
+  font-size:.79rem;
+  margin-right:10px;
+}
+.hall #view-units {
+  padding:3px 14px 3px 7px;
+  gap:6px;
+  border-color:var(--line);
+  border-radius:0;
+  background:linear-gradient(105deg,#1b3f50d9,#091926c9);
+}
+.hall #view-units:hover {border-color:var(--spark);background-color:var(--slate)}
+.hall #view-units small {font-size:.73rem}
+.hall .skill {align-items:start;gap:12px}
+.hall .skill h3 {
+  display:flex;
+  flex-wrap:wrap;
+  gap:3px 12px;
+  font-size:clamp(1rem,1.2vw,1.2rem);
+}
+.hall .skill h3 span {display:inline;color:#b5d7df;letter-spacing:.08em}
+.hall .skill p {color:#e6eef1;max-width:41ch}
+.hall .skill .medal {
+  width:clamp(38px,3vw,48px);
+  background:radial-gradient(circle at 35% 15%,#265068,var(--ink));
+  color:#f6d594;
+}
+.hall #army-picker {
+  width:100%;
+  padding:14px 0 0;
+  border:0;
+  border-top:1px solid var(--line);
+  border-radius:0;
+  justify-content:space-between;
+  margin:0;
+  background:none;
+  box-shadow:none;
+}
+.hall .clan-resources {margin:0;justify-content:flex-end;color:var(--ivory)}
+.hall .clan-resources svg {width:23px;height:23px}
+.hall .army-auto {border-radius:0}
+.hall .army-swatch:enabled:hover::before {background:var(--spark)}
+
+/* Match setup */
+.hall #setup-controls {
+  display:flex;
+  flex-direction:column;
+  gap:clamp(12px,1.85vh,24px);
+  width:100%;
+  min-width:0;
+  padding:clamp(18px,1.7vw,28px);
+  border:1px solid #be9c60a1;
+  border-top:2px solid var(--gold);
+  background:linear-gradient(155deg,#122f41fa,#091926f7 55%,#071623fa);
+  box-shadow:0 15px 30px #030c1799,inset 0 0 0 4px #091926,inset 0 0 0 5px #dbbc7524;
+}
+.hall #setup-controls:has(#code) {align-self:center}
+.hall #setup-controls h2 {color:var(--ivory);font-size:1.55rem;text-align:center;padding:6px 0}
+.hall .online-choice {display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:10px;margin:0}
+.hall .online-choice .tabs {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:0;
+  width:100%;
+  border-bottom-color:var(--line);
+}
+.hall .online-choice .tabs button {padding:10px 5px 13px;width:100%;font-size:clamp(.88rem,1.23vw,1rem)}
+.hall .online-choice .tabs button+button {border-left:1px solid var(--line)}
+.hall .online-choice button[aria-pressed=true] {color:var(--gold);background:linear-gradient(transparent,#dcb86b14);box-shadow:0 2px var(--gold)}
+.hall .online-choice #resume {padding:3px}
+.hall .match-fields {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:clamp(8px,1.3vh,15px) 10px;
+}
+.match-fields :where(.map-choice,.match-note,.field:has(input),.field:has(#format)) {grid-column:1/-1}
+.match-fields .field {
+  display:grid;
+  position:relative;
+  border:1px solid #6e98a65c;
+  background:#05121fb8;
+  padding:9px 11px;
+  gap:3px;
+  cursor:pointer;
+}
+.match-fields .field:not(.dim):hover,.match-fields .field:focus-within {border-color:var(--spark);background-color:#102f40}
+.match-fields .field span {font-size:.7rem;letter-spacing:.12em;color:#aec6d1}
+.match-fields .field :is(select,input) {font-size:1rem;border:0;padding-block:0}
+.match-fields .field svg:first-child {display:none}
+.match-fields .field svg:last-child {right:9px;width:16px;transform:translateY(9px)}
+.match-fields .field input::placeholder {color:#a9b9c2;font-weight:400}
+.match-fields .field.dim {cursor:default;opacity:.6}
+.match-fields .field.dim select {cursor:inherit}
+.match-fields #map {
+  padding:0 26px 0 0;
+  grid-template-columns:41% 1fr;
+  column-gap:12px;
+  align-items:end;
+  overflow:hidden;
+  background:linear-gradient(120deg,#081b29,#143347);
+}
+.match-fields #map:hover {background:#1d4050}
+.match-fields #map canvas {width:100%;height:auto;grid-row:1/3;align-self:center}
+.match-fields #map b {align-self:start;font:700 clamp(1rem,1.35vw,1.28rem)/1.12 var(--title)}
+.match-fields #map svg {align-self:center;transform:none;width:19px;right:5px}
+.hall .solo-options {margin:0}
+.hall #edit-ai {width:100%;justify-content:space-between;white-space:normal;text-align:left;border-radius:0}
+.hall #edit-ai span {margin-left:auto;text-align:right}
+.hall .win-options {
+  align-items:flex-start;
+  flex-direction:column;
+  text-align:left;
+  padding-top:clamp(10px,1.45vh,18px);
+  border-top:1px solid var(--line);
+  margin:0;
+  gap:5px;
+  font-size:.9rem;
+}
+.hall .win-options label {width:100%;font-size:1rem;gap:8px}
+.hall .win-options input {order:1;margin-left:auto;width:19px;height:19px}
+.hall .win-options:not(:has(:checked)) #win-description {color:#a4b6c3}
+.hall .match-note {font-size:.9rem;text-align:left;margin:0;color:#b0e1db}
+.hall .match-launch {display:flex;gap:10px;align-items:stretch;margin-top:auto}
+.hall .match-launch .action {padding:10px;min-height:52px;border-radius:0}
+.hall .match-launch .gold {flex:1;font-size:clamp(1rem,1.25vw,1.17rem)}
+.hall #sandbox {height:100%;font-size:.92rem}
+.hall #sandbox:enabled:hover,.hall #edit-ai:enabled:hover {color:var(--spark);border-color:var(--spark)}
+
+/* Private room controls use the same surface and reserve the lower edge for chat. */
+.hall .lobby {width:min(92vw,840px)}
+.hall .lobby h1 {font-size:clamp(28px,3vw,40px)}
+.hall .lobby :is(.invite,.army-options,.seat) {border-radius:0;background:linear-gradient(105deg,#143347f2,#091926f5)}
+.hall .lobby .seat.empty {background:#071b2ac9}
+.hall .lobby .local-seat {border-color:var(--gold);border-left-color:var(--side,var(--gold));background:linear-gradient(110deg,#274853,#112b3c)}
+.hall .lobby-summary {text-shadow:0 2px 6px #000}
+.hall .lobby-summary>p:first-child {color:#ffe2a8;font-weight:700}
+.hall .lobby .action {border-radius:0}
+
+@media (max-width:1400px) {
+  .hall .nav #dev-mode span {display:none}
+  .hall .nav #dev-mode svg {display:block}
+  .hall .nav #dev-mode {padding:8px;border-color:transparent}
+  .hall .nav #coach-setup span {display:none}
+  .hall .nav .settings #guide span {display:none}
+}
+@media (max-width:1160px) {
+  .hall .setup {width:95vw;gap:20px}
+  .hall .clan-profile p {font-size:.9rem}
+  .hall .clan-profile strong {display:block}
+  .hall .skill {gap:9px}
+  .hall .skill .medal {width:33px}
+  .hall .skill p {font-size:.9rem}
+  .hall .clan-title {font-size:clamp(12px,1.26vw,15px)}
+  .hall #army-picker {gap:8px}
+  .hall #army-picker .army-dyes {gap:8px}
+  .hall .dye-samples {gap:1px}
+  .hall .clan-resources {gap:3px 9px;font-size:.82rem}
+}
+@media (min-width:961px) and (max-height:790px) {
+  .hall {--space:16px}
+  .hall .clan-council {padding-top:0}
+  .hall #setup-controls {gap:11px;padding:16px 18px}
+  .hall .match-fields {gap:8px}
+  .hall .match-fields .field {padding:7px 11px}
+  .hall .match-fields #map {padding:0 25px 0 0;grid-template-columns:min(38%,105px) 1fr}
+  .hall .win-options {padding-top:9px}
+  .hall .match-note,.hall .win-options {font-size:.85rem;line-height:1.3}
+  .hall .match-launch .action {min-height:46px}
+  .hall .clan-profile p {margin-top:2px}
+  .hall .skill p {font-size:.9rem}
+  .hall .match-fields #map b {font-size:1rem}
+}
+@media (min-width:741px) and (max-width:960px) {
+  .hall .nav {padding-inline:1.5%}
+  .hall .nav .settings {gap:2px}
+  .hall .nav .settings button {padding:6px}
+  .hall .nav nav button {padding-inline:8px;font-size:.96rem}
+}
+@media (max-width:960px) {
+  .hall {--space:16px}
+  .hall .setup {
+    grid-template-columns:100%;
+    width:min(92vw,790px);
+    gap:22px;
+    overflow:visible;
+  }
+  .hall .clan-title {font-size:14px}
+  .hall .clan-profile strong {display:inline}
+  .hall #setup-controls {gap:14px}
+  .hall .match-launch .action {padding-inline:20px}
+  .hall .lobby:has(.army-options) {padding-bottom:78px}
+}
+@media (min-width:621px) and (max-width:960px) {
+  .match-fields #map {grid-row:1 / span 2;grid-column:1;grid-template-columns:1fr;justify-items:center;gap:3px;padding:4px}
+  .match-fields #map canvas {grid-row:1;width:min(100%,170px)}
+  .match-fields #map svg {display:none}
+  .match-fields #map b {font-size:1rem}
+  .hall .match-fields :is(.field:has(#nickname),.field:has(#format)) {grid-column:2}
+  .hall .match-fields:has(#code) .field {grid-column:auto}
+  .match-fields:not(:has(#nickname)) #map {grid-row:1;grid-template-columns:38% 1fr;align-items:center;padding:0}
+  .match-fields:not(:has(#nickname)) #map b {align-self:center}
+  .match-fields:not(:has(#nickname)) #map span {display:none}
+}
+@media (max-width:740px) {
+  .hall .nav {padding:5px 3vw 0}
+  .hall .nav .settings {gap:4px}
+  .hall .nav .settings #dev-mode {padding:4px}
+  .hall .clan-council h1 {font-size:clamp(22px,5.6vw,31px);margin:0}
+  .hall .deck {gap:7px;scroll-snap-type:x proximity;padding:15px 4vw;margin-inline:-4vw;width:100vw}
+  .hall .clan {width:clamp(85px,23vw,130px);aspect-ratio:.68;scroll-snap-align:center}
+  .hall .clan-dye {left:6px;width:13px;height:18px}
+  .hall #skills {gap:13px 3%;margin:0;padding:8px 0 14px}
+  .hall .skill h3 span {font-size:.68rem}
+  .hall .skill p {font-size:.87rem}
+  .hall #view-units span {display:block}
+  .hall .clan-profile strong {display:block}
+  .hall .clan-profile h2 {font-size:1.45rem}
+  .hall #army-picker {flex-wrap:wrap;justify-content:center}
+  .hall .clan-resources {width:100%;justify-content:center;gap:15px}
+  .hall .clan-resources svg {width:20px;height:20px}
+  .hall .lobby .row {flex-wrap:wrap}
+  .hall .lobby .invite {flex-wrap:wrap;justify-content:center}
+}
+@media (max-width:620px) {
+  .hall #skills {grid-template-columns:1fr}
+  .hall .skill .medal {width:36px}
+  .hall .skill p {max-width:none}
+  .hall .clan-profile h2 {font-size:clamp(1.05rem,5.4vw,1.55rem)}
+  .hall .clan-profile p {font-size:.82rem;text-wrap:balance}
+  .hall .clan-profile strong {font-size:.7rem}
+  .hall #view-units {gap:4px;font-size:.83rem;padding:5px}
+  .hall #view-units small {font-size:.63rem;letter-spacing:.04em}
+  .hall #army-picker .army-dyes {gap:4px}
+  .hall #setup-controls {padding:15px}
+  .hall .match-launch .action {padding-inline:12px}
+  .hall .match-fields .field {padding-block:8px}
+  .hall .match-fields #map {grid-template-columns:min(43%,140px) 1fr;padding-block:0}
+  .hall .nav .settings #guide span {display:none}
+}
+@media (max-width:420px) {
+  .hall .nav nav button {font-size:.94rem;padding:0 7px}
+  .hall .nav .settings {gap:2px}
+  .hall .match-launch .action {padding-inline:7px;gap:5px}
+  .hall #view-units canvas,.hall #sandbox svg {display:none}
+  .hall .match-fields #map {column-gap:6px}
+  .hall .match-fields #map b {font-size:1rem}
+  .hall .match-fields #map span {letter-spacing:.05em}
+}
+@media (max-width:359px) {
+  .hall .nav .wordmark {font-size:.86rem}
+  .hall .match-launch .gold svg {display:none}
+  .hall .match-fields #map {grid-template-columns:37% 1fr}
+  .hall .match-fields #map b {font-size:.9rem}
+  .hall .lobby .army-swatch {width:30px}
+}

@@ -7,7 +7,7 @@ const kind=e=>e.variant||e.type
 const roles={
   worker:'Gatherer & builder',scout:'Recon cavalry',monk:'Relic carrier',trader:'Trade caravan',
   spear:'Anti-cavalry',guard:'Heavy infantry',archer:'Ranged infantry',crossbow:'Armor piercing',
-  rider:'Melee cavalry',siege:'Artillery',ram:'Building siege',behemoth:'Heavy artillery',
+  planeswalker:'Blink wizard',rider:'Melee cavalry',siege:'Artillery',ram:'Building siege',behemoth:'Heavy artillery',
   keep:'Civic defense',tower:'Ranged defense',castle:'Fortification'
 }
 const number=n=>Math.round(n*100)/100

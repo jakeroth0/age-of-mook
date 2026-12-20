@@ -3,7 +3,7 @@
 import { isCampus, campusTile, campusResources } from './campus.js'
 import { scatterPosts, startTrade, runTrade } from './trade.js'
 import { gatherPercent } from './economy.js'
-import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, pickFarmer, starterHarvest, stationFor, takeHarvest, wildHarvest, yields } from './harvest.js'
+import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, nextHarvest, pickFarmer, starterHarvest, stationFor, takeHarvest, wildHarvest, yields } from './harvest.js'
 import { counters as report, milestone, sampleReport, reportCasualty } from './results-data.js'
 import { normalizeTuning, lateAges, counters as stockCounters } from './tuning.js'
 import { CARDS } from './cards.js'
@@ -11,13 +11,14 @@ import { newBook, tickBook, cycleCard, castSpell, spendMana, botSpell } from './
 import { award } from './deeds.js'
 import { resolveColors } from './colors.js'
 import { createOrders } from './orders.js'
+import { QUEUE_LIMIT } from './queue-limit.js'
 import { monument, monumentError, objectiveTarget, updateObjectives } from './objectives.js'
 import { scatterSites, siteRadius, monkSite } from './sites.js'
 import { defenses, isFence, isGate, gateUpgrade, refreshPassage, movementGrid, clearStep,
   seekShelter, enterShelter, unload, fallOfTown, protectWorkers, guardApproach } from './defenses.js'
 import { ageFor, advanceError, registerResearch, researchError, upgradedStats, armoredHit,
   finishUpgrade, grantIncome, chooseBranch, missingPathBuilding, chooseResearch } from './progression.js'
-import { isLandmark, landmarkInfo, landmarkType, landmarkError, registerLandmarks } from './landmarks.js'
+import { conquestSite, isLandmark, landmarkInfo, landmarkType, landmarkError, registerLandmarks } from './landmarks.js'
 import { davisBuildRate, davisTrainingRate, davisDefense, davisSiege, davisTaxes } from './davis.js'
 
 export const POP_LIMIT = 200
@@ -133,7 +134,7 @@ export const TYPES = {
   post:{name:'Trade Post',kind:'resource',radius:.85,hp:1},
   school:{name:'Military School',kind:'building',food:140,gold:80,time:120,radius:1.5,hp:680,sight:6,trains:['spear','archer','rider','siege']},
   market:{name:'Market',kind:'building',food:90,gold:20,time:100,radius:1.5,hp:650,sight:7,trains:['trader']},
-  monastery:{name:'Monastery',kind:'building',food:100,gold:70,time:110,radius:1.5,hp:725,sight:8,trains:['monk']},
+  monastery:{name:'Monastery',kind:'building',food:100,gold:70,time:110,radius:1.5,hp:725,sight:8,trains:['monk','planeswalker']},
   mill:{name:'Mill',kind:'building',food:50,time:65,radius:.65,hp:380,sight:6,trains:['tools']},
   mine:{name:'Mining Camp',kind:'building',food:50,time:65,radius:.65,hp:380,sight:6,trains:['tools']},
   farm:{name:'Farm',kind:'building',gold:50,time:65,radius:1,hp:320,sight:4,trains:[]},
@@ -150,6 +151,7 @@ export const TYPES = {
   // selection. The variant remains on the recruit for stats and targeting.
   guard:{name:'Guard',kind:'unit',base:'spear',minAge:2,food:75,gold:40,time:110,radius:.3,hp:140,sight:7,speed:2.3,range:.75,damage:13,delay:10,armor:3,plates:3},
   crossbow:{name:'Crossbow',kind:'unit',base:'archer',minAge:3,food:60,gold:40,time:105,radius:.3,hp:70,sight:8,speed:2.4,range:5.6,damage:12,delay:14},
+  planeswalker:{name:'Planeswalker',kind:'unit',base:'archer',minAge:2,food:85,gold:90,time:160,radius:.3,hp:85,sight:8,speed:2.45,range:6.2,damage:18,delay:20},
   ram:{name:'Battering Ram',kind:'unit',base:'siege',minAge:2,food:110,gold:65,time:160,radius:.6,hp:320,sight:8,speed:1.65,range:1,damage:50,delay:20,plates:6},
   behemoth:{name:'Quakehorn',kind:'unit',base:'siege',minAge:3,food:300,gold:200,time:400,radius:.6,hp:500,sight:10,speed:1.35,range:5.5,damage:52,delay:40},
   keep:{name:'Town Center',kind:'building',radius:1.5,hp:2800,sight:14,range:6.5,damage:18,delay:10,trains:['worker','scout','age','monk','age3']},
@@ -175,7 +177,8 @@ for(const spec of lateAges){
     ageSettings.set(type,spec)
 }
 registerResearch(TYPES)
-const orders=createOrders({TYPES,order,canBuild,cost,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire})
+const workPaths=(g,e)=>field(g,at(e),g.fences?g.players[e.p].team:0)
+const orders=createOrders({TYPES,order,canBuild,cost,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire,workPaths})
 export const POWERS = {
   mooks:{name:'Sonic Burp',desc:'Blast enemies for 46 damage and stun troops for 1.5 seconds.',passive:'Bagel ovens produce 1.5 extra food per second.',cd:520,radius:4.5,damage:46,stun:15},
   burd:{name:'Fish Hook',desc:'Reel enemies into a cluster, dealing 32 damage and stunning them for 3 seconds.',passive:'Optimized fishing scripts boost all gathering by 15%.',cd:450,radius:5.5,damage:32,stun:30},
@@ -640,6 +643,13 @@ export function buildRequirement(g,p,type) {
   const age=defenses[type]?.age??(['blacksmith','workshop','market','monastery'].includes(type)?2:1)
   if(p.age<age)return 'Advance to Age '+['','I','II','III'][age]+' first'
 }
+// Map cells, not the wider combat radius of a small building, determine
+// where two foundations meet. Walkable fields reserve a two-tile square.
+const plotRadius=type=>type==='farm'?1:Math.floor(TYPES[type].radius)+.5
+export function constructionMargin(type,other){
+  return TYPES[other].kind==='building'?plotRadius(type)+plotRadius(other):
+    TYPES[type].radius+TYPES[other].radius
+}
 function canPlace(g,p,type,x,y) {
   if(buildRequirement(g,p,type)||!Number.isFinite(x)||!Number.isFinite(y))return false
   const r=Math.floor(TYPES[type].radius)
@@ -653,10 +663,7 @@ function canPlace(g,p,type,x,y) {
       sq(Math.max(0,Math.abs(y-s.y)-r-.5))<sq(siteRadius)))return false
   for (const e of g.entities) {
     if (!living(e)||(type==='farm'&&isUnit(e))) continue
-    // The grid already checked static footprints above. A palisade must
-    // be able to meet a watchtower without leaving a whole tile open.
-    if((isFence(type)&&e.type==='tower')||(type==='tower'&&isFence(e.type)))continue
-    const margin=rad(e)+TYPES[type].radius
+    const margin=constructionMargin(type,e.type)
     if(Math.abs(x-e.x)<margin && Math.abs(y-e.y)<margin) return false
   }
   return true
@@ -719,13 +726,18 @@ function effect(g,type,p,source,target,duration,radius=0) {
   g.fx.push(fx)
   return fx
 }
-function defeat(g,p) {
-  if(!p.dead)milestone(g,p,'out','keep')
+function defeat(g,p,type='keep') {
+  if(!p.dead)milestone(g,p,'out',type)
   p.dead=true
   for(const e of g.entities) if(e.p===p.id) e.hp=0
 }
 export function clean(g,endOfTick=false) {
-  for(const e of g.entities) if(e.type==='keep' && !living(e)) defeat(g,g.players[e.p])
+  // Resolve simultaneous losses against the same set of living structures.
+  // Check only on destruction, including the last landmark long after a TC fell.
+  for(const e of g.entities){
+    if(e.p<0||living(e)||!conquestSite(g,e)||g.players[e.p].dead)continue
+    if(!g.entities.some(b=>b.p===e.p&&living(b)&&conquestSite(g,b)))defeat(g,g.players[e.p],e.type)
+  }
   const dropped=[]
   g.entities=g.entities.filter(e=>{
     if(e.sheltered)return false
@@ -869,6 +881,7 @@ function train(g,p,b,type,branch) {
   if (!living(b) || b.p!==p.id || !isBuilding(b)) return 'Select your own building'
   if (b.progress<1) return 'Finish construction first'
   if (!TYPES[b.type].trains.includes(type)) return 'Cannot train that here'
+  if(type==='planeswalker'&&p.faction!=='husky')return 'Only Husky can train a Planeswalker'
   if(type==='behemoth'){
     if(p.faction!=='josh')return 'Only Josh can train Quakehorn'
     if(hasBehemoth(g,p.id))return 'Quakehorn is already deployed or training'
@@ -893,8 +906,11 @@ function train(g,p,b,type,branch) {
   }
   if (type==='monk' && p.age<2) return 'Advance to Age II first'
   if(type==='tools' && (b.upgraded||b.queue.length))return 'Tools already researched or in progress'
-  if (b.queue.length>=6) return 'Training queue full'
-  if (TYPES[type].kind==='unit' && p.pop+p.reserved>=p.cap) return p.cap>=POP_LIMIT?'Population limit reached':'Build another house first'
+  if (b.queue.length>=QUEUE_LIMIT) return 'Training queue full'
+  // Human players may prepay reinforcements while building houses or fighting
+  // at the population limit. spawnUnit checks living population on completion.
+  // Bots still reserve enough space so they keep funds for the next house.
+  if (p.bot && TYPES[type].kind==='unit' && p.pop+p.reserved>=p.cap) return p.cap>=POP_LIMIT?'Population limit reached':'Build another house first'
   if (!enough(p,type)) return 'Need more resources'
   const total=statsFor(p,type).time
   pay(p,type)
@@ -911,14 +927,22 @@ function order(u,value) {
 }
 function march(units,c) {
   const cols=Math.ceil(Math.sqrt(units.length)),rows=Math.ceil(units.length/cols)
+  // A right-drag move rotates the same ranks about their destination.
+  // A plain click keeps the original world-aligned formation.
+  const orient=c.kind==='move'&&Number.isInteger(c.heading)&&Math.abs(c.heading)<=180
+  const angle=orient?c.heading*Math.PI/180-Math.PI/2:0
+  const cos=Math.cos(angle),sin=Math.sin(angle)
   units.sort((a,b)=>a.y-b.y||a.x-b.x||a.id-b.id)
   for(let row=0;row<rows;row++) {
     const group=units.slice(row*cols,(row+1)*cols).sort((a,b)=>a.x-b.x||a.id-b.id)
     for(let j=0;j<group.length;j++){
-      const x=clamp(c.x+(j-(group.length-1)/2)*.92,.1,N-.1)
-      const y=clamp(c.y+(row-(rows-1)/2)*.92,.1,N-.1)
+      const lateral=(j-(group.length-1)/2)*.92,depth=(row-(rows-1)/2)*.92
+      const x=clamp(c.x+lateral*cos-depth*sin,.1,N-.1)
+      const y=clamp(c.y+lateral*sin+depth*cos,.1,N-.1)
       const kind=unarmed(group[j])?'move':c.kind
-      order(group[j],{kind,x:snap(x),y:snap(y)})
+      const destination={kind,x:snap(x),y:snap(y)}
+      if(orient)destination.faceLeft=cos+sin>0
+      order(group[j],destination)
     }
   }
 }
@@ -927,7 +951,7 @@ export function command(g,pid,c) {
   if(!Number.isInteger(pid) || !g.players[pid] || g.players[pid].dead || g.winner!==null) return 'Match over'
   const p=g.players[pid]
   if(!c || typeof c!=='object') return 'Invalid order'
-  if(g.landmarks&&c.kind==='cancel'&&Number.isInteger(c.id)){
+  if(g.landmarks&&c.kind==='cancel'&&c.type===undefined&&Number.isInteger(c.id)){
     const site=g.ids[c.id]
     if(site?.p===pid&&living(site)&&isLandmark(site.type)&&site.progress<1){
       const price=site.paid??cost(p,site.type)
@@ -1021,7 +1045,7 @@ export function command(g,pid,c) {
       for(const u of workers)order(u,{kind:'clear',target:target.id})
       return
     }
-    if(target.type==='farm' && (target.progress<1 || target.hp===target.maxHp))return assignFarm(g,target,workers,order)
+    if(target.type==='farm' && (target.progress<1 || target.hp===target.maxHp))return assignFarm(g,target,workers,order,workPaths(g,target))
     if(target.p===pid && (!isBuilding(target)||target.hp>=target.maxHp)) return 'No repairs needed'
   } else return 'Invalid order'
   for(const u of workers)order(u,target.p<0?gatherOrder(target):{kind:'build',target:target.id})
@@ -1105,10 +1129,8 @@ function workOn(g,p,u,orderInfo) {
   let b=g.ids[orderInfo.target]
   if(b?.type==='relic'||orderInfo.resource==='relic'){order(u,null);return}
   if(!living(b) && orderInfo.kind==='gather'){
-    const resource=b?.type||orderInfo.source||orderInfo.resource
-    if(resource==='farm'){order(u,null);return}
-    b=closest(u,g.entities,e=>e.type===resource && living(e) && g.masks[p.id][at(e)]>0,sq(11))
-    if(b) orderInfo.target=b.id
+    b=nextHarvest(g,u,orderInfo,workPaths(g,u))
+    if(b)order(u,orderInfo=gatherOrder(b))
   }
   const farming=b?.type==='farm'&&b.p===p.id&&b.progress===1&&orderInfo.kind==='gather'
   if(!living(b) || (!farming && b.p>=0 && b.progress===1 && b.hp===b.maxHp)) {order(u,null);return}
@@ -1258,6 +1280,14 @@ function matchup(p,key,base=stockCounters[key]){
   const pct=p.tuning?.['counter.'+key]
   return pct===undefined?base:base*pct/100
 }
+// A blink is a short retreat after firing. Test the entire segment using
+// movement's corner rules, and spend no cooldown when pinned against terrain.
+function blink(g,p,e,target,reach){
+  if(!isUnit(target)||!reach||reach>3||e.lastBlink!=null&&g.tick-e.lastBlink<12*HZ)return
+  const x=snap(e.x+2*(e.x-target.x)/reach),y=snap(e.y+2*(e.y-target.y)/reach)
+  if(!inside(x,y)||!clearStep(movementGrid(g,p.team),e,x,y))return
+  e.x=x;e.y=y;e.lastBlink=g.tick
+}
 function fire(g,p,e,b,space){
   if(e.delay>0 || unarmed(e)||ally(g,e.p,b.p)||!canStrike(e,b))return
   const stat=statsFor(e), artillery=e.type==='siege'&&e.variant!=='ram', ranged=TYPES[e.variant||e.type].range>2
@@ -1272,7 +1302,7 @@ function fire(g,p,e,b,space){
   const charge=e.type==='rider' && p.faction==='burd' && g.tick-e.hit>=30
   e.hit=g.tick; e.delay=stat.delay
   let shot=ranged?'arrow':'hit'
-  if(e.type==='archer')shot=archerShots[p.faction]||'arrow'
+  if(e.type==='archer')shot=e.variant==='planeswalker'?'pulse':archerShots[p.faction]||'arrow'
   if(behemoth)shot='faultfire'
   else if(artillery)shot=(p.faction==='mooks' && p.age>=3)?'bagel':siegeShots[p.faction]||'stone'
   if(climb)shot='rope'
@@ -1304,6 +1334,7 @@ function fire(g,p,e,b,space){
   if(p.faction==='mooch' && e.type==='rider' && b.type==='rider')mult=1.5
   if(isBuilding(b)) mult=artillery ? matchup(p,'siege',behemoth?2:stockCounters.siege) : climb ? 2 : ranged ? .6 : 1
   damage(g,p,b,armoredHit(b,Math.max(1,Math.round(power*mult))+bonus,ranged,TYPES[b.variant]))
+  if(e.variant==='planeswalker')blink(g,p,e,b,reach)
   if(p.faction==='mooch' && isUnit(e)) {
     const stolen=Math.min(g.players[b.p].food,e.type==='rider'?6:3)
     p.food+=stolen; g.players[b.p].food-=stolen
@@ -1398,7 +1429,10 @@ function act(g,space,e) {
   }
   if(o?.kind==='clear'||o?.kind==='gather'||o?.kind==='build') return workOn(g,p,e,o)
   if(o?.kind==='move'){
-    if(dist(e,o)<.3 || walk(g,e,o)) order(e,null)
+    if(dist(e,o)<.3 || walk(g,e,o)){
+      if(o.faceLeft!==undefined)e.flip=o.faceLeft
+      order(e,null)
+    }
     return
   }
   if(e.type==='worker' && !o)return
@@ -1513,26 +1547,30 @@ function botSpot(g,p,b,type){
     if(valid(x,y)) return {x,y}
   }
 }
-function raidTarget(g,p,keep,enemies){
+function raidTarget(g,p,base,enemies){
   const seats=perimeter[g.players.length]
-  if(!seats||g.format!=='ffa')return closest(keep,enemies,e=>e.type==='keep')
+  if(!seats||g.format!=='ffa')return closest(base,enemies,e=>conquestSite(g,e))
+  const targetFor=id=>enemies.find(e=>e.p===id&&conquestSite(g,e))
   // Six seats form three north–south pairs, so every initial raid travels
   // the same distance. When a rival falls, follow the ring as in five seats.
   if(seats.length===6){
-    const opposite=enemies.find(e=>e.type==='keep' && e.p===5-p.id)
+    const opposite=targetFor(5-p.id)
     if(opposite)return opposite
   }
   const start=seats.indexOf(p.id),step=(g.seed&1)?1:-1
   for(let i=1;i<seats.length;i++){
     const next=seats[(start+step*i+seats.length)%seats.length]
-    const target=enemies.find(e=>e.p===next && e.type==='keep')
+    const target=targetFor(next)
     if(target)return target
   }
 }
 function think(g,p,level) {
   const all=g.entities.filter(e=>e.p===p.id&&living(e))
   const keep=all.find(e=>e.type==='keep')
-  if (!keep) return
+  // A surviving landmark anchors the economy and raids. Only an actual
+  // Town Center can still shelter villagers or train replacements.
+  const base=keep||all.find(e=>conquestSite(g,e))
+  if (!base) return
   const workers=all.filter(e=>e.type==='worker')
   const troops=all.filter(e=>isUnit(e)&&e.type!=='worker'&&e.type!=='scout'&&!unarmed(e))
   const scout=all.find(e=>e.type==='scout')
@@ -1541,7 +1579,7 @@ function think(g,p,level) {
   const workshop=all.find(e=>e.type==='workshop')
   const enemies=g.entities.filter(e=>e.p>=0 && !ally(g,p.id,e.p) && living(e))
   const known=enemies.filter(e=>g.masks[p.id][at(e)]===2)
-  const target=(g.objectives&&objectiveTarget(g,p,enemies,known))||raidTarget(g,p,keep,enemies)
+  const target=(g.objectives&&objectiveTarget(g,p,enemies,known))||raidTarget(g,p,base,enemies)
   if(!target)return
   if(scout && !scout.order) {
     const point=g.tick<(level===levels.easy?level.first:450) ? {x:38,y:34} : target
@@ -1579,13 +1617,14 @@ function think(g,p,level) {
   // Reserve materials for housing and a workshop before filling queues.
   const pending=all.find(e=>isBuilding(e)&&e.progress<1)
   const builder=workers.find(e=>e.order?.kind==='build')
-  const candidate=closest(keep,workers,e=>!e.order&&!e.pending.length)||closest(keep,workers,e=>e.order?.kind==='gather')
-  const threat=closest(keep,known,e=>isUnit(e)&&e.type!=='scout',sq(13))
+  const candidate=closest(base,workers,e=>!e.order&&!e.pending.length)||closest(base,workers,e=>e.order?.kind==='gather')
+  const threat=closest(base,known,e=>isUnit(e)&&e.type!=='scout',sq(13))
   const advance=p.age===1&&g.tick>level.age?'age':
     p.age===2&&g.tick>level.second+500?'age3':null
   let want=''
   if(!has('barracks'))want='barracks'
   else if(p.cap<POP_LIMIT && p.pop+p.reserved>=p.cap-3) want='house'
+  else if(!keep&&p.age>=2&&!has('monastery'))want='monastery'
   else if(!has('range') && !has('stable'))want=['burd','mooch'].includes(p.faction)?'stable':'range'
   else if(p.age>=2&&!workshop)want='workshop'
   else if(p.faction==='mooks'&&!has('school'))want='school'
@@ -1615,39 +1654,40 @@ function think(g,p,level) {
     const need=pending||all.find(e=>isBuilding(e)&&e.hp<e.maxHp && !known.some(k=>d2(e,k)<64))
     if(need) order(candidate,{kind:'build',target:need.id})
     else if(want&&enough(p,want)){
-      const spot=botSpot(g,p,keep,want)
+      const spot=botSpot(g,p,base,want)
       if(spot)command(g,p.id,{kind:'build',ids:[candidate.id],type:want,...spot})
-    } else if(!want)guardApproach(g,p,keep,candidate,command,canBuild)
+    } else if(!want)guardApproach(g,p,base,candidate,command,canBuild)
   }
-  assignGatherers(g,p,workers,keep,order,closest)
-  protectWorkers(g,p,keep,workers,threat,command)
-  const workforce=workers.length+keep.garrison.length
+  assignGatherers(g,p,workers,base,order,closest)
+  if(keep)protectWorkers(g,p,keep,workers,threat,command)
+  const workforce=workers.length+(keep?.garrison.length||0)
   const growth=level===levels.easy?3:5
   const workerLimit=level.workers+Math.min(2,p.age-1)*growth
-  if(!keep.queue.length && workforce<workerLimit && (!threat||workforce<8||p.food>=120))
+  if(keep && !keep.queue.length && workforce<workerLimit && (!threat||workforce<8||p.food>=120))
     train(g,p,keep,'worker')
-  if(!g.landmarks&&advance&&!keep.queue.some(q=>q.type===advance))
+  if(keep&&!g.landmarks&&advance&&!keep.queue.some(q=>q.type===advance))
     train(g,p,keep,advance,chooseBranch(g,p,threat))
   // Let an established army cover the next age. Under pressure, spend
   // the reserves on reinforcements instead of abandoning the home front.
   const reservation=want==='monument'&&!threat?monument:advance&&cost(p,advance)
   const saving=reservation===monument||
-    (advance&&!isLandmark(pending?.type)&&!keep.queue.some(q=>q.type===advance)&&troops.length>=(threat?9:p.age===1?4:3))
+    (advance&&!isLandmark(pending?.type)&&!keep?.queue.some(q=>q.type===advance)&&troops.length>=(threat?9:p.age===1?4:3))
   if(p.age>=2){
     if(!saving&&troops.length>=3)chooseResearch(g,p,all,troops,train)
     const monk=all.find(e=>e.type==='monk')
-    const relic=closest(monk||keep,g.entities,e=>e.type==='relic' && living(e) && g.masks[p.id][at(e)]>0)
+    const temple=keep||all.find(e=>e.type==='monastery'&&e.progress===1)
+    const relic=temple&&closest(monk||base,g.entities,e=>e.type==='relic' && living(e) && g.masks[p.id][at(e)]>0)
     // Recover relics during the opening. Contest the sites with an army
     // once the first raids are over. Always react to an active countdown.
-    const site=g.objectives&&(g.tick>=level.push-750||g.races?.length)&&monkSite(g,p,monk||keep)
+    const site=g.objectives&&(g.tick>=level.push-750||g.races?.length)&&monkSite(g,p,monk||base)
     if(monk && !monk.order){
-      if(monk.carrying)order(monk,{kind:'deposit',target:keep.id})
+      if(monk.carrying&&temple)order(monk,{kind:'deposit',target:temple.id})
       else if(site){
         if(d2(monk,site)>sq(siteRadius))march([monk],{kind:'move',x:site.x,y:site.y})
       }
       else if(relic)order(monk,{kind:'collect',target:relic.id})
-    }else if(!saving&&!monk && (relic||site) && !keep.queue.length && p.gold>=110 && g.tick>=(p.monkRetry||0)){
-      if(!train(g,p,keep,'monk'))p.monkRetry=g.tick+600
+    }else if(!saving&&!monk && (relic||site) && temple && !temple.queue.length && p.gold>=110 && g.tick>=(p.monkRetry||0)){
+      if(!train(g,p,temple,'monk'))p.monkRetry=g.tick+600
     }
   }
   // Reserve funds for one building or advancement before training troops.

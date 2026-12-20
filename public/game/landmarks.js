@@ -6,6 +6,9 @@ for(const age of [2,3])for(const branch of [0,1]){
   records.set(type,{age,branch,job:age===2?'age':'age'+age})
 }
 export const isLandmark=type=>records.has(type)
+// Foundations can be placed and cancelled at any time. Only a completed
+// Town Center or age landmark keeps the owner's side of a battle alive.
+export const conquestSite=(g,e)=>e.progress===1&&(e.type==='keep'||(g.landmarks===true&&isLandmark(e.type)))
 export function landmarkType(age,branch=0){
   if(![2,3].includes(age)||![0,1].includes(branch))return null
   return 'landmark'+age+(branch?'b':'a')

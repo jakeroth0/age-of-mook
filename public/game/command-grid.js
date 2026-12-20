@@ -1,6 +1,6 @@
 import {plans} from './controls.js'
 
-// Small, high-contrast emblems for the three construction groups. The
+// Small, high-contrast emblems for the construction groups. The
 // negative space is cut through the brass so the same art works on every tile.
 const emblems={
   house:'M2 14 16 3l14 11h-4v14h-7v-9h-6v9H6V14Zm6 1v4h3v-4Zm13 0v4h3v-4Z',
@@ -32,16 +32,23 @@ export function emblem(type){
   return '<svg class="crest '+color+'" aria-hidden="true" viewBox="0 0 32 32"><path fill="currentColor" fill-rule="evenodd" stroke="none" d="'+emblems[type]+'"/></svg>'
 }
 
-const pages=[['q','I','village'],['w','II','feudal'],['e','III','stronghold']]
+const pages=[['q','Age I','village'],['w','Age II','feudal'],['e','Age III','stronghold'],['r','Wonder','wonder']]
+const slots=[...'QWERASDFZXCV']
 export function construction({grid,placing,option,cmdButton,advance,available,gridKey,esc}){
-  const orders=['move','stop','shelter',...advance,placing?'cancel':grid?'back':'clear']
-  const basics='<div class="build-basics">'+orders.map(cmdButton).join('')+'</div>'
-  const groups=pages.map(([page,age,action])=>{
+  const orders=['move','stop','shelter','garrison',...advance,placing?'cancel':grid?'back':'clear']
+  const basics='<div class="build-basics"><div class="cmd-title">Orders</div>'+orders.map(cmdButton).join('')+'</div>'
+  const groups=pages.map(([page,label,action])=>{
+    if(page==='r'&&!available('monument'))return ''
     const key=gridKey(page.toUpperCase()),active=grid===page
-    const tiles=Object.values(plans[page]).filter(available).map(type=>option(type,page)).join('')
-    const title='Age '+age+' · '+(active?'Esc to go back':key==='Unbound'?'Show keys':'Show keys ('+key+')')
+    // Keep every key in its physical row and column, even for a clan
+    // without a school or a plan that has only one available building.
+    const tiles=slots.map(slot=>{
+      const type=plans[page][slot]
+      return type&&available(type)?option(type,page):'<i class="vacant" aria-hidden="true"></i>'
+    }).join('')
+    const title=label+' · '+(active?'Esc to go back':key==='Unbound'?'Show keys':'Show keys ('+key+')')
     return '<section class="era era-'+page+(active?' era-active':'')+'"><button type="button" class="era-key" data-act="'+
-      (active?'back':action)+'" data-tip="'+esc(title)+'" aria-label="'+esc(title)+'" aria-pressed="'+active+'"><b>'+age+'</b>'+
+      (active?'back':action)+'" data-tip="'+esc(title)+'" aria-label="'+esc(title)+'" aria-pressed="'+active+'"><b>'+label+'</b>'+
       (key==='Unbound'?'':'<kbd>'+esc(key)+'</kbd>')+'</button>'+tiles+'</section>'
   })
   return '<div class="construction">'+basics+groups.join('')+'</div>'

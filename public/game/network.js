@@ -15,6 +15,7 @@ export function stateDigest(game) {
     number(e.id);number(e.p);text(e.type);number(e.hp);number(e.amount)
     number(Math.round(e.x*1000));number(Math.round(e.y*1000));number(Math.round(e.progress*10000))
     text(e.order?.kind);number(e.order?.target);number(e.stun);number(e.carry)
+    if(e.variant==='planeswalker'){text(e.variant);number(e.lastBlink??-1)}
     for(const job of e.queue||[]){text(job.type);number(job.left)}
   }
   for(const e of game.entities)entity(e)

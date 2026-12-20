@@ -11,9 +11,9 @@ const until=(g,done,n=500)=>{
   for(let i=0;i<n&&!done();i++)tick(g)
   assert.ok(done(),'expected condition by tick '+g.tick)
 }
-function match(objectives=true){
+function match(objectives=true,landmarks=false){
   const players=[1,2,1,2].map(team=>({team,faction:'husky'}))
-  const g=createGame({format:'2v2',players,seed:42,objectives})
+  const g=createGame({format:'2v2',players,seed:42,objectives,landmarks})
   for(const p of g.players){
     Object.assign(p,{food:1000,gold:1000})
     issue(g,p.id,{kind:'stop',ids:g.entities.filter(e=>e.p===p.id&&e.type==='worker').map(e=>e.id)})
@@ -165,6 +165,39 @@ test('teammates hold all three Sacred Sites for exactly two minutes, leaving the
   tick(g)
   assert.equal(g.winner,0)
   assert.equal(g.victoryKind,'sites')
+})
+
+test('a surviving landmark keeps Sacred Sites active after a Town Center drops all its relics',()=>{
+  const g=match(true,true),p=g.players[0],tc=own(g,0,'keep')
+  bank(g,0,3)
+  assert.deepEqual(objectivesStatus(g),[])
+  place(g,'landmark2a',0,tc.x+4,tc.y)
+  occupy(g)
+  tc.hp=0
+  tick(g)
+  assert.deepEqual([p.dead,p.relics,g.winner],[false,0,null])
+  assert.equal(g.entities.filter(e=>e.type==='relic').length,5)
+  advance(g,1199)
+  assert.equal(g.winner,0)
+  assert.equal(g.victoryKind,'sites')
+})
+
+test('Monuments do not extend conquest survival and an ally cannot cover a lost last landmark',()=>{
+  const g=match(true,true),tc=own(g,0,'keep')
+  const monument=build(g)
+  until(g,()=>monument.progress===1)
+  const last=place(g,'landmark3a',0,tc.x-4,tc.y)
+  tc.hp=0
+  tick(g)
+  assert.equal(objectivesStatus(g)[0].kind,'monument')
+  assert.equal(objectiveTarget(g,g.players[1],g.entities,[]),last)
+  last.hp=0
+  tick(g)
+  assert.deepEqual([g.players[0].dead,g.players[2].dead,g.winner],[true,false,null])
+  assert.deepEqual(objectivesStatus(g),[])
+  assert.equal(g.ids[monument.id],undefined)
+  issue(g,2,{kind:'surrender'})
+  assert.equal(g.winner,1)
 })
 
 test('uncontested enemy troops neutralize a site, a monk can recapture it and restarts the clock',()=>{
