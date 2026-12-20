@@ -162,6 +162,14 @@ Dev Mode. Sliders show percentages of the default value. For example,
 120% speed makes a unit move 20% faster. A shorter attack interval
 means faster attacks.
 
+In Ages, tune the resource cost and one-villager build time of Age III
+and Age IV separately. Higher values slow the advance for every player
+in your solo battle or Sandbox. Age II and multiplayer stay unchanged.
+Use original pace restores the earlier costs and times. Reset section
+returns to the slower solo defaults. Apply changes to try the settings.
+To share your test, reopen Ages, choose Copy settings and paste the
+AOM1 code. Save a named preset to try the same settings after a restart.
+
 Use Units to adjust health, damage, speed, range, attack interval,
 training time and costs. Tune buffs and debuffs in Powers, resource
 rates in Economy and matchup bonuses in Counters.

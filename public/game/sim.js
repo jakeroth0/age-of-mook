@@ -5,7 +5,7 @@ import { scatterPosts, startTrade, runTrade } from './trade.js'
 import { gatherPercent } from './economy.js'
 import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, pickFarmer, starterHarvest, stationFor, takeHarvest, wildHarvest, yields } from './harvest.js'
 import { counters as report, milestone, sampleReport, reportCasualty } from './results-data.js'
-import { normalizeTuning, counters as stockCounters } from './tuning.js'
+import { normalizeTuning, lateAges, counters as stockCounters } from './tuning.js'
 import { CARDS } from './cards.js'
 import { newBook, tickBook, cycleCard, castSpell, spendMana, botSpell } from './spells.js'
 import { award } from './deeds.js'
@@ -171,6 +171,13 @@ export const TYPES = {
   relic:{name:'Bud Light',kind:'resource',radius:.48,hp:1}
 }
 registerLandmarks(TYPES)
+// Treat each branch and its corresponding AI savings goal as one price.
+// Keep Age II and every legacy network replay on the original stat table.
+const ageSettings=new Map()
+for(const spec of lateAges){
+  for(const type of ['age'+spec.age,landmarkType(spec.age,0),landmarkType(spec.age,1)])
+    ageSettings.set(type,spec)
+}
 registerResearch(TYPES)
 const orders=createOrders({TYPES,order,canBuild,cost,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire})
 export const POWERS = {
@@ -258,6 +265,14 @@ export function powerFor(player){
 }
 export function statsFor(owner,type=owner.variant||owner.type) {
   let base=clanStats(owner,type)
+  if(owner.soloPace&&ageSettings.has(type)){
+    const spec=ageSettings.get(type)
+    const price=owner.tuning?.[spec.id+'.cost']??100
+    const duration=owner.tuning?.[spec.id+'.time']??100
+    // Preserve Josh's build bonus. Davis's build rate is applied below.
+    const time=Math.round(spec.time*duration*base.time/(100*TYPES[type].time))
+    base={...base,food:Math.round(spec.food*price/100),gold:Math.round(spec.gold*price/100),time}
+  }
   if(owner.age>=3 && base.kind==='unit' && base.damage && type!=='worker'){
     if(!eliteStats.has(base))eliteStats.set(base,{...base,damage:base.damage*1.25})
     base=eliteStats.get(base)
@@ -357,7 +372,8 @@ const living=e=>e && e.hp>0&&!e.sheltered
 const roundTile=a=>Math.floor(a)+.5
 
 export function cost(player, type) {
-  const t=TYPES[type], discount=t.kind==='unit' && player.faction==='salmon' ? .85 : 1
+  const t=player.soloPace&&ageSettings.has(type)?statsFor(player,type):TYPES[type]
+  const discount=t.kind==='unit' && player.faction==='salmon' ? .85 : 1
   const result={}
   for (const r of resources) result[r]=Math.round((t[r]||0)*discount)
   if(t.kind==='unit' && player.tuning){
@@ -376,6 +392,7 @@ function enough(p,type) {
 function pay(p,type) {
   const price=cost(p,type)
   for (const r of resources) p[r]-=price[r]??0
+  return price
 }
 
 export function place(g,type,p,x,y,amount=0,progress=1,id=g.next++) {
@@ -385,6 +402,7 @@ export function place(g,type,p,x,y,amount=0,progress=1,id=g.next++) {
   if (p<0) e.amount=amount
   else {
     const {faction,age}=g.players[p]
+    if(g.players[p].soloPace&&ageSettings.has(type))e.soloPace=true
     if(g.players[p].twins)Object.assign(e,{twins:g.players[p].twins,paths:g.players[p].paths})
     if(g.players[p].bonuses)e.bonuses=g.players[p].bonuses
     if(g.tuning)e.tuning=g.tuning
@@ -542,7 +560,7 @@ function layout(format,players){
   if(players.length!==groups.flat().length || groups.some((row,i)=>teams.filter(t=>t===i+1).length!==row.length))throw Error('Invalid team sizes')
   return teams.map(team=>({team,slot:groups[team-1].shift()}))
 }
-export function createGame({seed=1,map='valley',difficulty='standard',players,format='ffa',objectives=false,landmarks=false}) {
+export function createGame({seed=1,map='valley',difficulty='standard',players,format='ffa',objectives=false,landmarks=false,soloPace=false}) {
   const seats=layout(format,players),colors=resolveColors(players)
   const positions=format==='4v2'?(map==='isles'?coopIsles:coopStarts):starts[players.length]
   const masks=new Map()
@@ -562,6 +580,7 @@ export function createGame({seed=1,map='valley',difficulty='standard',players,fo
   // Older rooms have no rules flag and must replay the original age jobs.
   if(landmarks===true){
     g.landmarks=true
+    if(soloPace===true)for(const p of g.players)p.soloPace=true
     for(const p of g.players)if(p.faction==='davis')p.twins={}
   }
   geography(g)
@@ -917,7 +936,7 @@ export function command(g,pid,c) {
   if(g.landmarks&&c.kind==='cancel'&&Number.isInteger(c.id)){
     const site=g.ids[c.id]
     if(site?.p===pid&&living(site)&&isLandmark(site.type)&&site.progress<1){
-      const price=cost(p,site.type)
+      const price=site.paid??cost(p,site.type)
       for(const key of resources)p[key]+=price[key]||0
       site.hp=0
       for(const u of g.entities){
@@ -963,12 +982,15 @@ export function command(g,pid,c) {
     if(!enough(p,c.type)) return 'Need more resources'
     const planter=c.type==='farm'&&pickFarmer(g,workers,site,c.append)
     if(c.type==='farm'&&!planter)return 'Select another villager to plant this farm'
-    pay(p,c.type)
+    const paid=pay(p,c.type)
     if(site.replace){
       target=g.ids[site.replace]
       const maxHp=statsFor(p,c.type).hp
       Object.assign(target,{type:c.type,maxHp,hp:Math.round(maxHp*.12),progress:0})
     }else target=place(g,c.type,pid,site.x,site.y,0,0)
+    // Live cost edits only affect future placements. A cancellation always
+    // refunds the resources paid when the foundation was placed.
+    if(p.soloPace&&ageSettings.has(c.type))target.paid=paid
     if(site.node)target.resourceId=site.node
     if(planter)return order(planter,{kind:'build',target:target.id})
   } else if(c.kind==='target'){
@@ -1607,7 +1629,7 @@ function think(g,p,level) {
     train(g,p,keep,advance,chooseBranch(g,p,threat))
   // Let an established army cover the next age. Under pressure, spend
   // the reserves on reinforcements instead of abandoning the home front.
-  const reservation=want==='monument'&&!threat?monument:TYPES[advance]
+  const reservation=want==='monument'&&!threat?monument:advance&&cost(p,advance)
   const saving=reservation===monument||
     (advance&&!isLandmark(pending?.type)&&!keep.queue.some(q=>q.type===advance)&&troops.length>=(threat?9:p.age===1?4:3))
   if(p.age>=2){

@@ -1,8 +1,8 @@
-import {dialog,showModal,hideModal,I,esc,read,save} from './common.js'
+import {dialog,showModal,hideModal,I,esc,read,save,desktop,classicKeys,useClassicKeys} from './common.js'
 
 // A grid letter denotes the same position across training and construction.
 // Those keys take priority only while the selected unit offers that option.
-const pages = {
+const original = {
   Units: [
     ['town','Go to Town Center','H'],
     ['idle','Cycle idle villagers','.'],
@@ -25,6 +25,8 @@ const pages = {
     ['power','Target clan power','R'],
     ['age3','Choose Age III or IV at your Town Center','T'],
     ['defend','Open defenses with villagers selected','G'],
+    ['shelter','Seek shelter with selected villagers',null],
+    ['returnWork','Return sheltered villagers to work',null],
     ['unload','Release sheltered villagers at your Town Center','X'],
     ['cancelTrain','Cancel training','Delete'],
     ['food','Cycle food gatherers','Ctrl+F'],
@@ -50,6 +52,8 @@ const pages = {
     ['chat','Open team chat or practice a taunt','Enter'],
     ['chatAll','Open chat for everyone','Shift+Enter'],
     ['ping','Mark a location for your team','Alt+G'],
+    ['attackPing','Ping an attack target',null],
+    ['defendPing','Ping a location to defend',null],
     ['personalPing','Mark a location for yourself','Alt+H'],
     ['lastPing','Go to the latest ping','Alt+J']
   ],
@@ -68,14 +72,45 @@ const pages = {
     ['follow','Follow selection','Home'],
     ['reset','Reset camera','Backspace'],
     ['atlas','Field map','M'],
+    ['minimap','Toggle minimap size',null],
     ['tree','Tech Tree','B'],
     ['pause','Pause game','Pause'],
     ['hotkeys','Hotkeys','F9']
   ]
 }
+const classicOverrides={
+  power:'Alt+R',shelter:'G',returnWork:'Ctrl+Shift+R',minimap:'M',atlas:'Alt+M',
+  ...(desktop?{wood:'Ctrl+W',stone:'Ctrl+S',ping:'Ctrl+E',attackPing:'Ctrl+R',defendPing:'Ctrl+T',production:'Ctrl+Shift+Q'}:
+    {attackPing:'Alt+C',defendPing:'Alt+V',returnWork:'Shift+G'})
+}
+const classic=Object.fromEntries(Object.entries(original).map(([category,items])=>[
+  category,items.filter(([id])=>id!=='defend').map(([id,label,key])=>[id,label,classicOverrides[id]??key])
+]))
+classic.Grid=[
+  ['gridQ','Age I, house, blacksmith, monastery, university or recruit','Q'],
+  ['gridW','Age II, mill, market, scout or specialist','W'],
+  ['gridE','Age III, lumber camp, Age II advance or monk','E'],
+  ['gridR','Age IV or mining camp','R'],
+  ['gridA','Farm, archery range or siege workshop','A'],
+  ['gridS','Barracks or stable','S'],
+  ['gridD','Heron Military School','D'],
+  ['gridZ','Tower, castle, Monument or Quakehorn','Z'],
+  ['gridX','Palisade or stone wall','X'],
+  ['gridC','Wooden gate or stone gate','C'],
+  ['gridT','Siege in a mixed group','T']
+]
+const classicBuildHelp=[
+  ['Age I · Q','Q house · W mill · E lumber · R mine · A farm · S barracks · D Heron school · Z tower · X palisade · C gate'],
+  ['Age II · W','Q blacksmith · W market · A archery range · S stable · X stone wall · C stone gate'],
+  ['Age III · E','Q monastery · A siege workshop · Z castle'],
+  ['Age IV · R','Q university · Z Monument with Open victory'],
+  ['Research','Q at a camp or mill for Improved Tools'],
+  ['Heron school','Q spear · W archer · E rider · T siege · Repeat to pause or resume']
+]
 const fixed = [
   ['Messages',[
     ['Send a message','Enter sends while typing. Esc closes chat.'],
+    ['Chat audience','Tab in team chat switches between Team and All.'],
     ['Taunt','Type a slash and number in chat, such as /112'],
     ['Ping / personal ping','Alt + click / Alt + Shift + click'],
     ['Choose a ping','Alt + drag on the battlefield or minimap']
@@ -109,11 +144,35 @@ const fixed = [
     ['Town Center / army','Ctrl + H / Ctrl + M'],
     ['Save map location','Ctrl + F1–F8'],
     ['Recall map location','Shift + F1–F8'],
+    ...(desktop?[['Full screen','F11 or Alt + Enter'],['Return from online play','F8 opens the return prompt']]:[]),
     ['Open menu','F10']
   ]]
 ]
-const defaults=Object.fromEntries(Object.values(pages).flat().map(([id,,key])=>[id,key]))
-const labels=Object.fromEntries(Object.values(pages).flat().map(([id,name])=>[id,name]))
+const sharedTopics=new Set(['Town Center','Training','Quakehorn','Mixed sites','Monastery','Market','Train five'])
+const classicHelp=[
+  ...fixed.find(([heading])=>heading==='Current grid')[1].filter(([topic])=>sharedTopics.has(topic)),
+  ['Specialists','W at a barracks for a guard, workshop for a ram or archery range for a crossbow.'],
+  ...classicBuildHelp
+]
+let pages,defaults,labels,gridIDs,globals,storage,current
+const sessionLayouts=new Map()
+function loadProfile(){
+  pages=classicKeys?classic:original
+  defaults=Object.fromEntries(Object.values(pages).flat().map(([id,,key])=>[id,key]))
+  labels=Object.fromEntries(Object.values(pages).flat().map(([id,name])=>[id,name]))
+  storage=classicKeys?'bindings.classic.v1':'bindings.v1'
+  gridIDs=pages.Grid.map(([id])=>id)
+  globals=Object.keys(defaults).filter(id=>!isGrid(id))
+  current=sessionLayouts.get(storage)??load()
+}
+export function setKeyProfile(name){
+  if(!['classic','original'].includes(name))return false
+  sessionLayouts.set(storage,current)
+  useClassicKeys(name==='classic')
+  loadProfile()
+  window.dispatchEvent(new Event('aom-hotkeys'))
+  return read('hotkeys.profile','')===name
+}
 const letters=Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ')
 const specials={
   Period:'.',Comma:',',Slash:'/',Quote:"'",Semicolon:';',Backquote:'`',
@@ -130,8 +189,6 @@ for(const key of fKeys.slice(0,8)){
   reserved.add('Ctrl+'+key)
   reserved.add('Shift+'+key)
 }
-const storage='bindings.v1'
-const gridIDs=pages.Grid.map(([id])=>id)
 const isGrid=id=>gridIDs.includes(id)
 const isChat=id=>id==='chat'||id==='chatAll'
 function valid(key){
@@ -157,7 +214,7 @@ function conflictReason(bindings,id,key){
   if(key===null)return ''
   if(!valid(key))return 'That shortcut is fixed. Choose another combination.'
   const grid=gridOwner(bindings,key.replace(/^Shift\+/,''))
-  if(grid&&(isChat(id)||['gridQ','gridW','gridE'].includes(grid)))return 'Used by '+labels[grid]+'. Change it under Grid first.'
+  if(grid&&(isChat(id)||['gridQ','gridW','gridE'].includes(grid)||(classicKeys&&grid==='gridR')))return 'Used by '+labels[grid]+'. Change it under Grid first.'
   return ''
 }
 function load(){
@@ -184,8 +241,7 @@ function load(){
   }catch{return {...defaults}}
   return bindings
 }
-let current=load()
-const globals=Object.keys(defaults).filter(id=>!isGrid(id))
+loadProfile()
 const owner=key=>globals.find(id=>key&&current[id]===key)||null
 export const binding=id=>Object.hasOwn(current,id)&&current[id]||'Unbound'
 export const gridKey=slot=>current['grid'+slot]||slot
@@ -213,6 +269,7 @@ function persist(){
 // touching the active layout. Grid letters must remain unique and assigned.
 export function proposeBinding(id,key){
   if(!Object.hasOwn(current,id))return {error:'Unknown shortcut.'}
+  if(desktop&&(key==='F8'||key==='Alt+Enter'))return {error:'Reserved by the Windows game. Choose another combination.'}
   const grid=isGrid(id),old=current[id]
   const taken=grid?gridOwner(current,key):owner(key)
   const conflict=taken!==id&&taken
@@ -244,11 +301,15 @@ export function editKeys(close=hideModal){
     const previous=editing,wasReset=confirmReset
     editing='';confirmReset=false
     const changes=Object.keys(defaults).filter(id=>current[id]!==defaults[id]).length
-    root.innerHTML='<h2>Hotkeys</h2><p class="key-intro">Choose a shortcut to change it. Changes save on this device.</p>'+
+    root.innerHTML='<h2>Hotkeys</h2>'+
+      '<div class="key-profiles" role="group" aria-label="Hotkey layout">'+
+      '<button data-profile="classic" aria-pressed="'+classicKeys+'">Classic RTS</button>'+
+      '<button data-profile="original" aria-pressed="'+!classicKeys+'">Mook original</button></div>'+
+      '<p class="key-intro">'+(classicKeys?gridText('Q W E R')+' building pages.':'Economy, military, advanced and defense menus.')+' Each layout saves its own hotkeys and macros here.</p>'+
       '<div class="key-search"><input type="search" maxlength="60" autocomplete="off" placeholder="Find an action or key" aria-label="Search all shortcuts"><button data-changes aria-pressed="'+changedOnly+'">Changed · '+changes+'</button></div>'+
       '<div class="tabs">'+[...Object.keys(pages),'Help'].map(category=>'<button data-page="'+category+'">'+category+'</button>').join('')+'</div>'+
       '<div class="key-scroll" tabindex="0" aria-label="Shortcuts"></div>'+
-      '<p class="key-message" role="status">'+esc(feedback||'Use Ctrl or ⌘. Some shortcuts are reserved by your browser.')+'</p>'+
+      '<p class="key-message" role="status">'+esc(feedback||(desktop?'Choose an action to reassign its shortcut.':'Use Ctrl or ⌘. Some shortcuts are reserved by your browser.'))+'</p>'+
       '<div class="key-footer"><button class="action outline" data-reset>'+I('RotateCcw')+'Reset all</button><button class="action gold" data-done>Done</button></div>'
     const scroll=find('.key-scroll'),search=find('input')
     function fill(){
@@ -259,16 +320,16 @@ export function editKeys(close=hideModal){
         const matches=items.map(([id,label,key])=>{
           const changed=current[id]!==key
           if(changedOnly&&!changed)return ''
-          if(term&&![name,label,key,binding(id)].some(s=>s.toLowerCase().includes(term)))return ''
-          return '<button class="key-line" data-key="'+id+'"><span>'+label+(changed?'<small>Default  '+esc(key)+'</small>':'')+'</span><kbd class="'+(changed?'changed':'')+'">'+esc(binding(id))+'</kbd></button>'
+          if(term&&![name,label,key||'Unbound',binding(id)].some(s=>s.toLowerCase().includes(term)))return ''
+          return '<button class="key-line" data-key="'+id+'"><span>'+label+(changed?'<small>Default  '+esc(key||'Unbound')+'</small>':'')+'</span><kbd class="'+(changed?'changed':'')+'">'+esc(binding(id))+'</kbd></button>'
         }).join('')
         if(!matches)return ''
         return (all?'<h3>'+name+'</h3>':'')+(name==='Grid'?'<p class="key-note">One letter per slot, shared across menus. Hold Shift to train five.</p>':'')+matches
       }).join('')
       scroll.innerHTML=!all&&page==='Help'?fixed.map(([heading,items])=>
-        '<h3>'+heading+'</h3>'+items.map(([label,text])=>{
+        '<h3>'+heading+'</h3>'+(classicKeys&&heading==='Current grid'?classicHelp:items).map(([label,text])=>{
           const hint=heading==='Current grid'?gridText(text).replace('F1 selects',binding('military')+' selects'):text
-          return '<div class="key-help"><b>'+label+'</b><span>'+esc(hint)+'</span></div>'
+          return '<div class="key-help"><b>'+esc(heading==='Current grid'?gridText(label):label)+'</b><span>'+esc(hint)+'</span></div>'
         }).join('')).join(''):
         rows||'<p class="key-note">'+(changedOnly&&!changes?'All shortcuts use their defaults.':'No shortcuts match. Try another action or key.')+'</p>'
       scroll.scrollTop=0
@@ -277,6 +338,13 @@ export function editKeys(close=hideModal){
       })
     }
     search.value=query
+    for(const b of root.querySelectorAll('[data-profile]'))b.onclick=()=>{
+      if(b.getAttribute('aria-pressed')==='true')return
+      const switched=setKeyProfile(b.dataset.profile)
+      offset=0;query='';changedOnly=false
+      list(switched?b.textContent+' selected. Your other layout is saved.':'Changes apply this session only. Device storage is unavailable.')
+      find('[data-profile][aria-pressed=true]').focus()
+    }
     search.oninput=()=>{query=search.value;fill()}
     find('[data-changes]').onclick=e=>{
       changedOnly=!changedOnly
@@ -287,7 +355,7 @@ export function editKeys(close=hideModal){
     root.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;offset=0;changedOnly=false;query='';list()})
     find('[data-reset]').onclick=()=>{
       offset=scroll.scrollTop;confirmReset=true
-      confirmChoice('Reset hotkeys?','Restore all default bindings on this device.','Reset all',()=>{current={...defaults};changedOnly=false;query='';saved('Default hotkeys restored.')})
+      confirmChoice('Reset hotkeys?','Restore defaults for '+(classicKeys?'Classic RTS':'Mook original')+' only. Your other layout and macros stay as they are.','Reset all',()=>{current={...defaults};changedOnly=false;query='';saved('Default hotkeys restored.')})
     }
     find('[data-done]').onclick=()=>close()
     const target=previous?find('[data-key="'+previous+'"]'):wasReset?find('[data-reset]'):find('[aria-selected=true]')
@@ -316,13 +384,13 @@ export function editKeys(close=hideModal){
     else apply()
   }
   function capture(){
-    const key=defaults[editing],parts=(current[editing]||key).split('+')
+    const key=defaults[editing],parts=(current[editing]||key||'A').split('+')
     const base=parts.pop(),grid=isGrid(editing)
     root.innerHTML='<h2>Change shortcut</h2><div class="key-capture" tabindex="0"><h3>'+labels[editing]+'</h3><kbd>'+esc(binding(editing))+'</kbd>'+
       '<p>'+(grid?'Press a letter for this grid slot or choose one below.':'Press a key combination, or choose one below.')+'</p></div>'+
       '<div class="key-picker">'+(grid?[]:mods).map(m=>'<button aria-pressed="'+parts.includes(m)+'" data-mod="'+m+'">'+m+'</button>').join('')+
       '<select aria-label="Shortcut key">'+(grid?letters:choices).map(v=>'<option '+(v===base?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></div>'+
-      '<p class="key-message" role="status">Esc cancels. The default is '+esc(key)+'.</p>'+
+      '<p class="key-message" role="status">Esc cancels. The default is '+esc(key||'Unbound')+'.</p>'+
       '<div class="key-links">'+(grid?'':'<button data-clear>Unbind</button>')+'<button data-default>Restore default</button></div>'+
       '<div class="key-footer"><button class="action outline" data-back>Cancel</button><button class="action gold" data-apply>Assign</button></div>'
     const listen=find('.key-capture'),picker=find('select')
@@ -330,7 +398,7 @@ export function editKeys(close=hideModal){
     const preview=()=>{
       find('kbd').textContent=value()
       const {error}=proposeBinding(editing,value())
-      find('.key-message').textContent=error||('Esc cancels. The default is '+key+'.')
+      find('.key-message').textContent=error||('Esc cancels. The default is '+(key||'Unbound')+'.')
       find('[data-apply]').disabled=!!error
     }
     root.querySelectorAll('[data-mod]').forEach(b=>b.onclick=()=>{

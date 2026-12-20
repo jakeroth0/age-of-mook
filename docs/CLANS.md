@@ -139,7 +139,9 @@ The jokes are only for fun. The deeds give no combat or resource bonuses. Use th
 
 Start in Age I. In desktop and LAN landmark games, send villagers to build one of two landmarks for each age. Earlier games and the separate native edition use the Town Center. Completing a path gives a permanent bonus and unlocks one optional project. Each arrow pairs the path with its project and the building where you buy it. Only Davis can build the second landmark to unlock the other project. Press **T** in the native edition or **B** in the desktop/LAN edition for the full tree.
 
-| Advance | Age cost | Optional project cost |
+Solo battles and Sandbox give you longer to fight in the middle ages. Age III costs 500 food and 313 gold and takes one villager 40 seconds. Age IV costs 1,000 food and 643 gold and takes 60 seconds. Clan bonuses and extra builders can shorten those times. In **Dev Mode → Ages**, adjust each cost and build time or choose **Use original pace** to match the multiplayer prices below.
+
+| Advance | Multiplayer age cost | Optional project cost |
 | --- | --- | --- |
 | Age II | 200 food + 120 gold | 65 food + 65 gold |
 | Age III | 400 food + 250 gold | 110 food + 110 gold |

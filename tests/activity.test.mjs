@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {productionRows, raidTracker} from '../public/game/activity.js'
+import {battleActivity, productionRows, raidTracker} from '../public/game/activity.js'
 import {createGame, command, tick, schoolTime, TYPES} from '../public/game/sim.js'
 import {PATHS} from '../public/game/paths.js'
 import {unitName} from '../public/game/lineups.js'
@@ -51,6 +51,65 @@ test('separate schools and research show live timers, bonus speed and stalls wit
   assert.equal(rows()[0].state,'Exit blocked')
   mill.stun=2
   assert.equal(rows()[2].state,'Stunned')
+})
+
+test('production strip focuses active buildings, counts overflow orders and opens the regular queue',t=>{
+  // Model the small set of DOM operations used by the activity panel.
+  function element(){
+    const parts={},attrs={}
+    return {
+      dataset:{},children:[],textContent:'',classList:{toggle(){}},style:{setProperty(){}},
+      set innerHTML(html){this.children=Array.from(html.matchAll(/<(?:strong|small|span|i|b|em)>/g),element)},
+      append(...nodes){this.children.push(...nodes)},
+      contains(node){return node===this||this.children.includes(node)},
+      querySelector(key){return parts[key]??=element()},
+      setAttribute(k,v){attrs[k]=String(v)},
+      getAttribute(k){return attrs[k]}
+    }
+  }
+  globalThis.window=element()
+  globalThis.document={createElement:element}
+  t.after(()=>{delete globalThis.window;delete globalThis.document})
+  const board=element(),bar=board.querySelector('.shortcuts'),field=board.querySelector('.fieldview')
+  const job=type=>({type,total:100,left:50})
+  const site=(id,type,...jobs)=>({id,type,queue:jobs.map(job),p:0,hp:100,progress:1})
+  const entities=[site(12,'keep','worker','scout'),site(18,'mill','tools'),site(21,'stable','rider')]
+  const g={players:[{cap:50,pop:4}],winner:null,tick:1,fx:[],entities,ids:Object.fromEntries(entities.map(e=>[e.id,e]))}
+  const selected=[]
+  const update=battleActivity({board,mini:{parentElement:element()},pid:0,g,listen:(el,key,fn)=>el[key]=fn,
+    select:(...args)=>selected.push(args),queueName:job=>TYPES[job.type].name,binding:()=>'Unbound'})
+  update()
+  const [first,second,more]=board.querySelector('#work-strip').children
+  const panel=field.children[0],toggle=bar.children[0]
+  assert.equal(first.children[1].textContent,'Villager')
+  assert.equal(first.children[2].textContent,'5s')
+  assert.equal(first.children[3].style.width,'50%')
+  assert.equal(second.dataset.job,'tools')
+  assert.equal(more.textContent,'+2')
+  assert.match(first.dataset.tip,/Town Center.*Scout/)
+  second.click()
+  assert.deepEqual(selected,[[[entities[1]],false,true]])
+  more.click()
+  assert.equal(panel.hidden,false)
+  assert.equal(panel.querySelector('div').children.length,3)
+  assert.equal(toggle.getAttribute('aria-expanded'),'true')
+  board.pointerdown({target:more})
+  more.click()
+  assert.equal(panel.hidden,true)
+  toggle.click()
+  assert.equal(more.getAttribute('aria-expanded'),'true')
+  first.click()
+  assert.equal(panel.hidden,true)
+  entities[0].queue=[]
+  entities[1].stun=2
+  update()
+  assert.equal(more.hidden,true)
+  assert.equal(first.children[2].textContent,'Stunned')
+  second.click()
+  assert.deepEqual(selected.at(-1),[[entities[2]],false,true])
+  g.winner=0
+  update()
+  assert.ok(first.hidden&&second.hidden&&more.hidden)
 })
 
 test('nearby hits share a raid, favor vulnerable workers, ignore enemy hits and expire on the game clock',()=>{

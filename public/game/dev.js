@@ -1,11 +1,12 @@
 import {dialog, showModal, esc, I, badge, clans} from './common.js'
 import {cameo} from './roster.js'
 import {sections, normalizeTuning, readPresets, savePreset, deletePreset} from './balance.js'
-import {examples, encodePreset, decodePreset} from './dev-codes.js'
+import {examples, encodePreset, decodePreset, originalPace} from './dev-codes.js'
 
-const tabs=['Units','Powers','Counters','Economy']
+const tabs=['Ages','Units','Powers','Counters','Economy']
 const inTab=tab=>sections.filter(s=>s.tab===tab)
 const valueOf=(f,percent)=>{
+  if(f.gold)return Math.round(f.base*percent/100)+' food · '+Math.round(f.gold*percent/100)+' gold'
   let value=Number((f.base*percent/100).toFixed(f.decimals))
   if(f.unit==='s'&&percent)value=Math.max(1,Math.round(f.base*10*percent/100))/10
   if(f.id.startsWith('power.')&&f.decimals===0&&percent)value=Math.max(1,value)
@@ -17,7 +18,7 @@ const countLabel=n=>n===1?'1 change':n+' changes'
 // until Apply. Tests receive another copy and can return to the same draft.
 export function openDev({values={},onApply,onBack,initialType,faction,onCompare}){
   let draft=normalizeTuning(values)
-  let section=sections.find(s=>s.id===initialType)||inTab('Units')[0]
+  let section=sections.find(s=>s.id===initialType)||inTab('Ages')[0]
   const remembered={Powers:inTab('Powers').find(s=>s.id===faction)}
   const edited=s=>s.fields.filter(f=>Object.hasOwn(draft,f.id)).length
   const percent=f=>draft[f.id]??100
@@ -62,6 +63,10 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
           </div>
           <p class="dev-hint"></p>
           <div data-fields></div>
+          <div class="dev-age-tools" hidden>
+            <button data-original-pace>Use original pace</button>
+            <button data-share-draft>${I('Copy')}Copy settings</button>
+          </div>
         </div>
       </div>
       <footer>
@@ -85,6 +90,7 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
       if(!review.hidden)toggleReview(false)
       find('[data-reset]').disabled=n===0
       find('[data-reset-section]').disabled=!edited(section)
+      find('[data-original-pace]').disabled=Object.entries(originalPace).every(([id,n])=>draft[id]===n)
       tabs.forEach((tab,i)=>{
         const total=inTab(tab).reduce((sum,s)=>sum+edited(s),0)
         tabButtons[i].querySelector('span').textContent=total||''
@@ -103,7 +109,7 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
       const attrs=`min="${f.min}" max="${f.max}" step="1" aria-describedby="${id}-tip ${id}-values"`
       row.innerHTML=`<div class="dev-stat">
           <label for="${id}">${esc(f.label)}</label>
-          <div id="${id}-values">${esc(valueOf(f,100))} <span aria-hidden="true">→</span> <b></b></div>
+          <div id="${id}-values">${f.gold?'':esc(valueOf(f,100))+' <span aria-hidden="true">→</span> '}<b></b></div>
         </div>
         <input type="range" id="${id}" ${attrs}>
         <div class="dev-number"><input type="number" aria-label="${esc(f.label)} percent" inputmode="numeric" ${attrs}><span>%</span></div>
@@ -165,7 +171,8 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
         art.innerHTML='<canvas width="128" height="112"></canvas>'
         cameo(art.firstElementChild,id,Object.hasOwn(clans,faction)?faction:'husky')
       }else if(tab==='Powers')art.innerHTML=badge(id)
-      else art.innerHTML=I(tab==='Counters'?'Shield':'Coins')
+      else art.innerHTML=I(tab==='Ages'?'Clock3':tab==='Counters'?'Shield':'Coins')
+      find('.dev-age-tools').hidden=tab!=='Ages'
       find('.dev-hint').textContent='100% is standard. '+section.hint
       find('[data-fields]').replaceChildren()
       rows=section.fields.map(field)
@@ -245,6 +252,15 @@ export function openDev({values={},onApply,onBack,initialType,faction,onCompare}
         await navigator.clipboard.writeText(text)
         if(message.contains(fallback))message.textContent='Draft code copied.'
       }catch{/* Local files and insecure LAN origins may require manual copy. */}
+    }
+    find('[data-original-pace]').onclick=()=>{
+      Object.assign(draft,originalPace)
+      message.textContent=''
+      refresh()
+    }
+    find('[data-share-draft]').onclick=()=>{
+      togglePresets(true)
+      find('[data-copy-code]').click()
     }
     code.oninput=()=>{message.textContent=''}
     find('[data-load-code]').onclick=()=>{

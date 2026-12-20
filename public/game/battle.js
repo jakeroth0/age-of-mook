@@ -3,6 +3,7 @@ import {spellTargets} from './spells.js'
 import {CARDS} from './cards.js'
 import {placementInfo} from './placement.js'
 import {battleActivity} from './activity.js'
+import {battleHud} from './battle-hud.js'
 import {createAutoVillagers} from './auto-villagers.js'
 import {battleKeys,militaryGrid,plans,schoolChanges,buildBinding} from './controls.js'
 import {editKeys,binding,gridKey,gridText} from './keymap.js'
@@ -35,7 +36,7 @@ import {tradeGold} from './trade.js'
 import {gatherPercent} from './economy.js'
 import {drawSprite,spriteSize} from './sprites.js'
 import {replyTo} from './soundscape.js'
-import {$,app,I,esc,clans,soundtrack,audioSettings,bindAudioSettings,clamp,badge,sfx,clanSound,guide,dialog,hideModal,showModal,notice,fullControl,soundControl,iconButton,maps,levels} from './common.js'
+import {$,app,I,esc,clans,soundtrack,audioSettings,bindAudioSettings,clamp,badge,sfx,clanSound,guide,dialog,hideModal,showModal,notice,fullControl,soundControl,iconButton,maps,levels,classicKeys} from './common.js'
 
 const unit=e=>e&&TYPES[e.type].kind==='unit', building=e=>e&&TYPES[e.type].kind==='building'
 const formatTime=t=>[Math.floor(t/600),Math.floor(t/10)%60].map(n=>String(n).padStart(2,'0')).join(':')
@@ -100,6 +101,11 @@ const actions={
   trade:['Coins','Trade','Choose a trading post or allied market. Traders repeat this route automatically.',''],
   economy:['Pickaxe','Economy','Build a farm, mill, lumber camp or mining camp.','Q'],
   defend:['ShieldCheck','Defense','Build walls, gates and castles.','G'],
+  village:['House','Age I','Housing, gathering, barracks, towers and wooden defenses.','Q'],
+  feudal:['Swords','Age II','Blacksmith, market, ranges, stables and stone defenses.','W'],
+  stronghold:['Castle','Age III','Monastery, siege workshop and castle.','E'],
+  imperial:['BookOpen','Age IV','University and Monument.','R'],
+  shelter:['ShieldCheck','Shelter','Send selected villagers to your Town Center. Up to seven can shelter there.','G'],
   research:['BookOpen','Research','See technologies available at this building.',''],
   unload:['LogOut','Release','Send all sheltered villagers out of the Town Center.','X'],
   military:['Swords','Military','Build a barracks, archery range or stable.','W'],
@@ -113,7 +119,7 @@ const actions={
   cancel:['X','Cancel','Cancel the current command.','Esc']
 }
 // A compact visual caption preserves the full spoken command name.
-const compact={economy:'Econ',advanced:'Tech',military:'Army',defend:'Walls',tower:'Tower',undo:'Cancel',
+const compact={economy:'Econ',advanced:'Tech',military:'Army',defend:'Walls',tower:'Tower',undo:'Cancel',school:'School',scout:'Scout',
   stonegate:'Stone gate',gate:'Gate',wall:'Wall',blacksmith:'Smith',lumber:'Lumber',mine:'Mine',university:'Univ.',workshop:'Siege',
   attackMove:'Attack',research:'Tech',age:'Age up',age3:'Age up',age4:'Age up',unload:'Exit',ram:'Ram',monument:'Monu\u00adment'}
 const captionFor=(key,value)=>'<span'+(compact[key]?' data-compact="'+compact[key]+'"':'')+'>'+value+'</span>'
@@ -245,7 +251,8 @@ export function battle(g,pid,session,exit,retry){
   const setGrid=v=>{grid=v;refresh()}
   function showBindings(close){
     interrupt()
-    editKeys(()=>{updateHints();stamp='';refresh();close()})
+    const profile=classicKeys
+    editKeys(()=>{if(profile!==classicKeys)grid='';updateHints();stamp='';refresh();close()})
   }
   function updateHints(){
     for(const [id,icon,title,key,desc] of shortcuts){
@@ -261,6 +268,7 @@ export function battle(g,pid,session,exit,retry){
     bar.querySelector('kbd').textContent=powerKey
     bar.dataset.tip=power.desc+(p.book?' · 5 mana · ':' ')+power.cd/10+'s cooldown.'+(powerKey?' ('+powerKey+')':'')
     $('#flag').dataset.tip='Go to your Town Center ('+binding('town')+')'
+    hud.renderSize()
   }
   const at=()=>ui.selected.map(id=>g.ids[id]).filter(Boolean)
   const army=()=>mine().filter(e=>unit(e)&&!['worker','monk','trader'].includes(e.type))
@@ -273,24 +281,31 @@ export function battle(g,pid,session,exit,retry){
   const stat=k=>{
     const description=k==='stone'?'Stone for walls, gates and castles. Build a mining camp beside a deposit. The small count shows miners.':k==='pop'?'Population used and capacity. Start with 14 slots. Each house adds 8, up to 200.':k==='gold'?money.name+' ('+money.ticker+') · Earn from mines, Bud Light cans and returning traders. The small count shows miners.':k==='food'?meal.name+' · Food for villagers and your army. The small count shows gatherers.':k[0].toUpperCase()+k.slice(1)+' stockpile and villagers gathering it.'
     const ticker=k==='gold'?'<span class="currency-ticker" style="color:'+money.color+'">'+esc(money.ticker)+'</span>':''
-    return '<button type="button" class="stat" aria-label="'+esc(resource(k))+'" data-tip="'+esc(description)+'">'+res(k)+ticker+'<b id="res-'+k+'"></b>'+(k==='pop'?'':'<small id="gather-'+k+'"></small>')+'</button>'
+    const hint=k==='pop'?' Click to select your Town Center.':' Click to cycle gatherers. Shift-click to select them all.'
+    return '<button type="button" class="stat" data-resource="'+k+'" aria-label="'+esc(resource(k))+'" data-tip="'+esc(description+hint)+'">'+res(k)+ticker+
+      (k==='pop'?'':'<span class="resource-name">'+k+'</span>')+'<b id="res-'+k+'"></b>'+(k==='pop'?'':'<small id="gather-'+k+'"></small>')+'</button>'
   }
   app.innerHTML='<div class="battle" style="--team:'+p.color+'">'+
     '<div class="topstrip"><button id="flag" data-tip="Go to your Town Center (H)">'+badge(p.faction)+'<span>'+c.name+'<small id="age">Age I</small></span></button>'+
+    '<div id="work-strip" aria-label="Active production"></div>'+
+    '<button id="age-dial"><b></b><span></span></button>'+
+    '<button id="worker-total" data-tip="Villagers · Select all villagers">'+I('Pickaxe')+'<b id="worker-count"></b><span>Villagers</span></button>'+
     '<div class="resources">'+['food','wood','gold','stone','pop'].map(stat).join('')+'<button id="relic-total" type="button" aria-label="Bud Light relics" data-tip="Bud Light relics · Each can returned by a monk earns 1 '+money.ticker+' per second."><i class="lite"></i><b>0</b></button></div>'+
     '<div class="clock">'+(!session?'<button id="tuned" title="Dev Mode active · Edit balance" aria-label="Edit active Dev Mode settings" hidden>'+I('SlidersHorizontal')+'<small>Dev</small></button>':'')+I('Timer')+'<span id="time">00:00</span></div>'+
     '<div class="settings">'+coachButton('coach-toggle')+soundControl()+fullControl()+iconButton('learn','BookOpen','How to play')+iconButton('menu',session?'Menu':'Pause',session?'Game menu':'Pause game')+'</div></div>'+
     '<div class="fieldview"><canvas id="mapview" aria-label="Battlefield"></canvas><div id="rect" hidden></div>'+
     '<div class="shortcuts">'+shortcuts.map(a=>infoButton(...a)).join('')+'</div>'+
+    '<div id="control-groups" role="group" aria-label="Control groups"></div>'+
     (g.objectives?'<button id="victory-clock" data-tip="Open victory · Move monks into the three Sacred Sites. Hold all three for two minutes. Click for details." aria-label="Open victory objectives"></button>':'')+
     '<div id="roster" class="'+(scoresOpen?'':'fold')+'"><button id="players" aria-label="Players" title="Show or hide live scores and ages" aria-controls="names" aria-expanded="'+scoresOpen+'">'+I('Crown')+'<span></span><b class="score-head">Age · Score</b>'+I('ChevronDown')+'</button><div id="names"></div></div>'+
     '<div class="zoom">'+iconButton('zin','Plus','Zoom in')+iconButton('zout','Minus','Zoom out')+'</div>'+
     '<div id="instruction"></div><div id="hover" hidden></div></div>'+
-    '<div class="bottombar"><div class="miniplate"><canvas id="mini" aria-label="Minimap"></canvas></div>'+
+    '<div class="bottombar"><div class="miniplate"><canvas id="mini" aria-label="Minimap"></canvas><button id="mini-size">'+I('Map')+'<span>+</span></button></div>'+
     '<div id="selected"></div><div id="orders"></div>'+
     '<button id="power" data-tip="'+esc(power.desc+' '+power.cd/10+'s cooldown. (R)')+'">'+I(c.icon)+'<strong>'+power.name+'</strong><small>Ready</small><kbd>R</kbd></button></div><div id="tip" hidden></div></div>'
   const board=$('.battle'),map=$('#mapview'),mini=$('#mini'),world=createWorld(map,mini),cam=world.camera
   const dragbox=$('#rect'),orders=$('#orders'),selection=$('#selected'),tip=$('#tip'),hint=$('#instruction'),hover=$('#hover'),bar=$('#power')
+  const hud=battleHud({board,g,p,listen,select,tree:()=>showTree(keep()),resource,binding,selection:()=>ui.selected,draw:sprite})
   const updateBook=spellbook(bar,p,{setMode,armCard,cycleCard:cycleSpell,toggle:toggleBook})
   const updateVictory=victoryTracker(g,p,$('#victory-clock'),interrupt,resume,!!session,center)
   const updateDeeds=deedTracker(p,session)
@@ -601,14 +616,22 @@ export function battle(g,pid,session,exit,retry){
     }
     if(action==='tree'||action==='landmark'){showTree(null);return}
     if(action==='research'){showTree(at()[0]);return}
-    if(action==='unload'){
-      const b=at()[0]
+    if(action==='shelter'){
+      const tc=keep(),ids=ownUnits().filter(e=>e.type==='worker').map(e=>e.id)
+      if(!tc||!ids.length)return
+      setMode()
+      issue({kind:'target',ids,target:tc.id},tc,'march')
+      return
+    }
+    if(action==='unload'||action==='returnWork'){
+      const b=action==='returnWork'?keep():at()[0]
       if(!canRelease(b)){notice('No villagers are sheltered here.');return}
       issue({kind:'unload',id:b.id},b,'tap')
       return
     }
-    if(['economy','military','advanced','defend','back'].includes(action)){
-      setGrid(({economy:'q',military:'w',advanced:'e',defend:'g',back:''})[action]);sfx();return
+    const page={economy:'q',military:'w',advanced:'e',defend:'g',village:'q',feudal:'w',stronghold:'e',imperial:'g',back:''}
+    if(Object.hasOwn(page,action)){
+      setGrid(page[action]);sfx();return
     }
     if(action==='clear'){select([]);return}
     if(action==='undo'||action==='abandon'){cancelTrain();return}
@@ -619,7 +642,18 @@ export function battle(g,pid,session,exit,retry){
     setMode(mode===action?'':action)
   }
   updateHints()
-  for(const b of board.querySelectorAll('.stat'))b.onclick=()=>notice(b.dataset.tip)
+  for(const b of board.querySelectorAll('.stat'))b.onclick=ev=>{
+    const type=b.dataset.resource
+    if(type==='pop'){findKeep();return}
+    const gatherers=mine().filter(e=>e.type==='worker'&&e.hp>0&&!e.sheltered&&e.order?.kind==='gather'&&e.order.resource===type)
+    if(ev.shiftKey&&gatherers.length)select(gatherers,false,true)
+    else cycle(gatherers,'No villagers gathering '+resource(type)+'.')
+  }
+  $('#worker-total').onclick=()=>{
+    const available=mine().filter(e=>e.type==='worker'&&e.hp>0&&!e.sheltered)
+    if(available.length)select(available,false,true)
+    else notice('No villagers available.')
+  }
   $('#relic-total').onclick=()=>{interrupt();guide(resume,0,!!session&&!gameOver());dialog.querySelector('#can-guide')?.scrollIntoView({block:'center'})}
   $('#home').onclick=$('#flag').onclick=findKeep
   $('#atlas').onclick=fieldMap
@@ -701,6 +735,7 @@ export function battle(g,pid,session,exit,retry){
     }
   }
   const bindKey=battleKeys({g,pid,keys,cam,at,select,mine,cycle,inView,unit,building,focus,center,findIdle,findScout,findArmy,
+    onGroups:hud.onGroups,toggleMini:hud.toggleMini,
     ping:comms.arm,lastPing:comms.jump,
     idle,army,findKeep,useOrder,fieldMap,powerMode,menu,help,zoom,startView,resume,product,clearMode:()=>setMode(),
     spellbook:toggleBook,armCard,mode:()=>mode,editBindings:()=>showBindings(resume),cancelTrain,setGrid,grid:()=>grid,
@@ -775,10 +810,11 @@ export function battle(g,pid,session,exit,retry){
   }
   const cmdButton=id=>{
     const [icon,label,desc,fallback]=actions[id]
-    const key=({attackMove:'attack',stop:'stop',hold:'hold',patrol:'patrol',undo:'cancelTrain',abandon:'cancelTrain',landmark:'tree',defend:'defend',unload:'unload'})[id]
+    const key=({attackMove:'attack',stop:'stop',hold:'hold',patrol:'patrol',undo:'cancelTrain',abandon:'cancelTrain',landmark:'tree',defend:'defend',unload:'unload',shelter:'shelter'})[id]
     const hotkey=key?binding(key):gridKey(fallback)
     const marker=hotkey&&hotkey!=='Unbound'?'<kbd>'+esc(hotkey==='Delete'?'Del':hotkey)+'</kbd>':''
-    return '<button class="cmd basic" data-act="'+id+'" aria-label="'+esc(label)+'" data-tip="'+esc(label+' · '+desc+(marker?' ('+hotkey+')':''))+'">'+I(icon)+marker+captionFor(id,label)+'</button>'
+    const position=classicKeys&&id==='back'?' data-slot="V"':''
+    return '<button class="cmd basic" data-act="'+id+'"'+position+' aria-label="'+esc(label)+'" data-tip="'+esc(label+' · '+desc+(marker?' ('+hotkey+')':''))+'">'+I(icon)+marker+captionFor(id,label)+'</button>'
   }
   function option(type){
     const t=statsFor(p,type),troops=militaryGrid(at(),p.faction),free=troops?.automatic
@@ -820,6 +856,10 @@ export function battle(g,pid,session,exit,retry){
     if(t.base)text=t.hp+' HP · '+Math.round(t.damage)+' attack · '+t.range+' range. '+text
     if(ageTarget[type])text=(g.landmarks?'Choose a path and place its landmark. Villagers must finish construction. ':'Pick one of two clan paths. ')+text
     const title=[hotkey&&key,productName+kind,locked&&(locked==='Limit 1'?'Only one per player':'Requires '+locked),priceText,text].filter(Boolean).join(' · ')
+    if(classicKeys&&grid){
+      const position=Object.keys(plans[grid]).find(letter=>plans[grid][letter]===type)
+      if(position)extra+=' data-slot="'+position+'"'
+    }
     return '<button class="cmd" data-type="'+type+'"'+extra+' aria-label="'+esc((ageTarget[type]?'Advance to ':'')+productName+kind)+'" aria-description="'+esc(title)+'" data-tip="'+esc(title)+'">'+miniature(type)+hotkey+captionFor(type,n)+'<small>'+caption+'</small></button>'
   }
   function villagerToggle(e){
@@ -854,10 +894,12 @@ export function battle(g,pid,session,exit,retry){
     }
     if(ownUnits().every(e=>e.type==='worker')){
       if(grid){
-        const plansHere=grid==='q'?['mill','lumber','mine','farm']:Object.values(plans[grid])
+        const plansHere=!classicKeys&&grid==='q'?['mill','lumber','mine','farm']:Object.values(plans[grid])
         return plansHere.filter(type=>(type!=='school'||p.faction==='mooks')&&(type!=='monument'||g.objectives)).map(option).join('')+cmdButton('back')
       }
-      return ['house','tower'].map(option).join('')+['economy','military','advanced','defend',...(g.landmarks&&(p.age<4||p.faction==='davis')?['landmark']:[]),'stop'].map(cmdButton).join('')
+      const advance=g.landmarks&&(p.age<4||p.faction==='davis')?['landmark']:[]
+      if(classicKeys)return ['village','feudal','stronghold','imperial','shelter',...advance,'stop','clear'].map(cmdButton).join('')
+      return ['house','tower'].map(option).join('')+['economy','military','advanced','defend',...advance,'stop'].map(cmdButton).join('')
     }
     if(ownUnits().every(u=>u.type==='trader'))return ['trade','move','stop','clear'].map(cmdButton).join('')
     if(ownUnits().every(u=>u.type==='monk'))return ['move','stop','clear'].map(cmdButton).join('')
@@ -890,6 +932,11 @@ export function battle(g,pid,session,exit,retry){
   }
   function instruction(e){
     if(gameOver())return 'Battle report'
+    if(classicKeys&&grid){
+      const page={q:'I',w:'II',e:'III',g:'IV'}[grid]
+      return 'Build · '+page+'   '+gridText(({q:'Q House · A Farm · S Barracks · Z Tower',w:'Q Blacksmith · W Market · A Range · S Stable',
+        e:'Q Monastery · A Workshop · Z Castle',g:'Q University'+(g.objectives?' · Z Monument':'')})[grid])+' · Esc Back'
+    }
     if(grid==='q')return gridText('W Mill · E Lumber · R Mining · F Farm · Esc Back')
     if(grid==='w')return gridText('Q Barracks · W Archery Range · E Stable'+(p.faction==='mooks'?' · D Military School':''))
     if(grid==='e')return gridText('A Workshop · S Market · D Monastery · Q Blacksmith · W University')
@@ -946,13 +993,13 @@ export function battle(g,pid,session,exit,retry){
       if(gatheringSites[e.type])return '+'+(e.upgraded?30:15)+'% '+(e.type==='mine'?money.ticker+' and stone':resource(gatheringSites[e.type]))+' within 7 tiles · Bonuses do not stack'
       if(e.type==='keep'&&canRelease(e))return 'Release villagers to resume work · Each sheltered villager adds 2 damage'
       if(e.type==='keep'&&e.hp<e.maxHp&&!touch())return 'Right-click with villagers to shelter · Shift + right-click to repair'
-      if(e.type==='keep'&&p.age<4&&!e.queue.some(q=>ageTarget[q.type])&&!mine().some(b=>['barracks','range','stable','school'].includes(b.type)))return 'Choose Military with a villager selected · Advance here to choose your clan path'
+      if(e.type==='keep'&&p.age<4&&!e.queue.some(q=>ageTarget[q.type])&&!mine().some(b=>['barracks','range','stable','school'].includes(b.type)))return (classicKeys?gridText('Q S Barracks'):'Choose Military')+' with a villager selected · Advance here to choose your clan path'
       if(e.type==='monastery')return 'Rally to a Bud Light can · Train a monk to bring it home'
       if(e.type==='market')return 'Rally to '+destination+' · New traders follow this route'
       if(e.type==='keep'&&g.landmarks){
         const site=mine().find(b=>isLandmark(b.type)&&b.progress<1)
         if(site)return label(site)+' · '+Math.floor(100*site.progress)+'% · Send villagers to finish'
-        if(p.faction==='davis')return davisRanks[davisRank(p)].name+' · '+davisTaxes(g,p)+' Medals / 10s · B for landmarks'
+        if(p.faction==='davis')return davisRanks[davisRank(p)].name+' · '+davisTaxes(g,p)+' Medals / 10s · '+(binding('tree')==='Unbound'?'Tech Tree':binding('tree'))+' for landmarks'
         if(p.age<4)return 'Choose Advance and place a landmark for villagers to build'
       }
       if(e.type==='keep'&&p.age<4&&!e.queue.some(q=>ageTarget[q.type]))return 'Advance to '+ageName(p.age+1)+' to choose your next clan path'
@@ -963,7 +1010,7 @@ export function battle(g,pid,session,exit,retry){
       if(troops?.automatic)return 'Free training · Pick a new troop to restart or the current one to pause or resume'
       if(troops?.units.length>1){
         const help=troops.units.map(t=>troops.keys[t]+' '+TYPES[t].name).join(' · ')
-        return troops.keys[troops.units[1]]==='F'?help:help+' · Tab for specialists'
+        return troops.units.some(t=>['guard','crossbow','ram'].includes(t))?help:help+' · Tab for specialists'
       }
       return tips[e.type]
     }
@@ -1108,6 +1155,7 @@ export function battle(g,pid,session,exit,retry){
       b.classList.toggle('short',more||limited||t==='behemoth'&&hasBehemoth(g,pid)||unlock[t]>p.age||t==='monument'&&!!monumentError(g,p))
     }
     const workers=mine().filter(u=>u.type==='worker')
+    hud.update(workers.length)
     for(const r of ['food','wood','gold','stone']){
       const total=$('#res-'+r),count=workers.filter(w=>w.order?.kind==='gather'&&w.order.resource===r).length
       write(total,Math.floor(p[r]))

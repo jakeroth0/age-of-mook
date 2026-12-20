@@ -22,12 +22,76 @@ export function productionRows(g,pid,name) {
       job.left===0?(p.pop>=p.cap?'Pop full':'Exit blocked'):
       Math.ceil(job.left/(10*(1+(p.productionBonus||0)/100)))+'s'
     rows.push({
-      id:site.id,building:TYPES[site.type].name,kind:school?'Auto':jobKind(job),
+      id:site.id,building:TYPES[site.type].name,type:job.type,kind:school?'Auto':jobKind(job),
       jobs:jobs.map(j=>ageFor[j.type]?jobKind(j)+' · '+name(j):name(j)),
       state,progress:Math.round(100*(1-job.left/job.total))
     })
   }
   return rows
+}
+
+const jobIcons={
+  worker:'Pickaxe',scout:'Compass',monk:'Sparkles',trader:'Coins',spear:'Sword',rider:'Swords',
+  archer:'BowArrow',crossbow:'Crosshair',guard:'Shield',siege:'Target',ram:'Hammer',behemoth:'Skull'
+}
+const setText=(el,t)=>{if(el.textContent!==t)el.textContent=t}
+
+// One running job per producer. Orders waiting behind the visible jobs
+// contribute to the overflow count, never to a second running timer.
+function workStrip(strip,listen,focusSite,showQueue){
+  const slots=[0,1].map(()=>{
+    const button=document.createElement('button')
+    button.className='work-job'
+    button.hidden=true
+    button.innerHTML='<span></span><strong></strong><small></small><i></i>'
+    strip.append(button)
+    listen(button,'click',()=>focusSite(button.dataset.site))
+    return button
+  })
+  const more=document.createElement('button')
+  more.className='work-more'
+  more.hidden=true
+  more.setAttribute('aria-controls','production-list')
+  more.setAttribute('aria-expanded','false')
+  strip.append(more)
+  listen(more,'click',showQueue)
+  function update(rows,count){
+    for(const [i,button] of slots.entries()){
+      const row=rows[i]
+      if(!row){
+        if(!button.hidden)button.hidden=true
+        continue
+      }
+      if(button.hidden)button.hidden=false
+      if(button.dataset.site!==String(row.id))button.dataset.site=row.id
+      const [symbol,title,timer,progress]=button.children
+      if(button.dataset.job!==row.type){
+        button.dataset.job=row.type
+        symbol.innerHTML=I(jobIcons[row.type]||(ageFor[row.type]?'Castle':'Anvil'))
+        button.classList.toggle('work-study',TYPES[row.type].kind==='upgrade')
+      }
+      setText(title,row.jobs[0])
+      if(timer.textContent!==row.state){
+        timer.textContent=row.state
+        button.classList.toggle('work-stalled',!/^\d+s$/.test(row.state))
+      }
+      const done=row.progress+'%'
+      if(progress.style.width!==done)progress.style.width=done
+      const tip='Go to '+row.building+' · '+row.jobs.join(' → ')
+      if(button.dataset.tip!==tip)button.dataset.tip=tip
+      const label='Go to '+row.building+', '+row.jobs[0]+', '+row.state
+      if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label)
+    }
+    const remaining=count-Math.min(rows.length,slots.length)
+    const hide=remaining===0
+    if(more.hidden!==hide)more.hidden=hide
+    if(remaining&&more.textContent!=='+'+remaining){
+      more.textContent='+'+remaining
+      more.dataset.tip='View production queue · '+remaining+' more '+(remaining===1?'job':'jobs')
+      more.setAttribute('aria-label',more.dataset.tip)
+    }
+  }
+  return {more,update}
 }
 
 function targetName(e){
@@ -103,6 +167,8 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
   field.append(panel,tray)
 
   const raids=raidTracker(),sites=new Map(),markers=new Map()
+  const strip=board.querySelector('#work-strip')
+  const work=strip&&workStrip(strip,listen,focusSite,showQueue)
   let alerts=[],lastMode,lastSelection
   function align(){
     if(!panel.hidden)panel.style.left=(bar.offsetLeft+bar.offsetWidth+8)+'px'
@@ -110,6 +176,7 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
   function close(){
     panel.hidden=true
     toggle.setAttribute('aria-expanded','false')
+    work?.more.setAttribute('aria-expanded','false')
   }
   function showQueue(){
     if(!panel.hidden)return close()
@@ -117,6 +184,7 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
     reset?.()
     panel.hidden=false
     toggle.setAttribute('aria-expanded','true')
+    work?.more.setAttribute('aria-expanded','true')
     align()
     renderQueue(productionRows(g,pid,queueName))
   }
@@ -124,18 +192,20 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
   listen(toggle,'click',showQueue)
   listen(panel.querySelector('button'),'click',close)
   listen(board,'pointerdown',ev=>{
-    if(!panel.hidden&&!panel.contains(ev.target)&&!toggle.contains(ev.target))close()
+    if(!panel.hidden&&!panel.contains(ev.target)&&!toggle.contains(ev.target)&&!work?.more.contains(ev.target))close()
   })
   listen(window,'keydown',e=>{
     if(e.code==='Escape'&&!panel.hidden&&!document.querySelector('dialog[open]')){
       close();e.preventDefault();e.stopImmediatePropagation()
     }
   },{capture:true})
+  function focusSite(id){
+    const building=g.ids[id]
+    if(building?.p===pid&&building.hp>0){close();select([building],false,true)}
+  }
   listen(list,'click',ev=>{
     const item=ev.target.closest('[data-site]')
-    if(!item)return
-    const building=g.ids[item.dataset.site]
-    if(building?.p===pid&&building.hp>0){close();select([building],false,true)}
+    if(item)focusSite(item.dataset.site)
   })
 
   function renderQueue(rows){
@@ -152,11 +222,10 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
         list.append(node)
       }
       const [header,title,state,line,next]=node.children
-      const set=(el,t)=>{if(el.textContent!==t)el.textContent=t}
-      set(header,row.building+(row.kind.startsWith('Age ')?'':' · '+row.kind))
-      set(title,row.jobs[0])
-      set(state,row.state)
-      set(next,row.jobs.length>1?'Next · '+row.jobs.slice(1).join(' → '):'')
+      setText(header,row.building+(row.kind.startsWith('Age ')?'':' · '+row.kind))
+      setText(title,row.jobs[0])
+      setText(state,row.state)
+      setText(next,row.jobs.length>1?'Next · '+row.jobs.slice(1).join(' → '):'')
       line.style.setProperty('--done',row.progress+'%')
       node.title='Go to '+row.building+' · '+row.jobs.join(' → ')
     }
@@ -200,6 +269,7 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
     lastSelection=current;lastMode=mode
     const rows=productionRows(g,pid,queueName)
     const count=rows.reduce((n,row)=>n+row.jobs.length,0)
+    work?.update(rows,count)
     const key=binding('production')
     if(toggle.dataset.count!==String(count)||toggle.dataset.key!==key){
       const bound=key!=='Unbound'

@@ -221,7 +221,7 @@ async function skirmish(sandbox=false){
   disable(true)
   const rows=soloSeats(),common=commonDifficulty(rows)
   const players=soloPlayers({name:'You',bot:false,faction:current,color:manualColor,team:format==='ffa'?undefined:team},rows)
-  const config={landmarks:true,map,difficulty:common==='mixed'?soloPreset:common,players,format,objectives,seed:Math.floor(Math.random()*2147483646)+1}
+  const config={landmarks:true,soloPace:true,map,difficulty:common==='mixed'?soloPreset:common,players,format,objectives,seed:Math.floor(Math.random()*2147483646)+1}
   const g=sandbox?createSandbox(config):createGame(config)
   applyTuning(g,activeRules)
   await launch(g,0)

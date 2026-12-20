@@ -35,6 +35,9 @@ dialog:has(.dev) #close{top:14px;right:14px;z-index:2}
 .dev [data-reset-section] svg{width:15px;height:15px}
 .dev .dev-hint{margin:5px 0 12px;color:#beccda;font-size:.89rem}
 .dev [data-fields]{border-top:1px solid #9db5cd45}
+.dev-age-tools:not([hidden]){display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 0;border-top:1px solid #9db5cd45}
+.dev [data-share-draft]{border:1px solid #e6c07f70;color:var(--gold)}
+.dev [data-share-draft] svg{width:16px;height:16px}
 .dev-row{display:grid;grid-template-columns:minmax(145px,1fr) minmax(100px,1.5fr) 88px 36px;grid-template-areas:"stat control pct reset" "hint hint hint hint";gap:0 16px;align-items:center;border-bottom:1px solid #adcae621;padding:10px 0}
 .dev-row:last-child{border:0}
 .dev-stat{grid-area:stat}

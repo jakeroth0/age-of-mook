@@ -175,6 +175,12 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
     const key=binding('chat')
     toggle.title='Chat'+(key==='Unbound'?'':' ('+key+')')
     toggle.setAttribute('aria-label',toggle.title)
+    if(!local&&teams)input.title='Tab switches Team and All. Shift+Tab selects the audience menu.'
+    if(battle)for(const [type,id] of Object.entries({attention:'ping',attack:'attackPing',defend:'defendPing'})){
+      const button=find('.radio-signals [data-mark="'+type+'"]')
+      const hotkey=binding(id)
+      if(button)button.title=signals[type][0]+(hotkey==='Unbound'?'':' ('+hotkey+')')
+    }
   }
   chatHint()
   on(window,'aom-hotkeys',chatHint)
@@ -185,6 +191,16 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
     }
     if(!card.hidden&&root.contains(e.target)){
       e.stopPropagation()
+      if(e.target===input&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){
+        if(e.key==='Tab'&&!local&&teams&&channel.value!=='self'){
+          e.preventDefault()
+          if(!e.repeat)channel.value=channel.value==='team'?'all':'team'
+        }
+        if(!log.hidden&&(e.key==='PageUp'||e.key==='PageDown')){
+          e.preventDefault()
+          log.scrollTop+=Math.max(40,log.clientHeight-24)*(e.key==='PageUp'?-1:1)
+        }
+      }
       if(e.target===input&&e.key==='Enter'&&e.shiftKey&&!local)channel.value='all'
       return
     }
@@ -199,7 +215,7 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
     if(!root.contains(e.target)&&!dialog.open&&(!card.hidden||(!find('.radio-signals').hidden)))close()
     if(e.target.closest('#sound,#menu-sound'))stopTaunts()
   },true)
-  log.innerHTML='<p class="radio-empty">'+(local?'Practice a taunt or mark a location for yourself.':'Choose who can read your messages. Enter sends and Esc closes.')+'</p>'
+  log.innerHTML='<p class="radio-empty">'+(local?'Practice a taunt or mark a location for yourself.':(teams?'Tab switches Team and All. ':'')+'Enter sends and Esc closes.')+'</p>'
   state.history.forEach(m=>show(m,false))
   const unsubscribe=session?.onSignal(receive)
   return {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {examples, encodePreset, decodePreset} from '../public/game/dev-codes.js'
 import {minimums, normalizeTuning} from '../public/game/tuning.js'
 
-test('preset codes round-trip all 84 settings at both limits and standard rules',()=>{
+test('preset codes round-trip all settings at both limits and standard rules',()=>{
   const max=Object.fromEntries(Object.keys(minimums).map(id=>[id,250]))
   for(const values of [{},minimums,max]){
     const text=encodePreset(values)

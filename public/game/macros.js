@@ -1,9 +1,9 @@
 // A macro is a short list of in-game button presses. Never dispatch browser
 // keyboard events, interpret source text, or hand a sequence to another app.
-import { dialog, showModal, hideModal, read, save, notice, I } from './common.js'
+import { dialog, showModal, hideModal, read, save, notice, I, classicKeys } from './common.js'
 import { actionFor, binding, gridKey, gridSlot } from './keymap.js'
 
-const storage='macros.v1'
+const macroStorage=()=>classicKeys?'macros.classic.v1':'macros.v1'
 // The three built-in sequences follow the player's layout. Saved custom
 // sequences remain literal key presses, just as typed in the macro editor.
 function defaults(){
@@ -30,12 +30,20 @@ const notes=new Map([
   ['F1 Shift+Q','Queue up to five military units'],
   ['Ctrl+Shift+C A','Aim an army attack-move'],['Ctrl+Shift+C V','Hold with the whole army']
 ])
+const classicNotes=new Map([
+  ['. Q Q','Place a house'],['. Q W','Place a mill'],['. Q E','Place a lumber camp'],['. Q R','Place a mining camp'],
+  ['. Q A','Place a farm'],['. Q S','Place a barracks'],['. Q D','Place a Heron Military School'],['. Q Z','Place a watchtower'],
+  ['. Q X','Place a palisade'],['. Q C','Place a wooden gate'],['. W Q','Place a blacksmith'],['. W W','Place a market'],
+  ['. W A','Place an archery range'],['. W S','Place a stable'],['. W X','Place a stone wall'],['. W C','Place a stone gate'],
+  ['. E Q','Place a monastery'],['. E A','Place a workshop'],['. E Z','Place a castle'],['. R Q','Place a university'],
+  ['. R Z','Place a Monument in Open victory']
+])
 const punctuation={'.':'Period',',':'Comma','/':'Slash',"'":'Quote'}
 const digits=[...'123456789']
 const fixed=new Set(['Ctrl+H','Ctrl+M'])
 const allowed=new Set(['town','idle','allIdle','scout','monk','age3','trader','idleArmy','idleTroops','army',
   'villagers','screen','all','attack','stop','hold','patrol','power','cancelTrain',
-  'food','wood','gold','stone','defend','unload','military','economy','tech','landmarks','focus'])
+  'food','wood','gold','stone','defend','unload','shelter','returnWork','military','economy','tech','landmarks','focus'])
 
 // Check current bindings as well as key names. A shortcut remapped to
 // the menu, field map or another modal cannot be triggered by a macro.
@@ -69,9 +77,11 @@ function parse(text){
   return {steps,text:steps.map(s=>s.label).join(' ')}
 }
 
-let temporary=null, running=false
+const temporary=new Map()
+let running=false
 function load(){
-  if(temporary)return temporary
+  const storage=macroStorage()
+  if(temporary.has(storage))return temporary.get(storage)
   const stored=read(storage,null)
   if(stored===null)return defaults()
   try{
@@ -104,7 +114,7 @@ const reference=[
   ['. W Q  ·  . W W  ·  . W E','Ready a barracks, archery range or stable. Press Q at a completed site to train its unit.'],
   ['. W D','Ready a Heron Military School. Select a finished school and press Q, W, E or T to choose an automatic unit.'],
   ['Q at a market  ·  Y','Train a trader or cycle through your traders.'],
-  ['F1  F2  F3  F4  F5','Select military buildings, economy buildings, workshops, town center or focus the selection.'],
+  ['F1  F2  F3  F4  F5','Select military buildings, economy buildings, research buildings or completed landmarks, or focus the selection.'],
   ['Shift+Q  Shift+W  Shift+E  Shift+T','Queue up to five units. In mixed military groups these train spearmen, archers, riders or siege from available buildings.'],
   [".   ,   /   '",'Find an idle villager, idle soldier, scout or monk.'],
   ['Ctrl+.  Ctrl+Shift+V  Ctrl+Shift+C','Select idle villagers, all villagers or your army.'],
@@ -120,6 +130,16 @@ function slot(n){
 }
 
 export function editMacros(close=hideModal){
+  const storage=macroStorage()
+  const help=classicKeys?[
+    reference[0],
+    ['. Q Q  ·  . Q A  ·  . Q S  ·  . Q Z','Place a house, farm, barracks or tower.'],
+    ['. W Q  ·  . W W  ·  . W A  ·  . W S','Place a blacksmith, market, archery range or stable.'],
+    ['. E Q  ·  . E A  ·  . E Z  ·  . R Q','Place a monastery, workshop, castle or university.'],
+    ['. G  ·  H X','Seek shelter or release sheltered villagers.'],
+    ...reference.slice(6).filter(([keys])=>!keys.startsWith('A  P')),
+    ['A  P  V  S','Attack-move, patrol, hold or stop.']
+  ]:reference
   if(!document.querySelector('link[href="/game/macros.css"]')){
     const sheet=document.createElement('link')
     sheet.rel='stylesheet';sheet.href='/game/macros.css';document.head.append(sheet)
@@ -127,7 +147,7 @@ export function editMacros(close=hideModal){
   showModal('<section class="macro-editor" aria-labelledby="macros-title">'+
     '<h2 id="macros-title">Battle macros</h2>'+
     '<p>Press <b>Alt + 1–9</b> during battle to run a sequence once. On Mac, use Option. Type up to eight keys separated by spaces.</p>'+
-    '<details><summary>Default key reference</summary><dl>'+reference.map(([keys,hint])=>'<dt>'+keys+'</dt><dd>'+hint+'</dd>').join('')+'</dl></details>'+
+    '<details><summary>Default key reference · '+(classicKeys?'Classic RTS':'Mook original')+'</summary><dl>'+help.map(([keys,hint])=>'<dt>'+keys+'</dt><dd>'+hint+'</dd>').join('')+'</dl></details>'+
     '<div class="macro-list">'+digits.map(slot).join('')+'</div>'+
     '<div class="macro-foot"><p role="status"></p><button type="button" data-defaults>'+I('RotateCcw')+'Reset defaults</button>'+
     '<button type="button" data-empty>Clear all</button><button type="button" class="action gold" data-commit>'+I('Check')+'Save macros</button></div></section>',close)
@@ -143,7 +163,8 @@ export function editMacros(close=hideModal){
     const n=result.steps?.length
     const first=result.steps?.[0]?.label
     const expected={H:'town','.':'idle',F1:'military','Ctrl+Shift+C':'army'}[first]
-    const description=expected&&binding(expected)===first&&result.steps.slice(1).every(s=>!s.code.startsWith('Key')||gridKey(s.code.slice(3))===s.code.slice(3))&&notes.get(result.text)
+    const hints=classicKeys&&first==='.'?classicNotes:notes
+    const description=expected&&binding(expected)===first&&result.steps.slice(1).every(s=>!s.code.startsWith('Key')||gridKey(s.code.slice(3))===s.code.slice(3))&&hints.get(result.text)
     row.querySelector('.macro-tip').textContent=result.error||description||(n?n+' key'+(n===1?'':'s'):'')
     return result
   }
@@ -152,7 +173,7 @@ export function editMacros(close=hideModal){
     status.textContent='Changes apply when you save.'
   }
   fill(load())
-  status.textContent=temporary?'Browser storage is unavailable. Changes last for this tab only.':''
+  status.textContent=temporary.has(storage)?'Browser storage is unavailable. Changes last for this tab only.':''
   for(const input of inputs){
     input.oninput=()=>{status.textContent='';validate(input)}
     input.parentElement.querySelector('.macro-clear').onclick=()=>{
@@ -171,9 +192,10 @@ export function editMacros(close=hideModal){
     }
     const values=rows.map(row=>row.text),raw=JSON.stringify(values)
     save(storage,raw)
-    temporary=read(storage,null)===raw ? null : values
+    if(read(storage,null)===raw)temporary.delete(storage)
+    else temporary.set(storage,values)
     close()
-    if(temporary)notice('Browser storage is unavailable. Saved for this tab only.')
+    if(temporary.has(storage))notice('Browser storage is unavailable. Saved for this tab only.')
   }
   // Text editing must never issue a command to the underlying battle.
   editor.onkeydown=e=>{

@@ -55,6 +55,7 @@ export function createCoach({g,p,findIdle,findKeep,advance,select,world,at}){
     const {resource,action,title,detail}=advice
     const target=resource==='age'||resource==='home'?$('#flag'):resource==='idle'?$('#idle'):$('#res-'+resource)?.parentElement
     target?.classList.add('coach-highlight')
+    if(resource==='age')$('#age-dial')?.classList.add('coach-highlight')
     if(action==='idle')$('#idle').classList.add('coach-highlight')
     card.querySelector('b').textContent=title
     card.querySelector('span').textContent=detail

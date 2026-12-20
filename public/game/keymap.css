@@ -25,6 +25,10 @@
 }
 dialog:has(.key-editor){width:min(94vw,660px);max-height:94dvh;padding:26px 30px 24px}
 .key-editor h2{margin:4px 20px 10px}
+.key-profiles{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin:0 0 9px;padding:3px;background:#081320;border:1px solid var(--line);border-radius:5px}
+.key-profiles button{min-height:36px;padding:5px;font-weight:700;font-size:.95rem;border:1px solid transparent;border-radius:3px;color:#becbd6}
+.key-profiles button[aria-pressed=true]{background:linear-gradient(#4f422f,#342c20);border-color:#ba9759;color:#ffe2a5}
+.key-profiles button:hover{color:#fff}
 .key-editor .key-intro,.key-editor .key-confirm,.key-editor .key-message{text-align:center;color:var(--muted);font-size:.94rem}
 .key-editor .key-confirm{margin:16px auto 24px;font-size:1rem}
 .key-editor .key-message{margin:12px 0;min-height:1.4em;font-size:.87rem}
@@ -37,7 +41,7 @@ dialog:has(.key-editor){width:min(94vw,660px);max-height:94dvh;padding:26px 30px
 .key-search button{color:var(--muted);font-weight:600}
 .key-search button:hover,.key-search button[aria-pressed=true]{color:var(--gold);border-color:#c9a56899;background:#e7b86514}
 .key-editor .key-note{font-size:.88rem;color:var(--muted);padding:12px 9px}
-.key-scroll{height:clamp(126px,94dvh - 330px,490px);overflow:auto;overscroll-behavior:contain;scrollbar-color:#9f875d #091621;scrollbar-width:thin;padding:3px 6px 3px 2px;border-bottom:1px solid var(--line)}
+.key-scroll{height:clamp(126px,94dvh - 389px,490px);overflow:auto;overscroll-behavior:contain;scrollbar-color:#9f875d #091621;scrollbar-width:thin;padding:3px 6px 3px 2px;border-bottom:1px solid var(--line)}
 .key-scroll h3{margin:16px 8px 5px;font-size:.97rem}
 .key-line,.key-help{display:flex;justify-content:space-between;gap:12px;align-items:center;width:100%;padding:7px 9px;text-align:left;min-height:44px;border-bottom:1px solid #cddcec18;font-size:.96rem}
 .key-line:last-child,.key-help:last-child{border-bottom:0}
@@ -76,7 +80,7 @@ dialog:has(.key-editor){width:min(94vw,660px);max-height:94dvh;padding:26px 30px
   .key-editor .key-intro,.key-editor .key-message{font-size:.85rem}
 }
 @media(max-height:540px){
-  .key-scroll{height:max(104px,94dvh - 246px)}
+  .key-scroll{height:max(104px,94dvh - 294px)}
   dialog:has(.key-editor){padding-block:10px}
   .key-search{margin-top:6px}
   .key-editor .key-intro{display:none}

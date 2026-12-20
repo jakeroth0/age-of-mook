@@ -1,5 +1,11 @@
 import {minimums, normalizeTuning} from './tuning.js'
 
+// Before the slower skirmish defaults. The Ages panel merges these four
+// fields into the current draft so unrelated settings stay intact.
+export const originalPace=Object.freeze({
+  'ageIII.cost':80,'ageIII.time':75,'ageIV.cost':70,'ageIV.time':75
+})
+
 export const examples=[
   {name:'Fast start',hint:'Gather 60% more. Train villagers in half the time.',
     values:{'economy.food':160,'economy.wood':160,'economy.gold':160,'economy.stone':160,'worker.time':50}},

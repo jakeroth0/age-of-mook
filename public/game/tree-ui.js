@@ -2,7 +2,7 @@
 // mutation of gameplay state, even during a paused solo skirmish.
 import {showModal,dialog,I,clans,badge,esc} from './common.js'
 import {PATHS,RESEARCH} from './paths.js'
-import {TYPES,cost} from './sim.js'
+import {TYPES,cost,statsFor} from './sim.js'
 import {researchError,hasPath} from './progression.js'
 import {cameo} from './roster.js'
 import {isLandmark,landmarkType,landmarkChoices} from './landmarks.js'
@@ -26,7 +26,7 @@ const effects={
 const full=(p,key)=>Object.entries(cost(p,key)).filter(([,v])=>v>0)
 const affordable=(p,key)=>full(p,key).every(([r,v])=>p[r]>=v)
 const price=(p,key)=>full(p,key).map(([r,v])=>'<span title="'+r+'" class="'+(p[r]<v?'tt-low':'')+'">'+I(icons[r])+v+'</span>').join('')+
-  '<span title="Base duration">'+I('Clock3')+TYPES[key].time/10+'s</span>'
+  '<span title="'+(isLandmark(key)?'Build time with one villager':'Base duration')+'">'+I('Clock3')+statsFor(p,key).time/10+'s</span>'
 const reason=(p,key)=>'Need '+full(p,key).filter(([r,v])=>p[r]<v).map(([r,v])=>(v-p[r])+' '+r).join(' and ')
 const tab=(id,label,active)=>'<button type="button" data-page="'+id+'" aria-pressed="'+active+'">'+label+'</button>'
 

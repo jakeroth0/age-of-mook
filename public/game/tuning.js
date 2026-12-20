@@ -7,10 +7,17 @@ export const powers={
   salmon:['damage'],husky:['stun'],josh:['heal','haste','duration'],davis:['damage']
 }
 export const counters={spear:3,archer:2.25,rider:2.25,antiSiege:2.5,siege:3.5}
+// Base work is in tenths of a second for one villager. These are solo
+// defaults. Network rooms continue to use the versioned prices in TYPES.
+export const lateAges=[
+  {id:'ageIII',age:3,food:500,gold:313,time:400},
+  {id:'ageIV',age:4,food:1000,gold:643,time:600}
+]
 export const minimums=Object.freeze(Object.fromEntries([
   ...units.flatMap(type=>unitFields(type).map(key=>[type+'.'+key,25])),
   ...Object.keys(counters).map(key=>['counter.'+key,25]),
   ...['food','wood','gold','stone'].map(key=>['economy.'+key,25]),
+  ...lateAges.flatMap(({id})=>[[id+'.cost',25],[id+'.time',25]]),
   ...Object.entries(powers).flatMap(([clan,extras])=>['cd','radius',...extras].map(key=>
     ['power.'+clan+'.'+key,extras.includes(key)?0:25]))
 ]))

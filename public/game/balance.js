@@ -1,6 +1,6 @@
 import {TYPES, POWERS, GATHER_RATES} from './sim.js'
 import {clans} from './lineups.js'
-import {units, unitFields, minimums, counters, powers, normalizeTuning} from './tuning.js'
+import {units, unitFields, minimums, counters, powers, normalizeTuning, lateAges} from './tuning.js'
 export {normalizeTuning}
 
 function field(id,label,base,unit,decimals,hint=''){
@@ -38,6 +38,15 @@ function powerSection([clan,keys]){
 }
 const pairs={spear:'Spear vs rider',archer:'Archer vs spear',rider:'Rider vs archer',antiSiege:'Rider vs siege',siege:'Siege vs building'}
 export const sections=[
+  {tab:'Ages',id:'ages',label:'Landmark pacing',
+    hint:'Higher costs mean more time gathering. Build times assume one villager before clan bonuses. Both you and the AI use these rules. Age II stays the same.',
+    fields:lateAges.flatMap(({id,age,food,gold,time})=>{
+      const label=TYPES['age'+age].name
+      return [
+        {...field(id+'.cost',label+' cost',food,'food',0),gold},
+        field(id+'.time',label+' build time',time/10,'s',1)
+      ]
+    })},
   ...units.map(unitSection),
   ...Object.entries(powers).map(powerSection),
   {tab:'Counters',id:'counters',label:'Damage multipliers',
