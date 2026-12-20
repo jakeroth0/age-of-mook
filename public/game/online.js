@@ -142,9 +142,7 @@ export async function connect({
       throw issue
     }
     const data=reply?reply.data:await post(payload,stats)
-    const rtt=performance.now()-began
-    stats.ping(rtt)
-    stats.recorder?.sync(rtt,!reply)
+    stats.syncReply(began,!reply)
     return data
   }
 

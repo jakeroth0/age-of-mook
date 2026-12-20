@@ -48,6 +48,7 @@ export function recordNetwork({room,game,stats,upload}){
     if(stored?.id===id&&valid(stored.report?.revision))previous=stored
   }catch{}
   const base=previous?.report||{}
+  let previousPing=null
   let revision=count(base.revision),http=count(base.http_samples),closed=false
   let inFlight=false,lastSave=-Infinity,latest=Promise.resolve()
   const samples=Object.fromEntries(metrics.map(k=>[k,histogram(previous?.bins?.[k])]))
@@ -100,7 +101,10 @@ export function recordNetwork({room,game,stats,upload}){
     sync(ms,viaHTTP){
       ping.add(ms)
       if(viaHTTP)http++
-      if(ping.size()>1)jitter.add(info.jitter)
+      // The live buffer uses smoothed jitter. For the report each change
+      // counts once, so one stall cannot inflate a dozen later samples.
+      if(previousPing!==null)jitter.add(Math.abs(ms-previousPing))
+      previousPing=ms
       buffer.add(info.buffer)
     },
     applied:order.add,

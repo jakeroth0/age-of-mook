@@ -31,7 +31,7 @@ const pct=(times,p)=>times.length?[...times].sort((a,b)=>a-b)[Math.ceil(times.le
 
 export function diagnostics(){
   const start=clock(),commands=[],timings=new Map()
-  let rtt=null,lastPing=null,jitter=0,frames=0,lastFrame=null,lastTick=0,up=0,down=0
+  let rtt=null,lastPing=null,jitter=0,frames=0,lastFrame=null,firstFrame=null,lastTick=0,up=0,down=0
   const info={rtt:null,jitter:0,buffer:50,commandMs:null,commandCount:0,desyncs:0,reconnects:0,
     socketDrops:0,checks:0,peers:0,bytesUp:0,bytesDown:0,upRate:0,downRate:0,tickRate:0,fps:0,transport:'HTTP'}
   return {
@@ -39,6 +39,14 @@ export function diagnostics(){
     summary:()=>({...info,uptime:clock()-start,median:pct(commands,.5),p95:pct(commands,.95)}),
     write(value){info.bytesUp+=bytes(value)},
     read(value){info.bytesDown+=bytes(value)},
+    // Map loading can block the main thread for seconds. Only include
+    // requests started after the first simulation frame in play timings.
+    syncReply(began,viaHTTP){
+      if(firstFrame===null||began<firstFrame)return
+      const ms=clock()-began
+      this.ping(ms)
+      this.recorder?.sync(ms,viaHTTP)
+    },
     ping(ms){
       jitter=lastPing===null?0:jitter*.8+Math.abs(ms-lastPing)*.2
       rtt=rtt===null?ms:rtt*.8+ms*.2
@@ -68,7 +76,7 @@ export function diagnostics(){
     frame(tick){
       const at=clock()
       // Exclude time spent waiting in the lobby and loading the map.
-      if(lastFrame===null){lastFrame=at;lastTick=tick;return}
+      if(lastFrame===null){firstFrame=lastFrame=at;lastTick=tick;return}
       frames++
       const dt=(at-lastFrame)/1000
       if(dt<1)return

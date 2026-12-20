@@ -73,7 +73,8 @@ export function watchRoom(socket: WebSocket, db: D1Database, url: string) {
         }
         if (closed || (i > 0 && generation !== lease)) break;
         socket.send(JSON.stringify([i === 0 ? id : 0, status, reply]));
-        if (reply.events?.length) activeUntil=Date.now()+500;
+        // Keep the faster cadence between successive right-clicks.
+        if (reply.events?.length) activeUntil=Date.now()+1000;
         if (!lease || status!==200 || reply.more || generation !== lease) break;
         ms=reply.ms;
         const tail = reply.events?.at(-1);

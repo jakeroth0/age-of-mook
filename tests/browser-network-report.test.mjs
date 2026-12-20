@@ -127,3 +127,39 @@ test('sharing preference defaults on, can be disabled for the next match and per
   assert.equal(reloaded.shareNetwork(),false)
   shareNetwork(true)
 })
+
+test('map loading never enters the adaptive buffer or gameplay percentiles',async t=>{
+  storage(t)
+  const stats=diagnostics()
+  let report
+  const recorder=stats.recorder=recordNetwork({room:{seed:12,pid:1},game:{tick:2,winner:null},
+    stats,upload:async data=>{report=data}})
+  const began=performance.now()-7200
+  stats.syncReply(began,true)
+  stats.frame(0)
+  stats.syncReply(began,false)
+  assert.equal(stats.info.rtt,null)
+  assert.equal(stats.info.buffer,50)
+  stats.syncReply(performance.now(),false)
+  assert.notEqual(stats.info.rtt,null)
+  await recorder.finish()
+  assert.equal(report.ping_samples,1)
+  assert.equal(report.http_samples,0)
+  assert.equal(report.jitter_p95,null)
+})
+
+test('a single stall only affects adjacent jitter samples',async t=>{
+  storage(t)
+  let report
+  const stats=diagnostics()
+  const recorder=recordNetwork({room:{seed:13,pid:0},game:{tick:200,winner:0},
+    stats,upload:async data=>{report=data}})
+  for(let i=0;i<64;i++){
+    const ms=i===12?1500:40+i%2
+    stats.ping(ms)
+    recorder.sync(ms,false)
+  }
+  await recorder.finish()
+  assert.equal(report.ping_p95,41)
+  assert.equal(report.jitter_p95,1)
+})
