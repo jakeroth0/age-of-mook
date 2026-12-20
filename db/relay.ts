@@ -303,6 +303,48 @@ async function sendSignal(db: D1Database, code: string, token: string, data: Dat
 
 // Reports are observations only. The authoritative state is always rebuilt
 // from the original seed and replay, never copied from another player's tab.
+// Numeric measurements only, keyed by the server's match and authenticated
+// seat. The table intentionally outlives the replay and never stores tokens.
+const counters = ["revision","ticks","finished","refreshes","ping_samples","orders","peer_batches","http_samples","checks","desyncs","reconnects","socket_drops","up_bytes","down_bytes"] as const;
+const timings = ["ping_ms","ping_p95","jitter_p95","order_ms","order_p95","relay_ms","relay_p95","fps","fps_low","tick_tenths","buffer_ms"] as const;
+const metrics = [...counters, ...timings];
+async function performanceReport(db: D1Database, code: string, token: string, data: Data) {
+  const owner = await db.prepare(`SELECT r.started, json_extract(r.lobby,'$.seed') AS id,
+      json_array_length(r.lobby,'$.members') AS humans, CAST(m.key AS INTEGER) AS seat
+    FROM rooms r, json_each(r.lobby,'$.members') m
+    WHERE r.code=? AND r.expires>${clock} AND r.started IS NOT NULL
+      AND json_extract(m.value,'$.token')=? LIMIT 1`).bind(code, token)
+    .first<{started:number; id:number; humans:number; seat:number}>();
+  if (!owner || owner.humans < 2) throw new Issue(missing, 403);
+  if (data.op === "reports") {
+    const rows = await db.prepare(`SELECT * FROM browser_network
+      WHERE started=? AND match_id=? ORDER BY seat LIMIT 6`).bind(owner.started, owner.id).all();
+    return reply({ reports:rows.results });
+  }
+  const values = data.stats;
+  const integer = (v:unknown, max:number) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= max;
+  if (!validObject(values) || Object.keys(values).length !== metrics.length ||
+      !counters.every(k => integer(values[k], 1e12)) ||
+      !timings.every(k => values[k] === null || integer(values[k], 60000)) ||
+      !integer(values.finished, 1) || !integer(values.ticks, 110000) ||
+      !integer(values.revision, 1000000) || !values.revision) throw new Issue("Invalid network report.");
+  // Overlapping pagehide, periodic and end-of-game writes can arrive out of
+  // order. Only accept a newer cumulative sample, never append duplicate rows.
+  const write = db.prepare(`INSERT INTO browser_network
+    (started,match_id,seat,humans,reported_at,${metrics.join(",")})
+    VALUES (?,?,?,?,${clock},${metrics.map(() => "?").join(",")})
+    ON CONFLICT(started,match_id,seat) DO UPDATE SET reported_at=excluded.reported_at,
+    ${metrics.map(k => k+"=excluded."+k).join(",")}
+    WHERE excluded.revision > browser_network.revision`)
+    .bind(owner.started, owner.id, owner.seat, owner.humans, ...metrics.map(k => values[k]));
+  if (values.revision === 1) {
+    const prune = db.prepare("DELETE FROM browser_network WHERE rowid IN (SELECT rowid FROM browser_network WHERE started<? ORDER BY started LIMIT 100)")
+      .bind(Date.now() - 14 * 24 * hour);
+    await db.batch([write, prune]);
+  } else await write.run();
+  return reply({ ok:true });
+}
+
 async function checkpoint(db: D1Database, code: string, token: string, data: Data) {
   const { tick, digest } = data;
   if (typeof tick !== "number" || !Number.isSafeInteger(tick) || tick <= 0 || tick % 150 ||
@@ -325,7 +367,12 @@ async function checkpoint(db: D1Database, code: string, token: string, data: Dat
   return reply({tick, peers, mismatch:variants > 1});
 }
 
-async function sync(db: D1Database, code: string, token: string, data: Data, transport: Transport) {
+export type BrowserClock = {
+  room:string; ms:number; lead:number; seq:number; signal?:number; changed:boolean;
+};
+type ClockObserver = (clock: BrowserClock) => void;
+async function sync(db: D1Database, code: string, token: string, data: Data, transport: Transport, onClock?:ClockObserver, readMail=false): Promise<Response> {
+  const browser = transport === "browser";
   const lead = transport === "lan" || transport === "browser" ? 1 : 3;
   if (typeof data.since !== "number" || !Number.isSafeInteger(data.since) || data.since < 0) {
     throw new Issue("Invalid replay position.");
@@ -337,10 +384,10 @@ async function sync(db: D1Database, code: string, token: string, data: Data, tra
         data.commands.length > 8 || !data.commands.every(validCommand)) throw new Issue("Invalid order.");
     // Only the host sets the lead. Both clients and the event clock must
     // use the same horizon, even if a command is retried after a timeout.
-    statements.push(db.prepare(`INSERT INTO actions (code,seat,nonce,tick,body)
+    statements.push(db.prepare(`INSERT INTO actions (code,seat,nonce,tick,body${browser ? ",accepted_ms" : ""})
       SELECT r.code, ${seat}, ?,
         MAX(0, CAST((${clock}-r.started)/100 AS INTEGER) + ?,
-          COALESCE((SELECT tick FROM actions a WHERE a.code=r.code ORDER BY a.seq DESC LIMIT 1),0)), ?
+          COALESCE((SELECT tick FROM actions a WHERE a.code=r.code ORDER BY a.seq DESC LIMIT 1),0)), ?${browser ? ", "+clock+"-r.started" : ""}
       FROM rooms r WHERE r.code=? AND r.started IS NOT NULL AND r.expires>${clock} AND ${seat} IS NOT NULL
       ON CONFLICT(code,seat,nonce) DO NOTHING`)
       .bind(token, data.nonce, lead, JSON.stringify(data.commands), code, token));
@@ -349,19 +396,27 @@ async function sync(db: D1Database, code: string, token: string, data: Data, tra
   // A disconnected browser can never run beyond the last confirmed tick.
   const local = transport === "lan" && pendingSignals(db, code, data.signalAfter);
   const remote = hosted(transport) && data.signalAfter !== undefined;
-  if (remote) statements.push(inbox(db, code, data.signalAfter));
-  statements.push(db.prepare(`SELECT ${clock}-r.started AS ms, a.seq, a.tick, a.seat, a.body${local ? ", r.lobby" : ""}${transport === "browser" ? ", a.nonce" : ""}
+  // Most browser pushes carry no chat. Probe the (code,seq) index in the
+  // command read instead of joining the mailbox to the roster every time.
+  // A hit reruns a read-only sync with the full atomic visibility checks.
+  const probe = browser && remote && data.commands === undefined && !readMail;
+  if (remote && !probe) statements.push(inbox(db, code, data.signalAfter));
+  const mailFlag = probe ? ", EXISTS(SELECT 1 FROM desktop_signals WHERE code=? AND seq>? AND sent>? LIMIT 1) AS has_mail" : "";
+  const args = probe ? [code, cursor(data.signalAfter), Date.now()-lifetime] : [];
+  statements.push(db.prepare(`SELECT ${clock}-r.started AS ms, a.seq, a.tick, a.seat, a.body${local ? ", r.lobby" : ""}${browser ? ", a.nonce, a.accepted_ms, r.started" : ""}${mailFlag}
     FROM rooms r LEFT JOIN actions a ON a.code=r.code AND a.seq>?
     WHERE r.code=? AND r.started IS NOT NULL AND r.expires>${clock} AND ${seat} IS NOT NULL
-    ORDER BY a.seq LIMIT ${page}`).bind(data.since, code, token));
+    ORDER BY a.seq LIMIT ${page}`).bind(...args, data.since, code, token));
   const sets = await db.batch<{ ms: number; seq: number | null; tick: number; seat: number; body: string; lobby:string } | Mail>(statements);
-  const rows = sets[sets.length - 1].results as { ms: number; seq: number | null; tick: number; seat: number; body: string; lobby:string; nonce?:string }[];
+  const rows = sets[sets.length - 1].results as { ms: number; seq: number | null; tick: number; seat: number; body: string; lobby:string; nonce?:string; accepted_ms?:number|null; started:number; has_mail?:number }[];
   if (!rows.length) throw new Issue(expired, 410);
-  const mail = remote ? sets[sets.length - 2].results as Mail[] : [];
+  if (probe && rows[0].has_mail) return sync(db, code, token, data, transport, onClock, true);
+  const mail = remote && !probe ? sets[sets.length - 2].results as Mail[] : [];
   const queue = local || desktopQueue(mail);
   const lobby: Lobby | undefined = queue ? JSON.parse(local ? rows[0].lobby : mail[0].lobby) : undefined;
-  return reply({
-    ...(queue && lobby ? visibleSignals(queue, lobby, lobby.members.findIndex(m => m.token === token), data.signalAfter) : {}),
+  const messages = queue && lobby ? visibleSignals(queue, lobby, lobby.members.findIndex(m => m.token === token), data.signalAfter) : undefined;
+  const frame = {
+    ...messages,
     ms: rows[0].ms, lead,
     // The next push can start at an event the tab hasn't received yet.
     // A client must reject that frame's clock until the gap is replayed.
@@ -370,8 +425,17 @@ async function sync(db: D1Database, code: string, token: string, data: Data, tra
     events: rows.filter(row => row.seq !== null).map(row => ({
       seq: row.seq, tick: row.tick, pid: row.seat, commands: JSON.parse(row.body),
       ...(row.nonce ? {nonce:row.nonce} : {}),
+      ...(row.accepted_ms != null ? {acceptedMs:row.accepted_ms} : {}),
     })),
+  };
+  // A paginated suffix never authorizes a clock advance. The observer
+  // receives no action or mailbox content, only the confirmed boundaries.
+  if (browser && !frame.more) onClock?.({
+    room:code+":"+rows[0].started, ms:frame.ms, lead, seq:frame.events.at(-1)?.seq??data.since,
+    signal:remote ? messages?.signalCursor??cursor(data.signalAfter) : undefined,
+    changed:frame.events.length>0 || !!messages,
   });
+  return reply(frame);
 }
 
 async function create(db: D1Database, token: string, data: Data, desktop: boolean) {
@@ -482,7 +546,7 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
   throw new Issue("The lobby changed. Please try again.", 409);
 }
 
-export async function relay(db: D1Database | undefined, request: Request, transport: Transport = "internet") {
+export async function relay(db: D1Database | undefined, request: Request, transport: Transport = "internet", onClock?:ClockObserver) {
   try {
     if (!db) throw new Issue("Online rooms are unavailable.", 503);
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new Issue("Expected JSON.");
@@ -499,7 +563,9 @@ export async function relay(db: D1Database | undefined, request: Request, transp
     if (!validObject(data) || !validUUID(data.token)) throw new Issue("Invalid player session.");
     if (data.op === "create") return await create(db, data.token, data, hosted(transport));
     if (typeof data.code !== "string" || !/^[A-Z0-9]{6}$/.test(data.code)) throw new Issue("Enter the six-character room code.");
-    if (data.op === "sync") return await sync(db, data.code, data.token, data, transport);
+    if (data.op === "sync") return await sync(db, data.code, data.token, data, transport, onClock);
+    if ((data.op === "performance" || data.op === "reports") && transport === "browser")
+      return await performanceReport(db, data.code, data.token, data);
     if (data.op === "check" && transport === "browser") return await checkpoint(db, data.code, data.token, data);
     if (data.op === "signal" && transport !== "internet") return await sendSignal(db, data.code, data.token, data, hosted(transport));
     return await lobbyRequest(db, data.token, data.code, data, transport);

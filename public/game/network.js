@@ -31,9 +31,9 @@ const pct=(times,p)=>times.length?[...times].sort((a,b)=>a-b)[Math.ceil(times.le
 
 export function diagnostics(){
   const start=clock(),commands=[],timings=new Map()
-  let rtt=null,lastPing=null,jitter=0,frames=0,lastFrame=start,lastTick=0,up=0,down=0
+  let rtt=null,lastPing=null,jitter=0,frames=0,lastFrame=null,lastTick=0,up=0,down=0
   const info={rtt:null,jitter:0,buffer:50,commandMs:null,commandCount:0,desyncs:0,reconnects:0,
-    checks:0,peers:0,bytesUp:0,bytesDown:0,upRate:0,downRate:0,tickRate:0,fps:0,transport:'HTTP'}
+    socketDrops:0,checks:0,peers:0,bytesUp:0,bytesDown:0,upRate:0,downRate:0,tickRate:0,fps:0,transport:'HTTP'}
   return {
     info,
     summary:()=>({...info,uptime:clock()-start,median:pct(commands,.5),p95:pct(commands,.95)}),
@@ -61,80 +61,25 @@ export function diagnostics(){
         info.commandMs=at-start
         info.commandCount++
         commands.push(info.commandMs)
+        this.recorder?.applied(info.commandMs)
       }
       if(commands.length>256)commands.splice(0,commands.length-256)
     },
     frame(tick){
+      const at=clock()
+      // Exclude time spent waiting in the lobby and loading the map.
+      if(lastFrame===null){lastFrame=at;lastTick=tick;return}
       frames++
-      const at=clock(),dt=(at-lastFrame)/1000
+      const dt=(at-lastFrame)/1000
       if(dt<1)return
       info.fps=Math.round(frames/dt)
       info.tickRate=Math.round((tick-lastTick)/dt*10)/10
       info.upRate=Math.round((info.bytesUp-up)/dt)
       info.downRate=Math.round((info.bytesDown-down)/dt)
+      this.recorder?.frame()
       up=info.bytesUp;down=info.bytesDown;lastFrame=at;lastTick=tick;frames=0
     }
   }
-}
-
-// The upgraded connection carries compact, ordered inputs in both directions.
-// If the platform does not support Upgrade or a socket stalls, resume over
-// HTTP with the *same* nonce. The database only inserts that batch once.
-export function openStream(endpoint,stats,onPush,wakeup){
-  if(globalThis.mookHttpOnly || !globalThis.WebSocket || !globalThis.location?.href)return null
-  let socket
-  try{
-    const url=new URL(endpoint,location.href)
-    url.protocol=url.protocol==='https:'?'wss:':'ws:'
-    socket=new WebSocket(url)
-  }catch{return null}
-  let next=0,closed=false
-  const pending=new Map()
-  const ready=()=>!closed&&socket.readyState===1
-  function close(){
-    if(closed)return
-    closed=true
-    try{socket.close()}catch{}
-    for(const {resolve,timeout} of pending.values()){clearTimeout(timeout);resolve(null)}
-    pending.clear()
-  }
-  function fallback(){
-    if(closed)return
-    if(stats.info.transport==='WebSocket')stats.info.reconnects++
-    stats.info.transport='HTTP'
-    close()
-    wakeup()
-  }
-  socket.onopen=()=>{if(!closed){stats.info.transport='WebSocket';wakeup()}}
-  socket.onclose=socket.onerror=fallback
-  socket.onmessage=e=>{
-    if(closed)return
-    stats.read(e.data)
-    try{
-      const [id,status,data]=JSON.parse(e.data)
-      if(status>=500){fallback();return}
-      if(!id){
-        if(status===200)onPush(data)
-        else fallback()
-        return
-      }
-      const p=pending.get(id)
-      if(!p)return
-      clearTimeout(p.timeout)
-      pending.delete(id)
-      p.resolve({status,data})
-    }catch{fallback()}
-  }
-  function send(payload,watch){
-    if(!ready())return null
-    return new Promise(resolve=>{
-      const id=++next
-      const text=JSON.stringify([id,watch,{...payload,protocol:2}])
-      pending.set(id,{resolve,timeout:setTimeout(fallback,1500)})
-      try{stats.write(text);socket.send(text)}catch{fallback()}
-    })
-  }
-  return {send,ready,close}
 }
 
 export function networkPanel(board,session,listen){
@@ -187,7 +132,8 @@ export function networkPanel(board,session,listen){
       'Median  '+ms(d.median)+'     P95  '+ms(d.p95),
       'Payload ↑ '+(d.upRate/1024).toFixed(1)+'   ↓ '+(d.downRate/1024).toFixed(1)+' KB/s',
       'Checks  '+d.checks+'     Desyncs  '+d.desyncs,
-      'Reconnections  '+d.reconnects,
+      'Reconnections  '+d.reconnects+'     Socket drops  '+d.socketDrops,
+      ...(d.reporting?[d.reporting]:[]),
       ...(d.desyncs?['Players reported different states at the same tick. Reload the confirmed replay to recover.']:[])
     ].join('\n')
   }

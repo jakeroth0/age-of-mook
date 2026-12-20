@@ -40,3 +40,39 @@ CREATE TABLE `browser_checks` (
     `digest` text NOT NULL,
     PRIMARY KEY (`code`, `tick`, `seat`)
 );
+--> statement-breakpoint
+CREATE TABLE `browser_network` (
+	`started` integer NOT NULL,
+	`match_id` integer NOT NULL,
+	`seat` integer NOT NULL,
+	`humans` integer NOT NULL,
+	`reported_at` integer NOT NULL,
+	`revision` integer NOT NULL,
+	`ticks` integer NOT NULL,
+	`finished` integer NOT NULL,
+	`refreshes` integer NOT NULL,
+	`ping_samples` integer NOT NULL,
+	`orders` integer NOT NULL,
+	`peer_batches` integer NOT NULL,
+	`http_samples` integer NOT NULL,
+	`checks` integer NOT NULL,
+	`desyncs` integer NOT NULL,
+	`reconnects` integer NOT NULL,
+	`socket_drops` integer NOT NULL,
+	`up_bytes` integer NOT NULL,
+	`down_bytes` integer NOT NULL,
+	`ping_ms` integer,
+	`ping_p95` integer,
+	`jitter_p95` integer,
+	`order_ms` integer,
+	`order_p95` integer,
+	`relay_ms` integer,
+	`relay_p95` integer,
+	`fps` integer,
+	`fps_low` integer,
+	`tick_tenths` integer,
+	`buffer_ms` integer,
+	PRIMARY KEY(`started`, `match_id`, `seat`)
+);
+--> statement-breakpoint
+ALTER TABLE `browser_actions` ADD `accepted_ms` integer;

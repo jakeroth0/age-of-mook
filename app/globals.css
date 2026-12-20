@@ -808,6 +808,9 @@ dialog:has(.tt-tree){width:min(96vw,940px);max-height:94dvh;padding:26px 30px 24
 }
 .tt-choice .tt-unlock{font-size:.81rem;color:#dfbf82;line-height:1.28}
 .tt-choice .tt-unlock svg{width:13px;height:13px;vertical-align:-2px;margin-right:3px}
+.net-share{display:flex;gap:8px;align-items:center;justify-content:center;cursor:pointer;margin:9px auto 0;font-size:.84rem;line-height:1.25;color:#d7e5ee;text-align:left}
+.net-share input{width:16px;height:16px;margin:0;accent-color:var(--gold);flex-shrink:0}
+.net-share small{display:block;color:#bbcedd;font-size:.95em;text-transform:none;letter-spacing:normal;font-weight:400;margin-top:3px}
 .win-options{display:flex;justify-content:center;gap:12px;align-items:center;margin:10px auto 0;font-size:.87rem;line-height:1.35;color:#ccd7df;text-align:left}
 .win-options label{display:flex;align-items:center;gap:8px;color:var(--ivory);font-weight:700;cursor:pointer;white-space:nowrap}
 .win-options input{margin:0;width:16px;height:16px;accent-color:var(--gold)}

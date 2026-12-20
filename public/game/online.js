@@ -1,7 +1,9 @@
 // Rooms are a replay of player inputs, not snapshots streamed from one
 // computer. Every seat runs the same simulation, even after a page reload.
 import { createGame, command, tick } from './sim.js'
-import { diagnostics, openStream, stateDigest } from './network.js'
+import { diagnostics, stateDigest } from './network.js'
+import { recordNetwork, shareNetwork } from './network-report.js'
+import { openStream } from './stream.js'
 
 // WebView2 maps this origin to the bundled game files. Only that origin
 // contacts the desktop service. LAN and browser games stay same-origin.
@@ -75,7 +77,7 @@ function finishJoin(code, token) {
   try { clearSession('.joining.' + code) } catch {}
 }
 
-async function post(payload, stats) {
+async function post(payload, stats, keepalive=false) {
   let response, data
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 6500)
@@ -85,7 +87,7 @@ async function post(payload, stats) {
     response = await fetch(endpoint, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       ...(appOnline ? { credentials:'omit', redirect:'error', referrerPolicy:'no-referrer' } : {}),
-      cache: 'no-store', body, signal: controller.signal
+      cache: 'no-store', keepalive, body, signal: controller.signal
     })
     data = await response.json()
     stats?.read(data)
@@ -133,17 +135,20 @@ export async function connect({
     if(!stats||op!=='sync')return post(payload,stats)
     const began=performance.now()
     const reply=await stream?.send(payload,watch)
+    if(closed)return // Closing releases socket requests without retrying over HTTP.
     if(reply&&reply.status!==200){
       const issue=new Error(reply.data?.error||'Could not submit order.')
       issue.status=reply.status
       throw issue
     }
     const data=reply?reply.data:await post(payload,stats)
-    stats.ping(performance.now()-began)
+    const rtt=performance.now()-began
+    stats.ping(rtt)
+    stats.recorder?.sync(rtt,!reply)
     return data
   }
 
-  let room, game, lastLobby, timer, stopped = false, busy = false, generation = 0
+  let room, game, lastLobby, timer, closed = false, stopped = false, busy = false, generation = 0
   let since = 0, pending = null, more = false, failures = 0, gap = false
   let serverTime = -1000, readAt = 0, lead = 3, status = ''
   const outbox = [], events = []
@@ -208,7 +213,9 @@ export async function connect({
     if (!stopped && next !== status) { status = next; onStatus(next) }
   }
   function close() {
-    stopped = true
+    if(closed)return
+    closed = stopped = true
+    stats?.recorder?.finish()
     clearTimeout(timer)
     clearTimeout(sendTimer)
     clearTimeout(checkTimer)
@@ -227,7 +234,22 @@ export async function connect({
     session.pid = room.pid
     if (room.started) {
       game = createGame(room)
-      if(browser)stream=openStream(endpoint,stats,accept,()=>{if(!busy)schedule(0)})
+      if(browser){
+        if(room.players.filter(p=>!p.bot).length>1){
+          if(shareNetwork()){
+            stats.recorder=recordNetwork({room,game,stats,
+              upload:(metrics,keepalive)=>post({op:'performance',token,code,stats:metrics},null,keepalive)})
+          }else stats.info.reporting='Network sharing off'
+          // Allow the other seats time to finish their final writes. The
+          // result screen itself opens immediately, even if the relay is down.
+          session.networkReports=async()=>{
+            if(game.winner==null)return []
+            await Promise.all([stats.recorder?.finish(),new Promise(resolve=>setTimeout(resolve,1200))])
+            return (await post({op:'reports',token,code})).reports
+          }
+        }
+        stream=openStream(endpoint,stats,accept,()=>{if(!busy)schedule(0)})
+      }
       onStart(game, room.pid)
     } else {
       const serial = JSON.stringify(room)
@@ -363,6 +385,12 @@ export async function connect({
     const before=since
     for(const event of data.events){
       if(event.seq<=since)continue
+      // Only sample fresh peer orders. Both timestamps are from D1, so
+      // this excludes transit to the client and differences in PC clocks.
+      if(stats?.recorder&&event.pid!==room.pid&&Number.isFinite(event.acceptedMs)&&
+         readAt&&!more&&!data.more&&performance.now()-readAt<1400&&event.acceptedMs>=serverTime){
+        stats.recorder.forwarded(data.ms-event.acceptedMs)
+      }
       if(browser&&event.tick<game.tick)mismatch(game.tick)
       events.push(event)
       since=event.seq
@@ -388,9 +416,6 @@ export async function connect({
     if (stopped || busy || game?.winner != null) return
     busy = true
     const began = performance.now(), version = generation
-    // The Upgrade may finish while a fallback read is still pending.
-    // A successful HTTP read never starts a server push lease.
-    const subscribed = browser && !!game && stream?.ready()
     try {
       if (!game) {
         const { signals, signalCursor, ...data } = await request('lobby', {signalAfter})
@@ -425,7 +450,9 @@ export async function connect({
       }
     } finally {
       busy = false
-      const rate = game ? browser ? subscribed&&stream?.ready()?800:80 : (lead === 1 ? 48 : 205) : 800
+      // An upgrade can finish during an HTTP read, even one retried after
+      // losing the previous socket. Only this socket's lease permits 800 ms.
+      const rate = game ? browser ? stream?.subscribed()?800:80 : (lead === 1 ? 48 : 205) : 800
       const delay = Math.max(0, rate - (performance.now() - began))
       schedule(failures ? Math.min(5000, 400 * 2 ** failures) :
         gap || more || (!browser && outbox.length) || (game && !readAt) ? 0 : delay)

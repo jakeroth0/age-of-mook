@@ -4,7 +4,7 @@ import {TYPES,POWERS} from './sim.js'
 import {PATHS} from './paths.js'
 import {landmarkInfo} from './landmarks.js'
 import {ageFor} from './progression.js'
-import {counters,timeline,reportPlayers,saveReport,readReports,clearReports,battleReport,battleWindow,incomeRate} from './results-data.js'
+import {counters,timeline,reportPlayers,saveReport,readReports,clearReports,battleReport,battleWindow,incomeRate,loadNetworkReport} from './results-data.js'
 import {routes} from './campus.js'
 import {matchMessages} from './communications.js'
 import {scoreBreakdown,scoreGuide} from './score.js'
@@ -89,6 +89,39 @@ function statistics(panel,rows,identity,teams,view,formatTime){
   }
   buttons.forEach(b=>b.onclick=()=>display(b.textContent))
   display(view.category||names[0])
+}
+
+function networkView(panel,players,identity,network){
+  if(!network?.length){
+    panel.innerHTML='<p class="rp-caption" role="status">'+(network?
+      'No network reports are available for this match. Players may have sharing turned off.':
+      'Waiting for final network reports…')+'</p>'
+    return
+  }
+  const humans=players.filter(p=>!p.bot).map(player=>({player,u:network.find(r=>r.seat===player.id)}))
+  const value=key=>(p,u)=>u?.[key]==null?'—':number(u[key])
+  const pair=(a,b)=>(p,u)=>value(a)(p,u)+' / '+value(b)(p,u)
+  const timing={
+    Report:(p,u)=>!u?'No data':u.finished?'Final':'Partial',
+    'Ping (ms)':pair('ping_ms','ping_p95'),'Order (ms)':pair('order_ms','order_p95'),
+    'Relay (ms)':pair('relay_ms','relay_p95'),'Jitter P95 (ms)':value('jitter_p95'),
+    'Buffer (ms)':value('buffer_ms'),FPS:pair('fps','fps_low'),
+    Reconnects:value('reconnects'),Desyncs:value('desyncs')
+  }
+  const samples={
+    'Ping samples':value('ping_samples'),Orders:value('orders'),'Peer batches':value('peer_batches'),
+    'HTTP samples':value('http_samples'),'Sync checks':value('checks'),'Socket drops':value('socket_drops'),
+    'Sent (KB)':(p,u)=>u?.up_bytes==null?'—':number(u.up_bytes/1000),
+    'Received (KB)':(p,u)=>u?.down_bytes==null?'—':number(u.down_bytes/1000),
+    'Ticks/s':(p,u)=>u?.tick_tenths==null?'—':(u.tick_tenths/10).toFixed(1)
+  }
+  panel.innerHTML='<section class="rp-network"><div class="rp-tools"><h3>Match #'+network[0].match_id+'</h3>'+
+    '<span class="rp-caption">'+network.length+' of '+humans.length+' players reported</span></div>'+
+    table(humans,identity,timing)+
+    '<p class="rp-caption"><span>Ping, order and relay</span> show median / 95th percentile in milliseconds. FPS shows median / 10th percentile.</p>'+
+    '<p class="rp-caption">Ping measures a round trip. Order measures input to local simulation. Relay measures how long the server took to forward another player’s orders, excluding internet travel.</p>'+
+    (network.some(r=>!r.finished)?'<p class="rp-caption">Partial reports include samples through the player’s last update.</p>':'')+
+    '<details><summary>Samples and traffic</summary>'+table(humans,identity,samples)+'</details></section>'
 }
 
 function progress(panel,rows,identity,formatTime,view,open){
@@ -411,7 +444,8 @@ export function showHistory(){
     '<p>Up to five finished matches are saved in this browser at this game address.</p>'+
     (games.length?games.map(r=>'<button class="rp-game" type="button" '+accent(r.p)+'>'+badge(r.p.faction)+
       '<span><strong>'+verdict(r)+' · '+esc(maps[r.g.map])+'</strong><small>'+played(r)+' · '+
-      (r.online?'Multiplayer':'Skirmish')+' · '+esc(r.g.format==='ffa'?'Free-for-all':r.g.format)+'</small></span>'+
+      (r.online?'Multiplayer':'Skirmish')+' · '+esc(r.g.format==='ffa'?'Free-for-all':r.g.format)+
+      (r.network.length?' · Match #'+r.network[0].match_id:'')+'</small></span>'+
       '<time>'+clock(r.g.tick)+'</time>'+I('ChevronRight')+'</button>').join('')+
       '<div class="row">'+action('rp-clear','Clear history','X')+'</div>':'<p>No finished matches yet.</p>')+
     '</section>',hideModal)
@@ -469,7 +503,7 @@ function matchLog(side,view,formatTime,open,chat){
 }
 
 export function showReport({g,p,lineup,won,teams,title,subtitle,watch,session,button,resume,retry,leave,results,formatTime,
-  stored=false,points=timeline(g),rows,field=battleReport(g)}){
+  stored=false,points=timeline(g),rows,field=battleReport(g),network}){
   const end=g.winner!==null,players=stored?rows.map(row=>row.player):reportPlayers(g,p,lineup)
   rows??=players.map(player=>({player,u:{...points.at(-1).rows[player.id],...counters(player)}}))
   rows=rows.map(({player,u})=>({player,u:{...u,...scoreBreakdown(player,u),
@@ -479,13 +513,15 @@ export function showReport({g,p,lineup,won,teams,title,subtitle,watch,session,bu
   const view={metric:'pop',fights,rows,hidden:new Set(),milestones:p.id,ages:true,showFights:true,defeats:true,
     major:[...fights].sort((a,b)=>b.size-a.size).slice(0,6)}
   const failed=!stored&&saveReport(g,p,!!session,points)===false
+  const pendingNetwork=!stored&&end&&session?.networkReports&&loadNetworkReport(g,()=>session.networkReports())
+  const pages=pendingNetwork||network?.length?[...sections,'Network']:sections
   const identity=player=>'<div class="rp-player" title="'+esc(player.name+' · '+clans[player.faction].name)+'">'+badge(player.faction)+'<div><strong>'+
     esc(player.name)+(player.id===p.id&&!/^you$/i.test(player.name)?' (you)':'')+
     (won(player)?'<span title="Winner" aria-label="Winner">'+I('Crown')+'</span>':'')+'</strong><small>'+
     esc(clans[player.faction].name)+(player.bot?' · Bot':'')+'</small></div></div>'
   showModal('<style>'+reportStyle+'</style><section class="rp" aria-labelledby="rp-title">'+
     '<header><h2 id="rp-title" tabindex="-1">'+title+'</h2>'+
-    '<div class="rp-nav" role="group" aria-label="Battle reports">'+sections.map(name=>
+    '<div class="rp-nav" role="group" aria-label="Battle reports">'+pages.map(name=>
       '<button type="button">'+name+'</button>').join('')+'</div>'+
     '<div class="rp-stamp">'+esc(maps[g.map])+' · '+(teams?esc(g.format):'Free-for-all')+'<time>'+formatTime(g.tick)+'</time></div></header>'+
     (!end?'<p class="rp-caption">Your results so far. All players’ stats unlock when the battle ends.</p>':'')+
@@ -502,7 +538,7 @@ export function showReport({g,p,lineup,won,teams,title,subtitle,watch,session,bu
   const render=section=>{
     view.dispose?.()
     panel.onclick=null
-    side.hidden=section==='Battles'
+    side.hidden=section==='Battles'||section==='Network'
     panel.dataset.section=section
     mapButton?.setAttribute('aria-pressed',String(section==='Battles'))
     tabs.forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===section)))
@@ -510,6 +546,7 @@ export function showReport({g,p,lineup,won,teams,title,subtitle,watch,session,bu
     else if(section==='Timeline')chart(panel,players,points,formatTime,view,render)
     else if(section==='Battles')battles(panel,players,points,field,g.map,formatTime,view,render)
     else if(section==='Statistics')statistics(panel,rows,identity,teams,view,formatTime)
+    else if(section==='Network')networkView(panel,players,identity,network)
     else{
       const columns={Score:'total',Age:player=>roman[player.age],'Peak pop.':'peak','Units trained':'units',
         'Units killed':'kills','Units lost':'lost','Buildings built':'completed','Gathered':'gathered'}
@@ -525,6 +562,10 @@ export function showReport({g,p,lineup,won,teams,title,subtitle,watch,session,bu
   tabs.forEach(b=>b.onclick=()=>render(b.textContent))
   if(mapButton)mapButton.onclick=()=>render('Battles')
   render('Overview')
+  if(pendingNetwork)pendingNetwork.then(data=>{
+    network=data
+    if(panel.isConnected&&panel.dataset.section==='Network')networkView(panel,players,identity,network)
+  })
   dialog.querySelector('#rp-title').focus({preventScroll:true})
   const finish=fn=>()=>{view.dispose?.();fn()}
   dialog.querySelector('#final-deeds').onclick=finish(()=>showDeeds(p,results,'Results',!!session&&!end))

@@ -6,6 +6,7 @@ import {roster,cameo} from './roster.js'
 import {unitName} from './lineups.js'
 import {pickMap,mapControl,previewMap} from './atlas.js'
 import {appOnline,connect,inviteText,resumeCode} from './online.js'
+import {shareNetwork} from './network-report.js'
 import {communications} from './communications.js'
 import {createSandbox} from './sandbox.js'
 import {currency,currencyIcon,food,foodIcon,resourcesReady} from './currency.js'
@@ -226,6 +227,7 @@ function settings(){
   controls.innerHTML=(online?onlineTabs:'<h2>'+(practice?'Sandbox':'Skirmish')+'</h2>')+
     '<div class="match-fields">'+(online?nick:'')+(joining?joinFields:options)+'</div>'+
     (online?'':soloOptions)+(joining?'':hint)+
+    (online&&globalThis.mookBrowser?'<label class="net-share"><input id="share-network" type="checkbox" '+(shareNetwork()?'checked':'')+'><span>Share network stats with players and the game owner<small>Reports use seat numbers. No names or chat.</small></span></label>':'')+
     '<div class="match-launch">'+(online?'':'<div id="sandbox-launch"></div>')+launch+'</div>'
   if($('#map')){
     previewMap($('#map canvas'),map)
@@ -260,6 +262,7 @@ function settings(){
     $('#sandbox').onclick=()=>skirmish(true)
     return
   }
+  if($('#share-network'))$('#share-network').onchange=e=>shareNetwork(e.target.checked)
   $('#nickname').oninput=e=>{name=e.target.value;save('name',name)}
   $('#nickname').onkeydown=e=>{if(e.key==='Enter')$('#create')?$('#create').click():invite.length===6?$('#enter').click():$('#code').focus()}
   $('#host').onclick=()=>{mode='host';sfx();settings();$('#host').focus({preventScroll:true})}

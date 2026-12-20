@@ -160,7 +160,7 @@ export function reportPlayers(g,player,lineup) {
 // Persist only the finished report. Never serialize a game, room, chat,
 // connection, command or session object. Numeric vectors keep 5 games small.
 const storageKey='aom.browser.reports.v1'
-const saved=new WeakSet()
+const saved=new WeakMap()
 const legacyStats=['pop','workers','army','structures','age','kills','lost','razed','relics',
   'gathered','earned','stock','food','gold','trade','upgrades']
 const stats=[...legacyStats,'score']
@@ -173,6 +173,51 @@ function unpack(values,keys){
 const valid=n=>Number.isFinite(n)&&n>=0&&n<=Number.MAX_SAFE_INTEGER
 const index=(n,limit)=>Number.isInteger(n)&&n>=0&&n<limit
 const word=s=>typeof s==='string'&&/^[A-Za-z0-9]+$/.test(s)&&s.length<=60
+
+// The relay can return other fields. Keep only bounded, numeric measurements
+// for this match's human seats, and validate them again on local playback.
+const counts=['ping_samples','orders','peer_batches','http_samples','checks','desyncs','reconnects','socket_drops','up_bytes','down_bytes']
+const timings=['ping_ms','ping_p95','jitter_p95','order_ms','order_p95','relay_ms','relay_p95','fps','fps_low','tick_tenths','buffer_ms']
+function networkRows(reports,players,match){
+  if(!Array.isArray(reports))return []
+  const rows=[]
+  for(const r of reports.slice(0,6)){
+    if(!index(r?.seat,players.length)||players[r.seat].bot||rows.some(s=>s.seat===r.seat)||
+      !index(r.match_id,2**31)||!index(r.finished,2))continue
+    match??=r.match_id
+    if(r.match_id!==match)continue
+    const row={seat:r.seat,match_id:match,finished:r.finished}
+    for(const key of counts)row[key]=index(r[key],1e12+1)?r[key]:null
+    for(const key of timings)row[key]=index(r[key],60001)?r[key]:null
+    rows.push(row)
+  }
+  return rows
+}
+
+// The report may reopen while the final samples are on their way. Fetch
+// once per game, independently of the modal and without retaining a session.
+const networkLookups=new WeakMap()
+export function loadNetworkReport(g,query){
+  if(g.winner===null||typeof query!=='function')return
+  if(!networkLookups.has(g)){
+    const task=Promise.resolve().then(query).then(result=>{
+      const rows=networkRows(result,g.players,g.seed)
+      if(rows.length&&saved.has(g)){
+        const list=readList()
+        const item=list.find(r=>r?.online&&r.date===saved.get(g)&&r.match_id===g.seed)
+        // Never restore a cleared or evicted match, or sacrifice older games
+        // to fit these optional stats if storage has filled up.
+        if(item){
+          item.network=rows
+          try{localStorage.setItem(storageKey,JSON.stringify(list))}catch{}
+        }
+      }
+      return rows
+    }).catch(()=>[])
+    networkLookups.set(g,task)
+  }
+  return networkLookups.get(g)
+}
 function encodeField(field){
   if(!field)return
   const {terrain,starts,sites,fights}=field
@@ -194,7 +239,7 @@ function decodeField(field,count,duration){
     return {start,end,x,y,rows,size}
   })}
 }
-function decode({date,map,format,winner,local,online,players,points,field}){
+function decode({date,map,format,winner,local,online,players,points,field,match_id,network}){
   if(!valid(date)||date>8.64e15||!word(map)||!['ffa','2v2','3v3','2v2v2','4v2'].includes(format)||
     !Array.isArray(players)||players.length<2||players.length>6||!index(local,players.length)||
     !(winner===-1||index(winner,players.length))||!Array.isArray(points)||!points.length||points.length>361)return
@@ -222,6 +267,7 @@ function decode({date,map,format,winner,local,online,players,points,field}){
   const p=rows[local].player,teams=format!=='ffa',winningTeam=rows[winner]?.player.team
   if(teams)rows.sort((a,b)=>a.player.team-b.player.team)
   return {g:{map,format,winner,tick:prev},p,teams,rows,points:series,date,online:!!online,
+    network:online&&index(match_id,2**31)?networkRows(network,players,match_id):[],
     field:decodeField(field,players.length,prev),
     won:player=>winner>=0&&(teams?player.team===winningTeam:player.id===winner)}
 }
@@ -242,6 +288,7 @@ export function clearReports(){
 export function saveReport(g,p,online,points){
   if(g.winner===null||saved.has(g))return
   const item={date:Date.now(),map:g.map,format:g.format,winner:g.winner,local:p.id,online:!!online,
+    match_id:online?g.seed:undefined,
     field:encodeField(battleReport(g)),
     players:g.players.map(player=>{
       const {name,faction,color,team,bot,deeds,paths}=player,r=counters(player)
@@ -251,7 +298,7 @@ export function saveReport(g,p,online,points){
     points:points.map(s=>[s.tick,...s.rows.map(row=>pack(row,stats))])}
   const list=[item,...readList().slice(0,4)]
   while(list.length){
-    try{localStorage.setItem(storageKey,JSON.stringify(list));saved.add(g);return true}
+    try{localStorage.setItem(storageKey,JSON.stringify(list));saved.set(g,item.date);return true}
     catch{list.pop()}
   }
   return false
