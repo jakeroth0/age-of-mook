@@ -23,6 +23,10 @@ const original = {
     ['idleArmy','Cycle idle military units',','],
     ['idleTroops','Select idle military units','Ctrl+,'],
     ['army','Select army','Ctrl+Shift+C'],
+    ['armySpears','Select all spearmen','Ctrl+Shift+S'],
+    ['armyRanged','Select all ranged units','Ctrl+Shift+D'],
+    ['armyCavalry','Select all cavalry','Ctrl+Shift+F'],
+    ['armySiege','Select all siege units','Ctrl+Shift+G'],
     ['villagers','Select villagers','Ctrl+Shift+V'],
     ['screen','Select units on screen','Ctrl+A'],
     ['all','Select all units','Ctrl+Shift+A']
@@ -265,7 +269,8 @@ function conflictReason(bindings,id,key){
 }
 // Only defaults introduced after the original releases may yield to an
 // earlier custom shortcut. Treat other duplicate entries as damaged data.
-const laterDefaults=new Set(['wood','age3','trader','defend','unload','tree','stone','production','raid','deeds','spellbook'])
+const laterDefaults=new Set(['wood','age3','trader','defend','unload','tree','stone','production','raid','deeds','spellbook',
+  'armySpears','armyRanged','armyCavalry','armySiege'])
 const laterGridDefaults=new Set(['patrol','garrison','returnWork','ping','attackPing','defendPing','queueMode','turnLeft','turnRight','teamColors','timer'])
 function load(){
   const bindings={...defaults}

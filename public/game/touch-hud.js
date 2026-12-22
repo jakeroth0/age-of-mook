@@ -9,7 +9,7 @@ export function touchPlans(available){
     'castle','monument'].filter(available)
 }
 
-export function touchHud({board,listen,I,notice,queue,chooseVillager,selectIdle,clear,at}){
+export function touchHud({board,listen,I,notice,queue,chooseVillager,selectIdle,clear,at,order}){
   const get=s=>board.querySelector(s),field=get('.fieldview'),left=get('.shortcuts'),orders=get('#orders')
   if(!document.getElementById('touch-sheet')){
     const css=document.createElement('link')
@@ -69,12 +69,28 @@ export function touchHud({board,listen,I,notice,queue,chooseVillager,selectIdle,
   right.append(get('#box'),append,extra)
   const vil=make('touch-vil','Hammer','Villager',chooseVillager)
   left.prepend(get('#home'),vil)
+  // The whole army is one tap away at every moment of a match. It sits in the
+  // corner by the right thumb, clear of the side rails and the command panel.
+  const muster=get('#army')
+  muster.dataset.army='all'
+  muster.insertAdjacentHTML('beforeend','<b></b>')
+  field.append(muster)
+  // Aim the next tap on the field or minimap. Tap again to put it away.
+  const main=document.createElement('div')
+  main.id='army-main'
+  main.setAttribute('role','group')
+  main.setAttribute('aria-label','Army orders')
+  const aims={attackMove:make('army-attack','Swords','Attack',()=>order('attackMove')),
+    move:make('army-move','Navigation','Move',()=>order('move'))}
+  main.append(aims.attackMove,aims.move)
+  get('.bottombar').append(main)
   get('#home span').textContent='Town'
   get('#box span').textContent='Select'
   more.innerHTML='<header>More controls<button type="button" aria-label="Close controls">'+I('X')+'</button></header>'+
     '<div class="touch-utility-grid"></div><div class="touch-squads">'+
     [1,2,3].map(d=>'<div><button data-recall="'+d+'"></button><button data-save="'+d+'"></button></div>').join('')+
     '</div><details><summary>Touch guide</summary><p>Tap a unit, then its destination, resource or enemy. Hold to inspect or clear. Double-tap to select the same type.</p>'+
+    '<p>Tap Army for every soldier, or tap one soldier and pick a type. Then tap Attack or Move and choose a spot on the field or minimap. Tap Army again to go to them.</p>'+
     '<p>Drag to pan. Pinch to zoom. Choose Select and drag a box to group troops. Use Queue for waypoints and repeat placement. Drag a wall from end to end.</p>'+
     '<p>Tap a building to train. Use ×5 for batches or tap the map to rally. Tap the minimap to travel, or use two fingers to move the camera while placing a building.</p></details>'
   const utility=get('.touch-utility-grid')
@@ -117,18 +133,22 @@ export function touchHud({board,listen,I,notice,queue,chooseVillager,selectIdle,
     if(!board.isConnected||board.classList.contains('catalog'))return
     next.hidden=true
     const count=orders.querySelectorAll('.cmd').length
+    // Show all five army cards before the first swipe, even on a small phone.
+    const least=orders.querySelector('.army-card')?5:1
     const width=orders.clientWidth
     const overflow=count*70-4>width
     next.hidden=!overflow
     const row=orders.clientWidth+4
-    const cols=Math.max(1,Math.floor(row/70))
+    const cols=Math.max(least,Math.floor(row/70))
     orders.style.setProperty('--card-w',Math.floor(row/cols)-4+'px')
     scroll()
   }
   listen(window,'resize',()=>requestAnimationFrame(fit))
   // Buttons are reused across selections. Keep each choice readable without
   // a mouse hover, even if the same unit has a much longer clan-specific name.
-  function update({catalog,mode,queued,unit,producer}){
+  function update({catalog,mode,queued,unit,producer,army,steady}){
+    board.classList.toggle('army-panel',!!army)
+    for(const [id,b] of Object.entries(aims))b.setAttribute('aria-pressed',String(mode===id))
     board.classList.toggle('catalog',catalog)
     board.classList.toggle('targeting',!!mode)
     if(batch!==producer){batch=producer;batchMode(false)}
@@ -137,6 +157,7 @@ export function touchHud({board,listen,I,notice,queue,chooseVillager,selectIdle,
     append.setAttribute('aria-label',batch?'Train up to five per tap':'Queue orders')
     if(!batch)batchMode(queued)
     if(catalog)toggle(false)
+    if(steady)return
     for(const label of orders.querySelectorAll('.cmd > span[data-compact]')){
       label.textContent=label.dataset.compact
       delete label.dataset.compact

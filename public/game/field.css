@@ -133,6 +133,14 @@
   .field-ui .bottombar #selected .selection-card #queue{color:var(--aqua)}
   .field-ui .bottombar #site-switch{left:calc(var(--ledger) + 3px);bottom:calc(100% + 4px)}
   .field-ui #site-switch button:is(:focus-visible,:hover){background:#28556a}
+  .field-ui #site-switch .army-switch{display:contents}
+  .field-ui #site-switch.with-sites [data-army=all]{border-left:3px solid #dbc79680}
+  .field-ui #site-switch [data-army]{padding-inline:6px 8px}
+  .field-ui #site-switch [data-army] canvas{width:26px;height:26px;flex:none;object-fit:contain;pointer-events:none;transform:scale(1.35)}
+  .field-ui #site-switch [data-army] b{font:700 12px/1 'DM Sans',sans-serif;color:#fff;font-variant-numeric:tabular-nums}
+  .field-ui #site-switch [data-army][aria-pressed=true]{background:#7b6130;box-shadow:inset 0 0 0 1px var(--gold)}
+  .field-ui #site-switch [data-army].empty{color:#8fa1ac}
+  .field-ui #site-switch [data-army].empty :is(canvas,b){opacity:.45}
   .field-ui .bottombar #orders:has(.site-panel){max-width:840px}
   .field-ui .site-panel .site-grid:before{background:repeating-linear-gradient(0deg,#7da4b41a 0 1px,transparent 1px calc(100% / 3)),repeating-linear-gradient(90deg,#7da4b41a 0 1px,transparent 1px 20%),#06172452}
   .field-ui #orders .site-grid .cmd{border-color:#d6a05694;background:linear-gradient(150deg,#95683b,#402e25)}
@@ -251,4 +259,13 @@
   }
   .field-ui .construction .era-active .vacant{box-shadow:inset 0 0 0 1px #89dcd431}
   .field-ui #orders .construction .cmd{min-width:0;min-height:0}
+}
+/* Hints and the coach stand above the strip instead of covering it. */
+@media(min-width:1000px) and (min-height:610px){
+  .battle.field-ui.has-strip .fieldview :is(#instruction,#coach-card:not([hidden])){bottom:calc(var(--bottom) + 50px)}
+}
+/* Leave room for the zoom, chat and ping controls on a smaller desktop.
+   The army button on the left and every army hotkey keep working. */
+@media(min-width:1000px) and (max-width:1330px) and (min-height:610px){
+  .field-ui #site-switch.with-sites .army-switch{display:none}
 }

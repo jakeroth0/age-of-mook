@@ -17,6 +17,8 @@ import {buildingPanel,distributeTraining} from './building-panel.js'
 import {gatherMeter,shortages,compass} from './field-info.js'
 import {touchGestures} from './touch-gestures.js'
 import {touchHud,touchLayout,touchPlans} from './touch-hud.js'
+import {armyPanel} from './army-panel.js'
+import {armyRole} from './army-groups.js'
 import {battleHud} from './battle-hud.js'
 import {createAutoVillagers} from './auto-villagers.js'
 import {battleKeys,edgeScrolling,fieldSelection,militaryGrid,plans,schoolChanges,buildBinding} from './controls.js'
@@ -138,7 +140,7 @@ const captionFor=(key,value)=>'<span'+(compact[key]?' data-compact="'+compact[ke
 const shortcuts=[
   ['idle','Pickaxe','Idle','.','Cycle idle villagers · Shift-click to select all idle villagers'],
   ['scout','Compass','Scout','/','Find a scout'],
-  ['army','Swords','Army','Ctrl+M','Select all military units including scouts'],
+  ['army','Swords','Army','Ctrl+M','Select all military units · Click again to center on them'],
   ['home','Castle','TC','H','Go to your Town Center'],
   ['tree','BookOpenText','Tech Tree','B','Explore age choices and research'],
   ['atlas','Map','Map','M','Open the field map'],
@@ -263,7 +265,7 @@ export function battle(g,pid,session,exit,retry){
       if(i>=0)ui.pendingOrders.splice(i,1)
     }
   }
-  let mode='',box=false,over=false,stopped=false,paused=false,stamp='',anim=0,scale=1
+  let mode='',box=false,over=false,stopped=false,paused=false,stamp='',ordersView='',anim=0,scale=1
   let last=performance.now(),elapsed=0,pointer,drag,pinch,minidrag,updated=-1,queueLast=0,alive=g.players.length,lastAge=1,tipSource
   const pointers=new Map(),keys=new Set()
   let grid='',following=false,lastEvent=null,lastRelics=p.relics
@@ -297,7 +299,7 @@ export function battle(g,pid,session,exit,retry){
     hud.renderSize()
   }
   const at=()=>ui.selected.map(id=>g.ids[id]).filter(Boolean)
-  const army=()=>mine().filter(e=>unit(e)&&!['worker','monk','trader'].includes(e.type))
+  const army=()=>armies.muster().all.filter(e=>e.hp>0)
   const idle=()=>mine().filter(e=>e.type==='worker'&&e.hp>0&&!e.sheltered&&!e.order&&!e.pending?.length)
   const ownUnits=()=>at().filter(e=>e.p===pid&&unit(e))
   const inView=e=>{
@@ -339,8 +341,9 @@ export function battle(g,pid,session,exit,retry){
   syncClock()
   if(session)networkPanel(board,session,listen)
   const info=selectionInfo({pid,label,miniature,esc,selection,listen,at,select})
+  const armies=armyPanel({g,pid,board,at,select,notice,binding,esc,miniature,I})
   const cancelLast=(id,type)=>issue(type?{kind:'cancel',id,type}:{kind:'cancel',id},null,'cancel')
-  const facilities=buildingPanel({board,orders,listen,select,at,binding,gridKey,esc,miniature,draw:sprite,queueName,player:p,label,cancelLast,showQueue:()=>updateActivity.toggle()})
+  const facilities=buildingPanel({board,orders,listen,select,at,binding,gridKey,esc,miniature,draw:sprite,queueName,player:p,label,cancelLast,showQueue:()=>updateActivity.toggle(),pickArmy:armies.pick})
   const hud=battleHud({board,g,p,listen,select,tree:()=>showTree(keep()),resource,binding,selection:()=>ui.selected,draw:sprite})
   const updateBook=spellbook(bar,p,{setMode,armCard,cycleCard:cycleSpell,toggle:toggleBook})
   const updateVictory=victoryTracker(g,p,$('#victory-clock'),interrupt,resume,!!session,center)
@@ -632,6 +635,7 @@ export function battle(g,pid,session,exit,retry){
     pad=touchHud({board,listen,I,notice,at,
       queue:value=>{queued=value;trackShift({shiftKey:false});pad.setQueued(value)},
       chooseVillager:()=>cycle(mine().filter(e=>e.type==='worker'&&e.hp>0&&!e.sheltered),'Train villagers at your Town Center.'),
+      order:action=>useOrder(action,queued),
       selectIdle:()=>idle().length?select(idle(),false,true):notice('All villagers are busy.'),
       clear:()=>{queued=false;trackShift({shiftKey:false});select([])}})
   }
@@ -718,7 +722,7 @@ export function battle(g,pid,session,exit,retry){
   }
   const findIdle=()=>cycle(idle(),'All villagers are busy.')
   const findScout=()=>cycle(mine().filter(e=>e.type==='scout'),'Train a scout at your Town Center.')
-  const findArmy=()=>{const list=army();if(!list.length)notice('Build a barracks, archery range or stable to train troops.');else select(list,false,true)}
+  const findArmy=()=>armies.pick('all')
   const findKeep=()=>{
     const site=keep()||mine().find(e=>isLandmark(e.type)&&e.progress===1)
     if(site)select([site],false,true)
@@ -829,6 +833,7 @@ export function battle(g,pid,session,exit,retry){
     const b=ev.target.closest('button')
     if(!b)return
     if(b.dataset.shortcut){$('#'+b.dataset.shortcut).click();return}
+    if(b.dataset.army){armies.pick(b.dataset.army);return}
     if(mode==='build'&&b.dataset.act&&b.dataset.act!=='cancel')setMode()
     if(b.dataset.act){useOrder(b.dataset.act,ev.shiftKey||queued);return}
     if(b.dataset.study){study(b.dataset.study);return}
@@ -920,7 +925,7 @@ export function battle(g,pid,session,exit,retry){
     at,select,mine,cycle,inView,unit,building,focus,center,findIdle,findScout,findArmy,
     onGroups:(data,choose)=>{hud.onGroups(data,choose);pad?.groups(data,choose)},toggleMini:hud.toggleMini,
     ping:comms.arm,lastPing:comms.jump,
-    idle,army,findKeep,useOrder,fieldMap,powerMode,menu,help,zoom,startView,resume,product,clearMode:()=>setMode(),
+    idle,army,armyGroup:armies.pick,findKeep,useOrder,fieldMap,powerMode,menu,help,zoom,startView,resume,product,clearMode:()=>setMode(),
     spellbook:toggleBook,armCard,mode:()=>mode,editBindings:()=>showBindings(resume),cancelTrain,setGrid,grid:()=>grid,
     follow:()=>{if(!ownUnits().length){notice('Select a unit to follow.');return}following=!following;notice(following?'Following selection':'Camera unlocked',1400)},
     latest:()=>lastEvent,
@@ -1188,6 +1193,8 @@ export function battle(g,pid,session,exit,retry){
     }
     if(ownUnits().every(u=>u.type==='trader'))return ['trade','move','stop','clear'].map(cmdButton).join('')
     if(ownUnits().every(u=>u.type==='monk'))return ['move','stop','clear'].map(cmdButton).join('')
+    // Attack and Move have their own large buttons beside these on a phone.
+    if(handheld&&ownUnits().some(armyRole))return armies.cards()+['stop','hold','patrol','clear'].map(cmdButton).join('')
     return ['move','attackMove','stop','hold','patrol','clear'].map(cmdButton).join('')
   }
   // Compact layout. Full details are available from the same global panel.
@@ -1333,18 +1340,26 @@ export function battle(g,pid,session,exit,retry){
       board.classList.toggle('unselected',!e&&!mode&&!gameOver())
       selection.innerHTML=info(list,e)
       if(handheld&&catalog&&(gameOver()||e?.type!=='worker'||e.p!==pid))catalog=false
-      orders.innerHTML=primaryAction(e)
-      pad?.update({catalog,mode,queued,unit:!!ownUnits().length,
+      // Keep the army cards in place while casualties change the selection.
+      // Replacing them would drop a tap already in progress.
+      const commands=primaryAction(e),steady=commands===ordersView&&commands.includes('data-army')
+      if(!steady)orders.innerHTML=commands
+      ordersView=commands
+      pad?.update({catalog,mode,queued,steady,unit:!!ownUnits().length,
+        army:!gameOver()&&ownUnits().some(armyRole),
         producer:!!orders.querySelector('[data-train]:not([data-auto])')})
       board.querySelector('.build-sequence').innerHTML=buildSequence()
-      facilities.navigation(hud.desktop&&classicKeys&&e?.p===pid&&building(e)&&!mode&&!gameOver()?e:null)
+      facilities.navigation(hud.desktop&&classicKeys&&e?.p===pid&&building(e)&&!mode&&!gameOver()?e:null,
+        hud.desktop&&!gameOver()?armies.strip():'')
       for(const cv of board.querySelectorAll('canvas[data-sprite]')){
+        if(steady&&orders.contains(cv))continue
         const model=selection.contains(cv)?g.ids[cv.closest('[data-member]')?.dataset.member]||e:null
         const owner=model?.p>=0?g.players[model.p]:p
         const preview=cv.dataset.sprite==='siege'&&cv.closest('[data-auto]')?{...owner,age:3}:owner
         sprite(cv,cv.dataset.sprite,preview,model)
       }
     }
+    armies.update()
     write(hint,instruction(e))
     if(handheld&&mode)write(orders.querySelector('.touch-task'),hint.textContent)
     hint.classList.toggle('important',!!mode||gameOver())

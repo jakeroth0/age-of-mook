@@ -44,12 +44,21 @@ export function distributeTraining(eligible,count,pending=[]){
   return result
 }
 
-export function buildingPanel({board,orders,listen,select,at,binding,gridKey,esc,miniature,draw,queueName,player,label,cancelLast,showQueue}){
+export function buildingPanel({board,orders,listen,select,at,binding,gridKey,esc,miniature,draw,queueName,player,label,cancelLast,showQueue,pickArmy}){
   const strip=board.querySelector('#site-switch')
   let keys
-  function navigation(e){
-    if(!e){strip.hidden=true;return}
-    strip.hidden=false
+  // Army choices stay in the strip for every selection. The building
+  // categories join them while one of your buildings is selected.
+  function navigation(e,army=''){
+    strip.hidden=!e&&!army
+    board.classList.toggle('has-strip',!strip.hidden)
+    if(strip.hidden)return
+    strip.classList.toggle('with-sites',!!e)
+    const html=(e?sites(e):'')+army
+    // Do not replace the clicked element between presses of a double-click.
+    if(strip.dataset.view!==html){strip.innerHTML=html;strip.dataset.view=html}
+  }
+  function sites(e){
     const type=isLandmark(e.type)?'landmark':e.type
     const shortcuts=categories.map(([id,icon,name])=>{
       const key=binding(id)
@@ -60,13 +69,12 @@ export function buildingPanel({board,orders,listen,select,at,binding,gridKey,esc
     const all='Select all matching '+esc(label(e))+' buildings. Shift-click adds them.'
     const tabs='<button data-step="prev" aria-label="Previous selection" data-tip="Previous selection · Shift + Tab">'+I('ChevronLeft')+'</button>'+
       '<button data-step="next" aria-label="Next selection" data-tip="Next building or type · Tab">'+I('ChevronRight')+'<kbd>Tab</kbd></button>'
-    const html=shortcuts+'<button data-matching="'+esc(type)+'" data-tip="'+all+'" aria-label="'+all+'">All</button>'+tabs
-    // Do not replace the clicked element between presses of a double-click.
-    if(strip.dataset.view!==html){strip.innerHTML=html;strip.dataset.view=html}
+    return shortcuts+'<button data-matching="'+esc(type)+'" data-tip="'+all+'" aria-label="'+all+'">All</button>'+tabs
   }
   listen(strip,'click',ev=>{
     const b=ev.target.closest('button')
     if(!b||!keys)return
+    if(b.dataset.army){pickArmy(b.dataset.army,ev.shiftKey);return}
     if(b.dataset.category)keys.selectCategory(b.dataset.category,ev.shiftKey)
     else if(b.dataset.matching)keys.selectType(b.dataset.matching,ev.shiftKey)
     else keys.tab(b.dataset.step==='prev'||ev.shiftKey)

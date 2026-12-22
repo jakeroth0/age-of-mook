@@ -5,6 +5,7 @@ import {isLandmark} from './landmarks.js'
 import {actionFor,binding,gridKey,canUseBackquote,gridSlot,siteNames,textEntry} from './keymap.js'
 import {preferences} from './preferences.js'
 import {runMacro} from './macros.js'
+import {armyRoles,armyRole} from './army-groups.js'
 
 // The command bar and the keyboard read the same layout. Paid production
 // takes precedence in a mixed group so F1 never toggles automatic schools.
@@ -301,6 +302,7 @@ export function battleKeys(api){
     stop:()=>useOrder('stop'),hold:()=>useOrder('hold'),patrol:()=>useOrder('patrol'),cancelTrain,hotkeys:editBindings
   }
   for(const id of Object.keys(categories))actions[id]=()=>selectCategory(id)
+  for(const {id,action} of armyRoles)actions[action]=()=>api.armyGroup?.(id)
   for(const type of Object.keys(siteNames)){
     actions['allSite_'+type]=()=>selectType(type)
     if(type!=='keep')actions['cycleSite_'+type]=()=>cycleType(type)
@@ -418,6 +420,7 @@ export function battleKeys(api){
               monk:()=>mine().filter(u=>u.type==='monk'),scout:()=>mine().filter(u=>u.type==='scout'),
               trader:()=>mine().filter(u=>u.type==='trader'),
               villagers:civilians,
+              ...Object.fromEntries(armyRoles.map(role=>[role.action,()=>army().filter(u=>armyRole(u)===role.id)])),
               wood:()=>gathering('wood'),stone:()=>gathering('stone'),
               food:()=>gathering('food'),gold:()=>gathering('gold'),
             })[id]

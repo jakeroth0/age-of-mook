@@ -28,6 +28,7 @@ The game can handle only keys the browser sends to the page. To save camera 4, h
 | Cycle food gatherers or gold miners | Ctrl+F or Ctrl+G |
 | Seek shelter with selected villagers, then return everyone to work | G, then Ctrl+Shift+R |
 | Select all villagers, military or units | Ctrl+Shift+V, Ctrl+Shift+C or Ctrl+Shift+A |
+| Select all spearmen, ranged units, cavalry or siege | Ctrl+Shift+S, D, F or G. Repeat any army key to center on those troops |
 | Select military, economy, research or landmark buildings | F1, F2, F3 or F4 |
 | Cycle types or individual buildings of the same kind | Tab, Shift+Tab to go back. Keep cycling to return to the group |
 | Focus the selection or show players | F5 or F6 |
@@ -52,6 +53,12 @@ The game can handle only keys the browser sends to the page. To save camera 4, h
 **Queue the work.** Give the first order, then hold Shift for each additional order. For example, place a house, hold Shift, press **Q then A**, place a farm, and right-click a gold deposit before releasing Shift. Your villagers will build both foundations and then mine. Numbered markers show the sequence. A fresh right-click without Shift replaces the queue.
 
 **Plan an attack.** Shift-right-click successive waypoints on the field or minimap. Use Shift+A and click to add an attack-move, or Shift+V to hold at the end. A patrol with Hold queued stops at the next waypoint.
+
+## Selecting part of your army
+
+The strip above the command panel shows your army and each troop type with a live count. Click one to select those units across the whole map. Click it again to center the camera on them, or Shift-click to add them to your selection. On a smaller window the strip gives way to building shortcuts while a building is selected. The keys work at any size.
+
+The type keys sit beside **Ctrl+Shift+C** on the home row, in the same order as the recruits on Q W E T: spearmen, ranged, cavalry, siege. Specialists follow their class, so crossbows and Planeswalkers count as ranged and rams and Quakehorn as siege. Scouts, monks and traders are not part of the army. Find a scout with Slash. Change these keys under **F9 → Units**. An older layout that already uses one of these combinations keeps its own shortcut.
 
 ## Building with villagers
 
