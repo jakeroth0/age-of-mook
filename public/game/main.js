@@ -9,9 +9,12 @@ import {appOnline,connect,inviteText,resumeCode} from './online.js'
 import {shareNetwork} from './network-report.js'
 import {communications} from './communications.js'
 import {createSandbox} from './sandbox.js'
-import {currency,currencyIcon,food,foodIcon,resourcesReady} from './currency.js'
+import {currency,currencyIcon,food,foodIcon,loadResources} from './currency.js'
 import {wildlifeReady} from './wildlife-sheet.js'
 import {projectileReady} from './projectile-sheet.js'
+import {musterReady} from './muster.js'
+import {loadRealm} from './realms.js'
+import {loadQuake} from './quake-art.js'
 import {sides,seats,computerSeats,commonDifficulty,soloPlayers} from './single-player.js'
 import {soloOptions,bindComputers} from './single-player-ui.js'
 import {coachButton,bindCoach} from './coach-ui.js'
@@ -33,8 +36,19 @@ const linkedColor='#'+new URLSearchParams(location.hash.slice(1)).get('color')
 let manualColor=PALETTE.includes(linkedColor)?linkedColor:undefined
 // Load before the first battlefield draw. Terrain and resource emblems are
 // cached once and reused for the rest of the match.
-const artReady=Promise.all([resourcesReady,wildlifeReady,projectileReady()])
-const ready=async()=>{await artReady;return import('./battle.js')}
+projectileReady()
+const clanArt=faction=>Promise.all([loadRealm(faction),loadResources(faction)])
+const ready=async(g,pid)=>{
+  // Rivals start in the fog. Their buildings can finish loading after launch.
+  for(const {faction} of g.players){
+    loadRealm(faction)
+    if(faction==='josh')loadQuake()
+  }
+  const art=Promise.all([musterReady,wildlifeReady,projectileReady(),clanArt(g.players[pid].faction)])
+  // Every sheet has drawn stand-ins, so a stalled download never blocks a match.
+  await Promise.race([art,new Promise(done=>setTimeout(done,8000))])
+  return import('./battle.js')
+}
 // The profile pairs a short introduction with the active clan's powers.
 const character={
   mooks:'Bagels, code and Star Trek', burd:'Writes code. Casts lines.',
@@ -50,6 +64,20 @@ const desktopAction=desktop&&(
 // and reconnected seats on the direct path to their original room.
 const hasMenu=globalThis.mookBrowser
 const touchMenu=touchLayout()
+// Fetch the battlefield while the player is still in the menus. Wait for a
+// pause so browsing the clans doesn't download every town.
+let warming
+function warm(){
+  if(!hasMenu||stopGame)return
+  clearTimeout(warming)
+  warming=setTimeout(()=>{
+    clanArt(current)
+    void import('./battle.js').catch(()=>{})
+    // The battle HUD attaches this sheet itself. Having it cached avoids a
+    // moment of unstyled controls on a slow connection.
+    if(touchMenu)void fetch('/game/touch.css').catch(()=>{})
+  },600)
+}
 if(touchMenu){
   const sheet=document.createElement('link')
   sheet.rel='stylesheet'
@@ -152,6 +180,7 @@ function makeMain(home=false){
       c.setAttribute('aria-pressed',String(c===b))
       c.tabIndex=c===b?0:-1
     })
+    warm()
     skills();centerClan(matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth')
     if($('#nickname'))$('#nickname').placeholder=clans[current].name
   })
@@ -394,6 +423,8 @@ function showRoom(data){
   const colors=resolveColors(room.players)
   const me=room.players[room.pid]
   current=me.faction;save('clan',current)
+  for(const {faction} of room.players)loadRealm(faction)
+  warm()
   manualColor=me.manualColor?colors[room.pid]:undefined
   const n=room.players.length,type=data.format||'ffa',teamGame=type!=='ffa'
   const roster=Array.from({length:seats(type)},(_,i)=>({p:room.players[i],i}))
@@ -487,7 +518,7 @@ async function launch(g,pid){
     lobbyChat?.dispose()
     lobbyChat=null
     hideModal();notice('');sfx('start')
-    const {battle}=await ready()
+    const {battle}=await ready(g,pid)
     stopGame=battle(g,pid,session,()=>{makeMain(true)},()=>{makeMain();skirmish()})
     busy=false
   }catch(e){
@@ -496,5 +527,6 @@ async function launch(g,pid){
   }
 }
 makeMain(!invite&&!resumeCode()&&location.hash!=='#multiplayer')
+warm()
 // Only a matching token from this tab can reclaim a previous seat.
 if(globalThis.mookBrowser&&resumeCode()&&(!invite||invite===resumeCode()))enter(resumeCode())

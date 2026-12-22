@@ -1,11 +1,11 @@
 // Each clan owns its rooflines and masonry. Only the cobalt cloth mask and
 // the standard use the player's dye, even in mirrors and shared-team games.
-import {realmFrames} from './realm-frames.js'
+import {realmFrames,REALM_ROW} from './realm-frames.js'
 import {storedRelics} from './relic-art.js'
 import {drawPennant} from './fabric.js'
 
 let sheet
-const tiles = new Map()
+const tiles = new Map(), rows = new Map(), requested = new Map()
 export function installRealms(source) {
   for (const frames of Object.values(realmFrames)) {
     for (const [x,y,w,h] of Object.values(frames)) {
@@ -15,13 +15,28 @@ export function installRealms(source) {
   sheet=source
   tiles.clear()
 }
-export const realmsReady=typeof Image==='undefined' ? Promise.resolve() :
-  new Promise(resolve=>{
-    const image=new Image()
-    image.onload=()=>{installRealms(image);resolve()}
-    image.onerror=()=>resolve() // retain the original muster artwork offline
-    image.src='/realms.webp'
-  })
+const fetchArt=(src,install)=>new Promise(resolve=>{
+  const image=new Image()
+  image.onload=()=>{install(image);resolve(true)}
+  image.onerror=()=>resolve(false) // retain the original muster artwork offline
+  image.src=src
+})
+const wholeSheet=()=>{
+  if(!requested.has('all'))requested.set('all',fetchArt('/realms.webp',installRealms))
+  return requested.get('all')
+}
+// The browser edition downloads only the clans in the match. The LAN and
+// single-file builds already carry the whole sheet, so they keep using it.
+export function loadRealm(faction){
+  if(typeof Image==='undefined'||sheet||!Object.hasOwn(realmFrames,faction))return Promise.resolve()
+  if(!globalThis.mookBrowser)return wholeSheet()
+  if(!requested.has(faction)){
+    requested.set(faction,fetchArt('/realms/'+faction+'.webp',image=>rows.set(faction,image))
+      .then(ok=>ok||wholeSheet()))
+  }
+  return requested.get(faction)
+}
+if(!globalThis.mookBrowser)loadRealm('mooks')
 
 // Width, roof height and apron below the ground anchor in field coordinates.
 // Footprints, order ranges and selection radii do not depend on this artwork.
@@ -83,13 +98,17 @@ function banners(c,faction,type,color){
   drawPennant(c,color,x,y,w,w*.42,w*.68,{wind:Math.sin(x+y)*.84})
 }
 
+function cutout(c,faction,[x,y,w,h]){
+  const row=sheet?null:rows.get(faction)
+  c.drawImage(row||sheet,x,row?y%REALM_ROW:y,w,h,0,0,w,h)
+}
 function bake(faction,type,color){
   const [w,h,apron]=profile[type], school=type==='school'
-  const [x,y,sw,sh]=realmFrames[faction][school?'barracks':type]
+  const frame=realmFrames[faction][school?'barracks':type],[,,sw,sh]=frame
   const out=document.createElement('canvas')
   out.width=sw;out.height=sh
   const ctx=out.getContext('2d')
-  ctx.drawImage(sheet,x,y,sw,sh,0,0,sw,sh)
+  cutout(ctx,faction,frame)
   fabric(ctx,color)
   const tile=document.createElement('canvas')
   const left=Math.ceil(w*.70),top=h+16
@@ -104,9 +123,9 @@ function bake(faction,type,color){
   c.drawImage(out,-w/2,-h,w,h+apron)
   // A muster school is a drill hall with its own flanking guard tower.
   if(school){
-    const [u,v,a,b]=realmFrames[faction].tower
+    const guard=realmFrames[faction].tower,[,,a,b]=guard
     const tower=document.createElement('canvas');tower.width=a;tower.height=b
-    const t=tower.getContext('2d');t.drawImage(sheet,u,v,a,b,0,0,a,b);fabric(t,color)
+    const t=tower.getContext('2d');cutout(t,faction,guard);fabric(t,color)
     c.drawImage(tower,-66,-97,49,114)
   }
   banners(c,faction,type,color)
@@ -116,7 +135,8 @@ function bake(faction,type,color){
 // Anchored to each painted chimney mouth. The atlas captures only the masonry.
 const forge={mooks:[-8,-83],burd:[19,-83],mooch:[23,-83],salmon:[23,-83],husky:[-11,-71],josh:[13,-83],davis:[18,-83]}
 export function drawRealm(c,e,color,time){
-  if(!sheet || !Object.hasOwn(profile,e.type) || !Object.hasOwn(realmFrames,e.faction))return false
+  if(!Object.hasOwn(profile,e.type) || !Object.hasOwn(realmFrames,e.faction))return false
+  if(!sheet && !rows.has(e.faction)){loadRealm(e.faction);return false}
   const key=e.faction+':'+e.type+':'+color
   let art=tiles.get(key)
   if(!art){

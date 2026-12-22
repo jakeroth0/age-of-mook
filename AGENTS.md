@@ -26,6 +26,8 @@
 | `public/game/paths.js` | `node scripts/paths.mjs` | `native/src/paths.rs` |
 | `public/game/deeds.js` | `node scripts/deeds.mjs` | `native/src/deeds.rs` |
 | `public/game/cards.js` | `node scripts/cards.mjs` | `native/src/cards.rs` |
+| `public/realms.webp`, `scripts/art/projectiles.webp` | `node scripts/web-art.mjs` | `public/realms/`, `public/projectiles.webp` |
+| Imports reached from `public/game/main.js` | `node scripts/preloads.mjs` | Module preloads in `offline/index.html` |
 
 For sprite or palette work, review `native/tools/assets.mjs` and the dedicated `farms.mjs`, `quake.mjs` and `relic.mjs` generators. Recompile after changing embedded assets. Check the default and a swapped army color.
 

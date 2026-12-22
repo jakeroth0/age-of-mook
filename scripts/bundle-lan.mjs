@@ -33,6 +33,8 @@ function assets(dir) {
   for (const item of readdirSync(resolve(root,dir),{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name,'en'))) {
     if (item.name.startsWith('.')) continue
     const path = posix.join(dir,item.name)
+    // Only the hosted page asks for single-clan copies of realms.webp.
+    if (path === 'public/realms') continue
     if (item.isDirectory()) assets(path)
     else if (item.isFile()) files.set(path,read(path))
     else throw new Error('Unexpected public asset: ' + path)
@@ -76,6 +78,9 @@ const client = buildSync({
 }).outputFiles[0].text
   .replaceAll('/muster.webp',embed('/muster.webp'))
   .replaceAll('/realms.webp',embed('/realms.webp'))
+  .replace(/\/goods\/[a-z-]+\.webp/g,path=>embed(path))
+  .replaceAll('/wildlife.webp',embed('/wildlife.webp'))
+  .replaceAll('/projectiles.webp',embed('/projectiles.webp'))
   .replaceAll('/quake.webp',embed('/quake.webp'))
   .replaceAll('/tony.webp',embed('/tony.webp'))
   .replaceAll('/davis.webp',embed('/davis.webp'))
@@ -88,7 +93,7 @@ const client = buildSync({
   .replaceAll('/game/macros.css',embed('/game/macros.css'))
 if (/<\/script/i.test(client) || /<\/style/i.test(sheet)) throw new Error('Unexpected closing tag in desktop bundle.')
 const desktop = files.get('public/index.html').toString()
-  .replace(/<link rel="(?:preload|stylesheet)"[^>]+>\s*/g, '')
+  .replace(/<link rel="(?:preload|modulepreload|stylesheet)"[^>]+>\s*/g, '')
   .replaceAll('/favicon.svg',embed('/favicon.svg'))
   .replace('</head>',()=>'<style>'+sheet+'</style>\n</head>')
   .replace(/<script type="module">[\s\S]*?<\/script>/,()=>'<script>'+client+'</script>')

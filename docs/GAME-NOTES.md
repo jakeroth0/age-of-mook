@@ -27,6 +27,8 @@ School combines a drill hall and watchtower. Farms still share the same grid
 and crops, with unique windmills and mill yards. To rebuild the embedded
 Windows sprites after an art change, run `node native/tools/assets.mjs`
 before compiling. The desktop packer embeds the same sheet for offline play.
+The browser edition downloads one clan at a time from `public/realms/`. Run
+`node scripts/web-art.mjs` after changing the sheet.
 
 ## The map · 0.4.6
 

@@ -15,7 +15,9 @@ export function installQuakehorn(image, factory) {
   cache.clear()
 }
 
-export const quakeReady = typeof Image === 'undefined' ? Promise.resolve() :
+// Only Josh trains the beast. Fetch its sheet for his matches and roster.
+let ready
+export const loadQuake = () => ready ??= typeof Image === 'undefined' ? Promise.resolve() :
   new Promise(resolve=>{
     const image = new Image()
     image.onload = ()=>{ installQuakehorn(image); resolve() }
@@ -132,7 +134,7 @@ function embers(c,frame) {
 // Each cached tile is already aligned and colored. Readback and paint happen
 // once per pose/color pair, never on the game canvas.
 export function quakeTile(color,frame) {
-  if(!sheet)return
+  if(!sheet){loadQuake();return}
   const key=color+':'+frame
   if(cache.has(key))return cache.get(key)
   const pose=poses[pictures[frame]]

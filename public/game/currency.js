@@ -6,14 +6,20 @@ export function installResource(id,image){
   if(!Object.hasOwn(resourceFrames,id)||!image.width||!image.height)throw Error('Invalid resource image')
   painted.set(id,image)
 }
-export const resourcesReady=typeof Image==='undefined'?Promise.resolve():Promise.all(
-  Object.entries(resourceFrames).map(([id,src])=>new Promise(resolve=>{
+// Only the player's own goods appear on the map. Fetch another clan's when
+// its roster is opened. The vector drawings stand in until an image decodes.
+const requested=new Map()
+function loadResource(id){
+  if(typeof Image==='undefined'||painted.has(id)||!Object.hasOwn(resourceFrames,id))return
+  if(!requested.has(id))requested.set(id,new Promise(resolve=>{
     const image=new Image()
     image.onload=()=>{installResource(id,image);resolve()}
     image.onerror=()=>resolve()
-    image.src=src
+    image.src=resourceFrames[id]
   }))
-)
+  return requested.get(id)
+}
+export const loadResources=clan=>Promise.all([loadResource(clan+'-food'),loadResource(clan+'-gold')])
 const currencies = {
   mooks:  ['PL', 'Planet Labs', '#75f1dc'],
   burd:   ['AMD', 'AMD', '#98d7ff'],
@@ -283,6 +289,7 @@ export function drawResource(ctx,clan,type,x,y,size) {
       ctx.drawImage(icon,0,0,32,32)
       return
     }
+    loadResource(key(clan)+'-'+type)
     ctx.lineJoin = ctx.lineCap = 'round'
     for (const [paint,d,width] of art[key(clan)][type]) {
       if (!paths.has(d)) paths.set(d,new Path2D(d))
