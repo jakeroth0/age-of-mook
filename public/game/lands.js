@@ -134,8 +134,8 @@ const shapes={
         const f=home.f*cos-home.g*sin,g=home.f*sin+home.g*cos
         if(p*f+q*g>0&&Math.abs(p*g-q*f)<2.7&&near>9&&near<18)return {way:true}
       }
-      const wall=12.9+(wild.even(a,b,7)-.5)*2.2
-      return {kind:Math.abs(near-wall)<1.05+wild.even(a,b,4,1)*1.1?cliff:ground}
+      const wall=13.3+(wild.even(a,b,7)-.5)*2
+      return {kind:Math.abs(near-wall)<1.5+wild.even(a,b,4,1)*.9?cliff:ground}
     }
   },
   deepwood({duel,wild,towns}){
@@ -167,8 +167,8 @@ const shapes={
   crown({wild}){
     return (a,b,u,v)=>{
       const r=Math.sqrt(a*a+b*b)
-      if(r<16&&(Math.abs(u)<2.8||Math.abs(v)<2.8))return {way:true}
-      return {kind:Math.abs(r-11.3-(wild.even(a,b,6)-.5)*1.8)<1.1+wild.even(a,b,4,1)*1.1?cliff:ground}
+      if(r<17&&(Math.abs(u)<2.8||Math.abs(v)<2.8))return {way:true}
+      return {kind:Math.abs(r-12.4-(wild.even(a,b,6)-.5)*1.6)<1.55+wild.even(a,b,4,1)*1.1?cliff:ground}
     }
   }
 }

@@ -40,6 +40,6 @@ A villager gathers 1.6 food a second from deer and 1.2 from berries or a farm, s
 - **Every Sacred Site you own pays 2 gold per second.** Holding all three for two minutes still wins the match. Relics keep paying 1 gold per second each.
 - Computers scout around their own town first, follow the same rules and prices, and set up mining camps outside once the first vein is gone.
 
-In 24 duels between Standard computers on the six lands, every miner worked outside the home base by the eleventh minute, and all of the matches ended between 15 and 21 minutes.
+In 24 duels between Standard computers on the six lands, every miner worked outside the home base by the eleventh minute. The median match took just under 16 minutes. 23 of the 24 ended between 15 and 20 minutes and the other after 12 and a half.
 
 The amounts for Age of Empires IV come from its [resource page](https://ageofempires.fandom.com/wiki/Resource_(Age_of_Empires_IV)).

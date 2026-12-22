@@ -2,7 +2,7 @@
 // has started on it. The preview and the match have to agree about both.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createGame,command,tick,place,vision,buildSite,plotMap,updateSight,cost,TYPES} from '../public/game/sim.js'
+import {createGame,command,tick,place,vision,buildSite,plotMap,updateSight,TYPES} from '../public/game/sim.js'
 import {movementGrid,plot} from '../public/game/defenses.js'
 import {placementInfo} from '../public/game/placement.js'
 import {survey,homeSite,buildPlan,housing} from '../public/game/town-plan.js'
@@ -405,9 +405,10 @@ test('plans replay identically on a restored peer, and computers never wait on o
   // Out of reach for good, the site is given up and paid back.
   const p=g.players.find(q=>!q.dead),{food}=p
   const lost=place(g,'house',p.id,40.5,2.5,0,0)
-  lost.plan.paid=cost(p,'house');lost.plan.since=g.tick-900
+  // More than a computer can spend again in the same breath.
+  lost.plan.paid={food:5000,gold:0};lost.plan.since=g.tick-900
   for(const w of g.entities)if(w.p===p.id)w.stun=200
   for(let i=0;i<40&&g.ids[lost.id];i++)tick(g)
   assert.equal(g.ids[lost.id],undefined)
-  assert.ok(p.food>=food)
+  assert.ok(p.food>=food+4000)
 })

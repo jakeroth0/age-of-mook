@@ -82,29 +82,30 @@ Some numbers depart from AoE4 on purpose.
 
 All matches use the same simulator as browser play. The times below are game clock readings from deterministic AI play at ten ticks per second. Human decisions, network behavior and rendering can change the experience. No match has a forced end at 25 minutes.
 
-Run `node scripts/playtest-timing.mjs` for 18 Standard bot matches on Green Valley with Open victory and landmark construction. The script rotates all seven clans. Each cell below shows the seed and finish time. All 18 finished. The median was **15m 47s** and 14 of 18 lasted between 15 and 25 minutes. The other four were co-op matches that ended between 14m 25s and 14m 49s. The first Age II completion in each game fell between 2m 56s and 3m 09s. First Age III ranged from 8m 01s to 8m 42s.
+Run `node scripts/playtest-timing.mjs` for 18 Standard bot matches on Green Valley with Open victory and landmark construction. The script rotates all seven clans. Each cell below shows the seed and finish time. All 18 finished. The median was **15m 44s** and 15 of 18 lasted between 15 and 25 minutes. The other three were co-op matches that ended between 14m 30s and 14m 40s. The first Age II completion in each game fell between 2m 55s and 3m 09s. First Age III ranged from 7m 58s to 8m 30s.
 
 | 1v1 | 3v3 | 4v2 co-op |
 | --- | --- | --- |
-| 1 · 15:39 | 2 · 17:08 | 3 · 14:49 |
-| 4 · 18:21 | 5 · 15:38 | 6 · 14:27 |
-| 7 · 18:32 | 8 · 16:07 | 9 · 14:25 |
-| 10 · 16:23 | 11 · 15:34 | 12 · 14:37 |
-| 13 · 15:56 | 14 · 19:09 | 15 · 15:17 |
-| 16 · 15:58 | 17 · 16:10 | 18 · 15:13 |
+| 1 · 16:05 | 2 · 17:39 | 3 · 14:40 |
+| 4 · 16:14 | 5 · 15:46 | 6 · 14:30 |
+| 7 · 15:44 | 8 · 15:45 | 9 · 15:07 |
+| 10 · 17:33 | 11 · 15:44 | 12 · 15:29 |
+| 13 · 22:31 | 14 · 17:13 | 15 · 14:37 |
+| 16 · 15:39 | 17 · 15:18 | 18 · 15:00 |
 
-Seeds 4 and 14 ended with a Monument and seed 7 by Sacred Sites. The other 15 ended by conquest. All six seats were AI-controlled in the co-op tests. A separate co-op check with four idle human slots and two Hard bots on seed 9 ended at tick 5244, 8m 44s.
+Seed 13 ended by Sacred Sites and the other 17 by conquest. All six seats were AI-controlled in the co-op tests. A separate co-op check with four idle human slots and two Hard bots on seed 9 ended at tick 5137, 8m 33s.
 
-Run `node scripts/playtest-timing.mjs --six` for six additional Standard bot matches in six-player free-for-all. Seeds 3 and 5 ended with a Monument and the rest by conquest. Together with the Green Valley series, 24 of 24 games finished and 20 of 24 landed in the target window. The 30-minute cutoff belongs to the test harness only.
+Run `node scripts/playtest-timing.mjs --six` for six additional Standard bot matches in six-player free-for-all. All six ended by conquest. Together with the Green Valley series, 24 of 24 games finished and 21 of 24 landed in the target window. The 30-minute cutoff belongs to the test harness only.
 
 | Seed | Map | Time | Winner |
 | ---: | --- | ---: | --- |
-| 1 | Green Valley | 15:43 | Mooch |
-| 2 | The Isles | 16:44 | Mooch |
-| 3 | Split River | 18:25 | Salmon |
-| 4 | Drillfield | 18:12 | Mooch |
-| 5 | Duck Pond | 18:54 | Mooch |
-| 6 | Stadium Woods | 18:27 | Salmon |
+| 1 | Green Valley | 18:11 | Burd |
+| 2 | The Isles | 17:31 | Mooch |
+| 3 | Split River | 16:31 | Salmon |
+| 4 | Drillfield | 16:34 | Burd |
+| 5 | Duck Pond | 16:45 | Mooch |
+| 6 | Stadium Woods | 17:37 | Salmon |
 
+Duels on the six lands with natural walls are in [maps and resources](MAPS.md).
 
 To check the economy, age cap, construction, AI mobilization, relics and finished reports, run `node --test tests/browser-economy.test.mjs tests/clan-guide.test.mjs tests/activity.test.mjs`. The advanced edition in `advanced-v0.6.3-pre.1` has separate expectations for four resources and four ages.

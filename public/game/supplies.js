@@ -125,7 +125,7 @@ export function scatterSupplies(g,place,field){
     const cx=N/2-home.x,cy=N/2-home.y,c=Math.sqrt(cx*cx+cy*cy)||1
     const rank=(near,gap)=>(p,tile)=>{
       const e=Math.sqrt(d2(p,home))
-      if(e<near||e>24||!apart(p,gap))return
+      if(e<near||e>27||!apart(p,gap))return
       // Not in a neighbor's back yard either.
       if(g.starts.some(s=>s!==home&&d2(s,p)<sq(12.5)))return
       const walk=walks[i][tile]
@@ -141,8 +141,9 @@ export function scatterSupplies(g,place,field){
       const want=side?.35:.75
       return Math.abs(e-far)*1.4+Math.abs(f-want)*6+(side&&s*side*lean<0?5:0)+Math.max(0,walk-1.5*e)*.35+penalty
     }
-    // Between thick woods and close neighbors, settle for the edge of town.
-    const p=search(rank(14.6,kind==='herd'?6:7),home,25)||search(rank(11,4.5),home,25,.36)
+    // Between thick woods and close neighbors, settle for a tighter spot, and
+    // as a last resort for the edge of town.
+    const p=search(rank(14.6,kind==='herd'?6:7),home,28)||search(rank(14,4.5),home,28,.4)||search(rank(11,4.5),home,28,.36)
     if(p){put(kind,p);found.at(-1).owner=i}
   }
   // 3. Extra deposits in open country, always two at a time.

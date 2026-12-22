@@ -182,3 +182,18 @@ test('bots pay for farms, hunt deer and mine gold in a live skirmish',()=>{
   until(g,()=>g.players[0].gold>150&&nearby.some(e=>e.hunted),4200)
   until(g,()=>g.entities.some(e=>e.type==='farm'&&e.p===0&&e.progress===1&&farmer(g,e)),6400)
 })
+
+test('a computer sitting on a pile of gold sends nearly everyone for food',()=>{
+  // Three Sacred Sites and a few relics pay gold with nobody mining.
+  const split=gold=>{
+    const g=game('valley'),p=g.players[0]
+    p.bot=true
+    // The stores are set every tick, so nothing it buys changes the picture.
+    for(let i=0;i<600;i++){p.food=100;p.gold=gold;tick(g)}
+    const kinds=g.entities.filter(e=>e.type==='worker'&&e.p===0&&e.order?.kind==='gather').map(e=>e.order.resource)
+    return kinds.filter(r=>r==='food').length/kinds.length
+  }
+  const calm=split(200),rich=split(3000)
+  assert.ok(calm<.75,'usual share '+calm)
+  assert.ok(rich>=.8,'share with a pile of gold '+rich)
+})

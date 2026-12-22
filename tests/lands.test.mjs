@@ -67,17 +67,21 @@ test('cliffs and deep forest refuse buildings and hold both ends of a wall acros
   g.masks[0].fill(2)
   const i=g.tiles.findIndex((t,i)=>t==='cliff'&&i%80>2)
   assert.equal(canBuild(g,0,'house',i%80+.5,Math.floor(i/80)+.5),false)
-  // Walk around the ring and close every gap in it, from rock to rock.
-  const gaps=[]
-  const ring=[]
-  for(let y=0;y<80;y++)for(let x=0;x<80;x++){
-    const d=Math.hypot(x+.5-home.x,y+.5-home.y)
-    if(d>=12.2&&d<13.9&&!g.blocked[y*80+x])ring.push({x:x+.5,y:y+.5})
-  }
-  while(ring.length){
-    const gap=[ring.pop()]
-    for(const a of gap)for(let k=ring.length-1;k>=0;k--)if(Math.abs(ring[k].x-a.x)<=1&&Math.abs(ring[k].y-a.y)<=1)gap.push(...ring.splice(k,1))
-    gaps.push(gap)
+  // Walk around town where the fewest tiles are open, and close every gap.
+  let gaps=[],open=Infinity
+  for(let r=11;r<16;r+=.25){
+    const ring=[]
+    for(let y=0;y<80;y++)for(let x=0;x<80;x++){
+      const d=Math.hypot(x+.5-home.x,y+.5-home.y)
+      if(d>=r&&d<r+1.7&&!g.blocked[y*80+x])ring.push({x:x+.5,y:y+.5})
+    }
+    if(ring.length>=open)continue
+    open=ring.length;gaps=[]
+    while(ring.length){
+      const gap=[ring.pop()]
+      for(const a of gap)for(let k=ring.length-1;k>=0;k--)if(Math.abs(ring[k].x-a.x)<=1&&Math.abs(ring[k].y-a.y)<=1)gap.push(...ring.splice(k,1))
+      gaps.push(gap)
+    }
   }
   assert.ok(gaps.length>=2&&gaps.length<=4,'a hill has two to four ways in, found '+gaps.length)
   assert.ok(gaps.every(gap=>gap.length<=16))

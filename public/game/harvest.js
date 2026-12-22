@@ -174,7 +174,10 @@ export function takeHarvest(p,node,work){
 export function assignGatherers(g,p,workers,order,{walk,home,spoiled=()=>false}) {
   const assigned={food:0,gold:0}
   for(const w of workers)if(w.order?.kind==='gather')assigned[w.order.resource]++
-  const weights={food:p.food<120?7:6,gold:p.gold<120?5:4}
+  // Sacred Sites and relics keep paying gold, so a computer that sits on a pile
+  // of it sends nearly everyone for food.
+  const flush=p.gold>600&&p.gold>p.food*3
+  const weights={food:p.food<120?7:6,gold:flush?1:p.gold<120?5:4}
   const nodes={food:[],deer:[],gold:[],farm:[]}
   for(const e of g.entities){
     if(e.hp<=0)continue
@@ -192,7 +195,7 @@ export function assignGatherers(g,p,workers,order,{walk,home,spoiled=()=>false})
     return best
   }
   const scarce=p.food<80&&p.gold>250?'food':p.gold<60&&p.food>350?'gold':null
-  if(scarce&&assigned[scarce]<Math.ceil(workers.length*.6)){
+  if(scarce&&assigned[scarce]<Math.ceil(workers.length*(flush?.85:.6))){
     const node=nearest(home,nodes[scarce])
     const hand=node&&nearest(node,workers.filter(w=>w.order?.kind==='gather'&&!w.pending.length&&
       w.order.source!=='farm'&&w.order.resource!==scarce&&assigned[w.order.resource]>1))
