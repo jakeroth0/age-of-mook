@@ -1,6 +1,7 @@
 // Specialist silhouettes share the standard ground anchor and five atlas poses.
 // Paint once at the same density as the muster sheet, then blit on the field.
 import {paintMuster,musterReady} from './muster.js'
+import {drawArt} from './density.js'
 
 const sizes={
   guard:{width:30,height:28,radius:15},
@@ -36,11 +37,18 @@ function gradient(c,x1,y1,x2,y2,...stops){
 function metal(c,x,y,w){
   return gradient(c,x,y,x+w,y,ink,'#817b71','#e1ded0','#87898a','#504547',ebony)
 }
+let falloff
 function shadow(c,r){
-  c.save();c.translate(-2,0);c.scale(r,r*.36)
-  const g=c.createRadialGradient(0,0,0,0,0,1)
-  g.addColorStop(0,'#271907af');g.addColorStop(.52,'#21160876');g.addColorStop(1,'#150f0600')
-  oval(c,g,0,0,1);c.restore()
+  if(!falloff){
+    falloff=document.createElement('canvas')
+    falloff.width=falloff.height=96
+    const ctx=falloff.getContext('2d')
+    ctx.translate(48,48);ctx.scale(48,48)
+    const g=ctx.createRadialGradient(0,0,0,0,0,1)
+    g.addColorStop(0,'#271907af');g.addColorStop(.52,'#21160876');g.addColorStop(1,'#150f0600')
+    oval(ctx,g,0,0,1)
+  }
+  c.drawImage(falloff,-2-r,-r*.36,2*r,r*.72)
 }
 function boss(c,x,y,r){
   const shine=c.createRadialGradient(x-r*.28,y-r*.4,0,x,y,r)
@@ -430,7 +438,7 @@ export function drawSpecialist(c,e,color,time,moving,tick){
     if(hit)c.translate((type==='guard'?3:-1)*(age<1?age:1-(age-1)/4),0)
     else if(moving)c.translate(0,-.9*Math.abs(Math.sin(t*Math.PI)))
   }
-  c.drawImage(img,-32,-36,64,48)
+  drawArt(c,img,-32,-36,64,48)
   if(e.stun>0)for(let i=0;i<3;i++){
     const a=time*5+i*tau/3
     oval(c,'#ffdf7d',Math.cos(a)*9,-sizes[type].height+Math.sin(a)*2.8,1.65)

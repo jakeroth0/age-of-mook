@@ -17,7 +17,7 @@ const icons={food:'Wheat',wood:'Logs',stone:'Mountain',gold:'Coins',armor:'Shiel
 const unlocks=[
   '', '',
   'Guards, rams, Blacksmith, Workshop, Market, Monastery and stone defenses',
-  'Castles, crossbows and elite training. Military damage +25% and trade +50%.',
+  'Castles, crossbows and elite training. Troops gain health and damage. Trade +50%.',
 ]
 const schools=['barracks','range','stable','workshop','blacksmith','mill','mine','market']
 const effects={

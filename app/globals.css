@@ -291,6 +291,7 @@ dialog .entry{display:flex;gap:16px;align-items:flex-start}
 #menu{color:var(--gold);border:1px solid #c8ad776e;background:#c8ad7709}
 .fieldview{position:relative;min-height:0;min-width:0;overflow:hidden;isolation:isolate}
 #mapview{display:block;width:100%;height:100%;position:absolute;inset:0;touch-action:none}
+.field-shade{position:absolute;inset:0;pointer-events:none}
 #rect{position:absolute;z-index:1;border:1px solid #fff6cb;background:#ffef9a25;pointer-events:none}
 .shortcuts,#roster,.zoom,#instruction{position:absolute;border:1px solid #c3a36585;background:#091520ea;box-shadow:0 2px 8px #04112055;border-radius:4px}
 .shortcuts,.zoom{flex-direction:column;gap:0;left:10px;top:10px}

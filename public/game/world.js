@@ -2,7 +2,7 @@
 // observer of the fixed-tick simulation. Distances in this module are in world
 // tiles, CSS pixels or, for sprites, pixels at 1x zoom.
 import { TYPES, powerFor, vision, schoolTime } from './sim.js'
-import { paintFarms, farmIcon } from './farms.js'
+import { paintFarms, farmIcon, outlineFarms, plotIndex } from './farms.js'
 import {placementInfo,selectionInfo} from './placement.js'
 import {drawPlacementCard} from './placement-hud.js'
 import {constructionGrid} from './build-grid.js'
@@ -24,6 +24,8 @@ import { drawCampusTurf, paintCampus } from './grounds.js'
 import { createWear } from './trails.js'
 import { siteRadius } from './sites.js'
 import { isometric, X, Y } from './camera.js'
+import { createGround } from './ground.js'
+import { setDensity, setOrigin, drawArt, zooming } from './density.js'
 
 const N = 80
 const TAU = 2 * Math.PI
@@ -231,7 +233,7 @@ function buildTerrain(g,handheld) {
     const u=i%N,v=Math.floor(i/N), t=g.tiles[i]
     const x=sx(u+random(),v+random()), y=sy(u+random(),v+random())
     if (t==='water') {
-      if(random()<.38) water.push({x:sx(u+.5,v+.5),y:sy(u+.5,v+.5),phase:random()*TAU})
+      if(random()<.38) water.push({x:sx(u+.5,v+.5),y:sy(u+.5,v+.5),phase:random()*TAU,cell:i})
       continue
     }
     if(t==='bridge'||(campus && random()<.56))continue
@@ -248,12 +250,16 @@ function buildTerrain(g,handheld) {
   return {floor,water,wear:createWear(g,X,Y)}
 }
 
-function shimmer(ctx,water,time,minX,minY,maxX,maxY) {
+// Glints move every frame, so they sit above the stored ground and dim
+// themselves where the fog would have covered them.
+function shimmer(ctx,water,time,mask,minX,minY,maxX,maxY) {
   for (const p of water) {
     if(p.x<minX-20 || p.y<minY-20 || p.x>maxX+20 || p.y>maxY+20) continue
+    const level=mask[p.cell]
+    if(!level)continue
     const f=Math.sin(time*1.45+p.phase)
     const x=p.x+8*Math.cos(time*.58+p.phase), y=p.y+f*3
-    ctx.globalAlpha=.34+f*.29
+    ctx.globalAlpha=(.34+f*.29)*(level===1?.49:1)
     ctx.fillStyle='#d4ffec'
     ctx.fillRect(x-3,y,7+6*f,1.5)
     ctx.fillRect(x-6,y+3,4,1.2)
@@ -290,8 +296,24 @@ function fogTexture() {
 
 // Canvas backing sizes are independent of CSS pixels. Restrict the backing
 // store on high-density screens so a match can fit on a mobile GPU.
+// Reading an element's size makes the browser finish laying out the page, and
+// the HUD changes it all the time. Remember the size until it really changes.
+const sizes=new WeakMap()
+function sizeOf(canvas) {
+  if(typeof ResizeObserver!=='function')return canvas
+  let size=sizes.get(canvas)
+  if(!size) {
+    size={clientWidth:canvas.clientWidth,clientHeight:canvas.clientHeight}
+    sizes.set(canvas,size)
+    new ResizeObserver(()=>{
+      size.clientWidth=canvas.clientWidth;size.clientHeight=canvas.clientHeight
+    }).observe(canvas)
+  }
+  // Not laid out yet, or hidden. Keep asking until there is a real answer.
+  return size.clientWidth&&size.clientHeight?size:canvas
+}
 function resize(canvas,ctx,dpr) {
-  const w=canvas.clientWidth,h=canvas.clientHeight
+  const {clientWidth:w,clientHeight:h}=sizeOf(canvas)
   const width=Math.round(w*dpr),height=Math.round(h*dpr)
   if(canvas.width!==width || canvas.height!==height) {
     canvas.width=width;canvas.height=height
@@ -400,7 +422,6 @@ function smallMap(canvas,camera) {
     m.clearRect(0,0,markers.width,markers.height)
     m.drawImage(base,0,0)
     m.scale(dpr,dpr)
-    diamond(m);m.clip()
     const relics=[],posts=[]
     // Draw the market-to-partner connection only for a selected local unit.
     const links=new Set()
@@ -421,9 +442,7 @@ function smallMap(canvas,camera) {
       m.lineWidth=1.25;m.strokeStyle='#ffde89';m.stroke()
       m.setLineDash([])
     }
-    for(const e of objects) {
-      const level=mask[cell(e.x,e.y)]
-      if(!level|| (e.p>=0&&level!==2))continue
+    for(const {e} of objects) {
       const x=px(e.x,e.y),y=py(e.x,e.y)
       if(e.type==='post'||(e.type==='market'&&e.progress===1&&(e.p===pid||allied(g,pid,e.p)))){
         posts.push({x,y,owner:e.type==='post'?null:e.p})
@@ -534,7 +553,7 @@ function siteMarker(c,g,s,index,x,y,r){
 
 // Inset stone compass with team-colored inlay. The circle always matches the
 // actual capture radius, even at maximum zoom. Its owner is public in fog.
-function drawSites(c,g,zoom,mouse,{sx,sy,angle}){
+function drawSites(c,g,zoom,mouse,{sx,sy,angle=0}){
   g.sites?.forEach((s,i)=>{
     const x=sx(s.x,s.y),y=sy(s.x,s.y),r=X*Math.SQRT2*siteRadius
     const color=s.owner===null?'#efd99e':colorOf(g,s.owner)
@@ -546,23 +565,26 @@ function drawSites(c,g,zoom,mouse,{sx,sy,angle}){
     oval(c,0,0,r-7,r-7);c.lineWidth=1.3;c.strokeStyle='#fff1b6a8';c.stroke()
     c.setLineDash([])
     // Shallow stone dais and alternating paving stones.
-    oval(c,0,6,51,51,'#302b25cb')
-    oval(c,0,0,51,51,'#4f4d41')
-    if(angle)c.rotate(angle)
-    for(let k=0;k<16;k++){
-      c.beginPath();c.arc(0,0,49,k*TAU/16+.018,(k+1)*TAU/16-.018)
-      c.arc(0,0,39,(k+1)*TAU/16-.018,k*TAU/16+.018,true)
-      c.closePath();c.fillStyle=['#aaa38c','#c3baa3','#968e7b','#afa896'][k%4];c.fill()
-    }
-    oval(c,0,0,36,36,'#27373c');c.strokeStyle='#dbc181';c.lineWidth=2;c.stroke()
-    for(let k=0;k<8;k++){
-      c.rotate(TAU/8)
-      polygon(c,[0,-32,7,-7,0,0,-7,-7],color)
-      polygon(c,[0,-32,7,-7,0,0],'#1e171e77')
-    }
+    badge(c,'dais'+color+angle.toFixed(2),pixels,-54,-54,108,114,c=>{
+      c.translate(54,54)
+      oval(c,0,6,51,51,'#302b25cb')
+      oval(c,0,0,51,51,'#4f4d41')
+      if(angle)c.rotate(angle)
+      for(let k=0;k<16;k++){
+        c.beginPath();c.arc(0,0,49,k*TAU/16+.018,(k+1)*TAU/16-.018)
+        c.arc(0,0,39,(k+1)*TAU/16-.018,k*TAU/16+.018,true)
+        c.closePath();c.fillStyle=['#aaa38c','#c3baa3','#968e7b','#afa896'][k%4];c.fill()
+      }
+      oval(c,0,0,36,36,'#27373c');c.strokeStyle='#dbc181';c.lineWidth=2;c.stroke()
+      for(let k=0;k<8;k++){
+        c.rotate(TAU/8)
+        polygon(c,[0,-32,7,-7,0,0,-7,-7],color)
+        polygon(c,[0,-32,7,-7,0,0],'#1e171e77')
+      }
+    })
     c.restore()
-    const top=y-r*Y/X
-    siteMarker(c,g,s,i,x,top,10/zoom)
+    const top=y-r*Y/X,size=13/zoom
+    badge(c,'number'+i+color+!!s.contested,pixels,x-size,top-size,2*size,2*size,c=>siteMarker(c,g,s,i,size,size,10/zoom))
     if(s.progress>0)bar(c,x,top+15/zoom,68/zoom,5/zoom,s.progress,colorOf(g,s.claim))
     const hover=mouse&&Math.hypot(mouse.x-s.x,mouse.y-s.y)<=siteRadius
     if(hover||s.contested||s.claim!==null){
@@ -574,6 +596,55 @@ function drawSites(c,g,zoom,mouse,{sx,sy,angle}){
   })
 }
 
+// Badges, rings and bars keep their size on screen while the camera zooms.
+// Paint each at the current scale once, and again when the zoom moves on.
+const badges=new Map()
+function badge(ctx,key,scale,x,y,w,h,paint) {
+  let art=badges.get(key)
+  if(!art||outgrown(art.scale/scale)) {
+    art??={sheet:buffer(1)}
+    art.scale=scale;art.w=w
+    art.sheet.width=Math.ceil(w*scale)+2;art.sheet.height=Math.ceil(h*scale)+2
+    const c=art.sheet.getContext('2d')
+    c.scale(scale,scale)
+    paint(c)
+    if(badges.size>240)badges.clear()
+    badges.set(key,art)
+  }
+  const {sheet}=art
+  // Marks of a fixed size on screen shrink on the map as the camera nears.
+  const k=w/art.w/art.scale
+  ctx.drawImage(sheet,whole(x),whole(y),sheet.width*k,sheet.height*k)
+}
+// Stretch small marks during a zoom and repaint them once it comes to rest.
+const outgrown=ratio=>zooming()?ratio<.6||ratio>1.7:Math.abs(ratio-1)>.004
+// The field itself always sits on whole screen pixels. Put small marks there
+// too, so they are copied as painted instead of being smoothed again.
+let pixels=1
+const whole=v=>Math.round(v*pixels)/pixels
+function footRing(ctx,x,y,r,color,width) {
+  const a=r+width+3,b=r*Y/X+width+3
+  badge(ctx,'ring'+color+r+':'+Math.round(width*pixels*4),pixels,x-a,y-b,2*a,2*b,c=>{c.translate(a,b);ring(c,0,0,r,color,width)})
+}
+// All fifty lengths of a soldier's health bar sit in one strip per color.
+const strips=new Map()
+function health(ctx,x,y,w,h,val,col) {
+  const steps=50,tall=h+2,wide=w+2
+  let strip=strips.get(col)
+  if(!strip||outgrown(strip.scale/pixels)) {
+    strip??={sheet:buffer(1)}
+    strip.scale=pixels;strip.wide=wide;strip.tall=tall;strip.row=Math.ceil(tall*pixels)+1
+    strip.sheet.width=strip.cell=Math.ceil(wide*pixels);strip.sheet.height=strip.row*(steps+1)
+    const c=strip.sheet.getContext('2d')
+    for(let i=0;i<=steps;i++) {
+      c.setTransform(pixels,0,0,pixels,0,i*strip.row)
+      bar(c,wide/2,1,w,h,i/steps,col)
+    }
+    strips.set(col,strip)
+  }
+  const i=Math.round(clamp(val,0,1)*steps),tw=strip.cell,th=strip.row-1
+  ctx.drawImage(strip.sheet,0,i*strip.row,tw,th,whole(x-wide/2),whole(y-1),tw/strip.scale*wide/strip.wide,th/strip.scale*tall/strip.tall)
+}
 function ring(ctx,x,y,r,color,width) {
   oval(ctx,x,y,r,r*Y/X)
   ctx.lineWidth=width+2;ctx.strokeStyle='rgba(12,26,32,.52)';ctx.stroke()
@@ -587,14 +658,27 @@ function bar(ctx,x,y,w,h,val,col) {
   ctx.fillStyle='#ffffff5c'
   ctx.fillRect(x-w/2,y,w*clamp(val,0,1),h*.34)
 }
+const wordWidths=new Map()
 function caption(c,label,x,y,zoom,fill='#ffdc83'){
-  c.save();c.translate(x,y);c.scale(1/zoom,1/zoom)
-  c.font='700 13px "DM Sans",sans-serif';c.textAlign='center';c.textBaseline='middle'
-  const w=c.measureText(label).width+14
-  c.fillStyle='#101c28ef';c.beginPath();c.roundRect(-w/2,-10,w,20,5);c.fill()
-  c.strokeStyle=fill;c.lineWidth=1;c.stroke()
-  c.fillStyle=fill;c.fillText(label,0,.8)
-  c.restore()
+  const font='700 13px "DM Sans",sans-serif'
+  // Letters measured before the web font arrives do not fit it.
+  const ready=document.fonts?.status??'',key=ready+label
+  let w=wordWidths.get(key)
+  if(!w){
+    c.save();c.font=font
+    w=c.measureText(label).width+14
+    c.restore()
+    if(wordWidths.size>200)wordWidths.clear()
+    wordWidths.set(key,w)
+  }
+  const a=(w/2+2)/zoom,b=12/zoom
+  badge(c,'caption'+fill+key,pixels,x-a,y-b,2*a,2*b,c=>{
+    c.translate(a,b);c.scale(1/zoom,1/zoom)
+    c.font=font;c.textAlign='center';c.textBaseline='middle'
+    c.fillStyle='#101c28ef';c.beginPath();c.roundRect(-w/2,-10,w,20,5);c.fill()
+    c.strokeStyle=fill;c.lineWidth=1;c.stroke()
+    c.fillStyle=fill;c.fillText(label,0,.8)
+  })
 }
 function status(ctx,item,g,ui,selected,scale,pid) {
   const {e,x,y}=item
@@ -621,14 +705,13 @@ function status(ctx,item,g,ui,selected,scale,pid) {
   if((e.type==='worker'||e.type==='trader')&&e.p===pid&&!e.order&&!e.foe&&!e.stun&&!selected.has(e.id)) {
     // Keep the badge legible at tactical zoom and clear of the health bar.
     item.idleY=y-spriteSize(e).height-19/scale
-    ctx.save()
-    ctx.translate(x,item.idleY)
-    ctx.scale(1/scale,1/scale)
-    oval(ctx,0,0,8,8,'#18242c')
-    ctx.strokeStyle='#ffcf59';ctx.lineWidth=1.4;ctx.stroke()
-    polygon(ctx,[-1.55,-5,1.55,-5,1,1,-1,1],'#ffda60')
-    oval(ctx,0,3.65,1.35,1.35,'#ffda60')
-    ctx.restore()
+    badge(ctx,'idle',pixels,x-9/scale,item.idleY-9/scale,18/scale,18/scale,c=>{
+      c.scale(1/scale,1/scale);c.translate(9,9)
+      oval(c,0,0,8,8,'#18242c')
+      c.strokeStyle='#ffcf59';c.lineWidth=1.4;c.stroke()
+      polygon(c,[-1.55,-5,1.55,-5,1,1,-1,1],'#ffda60')
+      oval(c,0,3.65,1.35,1.35,'#ffda60')
+    })
   }
   const unit=TYPES[e.type].kind==='unit'
   if(e.hp>=e.maxHp&&!(e.progress<1)&&ui.hover!==e.id&&!selected.has(e.id)&&!e.queue?.length&&!e.stun)return
@@ -637,7 +720,8 @@ function status(ctx,item,g,ui,selected,scale,pid) {
   const top=y-h-8/scale-(e.stun>0 ? 7 : 0)
   if(e.progress<1)bar(ctx,x,top,w,4/scale,e.progress,'#ffc957')
   else {
-    bar(ctx,x,top,w,3.35/scale,e.hp/e.maxHp,e.hp/e.maxHp<.25?'#e3563c':colorOf(g,e.p))
+    const left=e.hp/e.maxHp,paint=unit&&!e.variant?health:bar
+    paint(ctx,x,top,w,3.35/scale,left,left<.25?'#e3563c':colorOf(g,e.p))
     const q=e.queue?.[0]
     if(q && selected.has(e.id))bar(ctx,x,top+5/scale,w,2/scale,1-q.left/q.total,'#ffda78')
     if(e.type==='school' && selected.has(e.id))
@@ -658,7 +742,7 @@ function emblem(c,faction,type,zoom) {
     resourceArt.set(key,art)
   }
   const size=clamp(23/zoom,19,28)
-  c.drawImage(art,-size/2,-12-size/2,size,size)
+  drawArt(c,art,-size/2,-12-size/2,size,size)
 }
 // A projected one-tile displacement on each isometric axis is 33 x 17.
 // Project the whole circle, not the bounding box of the building art.
@@ -1056,6 +1140,22 @@ function sceneryOpacity(scene,i) {
   }
   return 1-.47*fade*fade*(3-2*fade)
 }
+// The dark corners never change, so let the browser keep them as their own
+// layer above the canvas. Without a page (tests, tools) paint them directly.
+function vignette(canvas) {
+  if(typeof canvas.after!=='function')return shade
+  const layer=document.createElement('div')
+  layer.setAttribute('aria-hidden','true')
+  layer.className='field-shade'
+  canvas.after(layer)
+  let size=0
+  return (c,w,h)=>{
+    const inner=Math.round(Math.min(w,h)*.29)
+    if(inner===size)return
+    size=inner
+    layer.style.background='radial-gradient(circle farthest-corner,rgba(9,22,38,0) '+inner+'px,rgba(9,22,38,.24) 100%)'
+  }
+}
 function shade(c,w,h) {
   const outer=Math.hypot(w,h)/2
   const fade=c.createRadialGradient(w/2,h/2,Math.min(w,h)*.29,w/2,h/2,outer)
@@ -1064,12 +1164,7 @@ function shade(c,w,h) {
   c.fillStyle=fade;c.fillRect(0,0,w,h)
 }
 
-// Crops and their rails are painted on the ground, while mills and all
-// character art stand upright at their projected feet.
-function groundPlots(scene){
-  return scene.filter(({e})=>e.type==='farm'||e.type==='mill')
-    .map(({e})=>({e,x:sx(e.x,e.y),y:sy(e.x,e.y)}))
-}
+const NOTHING=new Set()
 function unitArt(g,e,p,mask,view){
   let flip=p.flip
   if(flip===undefined){
@@ -1085,22 +1180,93 @@ export function createWorld(canvas,mini,handheld=false) {
   const camera={x:40,y:40,zoom:1,angle:0}
   const map=smallMap(mini,camera), fog=fogTexture()
   let current=null,terrain=null
-  const interpolate=motion()
+  const interpolate=motion(),corners=vignette(canvas)
   let axes=isometric()
+  // What this seat can see only changes on a simulation tick, or when a
+  // building, power or surrender edits the list between two ticks.
+  let seen=null
+  const shown=new Uint8Array(N*N),marked=new Map(),plots=[]
+  let fogAge=0
+  function survey(g,mask){
+    if(seen&&seen.tick===g.tick&&seen.mask===mask&&seen.list===g.entities&&seen.count===g.entities.length)return seen
+    const objects=[],barriers=new Set()
+    const remembered=terrain.wear.update(mask)
+    plots.length=0
+    const add=e=>{
+      const level=mask[cell(e.x,e.y)]
+      if(!level||level<2&&e.p>=0)return
+      if(isFence(e.type))barriers.add(cell(e.x,e.y))
+      if(e.type==='farm'||e.type==='mill')plots.push({e,x:sx(e.x,e.y),y:sy(e.x,e.y)})
+      objects.push({e,level})
+    }
+    for(const e of g.entities)add(e)
+    for(const e of remembered)add(e)
+    seen={tick:g.tick,mask,list:g.entities,count:g.entities.length,objects,barriers}
+    changes(g,mask)
+    return seen
+  }
+  // Repaint only the stored squares under new fog, tracks and farms.
+  function changes(g,mask){
+    const {sx,sy}=projection()
+    for(let i=0;i<N*N;i++)if(shown[i]!==mask[i]){
+      shown[i]=mask[i];fogAge++
+      const x=sx(i%N+.5,Math.floor(i/N)+.5),y=sy(i%N+.5,Math.floor(i/N)+.5)
+      ground.touch(x-130,y-90,x+130,y+90)
+    }
+    const kept=new Set()
+    const mark=(key,value,x,y,w,h)=>{
+      kept.add(key)
+      const old=marked.get(key)
+      if(old?.value===value)return
+      const u=sx(x,y),v=sy(x,y)
+      if(old)ground.touch(...old.area)
+      const area=[u-w,v-h,u+w,v+h]
+      marked.set(key,{value,area})
+      ground.touch(...area)
+    }
+    terrain.wear.marks((kind,e,value,reach)=>mark(kind+e.id,value,e.x,e.y,reach,reach))
+    for(const {e} of plots)mark('p'+e.id,e.type+plotIndex(e)+colorOf(g,e.p),e.x,e.y,212,212)
+    for(const [key,{area}] of marked)if(!kept.has(key)){marked.delete(key);ground.touch(...area)}
+  }
+  const layer={g:null,mask:null,basis:null,zoom:1,fogged:null}
+  const ground=createGround((c,l,t,r,b)=>{
+    const {g,mask,basis,zoom,fogged}=layer
+    c.save()
+    c.save();c.resetTransform();c.fillStyle='#0c1a26';c.fillRect(0,0,c.canvas.width,c.canvas.height);c.restore()
+    const half=N*X,end=N*Y
+    const [x0,y0,x1,y1]=basis.bounds(l,t,r,b)
+    if(basis.rotated)basis.ground(c)
+    c.drawImage(terrain.floor,-half,0,half*2,end*2)
+    terrain.wear.draw(c,mask,x0,y0,x1,y1)
+    paintFarms(c,plots.filter(({x,y})=>x>x0-260&&x<x1+260&&y>y0-170&&y<y1+170),NOTHING,null,zoom,p=>colorOf(g,p))
+    if(fogged) {
+      c.save();c.transform(X,Y,-X,Y,0,0)
+      c.drawImage(fog(mask,fogAge,isCampus(g.map)),0,0,N,N)
+      c.restore()
+    }
+    c.strokeStyle='#a98b54';c.lineWidth=1.5/zoom
+    c.beginPath();c.moveTo(0,0);c.lineTo(half,end);c.lineTo(0,end*2)
+    c.lineTo(-half,end);c.closePath();c.stroke()
+    c.restore()
+  })
   function projection(){
     if(axes.angle!==camera.angle)axes=isometric(camera.angle)
     return axes
   }
-  const view=()=>fieldView(camera,canvas.clientWidth,canvas.clientHeight,Math.min(2,window.devicePixelRatio||1),projection())
-  const scene=[]
+  const view=()=>{
+    const {clientWidth,clientHeight}=sizeOf(canvas)
+    return fieldView(camera,clientWidth,clientHeight,Math.min(2,window.devicePixelRatio||1),projection())
+  }
+  const scene=[],pool=[]
   // Follow a visible, moving target up to contact. Once struck, ground dust
   // should stay where the projectile landed, even if the rider keeps moving.
   const impacts=new WeakMap()
   // Pan and zoom accumulate subpixel input between frames. Picking and screen
   // labels use the aligned view so both agree with the rendered foundation.
   function cameraPoint(x,y) {
-    const u=(x-canvas.clientWidth/2)/(camera.zoom*X)
-    const v=(y-canvas.clientHeight/2)/(camera.zoom*Y)
+    const {clientWidth,clientHeight}=sizeOf(canvas)
+    const u=(x-clientWidth/2)/(camera.zoom*X)
+    const v=(y-clientHeight/2)/(camera.zoom*Y)
     const offset=projection().inverse(u,v)
     return {x:camera.x+offset.x,y:camera.y+offset.y}
   }
@@ -1158,6 +1324,7 @@ export function createWorld(canvas,mini,handheld=false) {
   function draw(g,pid,ui) {
     if(current!==g) {
       current=g;terrain=buildTerrain(g,handheld)
+      seen=null;marked.clear();shown.fill(255);ground.clear()
     }
     const now=performance.now(),time=now/1000
     const dpr=Math.min(2,window.devicePixelRatio||1)
@@ -1176,43 +1343,35 @@ export function createWorld(canvas,mini,handheld=false) {
     const selected=new Set(ui.selected)
     const base=interpolate(g,alpha,basis)
     const position=ui.predictions?ui.predictions.frame(base,now):base
-    // Resolve wall orientation in map space. Include offscreen neighbors but
-    // never let an unseen enemy wall influence an exposed gate or its preview.
-    const barriers=new Set()
+    const {objects,barriers}=survey(g,mask)
     scene.length=0
-    const remembered=terrain.wear.update(mask)
-    const objects=remembered.length?g.entities.concat(remembered):g.entities
-    for(const e of objects) {
-      const level=mask[cell(e.x,e.y)]
-      if(!level||level<2&&e.p>=0)continue
-      if(isFence(e.type))barriers.add(cell(e.x,e.y))
-      const p=position(e),x=sx(p.x,p.y),y=sy(p.x,p.y)
+    for(const {e,level} of objects) {
+      // Units drift by less than two tiles between ticks. Leave everything
+      // far outside the window alone before working out its exact pose.
+      const x0=sx(e.x,e.y),y0=sy(e.x,e.y)
+      if(x0<minX-220||x0>maxX+220||y0<minY-170||y0>maxY+250)continue
+      const p=position(e),x=p===e?x0:sx(p.x,p.y),y=p===e?y0:sy(p.x,p.y)
       if(x<minX-120||x>maxX+120||y<minY-102||y>maxY+180)continue
       const art=basis.rotated&&TYPES[e.type].kind==='unit'?unitArt(g,e,p,mask,basis):e.progress<1?p:e
-      scene.push({e,x,y,level,art})
+      const item=pool[scene.length]??={e,x,y,level,art,idleY:null}
+      item.e=e;item.x=x;item.y=y;item.level=level;item.art=art;item.idleY=null
+      scene.push(item)
     }
     scene.sort((a,b)=>a.y-b.y || a.x-b.x)
 
-    c.fillStyle='#0c1a26';c.fillRect(0,0,w,h)
+    const ax=rx*zoom,ay=ry*zoom
+    layer.g=g;layer.mask=mask;layer.basis=basis;layer.zoom=zoom
+    if(layer.fogged!==restricted){layer.fogged=restricted;ground.clear()}
     c.save()
-    c.setTransform(rx*zoom,0,0,ry*zoom,left,top)
-    const half=N*X,end=N*Y
+    ground.draw(c,{left,top,sx:ax,sy:ay,turn:basis.angle,width:canvas.width,height:canvas.height})
+    c.setTransform(ax,0,0,ay,left,top)
     const bounds=basis.bounds(minX,minY,maxX,maxY)
     if(basis.rotated){c.save();basis.ground(c)}
-    c.drawImage(terrain.floor,-half,0,half*2,end*2)
-    shimmer(c,terrain.water,time,...bounds)
-    terrain.wear.draw(c,mask,...bounds)
-    paintFarms(c,basis.rotated?groundPlots(scene):scene,selected,ui.hover,zoom,p=>colorOf(g,p))
-    if(restricted) {
-      c.save();c.transform(X,Y,-X,Y,0,0)
-      c.drawImage(fog(mask,g.tick,isCampus(g.map)),0,0,N,N)
-      c.restore()
-    }
-    c.strokeStyle='#a98b54';c.lineWidth=1.5/zoom
-    c.beginPath();c.moveTo(0,0);c.lineTo(half,end);c.lineTo(0,end*2)
-    c.lineTo(-half,end);c.closePath();c.stroke()
+    shimmer(c,terrain.water,time,mask,...bounds)
+    outlineFarms(c,plots,selected,ui.hover,zoom)
     if(basis.rotated)c.restore()
     drawDucks(c,g,mask,time,zoom,basis)
+    pixels=Math.max(ax,ay)
     drawSites(c,g,zoom,ui.mouse,basis)
     // A matching resource can move a station's foundation to an open tile.
     // Use the same snapped point for its production radius and its ghost.
@@ -1222,26 +1381,31 @@ export function createWorld(canvas,mini,handheld=false) {
       selectionInfo(g,pid,g.ids[ui.selected[0]],mask):null)
     if(preview)constructionGrid(c,preview.point,mask,zoom,sx,sy)
     if(info)coverage(c,info,zoom,basis)
+    setDensity(ax,ay)
     const {flags,queued}=orders(c,g,selected,pid,mask,now,zoom,position,basis)
     for(let i=0;i<scene.length;i++) {
       const {e,x,y,level}=scene[i]
       if(e.type==='farm')continue
       const color=colorOf(g,e.p),focus=selected.has(e.id),hover=e.id===ui.hover
-      const r=spriteSize(e).radius
       if(focus||hover) {
+        const r=spriteSize(e).radius
         const fill=allied(g,pid,e.p)?mint:e.p>=0&&e.p!==pid?'#ff9478':focus?'#fff6ac':'#faffee'
-        ring(c,x,y,r+2,fill,(focus?2.25:1.5)/zoom)
+        footRing(c,x,y,r+2,fill,(focus?2.25:1.5)/zoom)
       }
-      c.save();c.translate(x,y)
+      // Set the pose outright. Saving and restoring the whole canvas state
+      // for every figure cost more than drawing it.
+      let px=left+x*ax
+      const py=top+y*ay
       if(TYPES[e.type].kind!=='unit'){
         c.globalAlpha=Math.min(level===1?.54:1,sceneryOpacity(scene,i))
-        c.imageSmoothingQuality='medium'
       }
       const recoil=g.tick+alpha-e.hit
       if(e.type==='siege'&&e.variant!=='behemoth'&&recoil>=0&&recoil<3) {
         const kick=1-recoil/3
-        c.translate((scene[i].art.flip?1:-1)*4*kick*kick,0)
+        px+=(scene[i].art.flip?1:-1)*4*kick*kick*ax
       }
+      c.setTransform(ax,0,0,ay,px,py)
+      setOrigin(px,py)
       let art=scene[i].art
       // A lethal hit can trigger a new target or move order before the
       // bellow finishes. Keep the head pointed along the recorded shot.
@@ -1250,15 +1414,20 @@ export function createWorld(canvas,mini,handheld=false) {
         if(shot)art={...art,flip:sx(shot.tx,shot.ty)<sx(shot.x,shot.y)}
       }
       if(isFence(e.type)){
+        // Joined walls are sheared to meet their neighbors.
+        setOrigin()
         barrier(c,art,color,time,g.tick+alpha,fenceLinks(barriers,e),basis)
       }else drawSprite(c,art,color,time,e.moving,g.tick+alpha)
+      setOrigin()
       if(e.ceremonyTick!=null||e.healedTick!=null)drawBoon(c,e,g.tick+alpha,spriteSize(e).height)
       if(e.type==='gold'||e.type==='food')emblem(c,g.players[pid].faction,e.type,zoom)
       if(e.progress===1)drawStandard(c,e,color,time)
       if(e.hasteUntil>=g.tick||e.trailUntil>=g.tick)drawHaste(c,e,time)
       if(e.shield>0&&e.shieldUntil>=g.tick)drawWard(c,e,time,spriteSize(e).height)
-      c.restore()
+      if(c.globalAlpha!==1)c.globalAlpha=1
     }
+    c.setTransform(ax,0,0,ay,left,top)
+    setOrigin()
     for(const point of flags)rallyFlag(c,point,colorOf(g,pid),now,zoom)
     for(const fx of g.fx) {
       const shooter=fx.type==='faultfire'&&g.ids[fx.sourceId]
@@ -1288,9 +1457,11 @@ export function createWorld(canvas,mini,handheld=false) {
         // Short weapons meet the nearer facade, never stretch through a keep.
         const edge=close?1-Math.min(.75,size.width*.42/Math.max(1,Math.hypot(u-x,2*(v-y)))):1
         const z=size.height*(close?.14:wall?.32:.48)
-        c.save();c.translate(x,y)
+        c.setTransform(ax,0,0,ay,left+x*ax,top+y*ay)
+        setOrigin(left+x*ax,top+y*ay)
         drawCombat(c,fx,age,(u-x)*edge,(v-y)*edge,z,visible,seen,g.fx.length>85||zoom<.63)
-        c.restore()
+        c.setTransform(ax,0,0,ay,left,top)
+        setOrigin()
         continue
       }
       if(!visible)continue
@@ -1316,33 +1487,36 @@ export function createWorld(canvas,mini,handheld=false) {
       c.restore()
     }
     for(const item of scene)status(c,item,g,ui,selected,zoom,active?pid:-1)
+    // Planned walls join the real ones without being remembered as built.
+    const planned=preview||ui.pendingOrders?.length?new Set(barriers):barriers
     if(ui.pendingOrders?.length)for(const order of ui.pendingOrders){
       if(order.kind!=='build'||!order.tiles)continue
       const ghost={build:order.type}
       const fence=isFence(order.type)
-      if(fence)for(const pt of order.tiles)barriers.add(cell(pt.x,pt.y))
+      if(fence)for(const pt of order.tiles)planned.add(cell(pt.x,pt.y))
       for(const tile of order.tiles)buildGhost(c,g,pid,ghost,time,zoom,
-        fence?{...tile,links:fenceLinks(barriers,tile)}:tile,basis)
+        fence?{...tile,links:fenceLinks(planned,tile)}:tile,basis)
     }
     if(queued.size)drawWaypoints(c,queuedWaypoints(g,queued,pid,mask),zoom,basis)
     if(ui.marker)pulse(c,ui.marker,now,zoom,basis)
     if(preview){
       // Use exactly the same neighbor rule for a drag and its finished wall.
       for(const pt of preview.joins||[]){
-        barriers.add(cell(pt.x,pt.y))
+        planned.add(cell(pt.x,pt.y))
         buildGhost(c,g,pid,ui,time,zoom,{...pt,join:true},basis)
       }
-      if(isFence(ui.build))for(const pt of preview.points)barriers.add(cell(pt.x,pt.y))
+      if(isFence(ui.build))for(const pt of preview.points)planned.add(cell(pt.x,pt.y))
       for(const pt of preview.points){
-        buildGhost(c,g,pid,ui,time,zoom,{...pt,links:fenceLinks(barriers,pt)},basis)
+        buildGhost(c,g,pid,ui,time,zoom,{...pt,links:fenceLinks(planned,pt)},basis)
       }
     }else if(aiming&&ui.spell)spellGhost(c,g,pid,ui,mask,zoom,scene,basis)
     else if(aiming&&ui.power)powerGhost(c,g,pid,ui.mouse,mask,zoom,basis)
     c.restore()
-    shade(c,w,h)
+    corners(c,w,h)
     if(info)drawPlacementCard(c,info,screen(info.point.x,info.point.y),w,h,zoom,
       preview?screen(ui.mouse.x,ui.mouse.y):null)
+    setDensity(0)
     map.draw(g,pid,mask,w,h,selected,objects,point)
   }
-  return {camera,draw,point,cameraPoint,screen,hit,interpolate,miniPoint:map.miniPoint}
+  return {camera,draw,size:()=>sizeOf(canvas),point,cameraPoint,screen,hit,interpolate,miniPoint:map.miniPoint}
 }

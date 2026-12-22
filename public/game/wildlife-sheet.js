@@ -1,3 +1,4 @@
+import {drawArt} from './density.js'
 // Shared by the game, the art review and the native landscape compiler.
 // Frames have individual margins so antlers and beaks never sample a neighbor.
 const frames={
@@ -12,15 +13,32 @@ const frames={
   duckling:[883,966,323,180]
 }
 let sheet
+const cuts=new Map()
 export function installWildlife(image){
   if(image.width!==1254||image.height!==1254)throw Error('Unexpected wildlife sheet size.')
   sheet=image
+  cuts.clear()
 }
 
 export function paintWildlife(c,name,x,y,width,height){
   if(!sheet)return false
-  const [u,v,w,h]=frames[name]
-  c.drawImage(sheet,u,v,w,h,x-width/2,y-height,width,height)
+  // Cut each animal and boulder out of the large sheet once, at the same
+  // three texels per map pixel as the rest of the scenery.
+  let small=cuts.get(name)
+  if(!small){
+    const [u,v,w,h]=frames[name]
+    if(typeof document==='undefined'){
+      c.drawImage(sheet,u,v,w,h,x-width/2,y-height,width,height)
+      return true
+    }
+    small=document.createElement('canvas')
+    small.width=Math.ceil(width*3);small.height=Math.ceil(height*3)
+    const ctx=small.getContext('2d')
+    ctx.imageSmoothingQuality='high'
+    ctx.drawImage(sheet,u,v,w,h,0,0,small.width,small.height)
+    cuts.set(name,small)
+  }
+  drawArt(c,small,x-width/2,y-height,width,height)
   return true
 }
 

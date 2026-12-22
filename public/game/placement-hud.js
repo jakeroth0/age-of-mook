@@ -59,18 +59,43 @@ export function cardBox(at,size,w,h,bw,bh,zoom,cursor) {
   return best
 }
 
+// Setting a font makes the browser bring the page's styles up to date, which
+// the HUD has usually just changed. Letter the card once and move it around.
+let card
 export function drawPlacementCard(c,info,at,w,h,zoom,cursor) {
   const {point,price,reason}=info
   const rows=lines(info),selected=!price
   if(!rows.length&&selected)return
   const compact=w<700||h<355
   const title=point.name||TYPES[point.type].name
+  const ratio=c.canvas.width/w
+  const fonts=typeof document==='undefined'?'':document.fonts?.status
+  const key=JSON.stringify([rows,title,price?.map(v=>[v.total,v.name,v.need]),reason,compact,ratio,Math.min(w,900),fonts,!!info.range,!!info.gather])
+  if(card?.key!==key)card={key,...letter(c,info,rows,title,selected,compact,w,ratio)}
+  const {sheet,bw,bh}=card
+  const size=spriteSize(point)
+  let {x,y}=cardBox(at,size,w,h,bw,bh,zoom,cursor)
+  if(selected){
+    if(at.x<0||at.x>w||at.y<0||at.y>h)return
+    const above=Math.round(at.y-size.height*zoom-bh-16)
+    if(above>=7&&at.x>bw/2+8&&at.x<w-bw/2-8){
+      x=Math.round(at.x-bw/2)
+      y=above
+    }
+  }
+  c.drawImage(sheet,x-EDGE,y-EDGE,sheet.width/ratio,sheet.height/ratio)
+}
+const EDGE=4
+function letter(screen,info,rows,title,selected,compact,w,ratio) {
+  const {price,reason}=info
   const px=compact?12:14,step=compact?17:21
   const typeface=(weight=700,n=px)=>weight+' '+n+'px "DM Sans",sans-serif'
   const heading='600 '+(compact?14:17)+'px Cinzel,serif'
   const label=info.range?brass:info.gather?mint:paper
   const accent=reason?red:selected?label:brass
   const cost=price?.map(v=>v.total+' '+v.name)??[]
+  const sheet=document.createElement('canvas')
+  let c=screen
   c.save()
   c.font=heading
   let width=selected?0:c.measureText(title).width
@@ -80,17 +105,10 @@ export function drawPlacementCard(c,info,at,w,h,zoom,cursor) {
   const bw=Math.min(w-14,Math.ceil(Math.max(compact?145:174,width))+26)
   const first=selected?6:compact?26:32
   const bh=first+rows.length*step+(cost.length?step+12:7)
-  const size=spriteSize(point)
-  let {x,y}=cardBox(at,size,w,h,bw,bh,zoom,cursor)
-  if(selected){
-    if(at.x<0||at.x>w||at.y<0||at.y>h)return c.restore()
-    const above=Math.round(at.y-size.height*zoom-bh-16)
-    if(above>=7&&at.x>bw/2+8&&at.x<w-bw/2-8){
-      x=Math.round(at.x-bw/2)
-      y=above
-    }
-  }
-  c.translate(x,y)
+  c.restore()
+  sheet.width=Math.ceil((bw+2*EDGE)*ratio);sheet.height=Math.ceil((bh+2*EDGE)*ratio)
+  c=sheet.getContext('2d')
+  c.scale(ratio,ratio);c.translate(EDGE,EDGE)
   c.fillStyle='#050f1760';c.fillRect(-2,1,bw+4,bh+3)
   c.fillStyle='#0c1b27f7';c.fillRect(0,0,bw,bh)
   c.lineWidth=1;c.strokeStyle=accent;c.strokeRect(.5,.5,bw-1,bh-1)
@@ -129,5 +147,5 @@ export function drawPlacementCard(c,info,at,w,h,zoom,cursor) {
       left+=gap+width
     })
   }
-  c.restore()
+  return {sheet,bw,bh}
 }

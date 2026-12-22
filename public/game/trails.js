@@ -241,5 +241,12 @@ export function createWear(g,X,Y){
     }
     c.restore()
   }
-  return {draw,update}
+  // Report each painted mark with a coarse stage and its reach in projected
+  // pixels, so a stored picture of the ground knows what has to be redone.
+  function report(visit){
+    for(const e of marks)visit('w',e,e.wear===1?'spent':Math.ceil(e.wear*20),70)
+    for(const e of town.sites)visit('s',e,Math.ceil(e.progress*20),(TYPES[e.type].radius+.7)*2*X)
+    for(const {a,b,length} of town.links)visit('l',b,a.id+':'+Math.ceil(b.progress*20),(length+1)*2*X)
+  }
+  return {draw,update,marks:report}
 }

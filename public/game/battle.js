@@ -96,7 +96,7 @@ const tips={
   workshop:'Trains long-range catapults and battering rams. Requires Age II.',
   tower:'Automatically shoots at nearby enemies.',
   age:'Unlocks smithing, stone defenses, trade, siege and monks.',
-  age3:'Unlocks castles, +25% military damage and +50% trade income.',
+  age3:'Unlocks castles, tougher and harder-hitting troops, and +50% trade income.',
   spear:'Counters riders in close combat.',
   archer:'Counters spearmen from range.',
   rider:'Fast cavalry. Counters archers and exposed siege.',
@@ -231,7 +231,7 @@ export function battle(g,pid,session,exit,retry){
       const powerCast=Object.hasOwn(clans,key)
       if(!powerCast&&!visible)continue
       if(!powerCast){
-        const pan=2*world.screen(fx.x,fx.y).x/Math.max(1,map.clientWidth)-1
+        const pan=2*world.screen(fx.x,fx.y).x/Math.max(1,world.size().clientWidth)-1
         // Keep Josh's terriers light on their feet. Other mounted melee
         // contributes both the hoof rhythm and the blade on contact.
         const impact=dog?'hit':fx.type==='hit'&&['rider','scout'].includes(fx.eType)?fx.eType:key
@@ -303,8 +303,8 @@ export function battle(g,pid,session,exit,retry){
   const idle=()=>mine().filter(e=>e.type==='worker'&&e.hp>0&&!e.sheltered&&!e.order&&!e.pending?.length)
   const ownUnits=()=>at().filter(e=>e.p===pid&&unit(e))
   const inView=e=>{
-    let q=world.screen(e.x,e.y)
-    return q.x>=0&&q.y>=0&&q.x<map.clientWidth&&q.y<map.clientHeight
+    const q=world.screen(e.x,e.y),{clientWidth,clientHeight}=world.size()
+    return q.x>=0&&q.y>=0&&q.x<clientWidth&&q.y<clientHeight
   }
   const field=fieldSelection({pid,at,mine,inView,select})
   const replyTo=routeReplies()

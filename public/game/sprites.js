@@ -1215,7 +1215,10 @@ function planeswalker(c,e,color,time,moving,tick){
     c.restore()
   }
 }
+// The crowd. None of the special cases below apply to these.
+const common=new Set(['worker','scout','spear','archer','rider','siege','wood','food'])
 export function drawSprite(c,e,color=defaultColor(e.faction),time=0,moving=false,tick=0) {
+  if(!e.variant&&common.has(e.type)&&paintMuster(c,e,color,time,moving,tick))return
   if((e.variant||e.type)==='planeswalker')return planeswalker(c,e,color,time,moving,tick)
   if(Object.hasOwn(landmarkSizes,e.type))return drawLandmark(c,e,color,time,drawSprite)
   if(e.type==='relic')return drawRelic(c)

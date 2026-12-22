@@ -4,6 +4,29 @@
 
 These notes track changes to the game by version. Paths in commands start at the repository root.
 
+
+## Faster battlefield · browser edition
+
+The field used to repaint its whole landscape, and build a fresh shadow
+gradient under every soldier, on every frame. It now keeps finished pictures
+and copies them.
+
+- `public/game/ground.js` stores the land, farms, tracks and fog as 512-pixel
+  squares at the current zoom. Panning paints only new squares. A change in
+  sight or a new farm repaints only the part it touches. During a zoom the last
+  picture is stretched, then replaced a few squares at a time.
+- `public/game/density.js` keeps each sprite at its exact size on screen once
+  the zoom rests, and on whole pixels. Portraits and the offline art tools
+  still use the full-size art.
+- `muster.js` bakes a soldier and his shadows into one image. `combatfx.js`
+  stamps blades, arrows and sparks. Fights with more than 85 effects share a
+  few painted impact frames.
+- The dark corners are a page layer over the canvas, `.field-shade`.
+
+When adding art to the field, avoid gradients, fonts, clipping and element
+sizes (`clientWidth`) inside the frame loop. Paint once, then stamp. The rules
+of the game and the 10 Hz simulation are not affected.
+
 ## Mook Davis · 0.4.8
 
 Pick **Davis** in either edition to command Fort Fairway. His Army ROTC cadets

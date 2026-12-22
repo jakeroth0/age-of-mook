@@ -1,6 +1,7 @@
 // Shared by the browser renderer and the offline Windows atlas compiler.
 // Frames are independently painted poses. Keep art time separate from sim time.
 import {frames} from './frames.js'
+import {drawArt,placeArt} from './density.js'
 import {paintVillager} from './villagers.js'
 import {paintCadet} from './cadet-art.js'
 import {drawCan,storedRelics} from './relic-art.js'
@@ -10,11 +11,14 @@ import {bombardScale,line,shape,oval} from './munitions.js'
 
 const units = new Set(['worker','scout','spear','archer','rider','siege','monk','trader'])
 const neutral = new Set(['wood','post','gold','food'])
-const cache = new Map()
+const cache = new Map(), dyed = new Map()
+let figures = new WeakMap()
 let sheet
 export function installMuster(image) {
   if (!image.width || !image.height) throw Error('The army texture is empty.')
   cache.clear()
+  dyed.clear()
+  figures = new WeakMap()
   sheet = image
 }
 export const musterReady = typeof Image === 'undefined' ? Promise.resolve() :
@@ -26,13 +30,21 @@ export const musterReady = typeof Image === 'undefined' ? Promise.resolve() :
     image.src = '/muster.webp'
   })
 
+// Names for each figure's poses. Hundreds of soldiers ask several times per
+// frame, so look the string up instead of joining it again.
+const poses=new Map()
+function poseKey(t,pose){
+  let keys=poses.get(t)
+  if(!keys)poses.set(t,keys=[0,1,2,3,4].map(i=>frames[t+i]?t+i:t))
+  return keys[pose]??t
+}
 export function frameFor(e,pose=0) {
   const t=e.type
   if (t==='wood') return e.tree==='elm'||e.tree==='autumn'?'elm':e.tree==='oak'?'oak':'pine'
   if (t==='siege' && e.faction==='mooks' && !(e.age>=3)) return 'catapult'
   // Light and heavy horses follow through with their gathered gallop pose.
   if (pose===4 && (t==='rider'||t==='scout')) return t+'1'
-  return frames[t+pose] ? t+pose : t
+  return poseKey(t,pose)
 }
 
 // Only saturated blue woven cloth and painted wood carry the player's color.
@@ -123,8 +135,13 @@ function tradeBed(c,moving,loaded){
 }
 
 function tile(key,color,clan,loaded) {
-  const id=key+color+clan+(loaded?':cargo':'')
-  if(cache.has(id))return cache.get(id)
+  let armies=dyed.get(color)
+  if(!armies)dyed.set(color,armies=new Map())
+  const kit=loaded?clan+':cargo':clan
+  let set=armies.get(kit)
+  if(!set)armies.set(kit,set=new Map())
+  const known=set.get(key)
+  if(known)return known
   const [x,y,w,h]=frames[key]
   const out=document.createElement('canvas')
   out.width=w;out.height=h
@@ -139,16 +156,47 @@ function tile(key,color,clan,loaded) {
     if(key.startsWith('trader'))tradeBed(c,key==='trader1',loaded)
     c.restore()
   }
-  cache.set(id,out)
+  set.set(key,out)
   return out
 }
+// Paint the soft falloff once at full strength, then stretch and fade it. A
+// gradient per foot used to be most of the cost of a large battle.
+let falloff
 function shadow(c,cx,y,w,h,opacity) {
-  c.save();c.translate(cx,y);c.scale(w,h)
-  const s=c.createRadialGradient(0,0,.15,0,0,1)
-  s.addColorStop(0,'rgba(27,18,9,'+opacity+')')
-  s.addColorStop(.64,'rgba(30,23,11,'+opacity*.76+')')
-  s.addColorStop(1,'rgba(28,17,5,0)')
-  c.fillStyle=s;c.fillRect(-1,-1,2,2);c.restore()
+  if(!falloff){
+    const sheet=document.createElement('canvas')
+    sheet.width=sheet.height=96
+    const ctx=sheet.getContext('2d')
+    ctx.translate(48,48);ctx.scale(48,48)
+    const s=ctx.createRadialGradient(0,0,.15,0,0,1)
+    s.addColorStop(0,'rgb(27,18,9)')
+    s.addColorStop(.64,'rgba(30,23,11,.76)')
+    s.addColorStop(1,'rgba(28,17,5,0)')
+    ctx.fillStyle=s;ctx.fillRect(-1,-1,2,2)
+    falloff=sheet
+  }
+  const alpha=c.globalAlpha
+  c.globalAlpha=alpha*opacity
+  c.drawImage(falloff,cx-w,y-h,2*w,2*h)
+  c.globalAlpha=alpha
+}
+// Both ground shadows of a figure as one image. They stay put while the
+// soldier lunges or bobs, and are never mirrored with him.
+function footing(key,radius,h){
+  let art=cache.get(key)
+  if(art)return art
+  const rx=radius*1.15,ry=Math.max(3,radius*.46)
+  const left=Math.max(rx+.19*h,radius)+1,right=Math.max(rx-.19*h,radius)+1
+  const top=Math.max(ry+.4,radius*.31+1)+1,bottom=Math.max(ry-.4,radius*.31-1)+1
+  const sheet=document.createElement('canvas')
+  sheet.width=Math.ceil((left+right)*2);sheet.height=Math.ceil((top+bottom)*2)
+  const c=sheet.getContext('2d')
+  c.scale(2,2);c.translate(left,top)
+  shadow(c,-.19*h,-.4,rx,ry,.34)
+  shadow(c,0,-1,radius,radius*.31,.49)
+  art={sheet,x:-left,y:-top,w:sheet.width/2,h:sheet.height/2}
+  cache.set(key,art)
+  return art
 }
 
 // The pennants have dozens of stitched seams. Bake one per team color.
@@ -163,6 +211,51 @@ function siegeFlag(c,color,cat){
     cache.set(key,flag)
   }
   c.drawImage(cache.get(key),cat?-19.7:-18.5,cat?-36:-40,20,32)
+}
+
+// Siege recoil is applied by the field renderer.
+const lunge={rider:6,scout:4,spear:3.5,worker:2,archer:-1.1}
+// One picture of a figure on its shadows, for each way it can face.
+function whole(key,img,color,radius,flip,bombard){
+  // The dyed tile is unique to its army and clan, so it names the figure.
+  let sides=figures.get(img)
+  if(!sides)figures.set(img,sides=[])
+  const view=(flip?1:0)+(bombard?2:0)
+  if(sides[view])return sides[view]
+  const siege=key==='siege'||key==='catapult'
+  const [,,sw,sh,ax,ay]=frames[key],w=sw/3,h=sh/3
+  const rx=radius*1.15,ry=Math.max(3,radius*.46)
+  const reach=(shade,front,back)=>Math.ceil(Math.max(shade,radius,flip?back:front,siege?23:0))+1
+  const left=reach(rx+.19*h,ax/3,w-ax/3),right=reach(rx-.19*h,w-ax/3,ax/3)
+  const top=Math.ceil(Math.max(ay/3,siege?40:0,ry+.4))+1,bottom=Math.ceil(Math.max(h-ay/3,ry,3))+1
+  const sheet=document.createElement('canvas')
+  sheet.width=(left+right)*3;sheet.height=(top+bottom)*3
+  const c=sheet.getContext('2d')
+  c.scale(3,3);c.translate(left,top)
+  shadow(c,-.19*h,-.4,rx,ry,.34)
+  shadow(c,0,-1,radius,radius*.31,.49)
+  if(flip)c.scale(-1,1)
+  if(siege){
+    // The front and back wheels meet the ground at different depths.
+    const cat=key==='catapult'
+    shadow(c,1,-5.1,19,7,.47)
+    shadow(c,cat?-.8:-.3,-.3,7.5,1.9,.88)
+    shadow(c,cat?15:11,cat?-4.8:-7.1,6.6,1.75,.84)
+    if(cat)shadow(c,-15,-5.5,5,1.7,.79)
+    siegeFlag(c,color,cat)
+  }
+  c.drawImage(img,-ax/3,-ay/3,w,h)
+  if(bombard){
+    // Four ready rounds rest in a brass-edged cradle on the gun carriage.
+    shadow(c,-10.9,-19.5,7.3,1.9,.87)
+    for(const [x,y,flavor] of [[-14.3,-22.1,'everything'],[-10.4,-22.9,'plain'],[-7.6,-21.1,'cinnamon'],[-11.8,-20.6,'sesame']]){
+      drawBagel(c,x,y,2.64,flavor)
+    }
+    line(c,'#422319',1.38,-16.7,-20.4,-16.5,-19.6,-5.5,-18,-5.3,-18.9)
+    line(c,'#bb783c',.76,-16.7,-20.5,-16.5,-19.7,-5.5,-18.1,-5.3,-19)
+    line(c,'#f7d696',.25,-16.5,-20,-5.6,-18.4)
+  }
+  return sides[view]={sheet,x:-left,y:-top,w:left+right,h:top+bottom}
 }
 
 export function paintMuster(c,e,color,time,moving,tick) {
@@ -180,35 +273,39 @@ export function paintMuster(c,e,color,time,moving,tick) {
   const w=sw/3,h=sh/3
   const bombard=key==='siege'&&e.faction==='mooks'
   const size=t==='wood'?(.89+((e.id||0)*13%9)*.028):bombard?bombardScale:1
-  c.save()
-  c.scale(size,size)
+  // Everything but buildings and traders is one image, nudged as it moves.
+  const still=neutral.has(t)||unit&&t!=='trader'
   // Anchor both shadows to the ground. Never mirror the light source.
   const radius=unit?(t==='scout'||t==='rider'||t==='siege'||t==='trader'?16:8):w*.55
-  shadow(c,-.19*h,-.4,radius*1.15,Math.max(3,radius*.46),.34)
-  shadow(c,0,-1,radius,radius*.31,.49)
+  if(still){
+    const flip=!!e.flip&&unit
+    const art=whole(key,img,color,radius,flip,bombard)
+    let dx=0,dy=0
+    if(unit&&e.artPose===undefined){
+      if(hit)dx=(lunge[t]||0)*(dt<1?dt:1-(dt-1)/4)*(flip?-1:1)
+      else if(moving&&t!=='siege')dy=-.9*Math.abs(Math.sin((time+(e.id||0)*.53)*5*Math.PI))
+    }
+    placeArt(c,art.sheet,(art.x+dx)*size,(art.y+dy)*size,art.w*size,art.h*size)
+    if(!(e.stun>0)&&!e.carrying&&t!=='gold'&&t!=='post')return true
+  }
+  c.save()
+  if(size!==1)c.scale(size,size)
+  if(!still){
+    const base=footing(key,radius,h)
+    drawArt(c,base.sheet,base.x,base.y,base.w,base.h)
+  }
   if(unit&&e.flip)c.scale(-1,1)
   if(unit&&e.artPose===undefined) {
     if(hit) {
       const push=dt<1?dt:1-(dt-1)/4
-      const lunge={rider:6,scout:4,spear:3.5,worker:2,archer:-1.1}
       // Siege motion is applied by the field renderer.
       c.translate((lunge[t]||0)*push,0)
     } else if(moving&&t!=='siege') {
       c.translate(0,-.9*Math.abs(Math.sin((time+(e.id||0)*.53)*5*Math.PI)))
     }
   }
-  // The front and back wheels meet the ground at different depths.
-  if(t==='siege'){
-    const cat=key==='catapult'
-    shadow(c,1,-5.1,19,7,.47)
-    shadow(c,cat?-.8:-.3,-.3,7.5,1.9,.88)
-    shadow(c,cat?15:11,cat?-4.8:-7.1,6.6,1.75,.84)
-    if(cat)shadow(c,-15,-5.5,5,1.7,.79)
-    siegeFlag(c,color,cat)
-  }else if(t==='trader'){
-    shadow(c,-9.2,-3.8,6.8,1.7,.78)
-  }
-  const blit=()=>c.drawImage(img,-ax/3,-ay/3,w,h)
+  if(t==='trader')shadow(c,-9.2,-3.8,6.8,1.7,.78)
+  const blit=()=>drawArt(c,img,-ax/3,-ay/3,w,h)
   if(structure && e.progress<1) {
     // Trestles are fixed to the foundation. Reveal their existing timbers as
     // work advances, rather than stretching the same two diagonals to the roof.
@@ -226,19 +323,9 @@ export function paintMuster(c,e,color,time,moving,tick) {
     }
     c.stroke();c.restore()
     c.fillStyle='#bd8b55';c.fillRect(-w*.39,y,w*.78,2.3)
-  } else blit()
+  } else if(!still)blit()
   if(t==='monk'&&e.carrying)drawCan(c,pose===3?6.5:-2.4,pose===3?-17:-8.5,7,e.flip)
   if(t==='monastery'&&e.relics&&e.progress===1)storedRelics(c,e.relics)
-  if(bombard){
-    // Four ready rounds rest in a brass-edged cradle on the gun carriage.
-    shadow(c,-10.9,-19.5,7.3,1.9,.87)
-    for(const [x,y,flavor] of [[-14.3,-22.1,'everything'],[-10.4,-22.9,'plain'],[-7.6,-21.1,'cinnamon'],[-11.8,-20.6,'sesame']]){
-      drawBagel(c,x,y,2.64,flavor)
-    }
-    line(c,'#422319',1.38,-16.7,-20.4,-16.5,-19.6,-5.5,-18,-5.3,-18.9)
-    line(c,'#bb783c',.76,-16.7,-20.5,-16.5,-19.7,-5.5,-18.1,-5.3,-19)
-    line(c,'#f7d696',.25,-16.5,-20,-5.6,-18.4)
-  }
   if (e.stun>0) {
     c.fillStyle='#ffdf7d'
     for(let i=0;i<3;i++) {

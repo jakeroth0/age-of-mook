@@ -1,3 +1,4 @@
+import {drawArt} from './density.js'
 // The same atlas feeds the LAN client, the single HTML build and the local art
 // panel. Frames use pixels from the 1774 × 887 source in scripts/art. The public
 // copy is a third of that size. Rebuild it with scripts/web-art.mjs.
@@ -27,9 +28,23 @@ export function projectileReady(){
   })
 }
 
+// The painted frames are some twenty times larger than a shot in flight.
+const cuts=new Map()
+function cut(type){
+  let small=cuts.get(type)
+  if(small)return small
+  const [x,y,w,h,size]=frames[type],scale=4*size/Math.max(w,h)
+  small=document.createElement('canvas')
+  small.width=Math.ceil(w*scale);small.height=Math.ceil(h*scale)
+  const ctx=small.getContext('2d')
+  ctx.imageSmoothingQuality='high'
+  ctx.drawImage(atlas,x/SHRINK,y/SHRINK,w/SHRINK,h/SHRINK,0,0,w*scale,h*scale)
+  cuts.set(type,small)
+  return small
+}
 export function paintProjectile(c,type,t){
   if(!atlas||!Object.hasOwn(frames,type))return false
-  const [x,y,w,h,size]=frames[type]
+  const [,,w,h,size]=frames[type]
   const turn=t*2*Math.PI
   // Match the movements of the individual shots to simulation time so
   // pauses, spectator mode and replays all show the same frame.
@@ -56,7 +71,6 @@ export function paintProjectile(c,type,t){
   }
   const scale=size/Math.max(w,h)
   c.imageSmoothingEnabled=true
-  if(c.imageSmoothingQuality==='low')c.imageSmoothingQuality='medium'
-  c.drawImage(atlas,x/SHRINK,y/SHRINK,w/SHRINK,h/SHRINK,-w*scale/2,-h*scale/2,w*scale,h*scale)
+  drawArt(c,cut(type),-w*scale/2,-h*scale/2,w*scale,h*scale)
   return true
 }

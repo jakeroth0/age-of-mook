@@ -3,12 +3,28 @@
 // use the same launch, contact and recovery phases. No game RNG or timers.
 import { drawPayload, drawHook, bombardScale } from './munitions.js'
 import { jaws } from './quake-art.js'
+import { placeArt } from './density.js'
 const {sin,cos,PI,max,min,hypot,atan2}=Math
 const tau=2*PI
 const white='#fffbdc', gold='#ffca68', amber='#ff8938'
 const tint={pulse:'#8ffffa',note:'#ffbfda',disc:'#9ee3ff',rope:'#defaff',golf:'#fff9df'}
 const clamp=x=>max(0,min(x,1))
 const ease=x=>1-(1-clamp(x))**3
+// Small pieces of a blow that keep their shape while they move. Hundreds can
+// be in the air at once, so each is painted once and then stamped.
+const stamps=new Map()
+function stamp(key,w,h,paint){
+  let sheet=stamps.get(key)
+  if(!sheet){
+    sheet=document.createElement('canvas')
+    sheet.width=Math.ceil(w*3);sheet.height=Math.ceil(h*3)
+    const ctx=sheet.getContext('2d')
+    ctx.scale(3,3);ctx.lineCap='round';ctx.lineJoin='round'
+    paint(ctx)
+    stamps.set(key,sheet)
+  }
+  return sheet
+}
 const sheets=new Map()
 const tones={
   flame:['#fffdea','#ffcc46b0','#fa5c2500'],
@@ -45,8 +61,7 @@ function oval(c,col,x,y,w,h){
   c.beginPath();c.ellipse(x,y,w,h,0,0,tau)
   c.fillStyle=col;c.fill()
 }
-function glint(c,x,y,r,col){
-  if(r<.3)return
+function star(c,x,y,r,col){
   c.beginPath()
   c.moveTo(x-r,y)
   c.lineTo(x-r*.14,y-r*.12);c.lineTo(x,y-r*.79)
@@ -55,22 +70,33 @@ function glint(c,x,y,r,col){
   c.lineTo(x-r*.14,y+r*.12)
   c.closePath();c.fillStyle=col;c.fill()
 }
+function glint(c,x,y,r,col){
+  if(r<.3)return
+  const sheet=stamp('star'+col,24,20,ctx=>star(ctx,12,10,11,col))
+  c.drawImage(sheet,x-r*12/11,y-r*10/11,r*24/11,r*20/11)
+}
 // Fragments are projected individually. Horizontal speed decays while the
 // vertical component falls back to the ground under a constant acceleration.
 function spray(c,x,y,seed,t,span,count,hot,tone){
   if(t<0||t>=1)return
-  c.save();c.globalAlpha*=1-t*t
-  for(let i=0;i<count;i++){
-    const a=seed+i*2.4, speed=.58+.41*cos(a*7.7)
-    const dx=span*speed*cos(a),dy=span*speed*sin(a)*.51
-    const altitude=(hot?.9:.46)*span*(.5+.4*cos(a*5))
-    const start=max(0,t-.12)
-    const u=x+dx*t*(2-t), v=y+dy*t*(2-t)-altitude*4*t*(1-t)
-    const prevY=y+dy*start*(2-start)-altitude*4*start*(1-start)
-    line(c,hot?(i%3===0?white:tone):(i%2?'#563820':'#af7040'),
-      (hot?1.55:2.4)-t,x+dx*start*(2-start),prevY,u,v)
+  const alpha=c.globalAlpha,start=max(0,t-.12)
+  c.globalAlpha=alpha*(1-t*t)
+  c.lineWidth=(hot?1.55:2.4)-t
+  // One path for each of the two pigments, however many sparks fly.
+  for(let pigment=0;pigment<2;pigment++){
+    c.beginPath()
+    for(let i=0;i<count;i++){
+      if((hot?i%3===0:i%2===1)!==(pigment===0))continue
+      const a=seed+i*2.4, speed=.58+.41*cos(a*7.7)
+      const dx=span*speed*cos(a),dy=span*speed*sin(a)*.51
+      const altitude=(hot?.9:.46)*span*(.5+.4*cos(a*5))
+      c.moveTo(x+dx*start*(2-start),y+dy*start*(2-start)-altitude*4*start*(1-start))
+      c.lineTo(x+dx*t*(2-t),y+dy*t*(2-t)-altitude*4*t*(1-t))
+    }
+    c.strokeStyle=hot?(pigment?tone:white):(pigment?'#af7040':'#563820')
+    c.stroke()
   }
-  c.restore()
+  c.globalAlpha=alpha
 }
 function dust(c,x,y,t,span,seed,count) {
   if(t<0||t>1)return
@@ -99,6 +125,21 @@ function muzzle(c,x,y,dir,age,sparse){
       y+cos(i*4)*5-24*t,r,r*.94,(1-t)*.73)
   }
 }
+// In a crowd the flash, star and sparks of a contact share a few painted
+// frames. A smaller skirmish still draws every spark on its own path.
+const FRAMES=10,VARIANTS=4
+function burst(c,melee,tone,r,k,seed,x,y){
+  const step=min(FRAMES-1,Math.floor(k*FRAMES)),n=(seed>>>0)%VARIANTS
+  const w=r*3.4,h=r*3.7,base=r*2.4
+  const sheet=stamp((melee?'blow':'shot')+tone+r+':'+n+':'+step,w,h,ctx=>{
+    ctx.translate(w/2,base)
+    const at=(step+.5)/FRAMES,flash=clamp(1-at*2.2)
+    puff(ctx,melee?'steel':'flame',0,0,r,r,flash)
+    glint(ctx,0,0,r*flash,white)
+    spray(ctx,0,0,n*1.7,at,r*1.32,5,true,tone)
+  })
+  placeArt(c,sheet,x-w/2,y-base,w,h)
+}
 function strike(c,fx,age,x,y,z,sparse){
   const t=age/fx.flight, kind=fx.eType
   const horse=kind==='rider'||kind==='scout', lance=kind==='rider'||kind==='spear'
@@ -118,28 +159,42 @@ function strike(c,fx,age,x,y,z,sparse){
     if(lance){
       // Polished steel tip rides a long, narrow gold reflection. The streak
       // starts at the hand and retracts as the combatant recovers.
-      const tail=max(4,u-19-(fx.charge?18:0))
       c.globalAlpha*=action
       if(fx.charge)for(const sign of [-1,1])
         line(c,'#ffdf8cba',2,-21,sign*9,u-3,sign)
-      line(c,'#523823',2.05,4,0,u,0)
-      line(c,'#d8af77',.8,4,-.48,u,-.48)
-      line(c,fx.charge?gold:'#dfe8ff',1.2,tail,-.55,u,-.55)
-      line(c,white,2.45,max(tail,u-7),0,u,0)
-      glint(c,u,-.5,5,white)
+      if(u>4){
+        c.fillStyle='#523823';c.fillRect(4,-1,u-4,2.05)
+        c.fillStyle='#d8af77';c.fillRect(4,-.88,u-4,.8)
+      }
+      const reach=19+(fx.charge?18:0)
+      const tip=stamp(fx.charge?'couched':'lance',reach+8,10,ctx=>{
+        ctx.translate(reach+2,5)
+        line(ctx,fx.charge?gold:'#dfe8ff',1.2,-reach,-.55,0,-.55)
+        line(ctx,white,2.45,-7,0,0,0)
+        star(ctx,0,-.5,5,white)
+      })
+      // Trim the part of the reflection that would start behind the hand.
+      const cut=max(0,2.5-(u-reach-2))
+      if(cut<reach)c.drawImage(tip,cut*3,0,(reach+8-cut)*3,30,u-reach-2+cut,-5,reach+8-cut,10)
     }else{
       // The work axe sweeps down. A mounted scout cuts up from the saddle.
       c.scale(1,(horse?-1:1)*dir)
       const a=-1.16+1.16*min(t,1.8),r=min(horse?29:20,max(11,length))
       c.globalAlpha*=action
-      const h=cos(a)*r,v=sin(a)*r
-      line(c,'#785337',1.74,4,0,h,v)
-      line(c,horse?'#dbecf8':'#dfba89',.84,4,-.62,h,v-.62)
-      for(let j=0;j<6;j++){
-        const k=a-j*.15
-        c.beginPath();c.arc(0,0,r,k-.17,k)
-        c.lineWidth=3-j*.47;c.strokeStyle=j<2?white:gold;c.stroke()
-      }
+      // The blade and the arc behind it turn together about the shoulder.
+      const R=horse?29:20
+      const blade=stamp(horse?'saber':'axe',R+4,R+4,ctx=>{
+        ctx.translate(2,R+1)
+        line(ctx,'#785337',1.74,4,0,R,0)
+        line(ctx,horse?'#dbecf8':'#dfba89',.84,4,-.62,R,-.62)
+        for(let j=0;j<6;j++){
+          const k=-j*.15
+          ctx.beginPath();ctx.arc(0,0,R,k-.17,k)
+          ctx.lineWidth=3-j*.47;ctx.strokeStyle=j<2?white:gold;ctx.stroke()
+        }
+      })
+      const k=r/R
+      c.rotate(a);c.drawImage(blade,-2*k,-(R+1)*k,(R+4)*k,(R+4)*k)
     }
     c.restore()
   }
@@ -151,14 +206,30 @@ function shot(c,fx,t,ax,ay,tx,ty,tone,heavy,sparse){
   const angle=atan2(vy+4*arc*(2*t-1),vx)
   const ttl=heavy?.22:.165
   const count=sparse?2:heavy?6:4
-  for(let n=count;n>0;n--){
+  if(!heavy){
+    // An arrow's wake is nearly straight, so stretch one fading streak along it.
+    const u=max(0,t-ttl)
+    const px=ax+vx*u,py=ay+vy*u-4*arc*u*(1-u),length=hypot(x-px,y-py)
+    if(length>1){
+      const wake=stamp('wake'+tone,32,4,ctx=>{
+        const g=ctx.createLinearGradient(0,0,32,0)
+        g.addColorStop(0,tone+'00');g.addColorStop(1,tone)
+        ctx.fillStyle=g;ctx.fillRect(0,1.25,32,1.5)
+      })
+      c.save();c.translate(x,y);c.rotate(atan2(y-py,x-px))
+      c.globalAlpha*=.85
+      c.drawImage(wake,-length,-2,length,4)
+      c.restore()
+    }
+  }else for(let n=count;n>0;n--){
     const u=max(0,t-ttl*n/count),v=max(0,t-ttl*(n-1)/count)
     const px=ax+vx*u,py=ay+vy*u-4*arc*u*(1-u)
     if(u===v)continue
-    if(heavy)puff(c,n%3?'ash':'powder',px,py-n*.65,5+n,4+n,.38-n*.04)
-    c.save();c.globalAlpha*=.97-.87*n/(count+1)
-    line(c,tone,heavy?3:1.5,px,py,ax+vx*v,ay+vy*v-4*arc*v*(1-v))
-    c.restore()
+    puff(c,n%3?'ash':'powder',px,py-n*.65,5+n,4+n,.38-n*.04)
+    const alpha=c.globalAlpha
+    c.globalAlpha=alpha*(.97-.87*n/(count+1))
+    line(c,tone,3,px,py,ax+vx*v,ay+vy*v-4*arc*v*(1-v))
+    c.globalAlpha=alpha
   }
   c.save();c.translate(x,y)
   if(fx.type==='stone'){
@@ -185,9 +256,12 @@ function shot(c,fx,t,ax,ay,tx,ty,tone,heavy,sparse){
   }else{
     // All bows visibly launch a fletched shaft, including special ammunition.
     c.rotate(angle)
-    line(c,'#412922',2.2,-11,0,3,0);line(c,white,1,-11,-.48,4,-.48)
-    line(c,'#d3edf2',1.5,-12,-2,-8,0);line(c,'#d3edf2',1.5,-12,2,-8,0)
-    line(c,'#d3edf2',1.7,0,-1.6,4,0);line(c,'#d3edf2',1.7,0,1.6,4,0)
+    c.drawImage(stamp('arrow',20,8,ctx=>{
+      ctx.translate(14,4)
+      line(ctx,'#412922',2.2,-11,0,3,0);line(ctx,white,1,-11,-.48,4,-.48)
+      line(ctx,'#d3edf2',1.5,-12,-2,-8,0);line(ctx,'#d3edf2',1.5,-12,2,-8,0)
+      line(ctx,'#d3edf2',1.7,0,-1.6,4,0);line(ctx,'#d3edf2',1.7,0,1.6,4,0)
+    }),-14,-4,20,8)
     if(fx.type==='round'){
       puff(c,'flame',3,0,7,7,.85)
       oval(c,'#443a39',3,0,2.65,2.65)
@@ -367,6 +441,10 @@ export function drawCombat(c,fx,age,dx,dy,z,sourceSeen,targetSeen,sparse=false){
   const dir=dx<0?-1:1
   const fort=fx.eType==='keep'||fx.eType==='tower'
   const t=age/fx.flight
+  if(sparse&&!heavy&&fx.type!=='peanut'&&fx.type!=='faultfire'&&!(sourceSeen&&t<2.6)){
+    if(targetSeen&&t>=1)burst(c,melee,tone,fx.charge?24:melee?16:11,(age-fx.flight)/(fx.duration-fx.flight),fx.tick+fx.targetId,dx,dy-z)
+    return
+  }
   const scale=fx.type==='bagel'?bombardScale:1
   const ax=dir*min(Math.abs(dx)*.43,fort?0:heavy?14*scale:6)
   const ay=fx.eType==='keep'?-72:fort?-55:fx.eType==='siege'?-24*scale:-15
@@ -388,6 +466,8 @@ export function drawCombat(c,fx,age,dx,dy,z,sourceSeen,targetSeen,sparse=false){
     if(heavy){
       c.save();c.globalAlpha*=clamp((1-k)*3)
       explosion(c,dx,dy,z,fx,k,sparse);c.restore()
+    }else if(fx.type!=='peanut'&&sparse){
+      burst(c,melee,tone,fx.charge?24:melee?16:11,k,fx.tick+fx.targetId,dx,dy-z)
     }else if(fx.type!=='peanut'){
       c.save()
       const r=fx.charge?24:melee?16:11

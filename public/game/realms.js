@@ -3,6 +3,7 @@
 import {realmFrames,REALM_ROW} from './realm-frames.js'
 import {storedRelics} from './relic-art.js'
 import {drawPennant} from './fabric.js'
+import {placeArt} from './density.js'
 
 let sheet
 const tiles = new Map(), rows = new Map(), requested = new Map()
@@ -146,7 +147,7 @@ export function drawRealm(c,e,color,time){
     tiles.set(key,art)
   }
   const {tile,left,top}=art
-  const blit=()=>c.drawImage(tile,-left,-top,tile.width/3,tile.height/3)
+  const blit=()=>placeArt(c,tile,-left,-top,tile.width/3,tile.height/3)
   if(e.progress<1){
     const [w,h]=profile[e.type],edge=-e.progress*h,post=w*.37
     c.save();c.globalAlpha*=.25;blit();c.restore()
