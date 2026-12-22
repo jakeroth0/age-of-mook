@@ -1,9 +1,17 @@
 import {milestone} from './results-data.js'
+import {isLand,landSpots} from './lands.js'
 
 // A site is walkable public terrain, never an attackable or harvestable object.
 // Anchor three clearings along the front without advancing the shared RNG.
 export const siteRadius=2.5
 const captureTicks=50
+// Every site pays whoever raised the banner there, as in Age of Empires 4. That
+// makes a single one worth holding, long before anybody owns all three.
+export const siteGold=2
+export function siteIncome(g,p){
+  if(!g.sites||g.tick%10)return 0
+  return siteGold*g.sites.reduce((n,site)=>n+(site.owner===p.id),0)
+}
 const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const tile=e=>Math.floor(e.x)+80*Math.floor(e.y)
 const team=(g,id)=>g.players[id]?.team
@@ -14,16 +22,19 @@ export function scatterSites(g,field){
   const connected=field(g,tile(g.entities.find(e=>e.type==='scout')))
   const sites=g.sites=[]
   const prizes=g.entities.filter(e=>e.type==='relic'||e.type==='post')
-  for(const anchor of [16,40,64]){
+  // The newer lands choose their own three places and keep them clear.
+  const land=isLand(g.map),anchors=land?landSpots(g.map,g.starts).sites:[16,40,64].map(x=>({x,y:40}))
+  const [top,bottom]=land?[8,71]:[23,56],space=land?3.4:6
+  for(const anchor of anchors){
     let best,score=Infinity
-    for(let y=23;y<=56;y++)for(let x=8;x<=71;x++){
+    for(let y=top;y<=bottom;y++)for(let x=8;x<=71;x++){
       const i=x+80*y
       if(occupied[i]||connected[i]<0||g.tiles[i]!=='grass')continue
-      let d=(x+.5-anchor)**2+(y-39.5)**2
+      let d=(x+.5-anchor.x)**2+(y+.5-anchor.y)**2
       if(d>=score)continue
       const pt={x:x+.5,y:y+.5}
       if(g.starts.some(base=>distance2(base,pt)<17**2)||
-          sites.some(s=>distance2(s,pt)<15**2)||prizes.some(r=>distance2(r,pt)<6**2))continue
+          sites.some(s=>distance2(s,pt)<15**2)||prizes.some(r=>distance2(r,pt)<space**2))continue
       // Prefer a clear ring even on a wooded or river map.
       for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
         if(occupied[i+dx+80*dy])d+=dx*dx+dy*dy<4?360:45

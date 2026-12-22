@@ -1,6 +1,7 @@
 // Run with node --test tests/online.test.mjs on Node 24.
 // Exercise the actual migration, D1 SQL, route logic and browser transport
 // against isolated in-memory SQLite databases. No network or accounts needed.
+import {RULES} from '../public/game/rules.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -321,8 +322,8 @@ test('a reloaded tab can resume an earlier seat until a new one is saved',async 
 test('a lost join response can recover the sixth seat after reload and launch',async t=>{
   const {db,d1,api}=database()
   const host=player(0)
-  const {code}=await api({op:'create',...host,...settings,bots:0})
-  for(let i=1;i<5;i++) await api({op:'join',code,...player(i)})
+  const {code}=await api({op:'create',...host,...settings,bots:0,rules:RULES})
+  for(let i=1;i<5;i++) await api({op:'join',code,...player(i),rules:RULES})
   const old=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage')
   const store=new Map()
   Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{

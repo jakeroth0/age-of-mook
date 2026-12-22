@@ -118,6 +118,8 @@ test('Faultfire hits the nearest four other enemies only, with its own effect an
   const beast=add(0,'behemoth',35,40),target=add(1,'rider',40,40)
   const friend=add(0,'worker',39.25,40)
   const others=[1.95,.75,-.75,1.35,-1.35,-2.25].map(dy=>add(1,'worker',40,40+dy))
+  // Only the fire counts here, not whether the rider strikes in the same tick.
+  target.delay=40
   step(g,3)
   attack(g,beast,target)
   tick(g)

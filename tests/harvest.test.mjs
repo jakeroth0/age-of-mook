@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {createGame, command, tick, buildSite, applyTuning, cost, TYPES} from '../public/game/sim.js'
 import {gatherPercent} from '../public/game/economy.js'
 import {farmer} from '../public/game/harvest.js'
+import {landIds} from '../public/game/lands.js'
 
 const advance=(g,n)=>{for(let i=0;i<n;i++)tick(g)}
 const until=(g,predicate,n=400)=>{
@@ -11,6 +12,15 @@ const until=(g,predicate,n=400)=>{
 }
 const tile=e=>Math.floor(e.x)+80*Math.floor(e.y)
 const at=(g,t)=>g.entities.find(e=>e.type===t)
+function walk(g,from){
+  const out=new Int16Array(6400).fill(-1),queue=[tile(from)]
+  out[queue[0]]=0
+  for(const i of queue)for(const j of [i%80?i-1:-1,i%80<79?i+1:-1,i-80,i+80]){
+    if(j<0||j>=6400||out[j]>=0||g.blocked[j])continue
+    out[j]=out[i]+1;queue.push(j)
+  }
+  return out
+}
 const game=(map='campus',count=2)=>createGame({seed:42,map,players:Array.from({length:count},()=>({faction:'husky'}))})
 function setup(){
   const g=game(),p=g.players[0],workers=g.entities.filter(e=>e.type==='worker'&&e.p===0)
@@ -26,27 +36,52 @@ function setup(){
   return {g,p,workers,issue,target,build}
 }
 
-test('every starting seat has three visible gold veins and three huntable deer regardless of terrain',()=>{
-  for(const map of ['campus','pond','woods','valley','river','isles'])for(let n=2;n<=6;n++){
-    const g=game(map,n)
+test('every town starts with one small vein and berries in sight, and finds the next ones just past it',()=>{
+  const every=['campus','pond','woods','valley','river','isles',...landIds]
+  for(const map of every)for(let n=2;n<=6;n++)for(const seed of [1,42]){
+    const g=createGame({seed,map,players:Array.from({length:n},()=>({faction:'husky'}))})
     for(const [seat,home] of g.starts.entries()){
-      const nearby=g.entities.filter(e=>Math.hypot(e.x-home.x,e.y-home.y)<9)
-      for(const [type,count,amount] of [['deer',3,350],['gold',3,1300]]){
-        const nodes=nearby.filter(e=>e.type===type)
-        assert.equal(nodes.length,count,map+' seat '+seat)
-        for(const e of nodes){
-          assert.equal(e.p,-1)
-          assert.equal(e.amount,type==='gold'&&Math.hypot(e.x-home.x,e.y-home.y)>8?1200:amount)
-          assert.equal(g.blocked[tile(e)],0)
-          assert.equal(g.masks[seat][tile(e)],2)
-        }
+      const label=map+' '+n+' seats, seat '+seat+' #'+seed,far=e=>Math.hypot(e.x-home.x,e.y-home.y)
+      const steps=walk(g,g.entities.find(e=>e.type==='scout'&&e.p===seat))
+      const of=(type,from,to)=>g.entities.filter(e=>e.type===type&&far(e)>=from&&far(e)<to)
+      const ore=of('gold',0,11),berries=of('food',0,9)
+      assert.deepEqual(ore.map(e=>e.amount),[800,800,800],label)
+      assert.deepEqual(berries.map(e=>e.amount),[900,900,900],label)
+      for(const e of [...ore,...berries]){
+        assert.equal(g.masks[seat][tile(e)],2,label)
+        assert.equal(g.blocked[tile(e)],0,label)
+      }
+      // Further out: a second vein, more berries and a herd within a short walk.
+      for(const [type,count] of [['gold',3],['food',3],['deer',5]]){
+        const next=of(type,11,26).filter(e=>steps[tile(e)]>=0&&steps[tile(e)]<44)
+        assert.ok(next.length>=count,label+' has '+next.length+' '+type+' to expand to')
       }
     }
+    // The richest veins belong to nobody.
+    const rich=g.entities.filter(e=>e.type==='gold'&&e.amount===1200)
+    assert.equal(rich.length,n<=2?10:n<=4?20:30,map+' '+n)
+    for(const e of rich)assert.ok(g.starts.every(home=>Math.hypot(e.x-home.x,e.y-home.y)>14),map+' '+n)
   }
 })
 
+test('villagers carry on at the next deposit nearby, but never cross the map on their own',()=>{
+  const g=game('valley'),workers=g.entities.filter(e=>e.type==='worker'&&e.p===0&&e.order.resource==='gold')
+  const home=g.starts[0],gold=g.entities.filter(e=>e.type==='gold').sort((a,b)=>Math.hypot(a.x-home.x,a.y-home.y)-Math.hypot(b.x-home.x,b.y-home.y))
+  const second=gold.slice(3,6),others=gold.slice(6)
+  g.masks[0].fill(1)
+  for(const e of gold.slice(0,3))e.amount=e.hp=1
+  until(g,()=>workers.every(w=>second.some(e=>e.id===w.order?.target)),900)
+  // With only distant veins left they stop and wait for orders.
+  for(const e of second)e.amount=e.hp=1
+  until(g,()=>second.every(e=>!g.ids[e.id])&&workers.every(w=>!w.order),1200)
+  assert.ok(others.every(e=>g.ids[e.id]))
+  const target=others[0]
+  assert.equal(command(g,0,{kind:'target',ids:workers.map(w=>w.id),target:target.id}),undefined)
+  assert.ok(workers.every(w=>w.order.target===target.id))
+})
+
 test('a camp on a spare vein starts gold mining, supports tools and respects the dev slider',()=>{
-  const {g,p,build,issue}=setup(),deposit=g.entities.find(e=>e.type==='gold'&&e.amount===1200)
+  const {g,p,build,issue}=setup(),deposit=g.entities.find(e=>e.type==='gold')
   const opening=p.gold
   assert.equal(buildSite(g,0,'mill',deposit.x,deposit.y),null)
   const camp=build('mine',deposit)
@@ -63,13 +98,16 @@ test('a camp on a spare vein starts gold mining, supports tools and respects the
   checkRate(13)
   applyTuning(g,{'economy.gold':200})
   checkRate(26)
-  assert.equal(p.gold+deposit.amount,opening+1200-TYPES.tools.gold)
+  assert.equal(p.gold+deposit.amount,opening+800-TYPES.tools.gold)
   assert.equal(p.food,280-TYPES.mine.food-TYPES.tools.food)
   assert.equal('stone' in g.players[1],false)
 })
 
 test('hunting precedes harvest, yields finite food, and continues to the next deer',()=>{
   const {g,p,build,workers}=setup(),deer=at(g,'deer')
+  // Herds graze a short walk away. Bring three of them within sight of town.
+  for(const [i,e] of g.entities.filter(e=>e.type==='deer').slice(0,3).entries())
+    Object.assign(e,[{x:21.5,y:10.5},{x:22.5,y:11.5},{x:20.5,y:8.5}][i])
   const start=p.food-cost(p,'mill').food
   build('mill',deer)
   assert.equal(gatherPercent(g,p,deer),115)
@@ -140,7 +178,7 @@ test('bots pay for farms, hunt deer and mine gold in a live skirmish',()=>{
   const home=at(g,'keep')
   const target=g.entities.find(e=>e.type==='keep'&&e.p===1)
   target.hp=target.maxHp=1000000
-  const nearby=g.entities.filter(e=>e.type==='deer'&&Math.hypot(e.x-home.x,e.y-home.y)<9)
-  until(g,()=>g.players[0].gold>150&&nearby.some(e=>e.hunted),3000)
+  const nearby=g.entities.filter(e=>e.type==='deer'&&Math.hypot(e.x-home.x,e.y-home.y)<26)
+  until(g,()=>g.players[0].gold>150&&nearby.some(e=>e.hunted),4200)
   until(g,()=>g.entities.some(e=>e.type==='farm'&&e.p===0&&e.progress===1&&farmer(g,e)),6400)
 })

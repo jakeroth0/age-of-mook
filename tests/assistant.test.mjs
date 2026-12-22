@@ -50,6 +50,37 @@ test('every suggestion can be carried out as offered, for the price it names',()
   for(const kind of ['scout','barracks','troops','advance'])assert.ok(kinds.has(kind),kind)
 })
 
+test('the assistant moves the miners on before the first vein is empty, and only to a vein it has seen',()=>{
+  for(const map of ['ranges','hills','campus']){
+    const {g,p,home,put}=match({map,seed:5}),memory=createMemory()
+    const far=e=>Math.hypot(e.x-home.x,e.y-home.y),veins=g.entities.filter(e=>e.type==='gold').sort((a,b)=>far(a)-far(b))
+    const plan=()=>coachPlans(g,p,{memory,limit:20})
+    p.food=600
+    assert.ok(!ids(plan()).includes('expand'),map+' has plenty of gold at home')
+    for(const e of veins.slice(0,3))e.amount=e.hp=200
+    assert.ok(!ids(plan()).includes('expand'),map+' knows no other vein')
+    // Without a scout there is no way to find one, so the next idea is to train one.
+    const scout=g.entities.find(e=>e.type==='scout'&&e.p===0)
+    scout.hp=0;tick(g)
+    assert.match(plan().find(a=>a.id==='new-scout').why,/gold/)
+    put('scout',0,veins[3].x-home.x,veins[3].y-home.y);updateSight(g)
+    const next=plan().find(a=>a.id==='expand')
+    assert.ok(next,map+' '+ids(plan()))
+    assert.equal(next.point.type,'gold')
+    assert.ok(far(next.point)>11&&far(next.point)<26,map)
+    assert.ok(next.title.length<=23&&next.why.length<=36&&next.detail.length<=90,next.detail)
+    const [cmd]=next.orders
+    assert.equal(cmd.type,'mine')
+    assert.ok(cmd.ids.length>=3)
+    assert.equal(command(g,0,cmd),undefined)
+    for(let i=0;i<420;i++)tick(g)
+    const camp=g.entities.find(e=>e.type==='mine'&&e.p===0)
+    assert.equal(camp?.progress,1,map)
+    assert.ok(cmd.ids.every(id=>g.ids[id].order?.resource==='gold'),map+' crew stays to mine')
+    assert.ok(!ids(plan()).includes('expand'),map+' the new camp counts')
+  }
+})
+
 test('a tap trains the soldiers it promised, whatever the rival fields meanwhile',()=>{
   const {g,p,put}=match(),helper=createAssistant(g,p,{auto:()=>true})
   p.age=2;p.cap=60;p.food=p.gold=600

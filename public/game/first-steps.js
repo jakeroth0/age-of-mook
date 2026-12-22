@@ -170,7 +170,7 @@ export function tend(g,stage){
 //   show  something on the field to look at meanwhile
 const button=selector=>({button:selector})
 const cancel={id:'cancel',say:'Tap Cancel to go back.',help:'Cancel is at the bottom left.',at:button('#orders [data-act="cancel"]')}
-const letGo=(id,say)=>({id,say,help:'Look for the {x} button. It lets go of whatever is selected.',at:{release:true}})
+const letGo=(id,say)=>({id,say,help:'The {x} button is above Army. It lets go of whatever is selected.',at:{release:true}})
 const pickVillager=say=>({id:'pick',say,help:'The button with the hammer, on the left side.',at:button('#touch-vil')})
 
 export function lessonSteps({g,stage}){

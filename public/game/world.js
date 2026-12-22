@@ -362,7 +362,8 @@ function smallMap(canvas,camera) {
   const ctx=canvas.getContext('2d')
   const tile=buffer(N), c=tile.getContext('2d'), image=c.createImageData(N,N)
   const color={
-    water:[44,122,151],grass:[116,145,79],sand:[194,174,116],bridge:[166,121,73]
+    water:[44,122,151],grass:[116,145,79],sand:[194,174,116],bridge:[166,121,73],
+    cliff:[128,114,99],forest:[42,82,52]
   }
   const resourceColor={stone:'#e2e4ed',deer:'#eda673',wood:'#234731',food:'#ce7670',gold:'#f5ca4d'}
   // The background includes fog and turf. Markers move on discrete sim

@@ -8,26 +8,6 @@ export const stationFor = type => {
   }
 }
 
-// These mirrored sites are within the protected starting radius on all maps.
-// Every seat gets a spare gold vein and a herd in range of the Town Center.
-export function starterHarvest(add) {
-  add('gold',-8,-3,1200)
-  add('deer',7,-4,350)
-  add('deer',8,-3,350)
-  add('deer',6,-6,350)
-}
-
-// Contested sites are generated after terrain, forests and ore. Let the map
-// reject occupied or unsuitable tiles and don't perturb its random stream.
-export function wildHarvest(put) {
-  for(const [x,y] of [[20,31],[49,20],[59,48],[30,59]]){
-    for(const [dx,dy] of [[0,0],[1,1],[-1,1],[1,-1],[-1,-1]]){
-      if(put('gold',x+dx,y+dy,1200))break
-    }
-    for(const [dx,dy] of [[3,1],[5,1],[4,3]])put('deer',x+dx,y+dy,350)
-  }
-}
-
 // An assignment holds the plot as the farmer walks to it, and changing
 // orders, sheltering in the TC or dying immediately frees it again.
 export function farmer(g,plot){
@@ -46,11 +26,13 @@ const distance2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2
 const byDistance=origin=>(a,b)=>distance2(origin,a)-distance2(origin,b)||a.id-b.id
 
 // Use the same passability field as movement. A vein across an unbridged
-// river or behind a closed wall must not strand the whole mining party.
+// river or behind a closed wall must not strand the whole mining party. A long
+// walk into contested land is up to the player, so the search ends well before.
+export const nearWork=26
 export function nextHarvest(g,worker,job,paths){
   let best,range=Infinity
   for(const node of g.entities){
-    if(node.hp<=0||paths[tile(node)]<0)continue
+    if(node.hp<=0||paths[tile(node)]<0||paths[tile(node)]>nearWork)continue
     if(job.source==='farm'){
       if(node.type!=='farm'||node.p!==worker.p||node.progress<1||farmer(g,node))continue
     }else if(node.p!==-1||!node.amount||yields(node.type)!==job.resource||!g.masks[worker.p][tile(node)])continue
@@ -187,16 +169,33 @@ export function takeHarvest(p,node,work){
 
 // Keep a flexible split between the two currencies. A stalled economy
 // can move one worker at a time without interrupting a builder or farmer.
-export function assignGatherers(g,p,workers,keep,order,closest) {
+// "walk" holds the steps from town to every tile, so a vein behind a ridge
+// counts for what it is. "spoiled" rules out places next to a rival.
+export function assignGatherers(g,p,workers,order,{walk,home,spoiled=()=>false}) {
   const assigned={food:0,gold:0}
   for(const w of workers)if(w.order?.kind==='gather')assigned[w.order.resource]++
   const weights={food:p.food<120?7:6,gold:p.gold<120?5:4}
-  const known=e=>e.hp>0 && g.masks[p.id][Math.floor(e.x)+80*Math.floor(e.y)]>0
+  const nodes={food:[],deer:[],gold:[],farm:[]}
+  for(const e of g.entities){
+    if(e.hp<=0)continue
+    if(e.type==='farm'){
+      if(e.p===p.id&&e.progress===1&&!farmer(g,e))nodes.farm.push(e)
+    }else if(nodes[e.type]&&g.masks[p.id][tile(e)]>0&&walk[tile(e)]>=0&&!spoiled(e))nodes[e.type].push(e)
+  }
+  const detour=e=>Math.max(0,walk[tile(e)]-1.45*Math.sqrt(distance2(home,e)))
+  function nearest(from,list,limit=Infinity){
+    let best,low=limit
+    for(const e of list){
+      const score=Math.sqrt(distance2(from,e))+detour(e)
+      if(score<low){best=e;low=score}
+    }
+    return best
+  }
   const scarce=p.food<80&&p.gold>250?'food':p.gold<60&&p.food>350?'gold':null
   if(scarce&&assigned[scarce]<Math.ceil(workers.length*.6)){
-    const node=closest(keep,g.entities,e=>e.type===scarce&&known(e))
-    const hand=node&&closest(node,workers,w=>w.order?.kind==='gather'&&!w.pending.length&&
-      w.order.source!=='farm'&&w.order.resource!==scarce&&assigned[w.order.resource]>1)
+    const node=nearest(home,nodes[scarce])
+    const hand=node&&nearest(node,workers.filter(w=>w.order?.kind==='gather'&&!w.pending.length&&
+      w.order.source!=='farm'&&w.order.resource!==scarce&&assigned[w.order.resource]>1))
     if(hand){
       assigned[hand.order.resource]--
       order(hand,gatherOrder(node))
@@ -209,10 +208,10 @@ export function assignGatherers(g,p,workers,keep,order,closest) {
     for(const type of kinds){
       let node
       if(type==='food'){
-        node=closest(w,g.entities,e=>e.type==='farm'&&e.p===p.id&&e.hp>0&&e.progress===1&&!farmer(g,e)) ||
-          closest(w,g.entities,e=>e.type==='deer'&&known(e),12*12)
+        node=nearest(w,nodes.farm)||nearest(w,nodes.deer,14)
+        if(node?.type==='farm')nodes.farm.splice(nodes.farm.indexOf(node),1)
       }
-      node??=closest(w,g.entities,e=>e.type===type&&known(e))
+      node??=nearest(w,nodes[type])
       if(!node)continue
       order(w,gatherOrder(node))
       assigned[type]++

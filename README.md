@@ -12,9 +12,11 @@ To play each other, choose **Custom Game** and pick free-for-all, 2v2, three tea
 
 Five villagers gather food and gold automatically. Click a resource to find a worker, then right-click a new task. Train villagers with H then Q. With a villager selected, build a house with Q then Q, a farm with Q then A and barracks with Q then S. Click the age display to choose a landmark and send villagers to build it. Age III is the last age.
 
-Defeat rivals by destroying their Town Centers. Open victory adds two ways to win. Control all three Sacred Sites for two minutes or protect a completed Monument for two minutes. Monks can bring Bud Lights home for extra gold.
+The first gold vein is small. Send your scout around early and build a mining camp at the next vein before the first one is empty. The richest gold lies where the armies meet.
 
-- [Seven clans](docs/CLANS.md) and [prices and game lengths](docs/BROWSER-BALANCE.md)
+Defeat rivals by destroying their Town Centers. Open victory adds two ways to win. Control all three Sacred Sites for two minutes or protect a completed Monument for two minutes. Every site you hold also pays gold. Monks can bring Bud Lights home for extra gold.
+
+- [Seven clans](docs/CLANS.md), [maps and resources](docs/MAPS.md) and [prices and game lengths](docs/BROWSER-BALANCE.md)
 - [Keyboard guide](docs/HOTKEYS.md) and [taunt book](docs/TAUNTS.md)
 - [Network diagnostics and recovery](docs/BROWSER-NETWORK.md) and [six-browser benchmark](scripts/bench-room.md)
 

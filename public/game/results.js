@@ -335,7 +335,8 @@ function drawField(canvas,field,map){
       c.fillStyle='#90cfdd55';c.fillRect(x-5,y+Math.sin(i)*4,4+i%8,1.4)
     }
     if(tiles[i]==='b'){c.fillStyle='#d0ab73';c.fillRect(x-5,y-5,10,10)}
-    if(tiles[i]==='t'){
+    if(tiles[i]==='c'){dot(x,y,7.5,'#3b3936');dot(x-1,y-2,6,'#7d7468')}
+    if(tiles[i]==='t'||tiles[i]==='f'){
       const r=5+(i*113%6)
       dot(x+2,y+4,r+1,'#14271dbb');dot(x,y,r,'#284434')
       dot(x-2,y-3,r*.72,i%2?'#406343':'#47683e')

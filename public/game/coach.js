@@ -8,7 +8,7 @@ import {isLandmark,landmarkType,landmarkInfo,conquestSite} from './landmarks.js'
 import {RESEARCH} from './paths.js'
 import {researchError} from './progression.js'
 import {capacity} from './defenses.js'
-import {monkSite,nearestRivalSite,siteRadius} from './sites.js'
+import {monkSite,nearestRivalSite,siteRadius,siteGold} from './sites.js'
 import {GATHER_RADIUS} from './economy.js'
 import {split,villagerGoal,survey,roads,larder,farmPlan,armed,unsafe,agePrice,savings,canSpend,isIdle,harvestFor,putToWork,
   hire,buildPlan,resumePlan,isHousing,headroom,housing,strength,apart,cell} from './town-plan.js'
@@ -181,7 +181,7 @@ const canReach=(s,at)=>{
 
 // Ticks before the same subject comes up again once it has been acted on.
 // Orders need time to arrive and to show an effect.
-const pauses={scout:300,gather:300,monk:900,site:150,relic:200,attack:150,defend:40,shelter:80,release:50,
+const pauses={scout:300,gather:300,expand:400,monk:900,site:150,relic:200,attack:150,defend:40,shelter:80,release:50,
   house:80,idle:30,barracks:100,production:150,station:300,upgrade:100,contest:60}
 
 // What all of it costs, so nobody has to guess before they tap.
@@ -346,17 +346,22 @@ export function coachPlans(g,p,{limit=3,only,skip=()=>false,auto=false,memory=cr
   const rider=s.scouts.find(e=>!e.order&&!e.pending?.length&&!e.foe)
   if(rider)plan('scout',()=>{
     const legs=patrolRoute(s,rider,memory)
-    return legs.length?{id:'scout',icon:'Compass',resource:'army',title:'Scout the map',why:'Find enemies and relics',
-      detail:'Your scout is waiting. Explore the fog to find enemies, relics and more resources.',
+    return legs.length?{id:'scout',icon:'Compass',resource:'army',title:'Scout the map',why:'Find gold, relics and enemies',
+      detail:'Your scout is waiting. The next gold vein lies just outside your sight.',
       label:'Explore',orders:legs.map((at,i)=>({kind:'move',ids:[rider.id],x:at.x,y:at.y,...(i?{append:true}:{})})),
       point:legs[0],done:'Scout exploring'}:null
   })
 
-  if(!s.scouts.length&&!memory.sites.size&&army.length>=4&&room>0)plan('new-scout',()=>{
+  // The first vein is small. Move on before the miners stand idle.
+  const veins=goldOutlook(s)
+  if(veins.next)plan('expand',()=>expand(s,veins,spare('mine')))
+  const lost=!memory.sites.size&&army.length>=4,dry=veins.low&&!veins.next
+  if(!s.scouts.length&&(lost||dry)&&room>0)plan('new-scout',()=>{
     const tc=s.keep
     if(!tc||!ready(tc)||tc.queue.length>1||tc.queue.some(q=>q.type==='scout')||!extra(cost(p,'scout')))return null
-    return {id:'new-scout',icon:'Compass',resource:'home',title:'Train a scout',why:'You have not found the enemy yet',
-      detail:'You lost your scout before finding the enemy. Train another at the Town Center.',
+    return {id:'new-scout',icon:'Compass',resource:'home',title:'Train a scout',why:dry?'Find your next gold vein':'You have not found the enemy yet',
+      detail:dry?'Gold at home is running out and you know of no other vein. A scout finds one quickly.':
+        'You lost your scout before finding the enemy. Train another at the Town Center.',
       label:'Train',orders:[{kind:'train',id:tc.id,type:'scout'}],point:tc,sound:'train',done:'Scout in training',rest:600}
   })
 
@@ -413,7 +418,7 @@ export function coachPlans(g,p,{limit=3,only,skip=()=>false,auto=false,memory=cr
     detail:'A relic earns 1 gold every second once a monk carries it home.',label:'Send a monk',
     orders:relics.map((e,i)=>({kind:'target',ids:[monk.id],target:e.id,...(i?{append:true}:{})})),point:relics[0],done:'Monk on the way'}))
   if(monk&&site&&apart(monk,site)>siteRadius*.6)plan('site',()=>({id:'site',icon:'Trophy',resource:'army',title:'Claim a Sacred Site',
-    why:'Hold all three to win',detail:'A monk claims a Sacred Site in five seconds. Hold all three for two minutes to win.',
+    why:'It pays '+siteGold+' gold a second',detail:'A monk claims it in five seconds. It pays '+siteGold+' gold a second. Hold all three to win.',
     label:'Send a monk',orders:[{kind:'move',ids:[monk.id],x:site.x,y:site.y}],point:site,done:'Monk on the way'}))
 
   // Troops that answer what the enemy fields, then more places to train them.
@@ -549,6 +554,38 @@ function weakest(s,troops,memory){
     options.push({b,score:apart(b,s.home)-(b.done&&conquestSite(s.g,{type:b.type,progress:1})?9:0)})
   }
   return options.sort((a,b)=>a.score-b.score||a.b.y-b.b.y||a.b.x-b.b.x)[0]?.b
+}
+
+// What is left within reach of town, and the best vein to move to. Everything
+// comes from explored ground, so a player who never scouted hears about that
+// first.
+const nearby=11
+function goldOutlook(s){
+  const steps=roads(s),gold=s.nodes.filter(n=>n.type==='gold'&&steps[cell(n)]>=0)
+  const camps=s.buildings.filter(b=>b.type==='mine')
+  const served=n=>steps[cell(n)]<nearby||camps.some(b=>apart(b,n)<=GATHER_RADIUS)
+  const left=gold.reduce((sum,n)=>sum+(served(n)?n.amount:0),0),low=left<900
+  if(!low)return {left,low,next:null}
+  let next=null,rank=Infinity
+  for(const n of gold){
+    if(served(n)||unsafe(s,n)||[...s.g.starts].some((at,i)=>s.g.players[i].team!==s.p.team&&!s.g.players[i].dead&&apart(at,n)<16))continue
+    const amount=gold.reduce((sum,o)=>sum+(apart(o,n)<3?o.amount:0),0)
+    const score=steps[cell(n)]-Math.min(8,amount/500)
+    if(amount>=600&&score<rank){rank=score;next=n}
+  }
+  return {left,low,next}
+}
+function expand(s,{left,next},camp){
+  const {g,p}=s,miners=s.workers.filter(w=>w.order?.kind==='gather'&&w.order.resource==='gold').length
+  const crew=hire(s,next,Math.max(3,Math.min(6,miners)),{from:w=>!w.order||w.order.source!=='farm'})
+  if(crew.length<2)return null
+  const ids=crew.map(w=>w.id),site=camp&&buildSite(g,p.id,'mine',next.x,next.y)
+  return {id:'expand',icon:'Pickaxe',resource:'gold',title:'Mine the next vein',
+    why:left?'Gold at home is running out':'No gold left at home',
+    detail:(left?'Gold at home is running out.':'There is no gold left at home.')+' Send '+ids.length+' to the next vein'+
+      (site?' and set up a camp there.':' before the enemy takes it.'),
+    label:'Send '+ids.length,orders:[site?{kind:'build',ids,type:'mine',x:next.x,y:next.y}:{kind:'target',ids,target:next.id}],
+    point:next,done:'Off to the next vein'}
 }
 
 // Fifteen percent more from every villager around a busy vein or patch.

@@ -1,5 +1,3 @@
-import {wildHarvest} from './harvest.js'
-
 // Scaled for 2–6 bases. Coordinates are original play spaces inspired by the
 // terrain of Virginia Tech, not a surveyed street map. No scenery buildings.
 // Roads, paths, and tree clearances share geometry with the atlas and minimap.
@@ -111,18 +109,19 @@ function nearLane(map,x,y){
   }
   return grid[x+y*80]
 }
-export function campusResources(map,seed,starts){
+// Trees only. The gold and the food follow the same rules as on every map.
+export function campusTrees(map,seed,starts){
   let n=(seed^0x51ba11ce)>>>0
   const rand=()=> (n=(Math.imul(1664525,n)+1013904223)>>>0)/4294967296
   const result=[],used=new Set()
-  function put(type,a,b,amount,tree,solid=false,forced=false){
+  function put(a,b,amount,tree,solid=false,forced=false){
     const x=Math.floor(a),y=Math.floor(b),k=x+80*y
     if(x<1||y<1||x>=79||y>=79||used.has(k)||campusTile(map,x,y)!=='grass')return
     if(!forced&&nearLane(map,x,y))return
     if(starts.some(p=>(p.x-x-.5)**2+(p.y-y-.5)**2<99))return
     if(map==='campus'&&fieldRadius(x+.5,y+.5)<1.19)return
     if(map==='woods'&&x>6&&x<20&&y>31&&y<48)return
-    const item={type,x:x+.5,y:y+.5,amount}
+    const item={x:x+.5,y:y+.5,amount}
     if(tree)item.tree=tree
     if(solid)item.solid=true
     result.push(item);used.add(k)
@@ -133,10 +132,10 @@ export function campusResources(map,seed,starts){
     // Leave long sight lines inside the oval and plant its tree border.
     for(let i=0;i<46;i++){
       const [x,y]=ovalPoint(i*Math.PI/23,18.25,10.65)
-      put('wood',x,y,240,i%6===2?'autumn':i%3===0?'elm':'oak')
+      put(x,y,240,i%6===2?'autumn':i%3===0?'elm':'oak')
     }
     for(const side of [-1,1])for(let j=0;j<9;j++){
-      put('wood',61+j*2,25.8-j*.85+side*1.85,240,j%5===2?'autumn':'elm')
+      put(61+j*2,25.8-j*.85+side*1.85,240,j%5===2?'autumn':'elm')
     }
   }
   if(map==='woods'){
@@ -145,20 +144,13 @@ export function campusResources(map,seed,starts){
     for(const y of [27,32,38,45,51,55])for(let x=23;x<68;x++){
       if((x*3+y)%23===0||nearLane(map,x,y))continue
       const shift=Math.floor((x-21)/9)%2
-      put('wood',x,y+shift,42,(x+y)%7===0?'autumn':'oak',true)
+      put(x,y+shift,42,(x+y)%7===0?'autumn':'oak',true)
     }
-    for(let i=0;i<100;i++)put('wood',24+rand()*43,25+rand()*30,220,grove())
+    for(let i=0;i<100;i++)put(24+rand()*43,25+rand()*30,220,grove())
   }
-  const deposits=map==='campus'?[[30,26],[40,26],[55,21],[34,52],[55,48],[61,41],[16,33],[20,50]]:
-    map==='pond'?[[33,32],[46,48],[9,35],[10,51],[70,30],[70,47],[33,51],[45,28]]:
-    [[25,29],[50,30],[43,34],[46,42],[34,41],[29,48],[55,53],[62,42]]
-  for(const [x,y] of deposits)for(let j=0;j<3;j++)put('gold',x+j%2,y+(j>>1),1150)
-  for(const [type,bunches,size,amount] of [['gold',10,3,1100],['food',22,4,650],['wood',32,12,245]]){
-    for(let i=0;i<bunches;i++){
-      const a=rand()*73+3,b=rand()*73+3
-      for(let j=0;j<size;j++)put(type,a+rand()*4-2,b+rand()*4-2,amount,type==='wood'?grove():undefined)
-    }
+  for(let i=0;i<32;i++){
+    const a=rand()*73+3,b=rand()*73+3
+    for(let j=0;j<12;j++)put(a+rand()*4-2,b+rand()*4-2,245,grove())
   }
-  wildHarvest(put)
   return result
 }

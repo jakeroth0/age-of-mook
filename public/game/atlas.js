@@ -3,15 +3,17 @@ import {createGame} from './sim.js'
 import {isCampus,places} from './campus.js'
 import {drawCampusTurf} from './grounds.js'
 import {tradeMarker} from './world.js'
+import {isLand,lands} from './lands.js'
 
 const info={
-  ...places,
+  ...lands,...places,
   valley:{tag:'Open ground',desc:'Scout between the four pools. Send your riders wide to raid workers on the flanks.'},
   river:{tag:'River defense',desc:'Fortify a bridge with towers. Send your siege engines across under cover of spears.'},
   isles:{tag:'Island control',desc:'Move from island to island. Guard the closest bridges and keep a second route open.'}
 }
-const region=id=>isCampus(id)?'Virginia Tech':'Classic'
-export const mapControl=id=>'<button class="field map-choice" id="map" aria-haspopup="dialog" aria-label="Choose map, '+region(id)+', '+maps[id]+'"><canvas width="308" height="182" aria-hidden="true"></canvas><span>'+ (isCampus(id)?'Virginia Tech':'Classic map')+'</span><b>'+maps[id]+'</b>'+I('ChevronRight')+'</button>'
+const regions=[['Natural walls',isLand],['Virginia Tech',isCampus],['Classic',id=>!isLand(id)&&!isCampus(id)]]
+const region=id=>regions.find(([,has])=>has(id))[0]
+export const mapControl=id=>'<button class="field map-choice" id="map" aria-haspopup="dialog" aria-label="Choose map, '+region(id)+', '+maps[id]+'"><canvas width="308" height="182" aria-hidden="true"></canvas><span>'+ region(id)+'</span><b>'+maps[id]+'</b>'+I('ChevronRight')+'</button>'
 const panel='<canvas class="chart" width="1760" height="1040" role="img"></canvas>'
 const W=880,H=520,dx=5.14,dy=3,top=20
 const project=(x,y)=>[W/2+(x-y)*dx,top+(x+y)*dy]
@@ -78,6 +80,8 @@ function paint(canvas,id,live,thumbnail=false){
       c.fillRect(x-.07,y-.07,1.14,1.14)
       if(rand()<.12){c.fillStyle='#bcf0ff6e';c.fillRect(x+.14,y+.3,.6,.09)}
     }
+    if(tile==='cliff'){c.fillStyle='#5c5148';c.fillRect(x-.05,y-.05,1.1,1.1)}
+    if(tile==='forest'){c.fillStyle='#24452c';c.fillRect(x-.05,y-.05,1.1,1.1)}
     if(tile==='bridge'){
       c.fillStyle='#8d6439';c.fillRect(x-.05,y-.05,1.1,1.1)
       c.fillStyle='#f5d595';c.fillRect(x+.04,y+.04,.92,.92)
@@ -152,9 +156,9 @@ function paint(canvas,id,live,thumbnail=false){
 }
 export function pickMap(id,choose){
   let choice=id
-  const list=campus=>'<section><small>'+(campus?'Virginia Tech':'Classic')+'</small>'+
-    Object.keys(maps).filter(k=>isCampus(k)===campus).map(k=>'<button data-map="'+k+'">'+maps[k]+I('Check')+'</button>').join('')+'</section>'
-  showModal('<div class="atlas"><h2>Choose a map</h2><div class="atlas-layout"><div class="regions">'+list(true)+list(false)+'</div><div class="chart-frame">'+panel+'</div></div><div class="atlas-caption"><div id="map-text"></div><button class="action gold" id="pick-map">'+I('Check')+'Select map</button></div></div>',hideModal)
+  const list=([name,has])=>'<section><small>'+name+'</small>'+
+    Object.keys(maps).filter(has).map(k=>'<button data-map="'+k+'">'+maps[k]+I('Check')+'</button>').join('')+'</section>'
+  showModal('<div class="atlas"><h2>Choose a map</h2><div class="atlas-layout"><div class="regions">'+regions.map(list).join('')+'</div><div class="chart-frame">'+panel+'</div></div><div class="atlas-caption"><div id="map-text"></div><button class="action gold" id="pick-map">'+I('Check')+'Select map</button></div></div>',hideModal)
   const buttons=dialog.querySelectorAll('[data-map]')
   function update(){
     for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.map===choice))

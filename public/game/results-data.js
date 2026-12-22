@@ -46,7 +46,7 @@ export function reportCasualty(g,p,e){
 // Retain the opening forest and terrain so the original battlefield survives
 // resource depletion. Only the final report may display rival positions.
 function recordField(g){
-  const tiles=g.tiles.map(tile=>({water:'w',sand:'s',bridge:'b'})[tile]||'.')
+  const tiles=g.tiles.map(tile=>({water:'w',sand:'s',bridge:'b',cliff:'c',forest:'f'})[tile]||'.')
   for(const e of g.entities)if(e.type==='wood')tiles[Math.floor(e.y)*80+Math.floor(e.x)]='t'
   battlefields.set(g,{terrain:tiles.join(''),starts:g.starts.map(({x,y})=>[x,y]),fights:[]})
 }

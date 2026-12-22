@@ -203,7 +203,9 @@ test('six-seat bots pair across the map, then use the same perimeter fallback as
     const players=ring.map((_,i)=>({name:'Bot '+i,faction:'mooch',bot:true}))
     const g=createGame({players,seed,map:'valley',difficulty:'standard'})
     if(lost!==null)issue(g,{kind:'surrender'},lost)
-    // Step through one full AI decision cycle after long-range scouting unlocks.
+    // Step through one full AI decision cycle once the scouts have seen their
+    // own surroundings and long-range scouting unlocks.
+    for(const p of g.players)p.stops=8
     g.tick=450
     advance(g,20)
     const active=ring.filter(id=>id!==lost)

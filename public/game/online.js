@@ -1,5 +1,6 @@
 // Rooms are a replay of player inputs, not snapshots streamed from one
 // computer. Every seat runs the same simulation, even after a page reload.
+import { RULES } from './rules.js'
 import { createGame, command, tick } from './sim.js'
 import { diagnostics, stateDigest } from './network.js'
 import { recordNetwork, shareNetwork } from './network-report.js'
@@ -118,6 +119,7 @@ export async function connect({
       op: previous ? 'lobby' : joined ? 'join' : 'create',
       token, name, autoName, faction, color, map, difficulty, bots, code, format, team, objectives,
       coop:true, // This copy knows the friends vs computers layout.
+      rules:RULES,
       signalAfter:'latest'
     })
   } catch (error) {

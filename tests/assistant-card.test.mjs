@@ -73,7 +73,7 @@ test('one tap on the chip sends the orders and says so, then it leaves',t=>{
   s.run(20)
   assert.equal(s.card.hidden,false)
   assert.equal(s.title(),'Scout the map')
-  assert.equal(s.why(),'Find enemies and relics')
+  assert.equal(s.why(),'Find gold, relics and enemies')
   assert.equal(s.price(),'')
   s.tap()
   assert.equal(s.sent.length,1)

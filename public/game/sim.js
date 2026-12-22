@@ -1,9 +1,11 @@
 // Age of Mook. World state is advanced in fixed tenths of a second. No timers,
 // network, DOM, or external random source can influence the outcome of a tick.
-import { isCampus, campusTile, campusResources } from './campus.js'
+import { isCampus, campusTile, campusTrees } from './campus.js'
+import { isLand, landTiles, landSpots } from './lands.js'
+import { scatterSupplies, deposits } from './supplies.js'
 import { scatterPosts, startTrade, runTrade } from './trade.js'
-import { gatherPercent } from './economy.js'
-import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, nextHarvest, pickFarmer, starterHarvest, stationFor, takeHarvest, wildHarvest, yields } from './harvest.js'
+import { gatherPercent, GATHER_RADIUS } from './economy.js'
+import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, nextHarvest, pickFarmer, stationFor, takeHarvest, yields } from './harvest.js'
 import { counters as report, milestone, sampleReport, reportCasualty } from './results-data.js'
 import { normalizeTuning, lateAges, counters as stockCounters } from './tuning.js'
 import { CARDS } from './cards.js'
@@ -13,7 +15,7 @@ import { resolveColors } from './colors.js'
 import { createOrders } from './orders.js'
 import { QUEUE_LIMIT } from './queue-limit.js'
 import { monument, monumentError, objectiveTarget, updateObjectives } from './objectives.js'
-import { scatterSites, siteRadius, monkSite } from './sites.js'
+import { scatterSites, siteRadius, siteIncome, monkSite } from './sites.js'
 import { defenses, isFence, isGate, gateUpgrade, refreshPassage, movementGrid, clearStep,
   seekShelter, enterShelter, unload, fallOfTown, protectWorkers, guardApproach } from './defenses.js'
 import { ageFor, advanceError, registerResearch, researchError, upgradedStats, armoredHit,
@@ -503,14 +505,17 @@ function geography(g) {
     if (g.map==='valley' && ponds.some(([cx,cy,r])=>sq(x-cx)+sq(y-cy)<=sq(r)+Math.floor(5*rand(g)))) return 'water'
     return 'grass'
   }
+  const land=isLand(g.map)&&landTiles(g.map,g.seed,g.starts,g.players.map(p=>p.team))
   for(let i=0;i<CELLS;i++){
-    const tile=terrain(i%N,Math.floor(i/N))
+    const tile=land?land.tiles[i]:terrain(i%N,Math.floor(i/N))
     g.tiles[i]=tile
-    g.blocked[i]=tile==='water'?1:0
+    g.blocked[i]=tile==='water'||tile==='cliff'||tile==='forest'?1:0
   }
+  if(land)g.ways=land.ways
+  const wet=(i,ok)=>ok&&g.tiles[i]==='water'
   for(let i=0;i<CELLS;i++) if (g.tiles[i]==='grass') {
     const x=i%N
-    if (g.blocked[i-N] || g.blocked[i+N] || (x>0 && g.blocked[i-1]) || (x<N-1 && g.blocked[i+1])) g.tiles[i]='sand'
+    if (wet(i-N,i>=N)||wet(i+N,i<CELLS-N)||wet(i-1,x>0)||wet(i+1,x<N-1)) g.tiles[i]='sand'
   }
 }
 function startTown(g,p) {
@@ -519,9 +524,8 @@ function startTown(g,p) {
   place(g,'keep',p.id,x,y)
   const berries=add('food',-5,2,900)
   add('food',-6,1,900); add('food',-5,0,900)
-  const ore=add('gold',5,3,1300)
-  add('gold',6,4,1300)
-  starterHarvest(add)
+  const vein=deposits.home.amount,ore=add('gold',5,3,vein)
+  add('gold',6,4,vein); add('gold',6,3,vein)
   add('wood',2,-5,260)
   for(const [dx,dy] of [[3,-5],[1,-6],[2,-6],[4,-5],[0,-5],[-1,-5],[-1,-6],[0,-7],[1,-7],[4,-7],[3,-6]]) add('wood',dx,dy,260)
   const recruit=(t,dx,dy)=>place(g,t,p.id,x+dir*dx,y+dir*dy)
@@ -531,42 +535,20 @@ function startTown(g,p) {
   }
   recruit('scout',-2,4)
 }
-function wilderness(g) {
-  // Starter resources are fixed. Secondary groves, berries and mines vary by seed.
-  const used=new Uint8Array(CELLS)
-  for(const e of g.entities) used[at(e)]=1
-  function node(type,x,y,amount) {
-    if (!inside(x,y) || used[cell(x,y)] || g.tiles[cell(x,y)]!=='grass') return
-    if (g.starts.some(a=>d2(a,{x,y})<105)) return
-    used[cell(x,y)]=1
-    place(g,type,-1,roundTile(x),roundTile(y),amount)
-    return true
-  }
-  for (const [x,y] of [[35,34],[44,34],[35,46],[44,46]]) {
-    node('gold',x,y,1700);node('gold',x+1,y,1700)
-  }
-  for(const [type,n,count,amount] of [['food',17,4,850],['gold',13,3,1250],['wood',38,11,260]]) {
-    for(let i=0;i<n;i++) {
-      const x=Math.floor(rand(g)*76)+2,y=Math.floor(rand(g)*76)+2
-      for(let k=0;k<count;k++) node(type,x+Math.floor(rand(g)*5)-2,y+Math.floor(rand(g)*4)-2,amount)
-    }
-  }
-  wildHarvest(node)
-}
 // Independent of the terrain generator's PRNG and the unit ID allocator.
 // Prefer a clear, reachable 3x3 patch around each central map anchor.
 function scatterRelics(g){
   const occupied=new Uint8Array(CELLS)
   for(const e of g.entities)occupied[at(e)]=1
   const connected=field(g,at(g.entities.find(e=>e.type==='scout')))
-  const chosen=[]
+  const chosen=[],circles=isLand(g.map)?landSpots(g.map,g.starts).sites:[]
   for(const [cx,cy] of [[40,40],[23,29],[56,29],[23,50],[56,50]]){
     let best,score=Infinity
     for(let y=17;y<=62;y++)for(let x=7;x<=72;x++){
       const i=cell(x,y),distance=sq(x-cx)+sq(y-cy)
       if(distance>=score || occupied[i] || connected[i]<0 || g.tiles[i]!=='grass')continue
       const pt=center(i)
-      if(g.starts.some(base=>d2(base,pt)<sq(17)) || chosen.some(a=>d2(a,pt)<sq(11)))continue
+      if(g.starts.some(base=>d2(base,pt)<sq(17)) || chosen.some(a=>d2(a,pt)<sq(11)) || circles.some(a=>d2(a,pt)<sq(4.2)))continue
       let penalty=0
       for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
         const neighbor=i+dx+dy*N
@@ -637,15 +619,17 @@ export function createGame({seed=1,map='valley',difficulty='standard',players,fo
       const species=grove[treeIndex++%grove.length]
       if(species)e.tree=species
     }
-    for (const {type,x,y,amount,tree,solid} of campusResources(g.map,g.seed,g.starts)) {
-      const e=place(g,type,-1,x,y,amount)
+    for (const {x,y,amount,tree,solid} of campusTrees(g.map,g.seed,g.starts)) {
+      const e=place(g,'wood',-1,x,y,amount)
       if(tree)e.tree=tree
-      if(g.map==='woods' && type==='wood' && solid===true){
+      if(g.map==='woods' && solid===true){
         e.solid=true
         footprint(g,e,true)
       }
     }
-  } else wilderness(g)
+  }
+  scatterSupplies(g,place,field)
+  delete g.ways
   scatterRelics(g)
   scatterPosts(g,place,field)
   if(g.objectives)scatterSites(g,field)
@@ -1651,6 +1635,35 @@ function raidTarget(g,p,base,enemies,level){
     if(target)return target
   }
 }
+// Look around the own town first. The next veins and herds lie just past the
+// light of the Town Center, and nobody can work what they have not seen.
+const loop=[[0,17],[12,12],[17,0],[12,-12],[0,-17],[-12,-12],[-17,0],[-12,12]]
+function nextStop(p,base,walk){
+  while((p.stops||0)<loop.length){
+    const [dx,dy]=loop[((p.stops||0)+p.id*3)%loop.length]
+    p.stops=(p.stops||0)+1
+    const x=base.x+dx,y=base.y+dy
+    if(x>2&&y>2&&x<N-2&&y<N-2&&walk[cell(x,y)]>=0)return {x,y}
+  }
+}
+// A camp beside a busy vein or patch, wherever the villagers have moved to.
+function campSite(g,p,workers){
+  const crews=new Map()
+  for(const w of workers){
+    const node=w.order?.kind==='gather'&&w.order.source!=='farm'&&g.ids[w.order.target]
+    if(!living(node)||node.p>=0||w.pending.length||d2(w,node)>9)continue
+    const key=stationFor(node.type)
+    if(!crews.has(key))crews.set(key,[])
+    crews.get(key).push({w,node})
+  }
+  for(const [type,crew] of crews)for(const {w,node} of crew){
+    const near=crew.filter(o=>d2(o.node,node)<=sq(5))
+    if(near.length<4||near.reduce((n,o)=>n+o.node.amount/near.length,0)<250)continue
+    if(g.entities.some(b=>b.p===p.id&&b.type===type&&living(b)&&d2(b,node)<=sq(GATHER_RADIUS)))continue
+    const site=buildSite(g,p.id,type,node.x,node.y)
+    if(site)return {type,w,x:site.x,y:site.y}
+  }
+}
 function think(g,p,level) {
   const all=g.entities.filter(e=>e.p===p.id&&living(e))
   const keep=all.find(e=>e.type==='keep')
@@ -1668,8 +1681,9 @@ function think(g,p,level) {
   const known=enemies.filter(e=>g.masks[p.id][at(e)]===2)
   const target=(g.objectives&&objectiveTarget(g,p,enemies,known))||raidTarget(g,p,base,enemies,level)
   if(!target)return
+  const walk=field(g,at(base),g.fences?p.team:0)
   if(scout && !scout.order) {
-    const point=g.tick<(level===levels.easy?level.first:450) ? {x:38,y:34} : target
+    const point=nextStop(p,base,walk) || (g.tick<(level===levels.easy?level.first:450) ? {x:38,y:34} : target)
     march([scout],{kind:'move',x:point.x,y:point.y})
   }
   const learning=level===levels.easy && g.tick<level.first+level.wave
@@ -1745,7 +1759,13 @@ function think(g,p,level) {
       if(spot)command(g,p.id,{kind:'build',ids:[candidate.id],type:want,...spot})
     } else if(!want)guardApproach(g,p,base,candidate,command,canBuild)
   }
-  assignGatherers(g,p,workers,base,order,closest)
+  if(!builder&&!pending&&level!==levels.easy&&g.tick>900){
+    const camp=campSite(g,p,workers)
+    if(camp&&enough(p,camp.type))command(g,p.id,{kind:'build',ids:[camp.w.id],type:camp.type,x:camp.x,y:camp.y})
+  }
+  // Leave veins under a rival's guns alone.
+  const guns=enemies.filter(e=>isBuilding(e)&&(e.type==='keep'||known.includes(e)&&TYPES[e.type].range))
+  assignGatherers(g,p,workers,order,{walk,home:base,spoiled:e=>guns.some(b=>d2(b,e)<sq(12))})
   if(keep)protectWorkers(g,p,keep,workers,threat,command)
   const workforce=workers.length+(keep?.garrison.length||0)
   const growth=level===levels.easy?3:5
@@ -1860,6 +1880,7 @@ export function tick(g) {
       if(p.twins)p.gold+=davisTaxes(g,p)
     }
     for(const deposit of p.relicTicks)if((g.tick-deposit)%10===0)p.gold++
+    p.gold+=siteIncome(g,p)
     // Pay whole food in alternating batches of one and two per second.
     if(p.faction==='mooks' && g.tick%10===0)p.food += g.tick%20===0 ? 2 : 1
     if(p.faction==='burd' && p.age>=2 && (g.tick-p.ageTick)%50===0)p.gold++

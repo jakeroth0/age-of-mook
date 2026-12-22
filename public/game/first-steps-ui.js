@@ -62,13 +62,8 @@ function firstSteps({g,stage,board,map,world,pan,zoom,state,interrupt,resume,sig
       left:side,right:inner.width-side,top,bottom:Math.max(top+60,inner.height-66)}
   }
   const visible=b=>b.getClientRects().length>0&&!b.closest('[hidden]')
-  // Whatever lets go of a selection. A button that is always there beats the
-  // one at the end of the command row.
-  function release(){
-    const all=[...board.querySelectorAll('button')].filter(b=>
-      /^(deselect|let go)/i.test(b.getAttribute('aria-label')||b.title||'')&&visible(b))
-    return all.find(b=>!b.closest('#orders'))||all[0]
-  }
+  // Whatever lets go of a selection. On a phone that is the button above Army.
+  const release=()=>[$('#touch-drop'),...board.querySelectorAll('#orders [data-act="clear"]')].find(b=>b&&visible(b))
   // The panels are redrawn now and then. Look again when a button is gone, and
   // a few times a second in case a better one has come up.
   let sought='',button=null,until=0
@@ -249,7 +244,7 @@ function firstSteps({g,stage,board,map,world,pan,zoom,state,interrupt,resume,sig
     layer.remove()
     const row=(icon,title,text)=>'<li><span>'+I(icon)+'</span><span><b>'+title+'</b>'+text+'</span></li>'
     ask('<h2>You are ready</h2><p>A real match in three lines.</p><ul>'+
-      row('Pickaxe','Gather','Food and gold pay for everything.')+
+      row('Pickaxe','Gather','Food and gold pay for everything. Scout for more beyond your town.')+
       row('Castle','Advance','Each age brings stronger troops and buildings.')+
       row('Trophy','Win','Destroy every rival Town Center and landmark.')+'</ul>'+
       '<div class="choices">'+choice('play','gold','Swords','Play an easy match')+choice('menu','outline','House','Main menu')+'</div>'+

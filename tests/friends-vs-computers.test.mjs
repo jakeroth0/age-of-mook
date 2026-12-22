@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {relay} from '../db/relay.ts'
 import {localStore} from '../offline/server.mjs'
+import {RULES} from '../public/game/rules.js'
 import {connect} from '../public/game/online.js'
 import {createGame,command,vision,tick} from '../public/game/sim.js'
 import {stateDigest} from '../public/game/network.js'
@@ -85,6 +86,22 @@ test('an older copy of the game is asked to update and other rooms ignore the ne
   await api({...owner,op:'computers',code:open.code,bots:3},400)
   // Nothing about existing match types depends on the new flag.
   await api({...older,token:crypto.randomUUID(),op:'join',code:duel.code})
+})
+
+test('a room only seats copies of the game that play by the same rules, and says who should update',async t=>{
+  const {api}=rooms(t),host={...friend(0),rules:RULES},{code}=await api({...rules,...host,op:'create',bots:1})
+  assert.match((await api({...friend(1),op:'join',code},426)).error,/refresh/i)
+  assert.match((await api({...friend(1),rules:RULES-1,op:'join',code},426)).error,/refresh/i)
+  assert.match((await api({...friend(1),rules:RULES+1,op:'join',code},409)).error,/host has an older copy/i)
+  const guest={...friend(1),rules:RULES}
+  assert.equal(sides(await api({...guest,op:'join',code})),'f1 f1 c2')
+  // A lobby poll never names its rules. Coming back with a newer copy does.
+  await api({token:guest.token,op:'lobby',code})
+  assert.match((await api({token:guest.token,rules:RULES+1,op:'lobby',code},410)).error,/updated/i)
+  // Two copies from before the rules had a number still find each other.
+  const old=await api({...rules,...friend(2),op:'create',bots:1})
+  assert.equal(sides(await api({...friend(3),op:'join',code:old.code})),'f1 f1 c2')
+  assert.match((await api({...friend(4),rules:RULES,op:'join',code:old.code},409)).error,/older copy/i)
 })
 
 test('three tabs start the same battle and share one view of the map',{timeout:8000},async t=>{

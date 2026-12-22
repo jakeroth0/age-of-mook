@@ -167,6 +167,26 @@ test('teammates hold all three Sacred Sites for exactly two minutes, leaving the
   assert.equal(g.victoryKind,'sites')
 })
 
+test('every Sacred Site pays its owner two gold per second, and nobody else',()=>{
+  const g=match(),[a,b]=[g.players[0],g.players[2]]
+  assert.equal(a.team,b.team)
+  advance(g,(10-g.tick%10)%10)
+  const start=g.players.map(p=>p.gold)
+  advance(g,100)
+  assert.deepEqual(g.players.map(p=>p.gold),start)
+  g.sites[1].owner=0
+  advance(g,100)
+  assert.deepEqual(g.players.map((p,i)=>p.gold-start[i]),[20,0,0,0])
+  g.sites[0].owner=2
+  g.sites[1].owner=1
+  advance(g,100)
+  assert.deepEqual(g.players.map((p,i)=>p.gold-start[i]),[20,20,20,0])
+  // Conquest matches have no sites and no such income.
+  const plain=match(false),gold=plain.players[0].gold
+  advance(plain,50)
+  assert.equal(plain.players[0].gold,gold)
+})
+
 test('a surviving landmark keeps Sacred Sites active after a Town Center drops all its relics',()=>{
   const g=match(true,true),p=g.players[0],tc=own(g,0,'keep')
   bank(g,0,3)

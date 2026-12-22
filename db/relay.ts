@@ -10,7 +10,7 @@ const botNames: Record<string, string> = {
 };
 const clans = Object.keys(botNames);
 const originalClans = ["mooks", "burd", "mooch", "salmon", "husky"];
-const maps = ["valley", "river", "isles", "campus", "pond", "woods"];
+const maps = ["valley", "river", "isles", "campus", "pond", "woods", "ranges", "pass", "gorge", "hills", "deepwood", "crown"];
 const levels = ["easy", "standard", "hard"];
 const hour = 3_600_000;
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -25,7 +25,7 @@ const hosted = (transport: Transport) => transport === "browser" || transport ==
 const formats = { ffa: [], "2v2": [1, 2], "3v3": [1, 2], "2v2v2": [1, 2, 3], "4v2": [1, 2], coop: [1, 2] };
 type Format = keyof typeof formats;
 type Human = { name: string; autoName?: boolean; faction: string; token: string; ref: string; team?: number; color?: string };
-type Lobby = { format?: Format; objectives?: boolean; landmarks?: boolean; members: Human[]; bots: number; pool?: string[]; map: string; difficulty: string; seed: number };
+type Lobby = { format?: Format; objectives?: boolean; landmarks?: boolean; members: Human[]; bots: number; pool?: string[]; map: string; difficulty: string; seed: number; rules?: number };
 type Room = { code: string; revision: number; started: number | null; lobby: string };
 
 class Issue extends Error {
@@ -40,6 +40,10 @@ function reply(value: unknown, status = 200) {
 }
 function validObject(value: unknown): value is Data {
   return !!value && typeof value === "object" && !Array.isArray(value);
+}
+// Which rules a player's copy of the game follows. Older copies never say.
+function ruleset(data: Data) {
+  return typeof data.rules === "number" && Number.isSafeInteger(data.rules) && data.rules > 0 ? data.rules : 0;
 }
 function validUUID(v: unknown): v is string {
   return typeof v === "string" && uuid.test(v);
@@ -476,7 +480,7 @@ async function create(db: D1Database, token: string, data: Data, desktop: boolea
   const offset = seed % clans.length;
   const pool = clans.slice(offset).concat(clans.slice(0, offset));
   const lobby: Lobby = {
-    landmarks: true, objectives: data.objectives === true, format: format as Format, members: [member(data, token)], bots: data.bots, pool, map: data.map, difficulty: data.difficulty, seed,
+    landmarks: true, objectives: data.objectives === true, format: format as Format, members: [member(data, token)], bots: data.bots, pool, map: data.map, difficulty: data.difficulty, seed, rules: ruleset(data),
   };
   lobby.members[0].team = chooseSide(lobby, [], data.team);
   // Expired rooms are inaccessible immediately. Reclaim a small number
@@ -510,9 +514,13 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
       if (lobby.members.length >= limit) {
         throw new Issue("All " + (limit === 4 ? "four" : limit === 5 ? "five" : "six") + " seats are taken.", 409);
       }
-      // A copy of the game from before this match type would lay out the
-      // battlefield differently. Ask it to update instead of falling out of step.
-      if (lobby.format === "coop" && data.coop !== true) {
+      // Another version of the game would lay out the battlefield differently
+      // and fall out of step. Ask whoever is behind to update.
+      const rules = lobby.rules ?? 0;
+      if (rules < ruleset(data)) {
+        throw new Issue("The host has an older copy of the game. Ask them to update and create a new room.", 409);
+      }
+      if (rules > ruleset(data) || (lobby.format === "coop" && data.coop !== true)) {
         throw new Issue(transport === "desktop" ? "Update Age of Mook for Windows to join this room." : "Refresh the game, then join this room again.", 426);
       }
       const guest = member(data, token, lobby.members);
@@ -524,6 +532,10 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
     } else if (pid === -1) {
       throw new Issue(missing, 403);
     } else if (data.op === "join" || data.op === "lobby") {
+      // Coming back with a newer copy would replay the match by other rules.
+      if (data.rules !== undefined && ruleset(data) !== (lobby.rules ?? 0)) {
+        throw new Issue("The game was updated after this room opened. Create a new room to play on.", 410);
+      }
       const queue = batch ? desktopQueue(batch[1].results as Mail[]) :
         transport === "lan" && pendingSignals(db, code, data.signalAfter);
       const room = info(code, lobby, pid, started !== null);

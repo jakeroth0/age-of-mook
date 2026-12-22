@@ -1,7 +1,7 @@
 // Show only public race data. A rival's Monument stays hidden until scouted.
 import {I,esc,dialog,showModal,notice,sfx} from './common.js'
 import {objectivesStatus} from './objectives.js'
-import {siteCount} from './sites.js'
+import {siteCount,siteGold} from './sites.js'
 import {conquestSite} from './landmarks.js'
 
 const clock=n=>[Math.floor(n/60),n%60].map(v=>String(v).padStart(2,'0')).join(':')
@@ -81,7 +81,7 @@ export function victoryTracker(g,p,button,interrupt,resume,online,center){
         const row=rows.find(r=>r.kind===kind),friendly=row&&owner(row).team===p.team
         const value=row?(friendly?'Ours ':'Rival ')+clock(row.remaining):kind==='sites'?held+' / 3':stage
         const tip=row?raceLabel(row)+' · Hold for two minutes to win. Click for all countdowns.':
-          kind==='sites'?'Claim all three Sacred Sites with monks and hold them for two minutes.':
+          kind==='sites'?'Claim Sacred Sites with monks. Each pays '+siteGold+' gold per second. Hold all three for two minutes to win.':
           'Build a Monument in Age III and defend it for two minutes.'
         html+=objective(kind,goal(kind),value,tip,row?(friendly?'friendly':'rival'):'',kind==='sites'?dots:'')
       }
@@ -94,7 +94,7 @@ export function victoryTracker(g,p,button,interrupt,resume,online,center){
       (online?'The match continues while you read.':'Battle paused.')+'</p><div id="objectives-list"></div>'+
       '<h3>'+I('Castle')+' '+(g.landmarks?'Landmarks':g.objectives?'Conquest':'Town Centers')+'</h3><p>'+conquest+'</p>'+
       (g.objectives?
-      '<h3>'+I('Trophy')+' Sacred Sites</h3><p>Hold all three sites as a team for two minutes. An empty-handed monk claims a neutral circle in five seconds and can then leave.</p>'+
+      '<h3>'+I('Trophy')+' Sacred Sites</h3><p>Hold all three sites as a team for two minutes to win. An empty-handed monk claims a neutral circle in five seconds and can then leave. <b>Every site you own pays '+siteGold+' gold per second.</b></p>'+
       '<p>Troops or monks can neutralize a rival site in five uncontested seconds to reset the timer. Bud Light relics earn gold only.</p>'+
       '<h3>'+I('Crown')+' Monument</h3><p>In Age III, select villagers and choose Monument from Age III or Defense. Defend it for two minutes after completion. Each has its own timer.</p>':'')+'</div>',resume)
     stamp=''

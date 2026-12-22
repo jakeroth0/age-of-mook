@@ -8,6 +8,7 @@ import {localStore} from '../offline/server.mjs'
 import {createGame,tick} from '../public/game/sim.js'
 import {stateDigest,diagnostics} from '../public/game/network.js'
 import {createPredictions} from '../public/game/predictions.js'
+import {RULES} from '../public/game/rules.js'
 
 const url='https://game.test'+browserRoute
 const settings={format:'3v3',map:'campus',difficulty:'standard',bots:0}
@@ -27,7 +28,7 @@ function setup(t){
 async function room(t){
   const {sql,db,post}=setup(t)
   const seats=['davis','husky','josh','mooch','mooks','burd'].map((faction,i)=>({
-    faction,name:'Friend '+i,team:1+(i%2),token:crypto.randomUUID()
+    faction,name:'Friend '+i,team:1+(i%2),token:crypto.randomUUID(),rules:RULES
   }))
   const host=await post({op:'create',...settings,...seats[0]})
   const {code}=host
