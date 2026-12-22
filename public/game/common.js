@@ -199,7 +199,7 @@ export function guide(close=hideModal,tab=0,online=false){
   ['Right-click','Move, gather, repair or attack. With a production building selected, set a rally point on ground or a resource.'],
   ['Shift','Hold Shift for more waypoints, attacks, buildings or gathering. Numbered markers show the order. Shift while training queues up to five. Delete refunds the last queued item.'],
   ['Pan and zoom','Hold the pointer at an edge to keep scrolling. Move back inside to stop. Use the arrow keys or Alt + WASD, or drag with the middle button. Zoom with the wheel or + and −.'],
-  ['Touch','Tap to select, then tap a destination. Drag to pan, pinch to zoom, or tap Box for group selection. Use Rally to send new units to a location.'],
+  ['Touch','Tap to select, then tap a destination. Tap Deselect to let go. Drag to pan, pinch to zoom, or tap Select or Box for a group. Use Rally to send new units to a location.'],
   [classicKeys?'Alt+M / Map':'M / Map','Choose a landmark to move the camera. Harvest blocking oaks to cut shortcuts in Stadium Woods.'],
   ['H then Q','Go to your TC and queue a villager. W trains a scout. E opens Age II choices, then trains monks. T opens the next age choices. X releases sheltered villagers.'],
   ...(classicKeys?[

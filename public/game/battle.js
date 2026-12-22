@@ -16,7 +16,7 @@ import {construction,emblem} from './command-grid.js'
 import {selectionInfo,selectionStyle} from './selection-info.js'
 import {buildingPanel,distributeTraining} from './building-panel.js'
 import {gatherMeter,shortages,compass} from './field-info.js'
-import {touchGestures} from './touch-gestures.js'
+import {tapIntent,touchGestures} from './touch-gestures.js'
 import {touchHud,touchLayout,touchPlans} from './touch-hud.js'
 import {armyPanel} from './army-panel.js'
 import {armyRole} from './army-groups.js'
@@ -199,6 +199,7 @@ export function battle(g,pid,session,exit,retry){
   let power=powerFor(p)
   const teams=!!g.format&&g.format!=='ffa'
   const allied=e=>teams&&e?.p>=0&&e.p!==pid&&g.players[e.p].team===p.team
+  const hostile=e=>e?.p>=0&&e.p!==pid&&!allied(e)
   const won=u=>g.winner>=0&&g.winner!==null&&(teams?g.players[g.winner].team===u.team:g.winner===u.id)
   const lineup=teams?[...g.players].sort((a,b)=>a.team-b.team):g.players
   let scoresOpen=innerWidth>=990&&innerHeight>=640
@@ -289,6 +290,7 @@ export function battle(g,pid,session,exit,retry){
   }
   const field=fieldSelection({pid,at,mine,inView,select})
   const replyTo=routeReplies()
+  const intent=tapIntent({at,pid})
   let repeating=false
   const stat=k=>{
     const description=k==='pop'?'Population used and capacity. Start with 14 slots. Each house adds 8, up to 200.':k==='gold'?money.name+' ('+money.ticker+') · Earn from mines, Bud Light cans and returning traders. The small count shows miners.':k==='food'?meal.name+' · Food for villagers and your army. The small count shows gatherers.':k[0].toUpperCase()+k.slice(1)+' stockpile and villagers gathering it.'
@@ -405,7 +407,16 @@ export function battle(g,pid,session,exit,retry){
       const previous=at().filter(e=>e.p===pid)
       list=previous.filter(e=>!list.includes(e)).concat(list.filter(e=>!previous.includes(e)))
     }
-    ui.selected=list.map(e=>e.id)
+    const ids=list.map(e=>e.id)
+    // On a phone another choice starts fresh, without the last one's Queue.
+    // Tapping Army again only moves the camera, so a route in progress stays.
+    if(handheld){
+      const same=ids.length===ui.selected.length&&ids.every(id=>ui.selected.includes(id))
+      if(intent.state()==='queue')notice('')
+      if(!same||!queued)intent.fresh()
+      if(!same){queued=ui.append=false;pad?.fresh()}
+    }
+    ui.selected=ids
     setMode()
     if(go)focus(list)
     const speaker=list.find(e=>e.p===pid&&unit(e))
@@ -431,6 +442,7 @@ export function battle(g,pid,session,exit,retry){
     if(err){notice(err);sfx('cancel');return false}
     if(cmd.kind==='cancel')villagers.cancelled(cmd.id)
     helper.manual(cmd)
+    if(handheld)intent.sent(cmd,hostile(g.ids[cmd.target]))
     if(point)ui.marker={x:point.x,y:point.y,time:performance.now(),color:['attack','power'].includes(sound)?'#ffac7e':'#fff199'}
     if(cmd.ids?.length){
       const response=replyTo(cmd,g.ids[cmd.target],cmd.ids.map(id=>g.ids[id]).filter(e=>e?.p===pid&&unit(e)))
@@ -453,6 +465,14 @@ export function battle(g,pid,session,exit,retry){
       (ui.build==='mill'&&target.type==='deer')||
       (target.type===gateBase[ui.build]&&target.p===pid)
     return match?{x:target.x,y:target.y}:pos
+  }
+  // Say on a phone, where there is no cursor, what the tap just changed.
+  function rallyNote(b,target){
+    const trains=type=>TYPES[b.type].trains.includes(type)
+    if(['gold','food','deer'].includes(target?.type)&&trains('worker'))return 'New villagers gather here'
+    if(target?.type==='relic'&&trains('monk'))return 'New monks fetch this can'
+    if(b.type==='market'&&partner(target))return 'New traders take this route'
+    return 'New units meet here'
   }
   const walls=wallTool({g,pid,ui,world,armed:()=>mode==='build'&&lineBuild(ui.build),fog:()=>vision(g,pid),
     cancelDrag:()=>clearDrag(),refresh:()=>refresh(),sfx})
@@ -489,7 +509,7 @@ export function battle(g,pid,session,exit,retry){
           continue
         }
         if(target&&target!==b)cmd.target=target.id
-        issue(cmd,{x,y},'tap')
+        if(issue(cmd,{x,y},'tap')&&handheld)notice('Rally set · '+rallyNote(b,target))
       }
       return
     }
@@ -580,7 +600,7 @@ export function battle(g,pid,session,exit,retry){
     if(ev.button===2||mode&&mode!=='box'||context||(ev.pointerType==='touch'&&units.length&&(!e||work))){
       goTo(q,e,false,ev.shiftKey);return
     }
-    field.click(e,ev)
+    field.click(e,queued?{}:ev)
   }
   const touches=()=>{
     const [a,b]=[...pointers.values()]
@@ -617,13 +637,18 @@ export function battle(g,pid,session,exit,retry){
     finger=touchGestures({map,listen,mapPos,world,pan,zoom,field,dragbox,mine,unit,spriteSize,
       mode:()=>mode,ui,lineBuild,click,at,rallyEligible,goTo,pid,point:q=>{pointer=q},
       wallPoint:q=>walls.point(world.point(q.x,q.y)),keepStart:walls.hold,lineSlop:()=>walls.slop(true),
-      shift:()=>ui.append,blocked:()=>paused||dialog.open||comms.busy()})
+      shift:()=>ui.append,blocked:()=>paused||dialog.open||comms.busy(),
+      intent:intent.state,closeMenu:()=>{if(!catalog)return false;setMode();return true}})
     pad=touchHud({board,listen,I,notice,at,
-      queue:value=>{queued=value;trackShift({shiftKey:false});pad.setQueued(value)},
+      queue:value=>{
+        const kept=intent.queue(value)
+        queued=value;trackShift({shiftKey:false});pad.setQueued(value)
+        return kept
+      },
       chooseVillager:()=>cycle(mine().filter(e=>e.type==='worker'&&e.hp>0&&!e.sheltered),'Train villagers at your Town Center.'),
       order:action=>useOrder(action,queued),
       selectIdle:()=>idle().length?select(idle(),false,true):notice('All villagers are busy.'),
-      clear:()=>{queued=false;trackShift({shiftKey:false});select([])}})
+      clear:()=>select([])})
   }
   listen(map,'pointerdown',ev=>{
     trackShift(ev)
@@ -1224,7 +1249,7 @@ export function battle(g,pid,session,exit,retry){
         if(catalog)return '<div class="touch-plan-head"><strong>Choose a building</strong>'+cmdButton('cancel')+'</div>'+
           touchPlans(available).map(type=>option(type)).join('')
         return '<button class="cmd basic" data-act="buildMenu">'+I('Hammer')+'<span>Build</span></button>'+
-          option('house')+option('farm')+[...advance,'shelter','stop','clear'].map(cmdButton).join('')
+          option('house')+option('farm')+[...advance,'shelter','stop'].map(cmdButton).join('')
       }
       if(classicKeys&&hud.desktop)return construction({grid,placing,option,cmdButton,advance,available,gridKey,esc})
       if(grid){
@@ -1234,11 +1259,13 @@ export function battle(g,pid,session,exit,retry){
       if(classicKeys)return ['village','feudal','stronghold',...(g.objectives?['wonder']:[]),'shelter',...advance,'stop','clear'].map(cmdButton).join('')
       return ['house','tower'].map(type=>option(type)).join('')+['economy','military','advanced','defend',...advance,'stop'].map(cmdButton).join('')
     }
-    if(ownUnits().every(u=>u.type==='trader'))return ['trade','move','stop','clear'].map(cmdButton).join('')
-    if(ownUnits().every(u=>u.type==='monk'))return ['move','stop','clear'].map(cmdButton).join('')
+    // A phone keeps Deselect on the field, within reach of the thumb.
+    const clear=handheld?[]:['clear']
+    if(ownUnits().every(u=>u.type==='trader'))return ['trade','move','stop',...clear].map(cmdButton).join('')
+    if(ownUnits().every(u=>u.type==='monk'))return ['move','stop',...clear].map(cmdButton).join('')
     // Attack and Move have their own large buttons beside these on a phone.
-    if(handheld&&ownUnits().some(armyRole))return armies.cards()+['stop','hold','patrol','clear'].map(cmdButton).join('')
-    return ['move','attackMove','stop','hold','patrol','clear'].map(cmdButton).join('')
+    if(handheld&&ownUnits().some(armyRole))return armies.cards()+['stop','hold','patrol'].map(cmdButton).join('')
+    return ['move','attackMove','stop','hold','patrol',...clear].map(cmdButton).join('')
   }
   // Compact layout. Full details are available from the same global panel.
   function siteQueue(button,site){
@@ -1373,7 +1400,7 @@ export function battle(g,pid,session,exit,retry){
     })
     const list=at(), e=list[0]
     if(!list.length){grid='';catalog=false}
-    if(queued&&!list.some(u=>u.p===pid&&unit(u))){queued=false;ui.append=false}
+    if(queued&&!list.some(u=>u.p===pid&&unit(u))){queued=false;ui.append=false;intent.fresh()}
     if(!list.length&&['trade','rally','move','attackMove','patrol','build','garrison'].includes(mode))applyMode()
     const productionStamp=building(e)&&assisted+'|'+list.map(b=>[b.progress===1,b.autoType,b.paused,b.upgraded,!!canRelease(b),villagers.enabled(b.id)].join(':')).join('|')
     // A second site can start or cancel the research displayed on this one.
@@ -1397,7 +1424,7 @@ export function battle(g,pid,session,exit,retry){
       const commands=primaryAction(e),steady=commands===ordersView&&commands.includes('data-army')
       if(!steady)orders.innerHTML=commands
       ordersView=commands
-      pad?.update({catalog,mode,queued,steady,unit:!!ownUnits().length,
+      pad?.update({catalog,mode,queued,steady,selected:!!e,unit:!!ownUnits().length,
         army:!gameOver()&&ownUnits().some(armyRole),
         producer:!!orders.querySelector('[data-train]:not([data-auto])')})
       board.querySelector('.build-sequence').innerHTML=buildSequence()
@@ -1412,6 +1439,7 @@ export function battle(g,pid,session,exit,retry){
       }
     }
     armies.update()
+    pad?.finished(intent.state()==='queue')
     write(hint,instruction(e))
     if(handheld&&mode)write(orders.querySelector('.touch-task'),hint.textContent)
     hint.classList.toggle('important',!!mode||gameOver())

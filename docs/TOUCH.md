@@ -11,14 +11,15 @@ Open **Multiplayer → Custom Game** to host. Pick a clan and color, open **Map 
 | Goal | Gesture |
 | --- | --- |
 | Travel | Drag the map, pinch to zoom, or tap and drag the minimap. Use two fingers to pan while placing buildings. |
-| Select | Tap a unit. Double-tap for matching units in view. Tap **Select**, then drag around a group. Hold and release to inspect a target or hold open ground to clear. |
+| Select | Tap a unit. Double-tap for matching units in view. Tap **Select**, then drag around a group. Hold and release to inspect a target. |
+| Let go | Tap **✕ Deselect** above **Army**. It is there whenever something is selected. Holding open ground does the same. With a building selected, tap any open ground. |
 | Move, gather or attack | Select a unit, then tap the ground, a resource, or an enemy. **Villager** cycles workers. **Idle** finds one without work. |
 | Command your army | Tap **Army** in the bottom corner for every soldier. The panel then shows **Attack**, **Move** and your troop types. Tap **Attack** or **Move**, then a spot on the field or minimap. |
 | Split your army | Tap any soldier, then **Ranged**, **Spears**, **Cavalry** or **Siege** for all of that type across the map. Tap the lit card again to center on them. Swipe the row for Stop, Hold and Patrol. |
-| Plan a route | Turn on **Queue** and tap the destinations in order. Tap **Queue** again to stop adding orders. |
-| Build | Pick a villager. Tap House, Farm, or **Build** for all eligible plans. Tap to place or drag to preview and release. Queue chains buildings. |
+| Plan a route | Turn on **Queue** and tap the destinations in order. Tap **Queue** again when you are done, then tap the map to let go. Every order you queued stays. |
+| Build | Pick a villager. Tap House, Farm, or **Build** for all eligible plans. Tap to place or drag to preview and release. Queue chains buildings. The next tap on open ground leaves the builder to it. |
 | Wall off a gap | Pick a wall, then draw it with one finger, or tap where it starts and tap where it ends. Move the camera with two fingers in between. **Clear start** picks a new start. Turn on **Queue** to add corners. |
-| Train | Pick a production building and tap a unit. Turn on **×5** to request batches. Tap the map or a resource to set a rally point. Swipe the command row for more choices. |
+| Train | Pick a production building and tap a unit. Turn on **×5** to request batches. Tap **Rally** and then the map to choose where new units go, or tap a resource. Swipe the command row for more choices. |
 | Save a group | Select troops, tap **More**, then **Save 1**, **2** or **3**. Return to More to recall or replace a group. |
 | Advance | Tap the age ring near the clock, choose a landmark and place it for villagers to build. |
 | Coordinate | The speech bubble opens chat and taunts. The pin lets you mark a location for yourself or your team. |
@@ -40,6 +41,16 @@ Both are personal settings, remembered on the device, and both send ordinary ord
 **Army** shows how many soldiers you have. It selects all of them without moving the camera, so your next tap can be the target. Tap it again to go to them. Villagers, scouts, monks and traders stay out of it.
 
 While a soldier is selected, the bottom panel keeps its height and shows large Attack and Move buttons with one card per troop type. Each card has a live count and dims when you have none. The lit card matches your current selection. Specialists follow their class: crossbows, mages and Planeswalkers are Ranged, guards are Spears, Tony Packs and camelCase riders are Cavalry, and catapults, bombards, rams and Quakehorn are Siege. Tap **Deselect** or a building to bring back the usual panel.
+
+## When a tap gives an order and when it lets go
+
+One finger has to do the work of two mouse buttons, so the same tap can mean "go there" or "I'm done here".
+
+- Soldiers and scouts go wherever you tap, every time.
+- Villagers, monks and traders do too, until you give them a job. While they are busy with a building, a resource or a route, a tap on open ground lets go and they carry on. A resource, an enemy or an unfinished building is still a new order. A tap on a healthy Town Center picks the Town Center.
+- After you turn **Queue** off, the next tap on the map lets go, wherever it lands. A tap on one of your own units or buildings picks it.
+- A building lets go on open ground. Its rally point moves only with **Rally** or a tap on a resource, and a message says so.
+- Picking something else turns **Queue** and **×5** off. A tap beside the open building menu only closes the menu.
 
 ## Taunts on offer
 
