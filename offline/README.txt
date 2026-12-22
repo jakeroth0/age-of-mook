@@ -291,7 +291,7 @@ Age II   Add stone walls and gates. Train Guards at the Barracks
          Traders repeat the round trip automatically. Longer routes
          pay more on return.
 
-Age III  Military attacks deal 25% more damage and trade pays 50% more.
+Age III  Troops hit harder with every age. Trade now pays 50% more.
          Mook Heron's Military Schools train free units over time.
          Build up to two in Age I, three in Age II and four in Age III.
          Choose the Bagel Bombard in Age III, then protect it.
