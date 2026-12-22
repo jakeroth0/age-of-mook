@@ -51,7 +51,7 @@ A Chicago Bears fan runs a Chicago-to-Philly snack ring. His agents find the but
 
 The bard loads a piano, a collection of tiny beasts and a bag of plain tortilla chips onto his donkey. When the contacts come out and the glasses go on, game night lasts until sunrise.
 
-- **Play.** Plain Chips cuts unit costs by 15%. A mill costs 35 food. At a Town Center, switch on **Auto villagers** to train one villager whenever the queue is empty and you have enough food and housing. **Cancel last** stops automatic training at that Town Center. Hover over a recruitment button to see the savings after rounding. At Age II, Glasses On extends Piano Bard range and turns a Chipkin into a hardier Chipking. Drop Chip Chord across a wide enemy line.
+- **Play.** Plain Chips cuts unit costs by 15%. A mill costs 35 food. At a Town Center, switch on **Auto villagers** to train one villager whenever the queue is empty and you have enough food and housing. **Cancel last** stops automatic training at that Town Center. It keeps going where Auto-help would stop. Hover over a recruitment button to see the savings after rounding. At Age II, Glasses On extends Piano Bard range and turns a Chipkin into a hardier Chipking. Drop Chip Chord across a wide enemy line.
 - **Look and sound.** A keyboard sits beneath the Town Center lyre. A miniature wooden piano stands beside the chips at the mill. Each bow shot contributes a note, the glasses change gets a chime and the power resolves in a piano chord.
 
 ## Mook Husky

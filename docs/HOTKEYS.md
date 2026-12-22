@@ -54,6 +54,10 @@ The game can handle only keys the browser sends to the page. To save camera 4, h
 
 **Plan an attack.** Shift-right-click successive waypoints on the field or minimap. Use Shift+A and click to add an attack-move, or Shift+V to hold at the end. A patrol with Hold queued stops at the next waypoint.
 
+## A second pair of hands
+
+Click the lightbulb for the **assistant**. It shows one good next move above the command panel, with its price, the reason and a ring on the field where it would happen. Click the button and the orders go out. The cross skips it for a minute. **Auto-help** in the game menu, or under **Settings → Game**, keeps villagers training and working and builds houses in time. Both start off on a computer. See [how they behave](TOUCH.md#the-assistant-and-auto-help).
+
 ## Selecting part of your army
 
 The strip above the command panel shows your army and each troop type with a live count. Click one to select those units across the whole map. Click it again to center the camera on them, or Shift-click to add them to your selection. On a smaller window the strip gives way to building shortcuts while a building is selected. The keys work at any size.

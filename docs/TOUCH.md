@@ -23,7 +23,17 @@ Open **Multiplayer → Custom Game** to host. Pick a clan and color, open **Map 
 | Advance | Tap the age ring near the clock, choose a landmark and place it for villagers to build. |
 | Coordinate | The speech bubble opens chat and taunts. The pin lets you mark a location for yourself or your team. |
 | Throw a taunt | Now and then a taunt such as **112** appears above the speech bubble for a few seconds. One tap sends it to everyone in the match and plays it. |
-| Get help | Open **More → Touch guide**. The game menu also has the beginner coach and settings. |
+| Take a suggestion | Tap the chip between chat and **Army**. It names one good next move, what it costs and why. The small cross skips it. |
+| Leave the chores to Auto-help | It is on from the start. Open **More** to switch **Auto-help** or the **Assistant** on or off. |
+| Get help | Open **More → Touch guide**. The game menu and **Settings → Game** have the same two switches. |
+
+## The assistant and Auto-help
+
+The **assistant** watches your own town and whatever you can see. When there is a smart next move it shows one chip at the bottom of the field: scout, build a mill, train archers against the spearmen you met, fetch a relic, attack a town you have found. Tap the chip and the whole thing is done, including picking the villagers and a good spot. Trouble at home turns the chip red and comes first, with a choice to send your soldiers or shelter the villagers. Advancing to a new age still lets you pick the landmark, then your villagers start it near home. A skipped suggestion stays away for a minute, and longer each time you skip it again. It never spends the last of your savings for the next age.
+
+**Auto-help** does the routine work without asking. It trains villagers up to 12 in Age I, 16 in Age II and 20 in Age III, builds a house before you run out of room, sends idle villagers to food or gold, and finishes foundations that lost their builder. Your own orders come first. A villager you move or stop is left alone for 15 seconds. Cancel a villager in training and it waits a minute before training another. It keeps away from places where villagers were just hit.
+
+Both are personal settings, remembered on the device, and both send ordinary orders. They work the same alone and online, and other players' games stay in step. They start on for phones and tablets and off for a mouse and keyboard, where the lightbulb switches the assistant and the game menu or **Settings → Game** switches either one. Auto-help stays out of the sandbox.
 
 ## The army panel
 

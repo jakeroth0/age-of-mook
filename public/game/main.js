@@ -17,7 +17,7 @@ import {loadRealm} from './realms.js'
 import {loadQuake} from './quake-art.js'
 import {sides,seats,computerSeats,commonDifficulty,soloPlayers} from './single-player.js'
 import {soloOptions,bindComputers} from './single-player-ui.js'
-import {coachButton,bindCoach} from './coach-ui.js'
+import {helperButton,bindHelper} from './assist-switches.js'
 import {startFullscreen} from './fullscreen-keys.js'
 import {openSettings} from './settings.js'
 import {frontMenu} from './front-menu.js'
@@ -112,7 +112,7 @@ function header(lobby=false){
     '<div class="wordmark" role="img" aria-label="Age of Mook"><img src="/favicon.svg" width="47" height="50" alt=""/>Age <em>of</em> <span>Mook</span></div>'
   return '<header class="nav">'+brand+
   (lobby?'<div class="waiting-title">'+I('UsersRound')+' Multiplayer</div>':'<nav><button id="solo" aria-pressed="'+!online+'">'+I('Swords')+'Single Player</button><button id="multi" aria-pressed="'+online+'">'+I('UsersRound')+'Multiplayer</button></nav>')+
-  '<div class="settings">'+(lobby?'':'<button id="dev-mode" aria-label="Dev Mode" aria-haspopup="dialog">'+I('SlidersHorizontal')+'<span>Dev Mode</span><small hidden></small></button><button id="history" aria-haspopup="dialog" title="Match history" aria-label="Match history">'+I('Clock3')+'<span>History</span></button>')+coachButton('coach-setup')+'<button id="guide" title="How to play" aria-label="How to play">'+I('BookOpen')+'<span>How to play</span></button><em></em>'+soundControl()+fullControl()+
+  '<div class="settings">'+(lobby?'':'<button id="dev-mode" aria-label="Dev Mode" aria-haspopup="dialog">'+I('SlidersHorizontal')+'<span>Dev Mode</span><small hidden></small></button><button id="history" aria-haspopup="dialog" title="Match history" aria-label="Match history">'+I('Clock3')+'<span>History</span></button>')+helperButton('coach','coach-setup')+'<button id="guide" title="How to play" aria-label="How to play">'+I('BookOpen')+'<span>How to play</span></button><em></em>'+soundControl()+fullControl()+
   (hasMenu?iconButton('setup-settings','Settings','Settings','aria-haspopup="dialog"'):'')+
   (desktopAction&&!lobby?desktopAction.button:'')+'</div></header>'
 }
@@ -139,7 +139,7 @@ function makeMain(home=false){
     '<div class="deck" role="group" aria-labelledby="clan-heading">'+banners+'</div>'+
     '<div id="skills"></div><div id="army-picker"></div></div>'+
     '<aside id="setup-controls" aria-label="Match settings"></aside></section></div>'
-  bindCoach('coach-setup')
+  bindHelper('coach','coach-setup')
   if(hasMenu){
     $('#front-home').onclick=()=>showFront('home',online?'multi':'solo')
     $('#setup-settings').onclick=()=>openSettings()
@@ -464,7 +464,7 @@ function showRoom(data){
     }catch(e){menu.selectedIndex=0;notice(e.message)}
     finally{lobby.inert=false}
   })
-  bindCoach('coach-setup')
+  bindHelper('coach','coach-setup')
   if(hasMenu)$('#setup-settings').onclick=()=>openSettings()
   $('#guide').onclick=()=>guide(hideModal,3)
   $('#leave').onclick=leaveLobby

@@ -1053,7 +1053,7 @@ dialog:has(.deed-book){width:min(94vw,770px);max-height:94dvh;padding:26px 30px 
 .battle #spellbook{grid-template-columns:auto}
 .battle .arcana-controls #power kbd,.battle #spellbook kbd{bottom:auto;top:50%;transform:translateY(-50%)}
 .battle #roster.fold{width:max-content}
-/* Opt-in coaching stays on the player's own display. */
+/* The assistant's suggestions stay on the player's own display. */
 .settings .coach-switch{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .coach-switch[aria-pressed=true]{color:#ffda84;border-color:#ccaa65;background:#e8aa321c}
 #coach-toggle span{display:none}
@@ -1061,6 +1061,19 @@ dialog:has(.deed-book){width:min(94vw,770px);max-height:94dvh;padding:26px 30px 
 .coach-copy{display:grid;gap:3px;line-height:1.28;min-width:0}
 .coach-copy b{color:#ffda84;font-size:.96rem}
 .coach-copy span{color:#e2edf7;font-size:.85rem}
+.coach-copy :is(em,i){font-style:normal}
+.coach-copy em:not(:empty){margin-right:.6em;font-weight:700;color:#fff4dd;white-space:nowrap}
+.coach-copy em .res{display:inline-block;width:1.2em;height:1.2em;margin:0 .2em 0 .1em;vertical-align:-.25em;font-size:1em}
+.coach-copy em .res :is(svg,img){display:block;width:100%;height:100%}
+.coach-icon{flex:none;display:grid;place-items:center;color:#f0cc7a}
+.coach-icon svg{display:block;width:26px;height:26px}
+#coach-card.urgent{border-color:#d9785c;border-left-color:#ff9a78}
+#coach-card.urgent :is(.coach-icon,.coach-copy b){color:#ffb698}
+#coach-card.done{border-color:#7fc8a3;border-left-color:#9be5bd}
+#coach-card.done :is(.coach-icon,.coach-copy b){color:#a9edc6}
+#coach-card.done :is(#coach-act,#coach-skip,.coach-copy span){display:none}
+/* Fade while a selection box is being drawn underneath. */
+#rect:not([hidden])~#coach-card{opacity:.25;pointer-events:none}
 #coach-act{color:#1b1c1c;background:linear-gradient(#f4d695,#d5aa63);border:1px solid #ffe4a5;border-radius:3px;font-size:.82rem;font-weight:700;padding:8px;white-space:nowrap}
 #coach-skip{display:grid;place-items:center;padding:3px;color:#b6c6d3}
 #coach-skip svg{width:16px;height:16px}

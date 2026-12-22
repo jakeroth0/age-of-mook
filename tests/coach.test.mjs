@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createGame,command,cost,place,tick} from '../public/game/sim.js'
-import {coachAdvice,coachVillager} from '../public/game/coach.js'
+import {coachAdvice} from '../public/game/coach.js'
+import {split} from '../public/game/town-plan.js'
 
 function start(faction='husky',landmarks=true){
   const g=createGame({players:[{faction},{faction:'josh'}],landmarks,seed:12})
@@ -17,6 +18,15 @@ function start(faction='husky',landmarks=true){
     return a
   }
   return {g,p,advice,workers:own('worker'),town:own('keep')[0]}
+}
+
+// Somebody from the group that has more hands than it needs.
+function spareHand(g,p,advice){
+  const crew=g.entities.filter(e=>e.p===p.id&&e.type==='worker'&&e.order?.kind==='gather')
+  const need=split(crew.length)
+  const surplus=r=>crew.filter(w=>w.order.resource===r).length-need[r]
+  return crew.filter(w=>w.order.resource!==advice.resource&&surplus(w.order.resource)>0)
+    .sort((a,b)=>surplus(b.order.resource)-surplus(a.order.resource))[0]
 }
 
 test('opening steps use the real idle villager, then the actual cost of training',()=>{
@@ -102,7 +112,7 @@ test('gather recommendations converge as workers move, between food and gold',()
     if(!a)break
     assert.equal(a.action,'gather')
     tasks.push(a.resource)
-    const spare=coachVillager(g,p,a)
+    const spare=spareHand(g,p,a)
     assert.equal(spare.order.resource,'food')
     spare.order.resource=a.resource
   }
@@ -117,7 +127,7 @@ test('a spare worker comes from the surplus group and stays on food until housin
   p.pop=p.cap
   p.food=12
   for(const worker of workers)worker.order={kind:'gather',resource:'gold'}
-  const move=advice(),w=coachVillager(g,p,move)
+  const move=advice(),w=spareHand(g,p,move)
   assert.equal(move.resource,'food')
   assert.equal(w.order.resource,'gold')
   w.order.resource='food'

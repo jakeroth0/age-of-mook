@@ -33,7 +33,7 @@ const price=(p,key)=>full(p,key).map(([r,v])=>'<span title="'+r+'" class="'+(p[r
 const reason=(p,key)=>'Need '+full(p,key).filter(([r,v])=>p[r]<v).map(([r,v])=>Math.ceil(v-p[r])+' '+r).join(' and ')
 const tab=(id,label,active)=>'<button type="button" data-page="'+id+'" aria-pressed="'+active+'">'+label+'</button>'
 
-export function openTree({g,pid,building,send,close,online,placeLandmark}){
+export function openTree({g,pid,building,send,close,online,placeLandmark,sited=false}){
   const p=g.players[pid]
   const owned=type=>g.entities.filter(b=>b.type===type&&b.p===pid&&b.hp>0&&b.progress===1)
   const selectedSite=type=>owned(type).sort((a,b)=>Number(a.queue.length>=QUEUE_LIMIT)-Number(b.queue.length>=QUEUE_LIMIT)||Number(b===building)-Number(a===building)||a.queue.length-b.queue.length||a.id-b.id)[0]
@@ -93,7 +93,7 @@ export function openTree({g,pid,building,send,close,online,placeLandmark}){
     const promotion=davis?'<p class="tt-rank"><b>'+esc(davisRanks[rank].name)+'</b> · '+davisTaxes(g,p)+' Medals / 10s · '+
       (rank<2?'Complete a pair for '+esc(davisRanks[rank+1].name)+' · '+esc(davisRanks[rank+1].bonus):'Both pairs complete')+'</p>':''
     const hint=busy?'Assign more villagers to speed up construction.':available(n)?
-      'Pick a landmark, then click open ground. '+(davis?'Build both landmarks to earn a promotion.':'Finishing one closes the other path.'):''
+      (sited?'Pick a landmark and your villagers start it near home. ':'Pick a landmark, then click open ground. ')+(davis?'Build both landmarks to earn a promotion.':'Finishing one closes the other path.'):''
     return '<div class="tt-steps"><div class="tt-age-switch" role="group" aria-label="View age">'+ages+'</div>'+
       '<div class="tt-price">'+priceRow+'</div></div><div class="tt-paths">'+cards+'</div>'+
       '<p class="tt-grants"><b>Age '+roman[n]+'</b> '+unlocks[n]+'</p>'+promotion+

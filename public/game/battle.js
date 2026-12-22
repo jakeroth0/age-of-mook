@@ -22,6 +22,7 @@ import {armyPanel} from './army-panel.js'
 import {armyRole} from './army-groups.js'
 import {battleHud} from './battle-hud.js'
 import {createAutoVillagers} from './auto-villagers.js'
+import {createAutoHelp} from './auto-help.js'
 import {battleKeys,edgeScrolling,fieldSelection,militaryGrid,plans,schoolChanges,buildBinding} from './controls.js'
 import {editKeys,binding,gridKey,gridText,textEntry} from './keymap.js'
 import {fullscreenKeys,fullscreenReminder,guardShortcut} from './fullscreen-keys.js'
@@ -34,7 +35,10 @@ import {showDeeds,deedTracker} from './deed-ui.js'
 import {showReport} from './results.js'
 import {counters} from './results-data.js'
 import {playerScore,scoreGuide} from './score.js'
-import {createCoach,coachButton,bindCoach} from './coach-ui.js'
+import {createCoach} from './coach-ui.js'
+import {landmarkPlan} from './coach.js'
+import {villagerGoal} from './town-plan.js'
+import {helperButton,bindHelper,helping,onHelper} from './assist-switches.js'
 import {communications} from './communications.js'
 import {isSandbox} from './sandbox.js'
 import {sandboxTools} from './sandbox-ui.js'
@@ -55,7 +59,7 @@ import {gatherPercent} from './economy.js'
 import {drawSprite,spriteSize} from './sprites.js'
 import {routeReplies} from './soundscape.js'
 import {createEarshot} from './earshot.js'
-import {$,app,I,esc,clans,soundtrack,clamp,badge,sfx,clanSound,guide,dialog,hideModal,showModal,notice,fullControl,toggleFull,desktop,soundControl,iconButton,maps,levels,classicKeys} from './common.js'
+import {$,app,I,esc,clans,soundtrack,clamp,badge,sfx,clanSound,guide,dialog,hideModal,showModal,notice,read,save,fullControl,toggleFull,desktop,soundControl,iconButton,maps,levels,classicKeys} from './common.js'
 
 const unit=e=>e&&TYPES[e.type].kind==='unit', building=e=>e&&TYPES[e.type].kind==='building'
 const formatTime=t=>[Math.floor(t/600),Math.floor(t/10)%60].map(n=>String(n).padStart(2,'0')).join(':')
@@ -182,10 +186,16 @@ export function battle(g,pid,session,exit,retry){
   const p=g.players[pid],c=clans[p.faction],home=g.starts[pid]
   // Background training must not clear a placement preview, targeting mode
   // or another selection. Only send the regular order, without UI effects.
-  const villagers=createAutoVillagers(g,pid,cmd=>{
+  const quietly=cmd=>{
     if(session)session.send(cmd)
     else command(g,pid,cmd)
-  })
+  }
+  const villagers=createAutoVillagers(g,pid,quietly)
+  // Routine town work for whoever switched it on. A sandbox stays untouched.
+  // Salmon's own switch trains without a limit, so it goes first at its site.
+  let assisted=!practice&&helping('help')
+  const helper=createAutoHelp(g,pid,quietly,{on:()=>assisted,
+    busyKeep:id=>villagers.enabled(id),holding:id=>ui.selected.includes(id)})
   let power=powerFor(p)
   const teams=!!g.format&&g.format!=='ffa'
   const allied=e=>teams&&e?.p>=0&&e.p!==pid&&g.players[e.p].team===p.team
@@ -294,7 +304,7 @@ export function battle(g,pid,session,exit,retry){
     '<button id="worker-total" data-tip="Villagers · Select all villagers">'+I('Pickaxe')+'<b id="worker-count"></b><span>Villagers</span></button>'+
     '<div class="resources">'+['food','gold','pop'].map(stat).join('')+'<button id="relic-total" type="button" aria-label="Bud Light relics" data-tip="Bud Light relics · Each can returned by a monk earns 1 '+money.ticker+' per second."><i class="lite"></i><b>0</b></button></div>'+
     '<div class="clock">'+(!session?'<button id="tuned" title="Dev Mode active · Edit balance" aria-label="Edit active Dev Mode settings" hidden>'+I('SlidersHorizontal')+'<small>Dev</small></button>':'')+I('Timer')+'<span id="time">00:00</span></div>'+
-    '<div class="settings">'+coachButton('coach-toggle')+soundControl()+fullControl()+iconButton('learn','BookOpen','How to play')+iconButton('menu',session?'Menu':'Pause',session?'Game menu':'Pause game')+'</div></div>'+
+    '<div class="settings">'+helperButton('coach','coach-toggle')+(handheld&&!practice?helperButton('help','help-toggle'):'')+soundControl()+fullControl()+iconButton('learn','BookOpen','How to play')+iconButton('menu',session?'Menu':'Pause',session?'Game menu':'Pause game')+'</div></div>'+
     '<div class="fieldview"><canvas id="mapview" aria-label="Battlefield"></canvas><div id="rect" hidden></div>'+
     '<div class="shortcuts">'+shortcuts.map(a=>infoButton(...a)).join('')+'</div>'+
     '<div id="control-groups" role="group" aria-label="Control groups"></div>'+
@@ -333,7 +343,7 @@ export function battle(g,pid,session,exit,retry){
     edge.reset();keys.clear();clearDrag();ui.append=queued;tip.hidden=hover.hidden=true
   }})
   const tools=practice?sandboxTools({g,map,world,listen,interrupt,resume,dev,focus:center,
-    refresh:()=>{stamp='';refresh();coach.update(!!mode,true)},reset:()=>{clearDrag();setMode();edge.reset();keys.clear()}}):null
+    refresh:()=>{stamp='';coach.look(true);refresh()},reset:()=>{clearDrag();setMode();edge.reset();keys.clear()}}):null
   function center(a,b){
     following=false
     cam.x=clamp(a,.4,79.6);cam.y=clamp(b,.4,79.6)
@@ -420,6 +430,7 @@ export function battle(g,pid,session,exit,retry){
     else err=command(g,pid,cmd)
     if(err){notice(err);sfx('cancel');return false}
     if(cmd.kind==='cancel')villagers.cancelled(cmd.id)
+    helper.manual(cmd)
     if(point)ui.marker={x:point.x,y:point.y,time:performance.now(),color:['attack','power'].includes(sound)?'#ffac7e':'#fff199'}
     if(cmd.ids?.length){
       const response=replyTo(cmd,g.ids[cmd.target],cmd.ids.map(id=>g.ids[id]).filter(e=>e?.p===pid&&unit(e)))
@@ -726,7 +737,39 @@ export function battle(g,pid,session,exit,retry){
     if(site)select([site],false,true)
     else center(home.x,home.y)
   }
-  const coach=createCoach({g,p,findKeep,findIdle,select,world,at,advance:()=>showTree(keep())})
+  // One press on the assistant sends the orders a player would have given.
+  function carry({orders,point,sound}){
+    for(const [i,cmd] of orders.entries()){
+      const tiles=cmd.kind==='build'?[{x:cmd.x,y:cmd.y,type:cmd.type,p:pid,ok:true}]:undefined
+      if(!issue(cmd,i?null:point,i?'power':sound,tiles))return i>0
+    }
+    return true
+  }
+  const coach=createCoach({g,p,world,handheld,practice,carry,symbol:res,signal:controls.signal,
+    auto:()=>assisted,advance:()=>showTree(keep(),raiseLandmark)})
+  bindHelper('coach','coach-toggle')
+  if($('#help-toggle'))bindHelper('help','help-toggle')
+  controls.signal.addEventListener('abort',onHelper((kind,on)=>{
+    if(kind!=='help')return
+    assisted=on&&!practice
+    refresh()
+  }),{once:true})
+  // Advice and routine orders wait for a frame without a simulation step, and
+  // take turns, so neither adds to the busiest frames.
+  let thought=-1
+  const began=g.tick
+  function think(){
+    if(thought===g.tick||paused||gameOver())return
+    thought=g.tick
+    if(g.tick%2){coach.look();return}
+    if(session?!session.canAutoTrain():tools?.frozen())return
+    // Say once, on a phone, who is running the errands and how to stop it.
+    // The first seconds belong to the tip about the controls.
+    if(helper.tick()&&handheld&&g.tick-began>80&&read('autoHelpIntro')!=='seen'){
+      save('autoHelpIntro','seen')
+      notice('Auto-help trains villagers and builds houses. Turn it off in More.',6000)
+    }
+  }
   function toggleBook(){
     if(gameOver()||!p.book)return
     setMode(mode==='book'?'':'book')
@@ -1119,8 +1162,10 @@ export function battle(g,pid,session,exit,retry){
   function villagerToggle(e){
     if(!villagers.canToggle(e.id)||at().length!==1)return ''
     const on=villagers.enabled(e.id)
-    const text='Train one villager whenever this Town Center is idle and you have room and '+cost(p,'worker').food+' '+meal.name+'. Switching off keeps queued orders. Cancel last also switches this off.'
-    return '<button type="button" class="cmd basic" data-act="autoVillagers" aria-pressed="'+on+'" aria-label="Auto villagers" aria-description="'+esc(text)+'" data-tip="Auto villagers · '+esc(text)+'">'+I('RotateCcw')+'<span>Auto villagers</span><small>'+(on?'On':'Off')+'</small></button>'
+    // Auto-help stops at a sensible number. Salmon can still go beyond it.
+    const text=(assisted&&!on?'Auto-help trains up to '+villagerGoal(p.age)+' villagers in this age. Switch this on to keep going without a limit.':
+      'Train one villager whenever this Town Center is idle and you have room and '+cost(p,'worker').food+' '+meal.name+'.')+' Switching off keeps queued orders. Cancel last also switches this off.'
+    return '<button type="button" class="cmd basic" data-act="autoVillagers" aria-pressed="'+on+'" aria-label="Auto villagers" aria-description="'+esc(text)+'" data-tip="Auto villagers · '+esc(text)+'">'+I('RotateCcw')+'<span>Auto villagers</span><small>'+(on?assisted?'No limit':'On':assisted?'Auto-help':'Off')+'</small></button>'
   }
   function studyButton(id,slot,key,icon){
     const tech=TYPES[id],price=Object.entries(cost(p,id)).filter(([,v])=>v>0).map(([k,v])=>v+' '+resource(k)).join(', ')
@@ -1330,7 +1375,7 @@ export function battle(g,pid,session,exit,retry){
     if(!list.length){grid='';catalog=false}
     if(queued&&!list.some(u=>u.p===pid&&unit(u))){queued=false;ui.append=false}
     if(!list.length&&['trade','rally','move','attackMove','patrol','build','garrison'].includes(mode))applyMode()
-    const productionStamp=building(e)&&list.map(b=>[b.progress===1,b.autoType,b.paused,b.upgraded,!!canRelease(b),villagers.enabled(b.id)].join(':')).join('|')
+    const productionStamp=building(e)&&assisted+'|'+list.map(b=>[b.progress===1,b.autoType,b.paused,b.upgraded,!!canRelease(b),villagers.enabled(b.id)].join(':')).join('|')
     // A second site can start or cancel the research displayed on this one.
     let activeStudies=''
     if(building(e)&&e.p===pid&&TYPES[e.type].trains.some(type=>TYPES[type].research)){
@@ -1549,7 +1594,7 @@ export function battle(g,pid,session,exit,retry){
     updateActivity(mode)
     if(handheld)comms.offer({tally,busy:engaged(),hold:finger.active()||minidrag!=null})
     updateTip()
-    coach.update(!!mode||gameOver(),false,fog)
+    coach.update(!!mode||catalog||gameOver())
     updateDeeds(g.tick,!gameOver()&&!mode)
     ears.tick(fog)
     const finished=[]
@@ -1591,10 +1636,20 @@ export function battle(g,pid,session,exit,retry){
     setMode('build',type)
     notice((handheld?'Tap':'Click')+' clear ground to build '+landmarkInfo(p.faction,type).name+'.')
   }
-  function showTree(site){
+  // Picked through the assistant, a landmark goes up on good ground near home
+  // without another tap. Placing it by hand is still there if nothing fits.
+  function raiseLandmark(type){
+    const error=landmarkError(g,p,type)
+    if(error)return notice(error)
+    const plan=landmarkPlan(g,p,type)
+    if(!plan||!carry({orders:plan.orders,point:plan.site,sound:'build'}))return placeLandmark(type)
+    center(plan.site.x,plan.site.y)
+    notice(landmarkInfo(p.faction,type).name+' started · '+plan.crew.length+(plan.crew.length===1?' villager':' villagers')+' on the way.')
+  }
+  function showTree(site,place=placeLandmark){
     if(gameOver())return
     setMode();interrupt()
-    openTree({g,pid,building:site,placeLandmark,online:!!session,send:cmd=>issue(cmd,null,'train'),close:resume})
+    openTree({g,pid,building:site,placeLandmark:place,sited:place===raiseLandmark,online:!!session,send:cmd=>issue(cmd,null,'train'),close:resume})
   }
   function fieldDeeds(){
     interrupt()
@@ -1621,7 +1676,7 @@ export function battle(g,pid,session,exit,retry){
     if(gameOver()){results();return}
     interrupt()
     showModal('<section class="game-pause"><h2>'+(session?'Game menu':'Game paused')+'</h2><div class="summary">'+maps[g.map]+' · '+(session?'Online · Battle continues':practice?'Sandbox':aiLabel())+' · '+formatTime(g.tick)+'</div>'+
-    '<div class="pause-options">'+button('continue','Resume game','Play','gold')+button('battle-settings','Settings','Settings')+button('how','How to play','BookOpen')+button('menu-tree','Tech Tree','BookOpenText')+button('roster-guide','Clan roster','Shield')+button('review-deeds','Clan deeds','ShieldCheck')+button('binds','Hotkeys','Settings')+button('macros','Macros','List')+coachButton('coach-menu')+
+    '<div class="pause-options">'+button('continue','Resume game','Play','gold')+button('battle-settings','Settings','Settings')+button('how','How to play','BookOpen')+button('menu-tree','Tech Tree','BookOpenText')+button('roster-guide','Clan roster','Shield')+button('review-deeds','Clan deeds','ShieldCheck')+button('binds','Hotkeys','Settings')+button('macros','Macros','List')+helperButton('coach','coach-menu')+(practice?'':helperButton('help','help-menu'))+
     (!session?button('speed','Speed ×'+scale,'Timer')+button('balance',g.tuning?'Dev Mode · On':'Dev Mode','SlidersHorizontal'):'')+button('concede',practice?'Exit sandbox':'Surrender','Flag')+'</div></section>',resume)
     menuNavigation(dialog.querySelector('.game-pause'),'.pause-options button')
     $('#continue').focus({preventScroll:true})
@@ -1632,7 +1687,8 @@ export function battle(g,pid,session,exit,retry){
         syncClock();stamp='';updateHints();menu()
       })
     }
-    bindCoach('coach-menu',coach.toggle)
+    bindHelper('coach','coach-menu')
+    if(!practice)bindHelper('help','help-menu')
     $('#continue').onclick=resume
     if(!session)$('#balance').onclick=dev
     $('#binds').onclick=()=>showBindings(menu)
@@ -1694,11 +1750,13 @@ export function battle(g,pid,session,exit,retry){
       else ears.over(won(p))
       select([]);results()
     }
-    if(updated!==g.tick){
+    const stepped=updated!==g.tick
+    if(stepped){
       updated=g.tick
       if(session ? session.canAutoTrain() : !paused&&!tools?.frozen())villagers.tick()
       refresh()
     }
+    if(!stepped||g.tick-thought>3)think()
     if(!dialog.open&&following){
       const units=ownUnits()
       // Track the poses visible this frame instead of jumping a full tick at a time.

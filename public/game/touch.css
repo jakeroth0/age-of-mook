@@ -279,18 +279,56 @@
 .touch-ui .bottombar #orders .army-card[aria-pressed=true]{
  border-color:#ffe19a;background:linear-gradient(155deg,#8a6a35,#463619);color:#fff0c9;box-shadow:inset 0 0 0 1px #ffe19a}
 .touch-ui .fieldview .touch-intro{right:82px}
-.touch-ui #coach-card:not([hidden]){bottom:68px}
+/* The assistant. One chip between chat and Army, no taller than the chat
+   buttons need. All of it carries the suggestion out, except the small cross. */
+.battle.touch-ui .fieldview #coach-card:not([hidden]){
+ left:calc(var(--edge) + 95px);right:calc(var(--edge) + 71px);bottom:var(--edge);transform:none;width:auto;max-width:none;margin:0 auto;
+ height:46px;z-index:4;gap:6px;padding:0 0 0 7px;overflow:hidden;color:var(--paper);border:1px solid #dfbe79b0;border-radius:8px;
+ background:linear-gradient(155deg,#24566bfa,#0f2a3cfc 80%);box-shadow:0 3px 10px #04132190;pointer-events:auto;animation:coach-in .24s ease-out}
+@keyframes coach-in{from{opacity:0;transform:translateY(9px)}}
+.touch-ui #coach-card .coach-icon svg{width:20px;height:20px}
+.touch-ui #coach-card .coach-copy{flex:1;gap:1px;max-height:39px;overflow:hidden;pointer-events:none}
+.touch-ui #coach-card .coach-copy :is(b,span){overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical}
+.touch-ui #coach-card .coach-copy b{font:700 12.5px/13px 'DM Sans';letter-spacing:-.15px;-webkit-line-clamp:2;color:#ffe2a4}
+.touch-ui #coach-card .coach-copy span{font:500 10.5px/12px 'DM Sans';-webkit-line-clamp:2;color:#d3e4ea}
+.touch-ui #coach-card #coach-act{position:absolute;inset:0 28px 0 0;padding:0;border:0;background:none;font-size:0}
+.touch-ui #coach-card #coach-act:active{background:#ffe19a2e;filter:none}
+.touch-ui #coach-card #coach-skip{position:relative;flex:none;width:28px;height:100%;padding:0;border-left:1px solid #9cb9cb30;color:#b7c9d1}
+.touch-ui #coach-card #coach-skip svg{width:14px;height:14px}
+.battle.touch-ui .fieldview #coach-card.urgent:not([hidden]){border-color:#f0a581;background:linear-gradient(155deg,#8a3d28fa,#3d1a14fc 85%)}
+.touch-ui #coach-card.urgent .coach-copy b{color:#ffe1d2}
+.battle.touch-ui .fieldview #coach-card.done:not([hidden]){background:linear-gradient(155deg,#25614cfa,#11302bfc 85%);border-color:#8fd3b0}
+.touch-ui #coach-card.done .coach-copy b{color:#c9f7dd}
+.touch-ui #coach-card.tall .coach-copy span{-webkit-line-clamp:1}
+/* Leave a gap between a taunt on offer and the suggestion below it. */
+.touch-ui .fieldview:has(#coach-card:not([hidden])) .taunt-pill{margin-bottom:5px}
+/* Give way to the first tip and to the panel behind More. */
+.touch-ui .fieldview :is(.touch-intro,#touch-utilities:not([hidden]))~#coach-card{display:none!important}
+.touch-ui #orders .cmd.coach-highlight{border-color:#ffe19a;box-shadow:inset 0 0 0 1px #ffe19a}
+.touch-ui .touch-helpers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:5px}
+.touch-ui .touch-helpers button{
+ display:flex!important;align-items:center;justify-content:center;gap:7px;height:44px;width:100%;padding:0 4px;border:var(--rim);border-radius:4px;
+ color:#a9bac4;background:var(--button);font:700 13px/1.1 'DM Sans'}
+.touch-ui .touch-helpers button svg{width:19px;height:19px;flex:none}
+.touch-ui .touch-helpers button span{display:block!important}
+.touch-ui .touch-helpers button[aria-pressed=true]{color:#ffe2a4;border-color:#ffe19a;background:linear-gradient(155deg,#6f5932,#33301f)}
+@media (max-width:345px){
+ .touch-ui #coach-card .coach-copy span{display:none}
+}
+@media (prefers-reduced-motion:reduce){.battle.touch-ui .fieldview #coach-card:not([hidden]){animation:none}}
 @media (min-width:620px),(min-width:480px) and (orientation:landscape){
  .touch-ui .fieldview .radio-battle{right:calc(var(--edge) + 73px)}
  .touch-ui.army-panel:not(.catalog) #army-main{height:calc(100% - 17px)}
  .touch-ui #army-main button{flex-direction:column;gap:4px;font-size:13px}
  .touch-ui .fieldview .touch-intro{right:145px}
+ .battle.touch-ui .fieldview #coach-card:not([hidden]){left:60px;right:calc(var(--edge) + 176px);width:max-content;max-width:min(360px,calc(100% - 250px))}
 }
 @media (max-height:545px) and (orientation:landscape){
  .touch-ui .fieldview #army{width:62px;height:46px;gap:3px}
  .touch-ui .fieldview #army svg{width:18px;height:18px}
  .touch-ui .fieldview #army span{font-size:11px}
  .touch-ui .fieldview .radio-battle{right:auto}
+ .battle.touch-ui .fieldview #coach-card:not([hidden]){left:158px;right:78px;max-width:min(360px,calc(100% - 236px))}
 }
 
 /* A taunt to send, now and then. It borrows the spot above chat and ping, and
