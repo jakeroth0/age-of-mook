@@ -6,7 +6,7 @@ import {spriteSize} from './sprites.js'
 const brass='#edc77e',mint='#a3f3c5',blue='#8ce8ef',paper='#fff4de',red='#ff9b84'
 const clamp=(n,a,b)=>Math.min(Math.max(n,a),Math.max(a,b))
 
-function lines({point,price,points,anchor,joins,detour,range,gather,mill,district,reason,step,limited,touch,chained}) {
+function lines({point,price,points,anchor,joins,detour,range,gather,mill,district,reason,step,limited,edge,touch,chained}) {
   const rows=[],press=touch?'Tap':'Click'
   // Halfway along a chain of corners the player already knows the way.
   if(chained&&!price)return rows
@@ -35,6 +35,7 @@ function lines({point,price,points,anchor,joins,detour,range,gather,mill,distric
   else if(joins&&points.length&&price?.length){
     rows.push([points.length+' new section'+(points.length===1?'':'s'),limited?'Max length':detour?'Rerouted':'',reason?red:limited?brass:mint])
     if(joins.length)rows.push(['Already blocked',joins.length+' tile'+(joins.length===1?'':'s'),blue])
+    if(edge&&!limited)rows.push(['Ends at unexplored land','',brass])
   }
   if(reason)rows.push([reason,'',red])
   return rows

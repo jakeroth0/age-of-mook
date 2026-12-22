@@ -68,6 +68,8 @@ The type keys sit beside **Ctrl+Shift+C** on the home row, in the same order as 
 
 Select a villager. On a desktop-sized screen you can click any building directly. Hover for costs and requirements. For keyboard play, press the group letter, then the building letter and click the ground. **Q then A** places a farm. **Esc** cancels placement or backs out of the group. Hold Shift to place several foundations. Compact windows show one group at a time.
 
+You can build on any ground you have explored. While you place something, striped land is unexplored and red ground is taken. A new building stays a pale plan until a villager starts on it. Select it and press **Delete** to take it back for the full price.
+
 | Page | Buildings |
 | --- | --- |
 | Q · Age I | Q house, W mill, R mining camp, A farm, S barracks, F Heron Military School, Z tower, X palisade, C wooden gate |

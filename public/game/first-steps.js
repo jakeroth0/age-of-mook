@@ -3,7 +3,7 @@
 // there in the game, however the player got it, so nothing depends on one
 // particular button and work done early counts.
 import {createSandbox} from './sandbox.js'
-import {place,clean,updateSight,canBuild,command,statsFor} from './sim.js'
+import {place,clean,updateSight,canBuild,command,plotMap,statsFor} from './sim.js'
 import {planWall} from './wall-plan.js'
 import {isFence} from './defenses.js'
 import {X,Y} from './camera.js'
@@ -126,7 +126,7 @@ export function housePlot(g,home,avoid){
 // land so the player can see where building ends.
 export function wallPlot(g,home,avoid,length=6){
   let best,score=Infinity
-  const mask=g.masks[0]
+  const mask=g.masks[0],plots=plotMap(g,0,'palisade')
   for(let dx=-11;dx<=11;dx++)for(let dy=-11;dy<=11;dy++)for(const [u,v] of [[1,0],[0,1]]){
     const from={x:home.x+dx,y:home.y+dy},to={x:from.x+u*(length-1),y:from.y+v*(length-1)}
     const mid={x:(from.x+to.x)/2,y:(from.y+to.y)/2},far=dist(mid,home)
@@ -137,7 +137,7 @@ export function wallPlot(g,home,avoid,length=6){
     for(let a=-5;a<=5;a++)for(let b=-5;b<=5;b++)if(inside(mid.x+a,mid.y+b)&&!mask[cell(mid.x+a,mid.y+b)])dark++
     cost-=Math.min(dark,24)*.2
     if(cost>=score)continue
-    const plan=planWall(g,0,'palisade',from,to,canBuild)
+    const plan=planWall(from,to,plots)
     if(plan.reason||plan.detour||plan.joins.length||plan.points.length!==length)continue
     // Leave room for the villager to stand beside every section.
     if(plan.points.some(p=>g.entities.some(e=>dist(e,p)<1.6)))cost+=6

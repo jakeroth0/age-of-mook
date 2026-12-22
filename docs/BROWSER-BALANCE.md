@@ -23,6 +23,10 @@ All seven clans start with 280 food, 150 gold, five villagers and a scout. Three
 
 Each villager gathers 1.2 food per second on a farm or berry patch, 1.6 on a hunted deer, or 1 gold at a mine before bonuses. One farmer can work each renewable plot. A mill or mining camp improves gathering by 15% within seven tiles, or 30% with Improved Tools. Only the strongest nearby station counts. Villagers may clear a tree to open a path. Clearing grants no income.
 
+Any explored ground can hold a building, whether or not it is in sight, as in AoE4. Unexplored ground cannot. If something the player has not seen is in the way, the order is refused and costs nothing. A wall leaves out only the sections that would hit it. Loose trees never block a site. The builders clear them, without income, when the work starts.
+
+A foundation is a plan until a villager starts on it. The price is paid at once and the spot is held against the team's other buildings, but units walk through, it sees nothing, and rivals can neither see nor attack it. A wall ordered from across the map is no obstacle until somebody has walked there. When the work starts, friendly units step off on the side that leads home. An enemy on the spot holds the work up for ten seconds. After that the order is called off and refunded. Canceling a plan refunds everything, and a wall drawn in one stroke goes back in one piece.
+
 One villager needs 30 seconds to complete the first landmark and 60 seconds for the second, before clan bonuses. Extra builders speed both up. There are two age choices and one optional project per path. Age III is final. A completed pair gives Davis a promotion even if he builds the partner after advancing. Two pairs earn Captain.
 
 Each town starts beside one gold vein of 2,400 and one berry patch of 2,700. Everything after that lies outside. See [maps and resources](MAPS.md) for the amounts, the distances and the income from Sacred Sites.

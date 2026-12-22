@@ -39,7 +39,7 @@ export function createEarshot({g,pid,world,sound,clanSound,sfx,clans}){
       if(heard.has(fx))continue
       heard.add(fx)
       const own=fx.p===pid,visible=fog[cell(fx)]===2
-      if(fx.type==='trade')continue
+      if(fx.type==='trade'||fx.type==='notice')continue
       if(fx.type==='build'){
         if(own&&!isFence(fx.eType)&&fx.eType!=='farm'){
           const at=place(fx.x,fx.y)

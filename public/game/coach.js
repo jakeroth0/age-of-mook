@@ -11,7 +11,7 @@ import {capacity} from './defenses.js'
 import {monkSite,nearestRivalSite,siteRadius,siteGold} from './sites.js'
 import {GATHER_RADIUS} from './economy.js'
 import {split,villagerGoal,survey,roads,larder,farmPlan,armed,unsafe,agePrice,savings,canSpend,isIdle,harvestFor,putToWork,
-  hire,buildPlan,resumePlan,isHousing,headroom,housing,strength,apart,cell} from './town-plan.js'
+  hire,buildPlan,resumePlan,isHousing,headroom,housing,strength,watched,apart,cell} from './town-plan.js'
 
 const ages=['','I','II','III']
 const source={food:'berries or deer',gold:'a gold vein'}
@@ -295,7 +295,7 @@ export function coachPlans(g,p,{limit=3,only,skip=()=>false,auto=false,memory=cr
       detail:'Nobody is building it. '+(made.crew.length===1?'One villager can go back to it.':made.crew.length+' villagers can go back to it.'),
       label:'Send '+(made.crew.length===1?'one':made.crew.length),orders:made.orders,point:site,done:'Building again'}:null
   }
-  const undone=auto?[]:s.buildings.filter(b=>b.progress<1&&!s.builders.has(b.id))
+  const undone=auto?[]:s.buildings.filter(b=>b.progress<1&&!s.builders.has(b.id)&&watched(s,b))
   if(!auto){
     lesson('resume-house',t=>finish(t,undone.find(b=>isHousing(p,b)),1))
     lesson('house',()=>{

@@ -14,6 +14,12 @@ export const defenses={
 }
 export const isGate=t=>t==='gate'||t==='stonegate'
 export const isFence=t=>t==='palisade'||t==='wall'||isGate(t)
+// Land that nobody can cross or build on. A wall can end against it.
+const steep=new Set(['water','cliff','forest'])
+export const solidGround=terrain=>steep.has(terrain)
+// What a player knows about one tile, for the building in hand. It is open, a
+// barrier that a wall can join, taken by something else, or unexplored.
+export const plot=Object.freeze({free:0,solid:1,taken:2,unknown:3})
 
 // One segment per tile of the long axis. Even diagonal walls close the gap
 // because pathfinding requires both corner-adjacent cells to be walkable.
@@ -38,9 +44,22 @@ export function nextWallStart(anchor,end){
   return line[1]||null
 }
 
+// Why a villager stands beside a plan without starting on it, if one does.
+export const heldUp=(g,b)=>{
+  const wait=b.plan?.wait
+  return wait&&g.tick-wait.last<3?wait.foe?'Enemy in the way':'No room to step aside':''
+}
+
+// The wall or gate on a tile, including one this player has only planned.
+// Nobody else is told about a plan.
+export function fenceAt(g,pid,i){
+  return g.ids[g.fences?.[i]]||
+    g.entities.find(e=>e.plan&&e.p===pid&&e.hp>0&&isFence(e.type)&&tile(e)===i)
+}
+
 export function gateUpgrade(g,pid,type,x,y){
   if(!isGate(type)||!inside(x)||!inside(y))return
-  const wall=g.ids[g.fences?.[tile({x,y})]]
+  const wall=fenceAt(g,pid,tile({x,y}))
   if(wall?.type===(type==='gate'?'palisade':'wall')&&wall.p===pid&&wall.hp>0)return wall
 }
 
@@ -54,8 +73,9 @@ export function buildingSegment(worker,id){
 // The two teams on opposite sides of a gate must never share a movement field.
 // All grids here are derived from the authoritative state. Replays rebuild them.
 const passageCache=new WeakMap()
+export const forgetPassage=g=>passageCache.delete(g)
 export function refreshPassage(g,b,placed){
-  passageCache.delete(g)
+  forgetPassage(g)
   if(!isFence(b.type))return
   const index=tile(b)
   if(placed)(g.fences??={})[index]=b.id
@@ -83,6 +103,45 @@ export function movementGrid(g,team,breach=false){
   }
   grids.set(key,grid)
   return grid
+}
+
+// The same ground once everything a team has planned stands on it. Plans are
+// open to walk through, so only builders of a wall go by this. They stay on
+// their own side of a line that is still going up.
+export function plannedGrid(g,team){
+  const open=movementGrid(g,g.fences?team:0)
+  let grids=passageCache.get(g)
+  if(!grids)passageCache.set(g,grids=new Map())
+  const key='plans'+team
+  if(grids.has(key))return grids.get(key)
+  let grid=open
+  for(const e of g.entities){
+    if(!e.plan||e.hp<=0||g.players[e.p].team!==team)continue
+    const r=e.plan.size
+    for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){
+      if(grid===open)grid=open.slice()
+      grid[tile(e)+x+N*y]=1
+    }
+  }
+  grids.set(key,grid)
+  return grid
+}
+
+// Tiles within a few steps on foot, closest first. Nothing leads through a
+// wall, a building or the corner between two of them.
+export function stepsFrom(grid,starts,limit=5){
+  const found=new Map(starts.map(i=>[i,0])),queue=[...starts]
+  for(let k=0;k<queue.length;k++){
+    const i=queue[k],steps=found.get(i)+1,x=i%N
+    if(steps>limit)break
+    for(const j of [x?i-1:-1,x<N-1?i+1:-1,i-N,i+N]){
+      if(j<0||j>=N*N||grid[j]||found.has(j))continue
+      found.set(j,steps)
+      queue.push(j)
+    }
+  }
+  for(const i of starts)found.delete(i)
+  return found
 }
 
 // A physics or power displacement can be more than one tile long. Check each

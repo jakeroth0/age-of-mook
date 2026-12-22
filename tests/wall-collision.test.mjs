@@ -86,10 +86,13 @@ test('routing around walkable ore seals a crossing even after the vein is exhaus
   g.masks[0].fill(2)
   issue(g,builder,{kind:'build',type:'palisade',x:30.5,y,x2:41.5,y2:y})
   assert.equal(g.blocked[tile(ore)],0)
+  const walls=g.entities.filter(b=>b.type==='palisade')
+  // Nobody is held up by sections that are still on paper.
+  assert.ok(walls.every(b=>b.plan&&!g.blocked[tile(b)]))
+  for(let i=0;i<400&&walls.some(b=>b.progress<1);i++)tick(g)
   const blocked=()=>assert.ok(enemy.y>y+2)
   issue(g,enemy,{kind:'move',x,y:y-3})
-  advance(g,400,blocked)
-  const walls=g.entities.filter(b=>b.type==='palisade')
+  advance(g,60,blocked)
   assert.ok(walls.some(b=>b.y!==y))
   assert.ok(walls.every(b=>b.progress===1))
   ore.hp=ore.amount=0

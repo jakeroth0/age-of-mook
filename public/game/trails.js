@@ -30,7 +30,7 @@ function clear(g,mask,walls,a,b,length,pattern){
 export function settlement(g,mask){
   const sites=[],walls=new Set(),links=[]
   for(const e of g.entities){
-    if(e.progress==null||e.hp<=0||e.p<0||e.type==='farm')continue
+    if(e.progress==null||e.plan||e.hp<=0||e.p<0||e.type==='farm')continue
     const k=cell(e.x,e.y)
     if(mask[k]!==2)continue
     if(e.type==='wall'||e.type==='palisade')walls.add(k)

@@ -1,7 +1,7 @@
 import {TYPES,cost} from './sim.js'
 import {isFence} from './defenses.js'
 import {isLandmark} from './landmarks.js'
-import {survey,villagerGoal,canSpend,isIdle,isHousing,housing,putToWork,buildPlan,resumePlan,unsafe,apart,cell} from './town-plan.js'
+import {survey,villagerGoal,canSpend,isIdle,isHousing,housing,putToWork,buildPlan,resumePlan,unsafe,watched,apart,cell} from './town-plan.js'
 
 // Optional help with the routine work, for one player on their own device. It
 // sends the ordinary orders its owner could have given, through the same path,
@@ -73,7 +73,7 @@ export function createAutoHelp(g,pid,send,{on=()=>true,busyKeep=()=>false,holdin
   // Work that was paid for and then lost its builder. Walls are picked up again
   // a few sections at a time. Houses have their own, quicker rule.
   function unfinished(s){
-    const open=s.buildings.filter(b=>b.progress<1&&!isHousing(p,b)&&!s.builders.has(b.id))
+    const open=s.buildings.filter(b=>b.progress<1&&!isHousing(p,b)&&!s.builders.has(b.id)&&watched(s,b))
     const ids=new Set(open.map(b=>b.id))
     for(const id of openSince.keys())if(!ids.has(id))openSince.delete(id)
     for(const id of ids)if(!openSince.has(id))openSince.set(id,g.tick)
@@ -92,7 +92,7 @@ export function createAutoHelp(g,pid,send,{on=()=>true,busyKeep=()=>false,holdin
   function house(s){
     const {going,short}=housing(s),busy=taken()
     // A foundation whose builder was called away comes first. It is paid for.
-    const left=going.find(b=>!s.builders.has(b.id))
+    const left=going.find(b=>!s.builders.has(b.id)&&watched(s,b))
     if(left){
       const plan=resumePlan(s,left,{busy})
       if(plan){buildAt=g.tick+patience;return plan.orders}

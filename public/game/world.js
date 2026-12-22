@@ -1,12 +1,13 @@
 // Terrain, visibility, scene composition and picking. The renderer is only an
 // observer of the fixed-tick simulation. Distances in this module are in world
 // tiles, CSS pixels or, for sprites, pixels at 1x zoom.
-import { TYPES, powerFor, vision, schoolTime } from './sim.js'
+import { TYPES, powerFor, vision, schoolTime, plotMap } from './sim.js'
 import { paintFarms, farmIcon, outlineFarms, plotIndex } from './farms.js'
 import {placementInfo,selectionInfo} from './placement.js'
 import {drawPlacementCard} from './placement-hud.js'
 import {constructionGrid} from './build-grid.js'
-import {isFence} from './defenses.js'
+import {shadePlots} from './build-shade.js'
+import {isFence,heldUp} from './defenses.js'
 import {drawFenceEnd} from './land-art.js'
 import { drawSprite, drawEffect, spriteSize } from './sprites.js'
 import { currency, drawResource, food } from './currency.js'
@@ -284,12 +285,14 @@ function fogTexture() {
     image.data[i*4+1]=24+v
     image.data[i*4+2]=36+v
   }
-  let last=null,tick=-1
-  return (mask,now,light)=>{
-    if(last===mask&&now===tick) return smooth
-    last=mask; tick=now
+  let last=null,tick=-1,mode=null
+  // With a building in hand, explored land out of sight brightens. It is as
+  // good a site as any. The unexplored part is painted separately.
+  return (mask,now,light,open)=>{
+    if(last===mask&&now===tick&&mode===open) return smooth
+    last=mask; tick=now; mode=open
     const a=image.data
-    for(let i=0;i<N*N;i++) a[i*4+3]=mask[i]===2?0:mask[i]===1?130:light?202:231
+    for(let i=0;i<N*N;i++) a[i*4+3]=mask[i]===2?0:open?52:mask[i]===1?130:light?202:231
     ctx.putImageData(image,0,0)
     s.clearRect(0,0,N*4,N*4);s.drawImage(canvas,0,0,N*4,N*4)
     return smooth
@@ -453,6 +456,10 @@ function smallMap(canvas,camera) {
       }
       if(e.type==='relic'||(e.type==='monk'&&e.carrying)) {
         relics.push({x,y,owner:e.p<0?null:colorOf(g,e.p)})
+        continue
+      }
+      if(e.plan){
+        m.lineWidth=1.2;m.strokeStyle='#d6f6ff';m.strokeRect(x-1.8,y-1.8,3.6,3.6)
         continue
       }
       const r=e.p<0?1.2:TYPES[e.type].kind==='unit'?1.7:2.65
@@ -696,6 +703,10 @@ function status(ctx,item,g,ui,selected,scale,pid) {
     }
     return
   }
+  if(e.plan){
+    if(selected.has(e.id)||ui.hover===e.id)caption(ctx,heldUp(g,e)||'Planned',x,y-spriteSize(e).height*.6-12/scale,scale,'#d6f6ff')
+    return
+  }
   if(e.type==='keep'&&e.p===pid&&e.garrison?.length)
     caption(ctx,'Sheltered  '+e.garrison.length+' / 7',x,y+24+8/scale,scale)
   if(e.type==='monk'&&e.carrying) {
@@ -876,6 +887,27 @@ function buildGhost(c,g,pid,ui,time,zoom,{x,y,ok,links,join},view) {
   else drawSprite(c,art,colorOf(g,pid),time,false,g.tick)
   c.restore()
 }
+// A plan stands like a pale drawing on the ground until the first villager
+// arrives. Only the team that made it can see it.
+function planGhost(c,e,color,time,zoom,links,view) {
+  const r=e.type==='farm'?1:Math.floor(TYPES[e.type].radius)+.5
+  c.save()
+  c.translate(view.sx(e.x,e.y),view.sy(e.x,e.y))
+  if(view.rotated){c.save();view.ground(c)}
+  polygon(c,[0,-2*r*Y,2*r*X,0,0,2*r*Y,-2*r*X,0],'#9fe6ff3d')
+  c.setLineDash([5/zoom,4/zoom])
+  c.lineWidth=1.6/zoom;c.strokeStyle='#d6f6ffd9';c.stroke()
+  c.setLineDash([])
+  if(e.type==='farm'){c.globalAlpha=.4;farmIcon(c,color)}
+  if(view.rotated)c.restore()
+  if(e.type!=='farm'){
+    const art={...e,plan:null,progress:1,hp:e.maxHp,queue:[]}
+    c.globalAlpha=.5
+    if(links)barrier(c,art,color,time,0,links,view)
+    else drawSprite(c,art,color,time,false,0)
+  }
+  c.restore()
+}
 function spellGhost(c,g,pid,{mouse,spell},mask,zoom,scene,{sx,sy}) {
   const id=spell.card,card=CARDS[id],x=sx(mouse.x,mouse.y),y=sy(mouse.x,mouse.y)
   const range=card.radius*Math.hypot(X,X)
@@ -959,7 +991,7 @@ function motion() {
 function destination(g,order,mask) {
   if(!order)return null
   const target=g.ids[order.target]
-  if(target&&mask[cell(target.x,target.y)]>=(target.p<0?1:2))return target
+  if(target&&(target.plan||mask[cell(target.x,target.y)]>=(target.p<0?1:2)))return target
   if(Number.isFinite(order.x)&&Number.isFinite(order.y)&&inside(order.x,order.y))return order
   return null
 }
@@ -1202,28 +1234,36 @@ export function createWorld(canvas,mini,handheld=false) {
       else{drawSprite(ctx,art,color,0,false,0);drawStandard(ctx,art,color,0)}
     }
   }
-  function survey(g,mask){
-    if(seen&&seen.tick===g.tick&&seen.mask===mask&&seen.list===g.entities&&seen.count===g.entities.length)return seen
+  function survey(g,mask,pid,tool){
+    if(seen&&seen.tick===g.tick&&seen.mask===mask&&seen.list===g.entities&&seen.count===g.entities.length&&seen.tool===tool)return seen
     const objects=[],barriers=new Set()
     const remembered=terrain.wear.update(mask)
     plots.length=0
     const add=e=>{
-      const level=mask[cell(e.x,e.y)]
+      // A plan is only for the team that made it, wherever on the map it is.
+      const level=!e.plan?mask[cell(e.x,e.y)]:mask===fullVision||e.p===pid||allied(g,pid,e.p)?2:0
       if(!level||level<2&&e.p>=0)return
       if(isFence(e.type))barriers.add(cell(e.x,e.y))
-      if(e.type==='farm'||e.type==='mill')plots.push({e,x:sx(e.x,e.y),y:sy(e.x,e.y)})
+      if((e.type==='farm'||e.type==='mill')&&!e.plan)plots.push({e,x:sx(e.x,e.y),y:sy(e.x,e.y)})
       objects.push({e,level})
     }
     for(const e of g.entities)add(e)
     for(const e of remembered)add(e)
     after.observe(g,seen,objects,e=>colorOf(g,e.p),portrait(g,seen))
-    seen={tick:g.tick,mask,list:g.entities,count:g.entities.length,objects,barriers}
-    changes(g,mask)
+    const shade=tool?plotMap(g,pid,tool):null,look=!tool?'':layer.wall?'wall':'site'
+    if(layer.look!==look){layer.look=look;ground.renew()}
+    seen={tick:g.tick,mask,list:g.entities,count:g.entities.length,tool,objects,barriers}
+    changes(g,mask,shade)
+    layer.shade=shade
     return seen
   }
   // Repaint only the stored squares under new fog, tracks and farms.
-  function changes(g,mask){
-    const {sx,sy}=projection()
+  function changes(g,mask,shade){
+    const {sx,sy}=projection(),before=shade&&layer.shade
+    if(before)for(let i=0;i<N*N;i++)if(shade[i]!==before[i]){
+      const x=sx(i%N+.5,Math.floor(i/N)+.5),y=sy(i%N+.5,Math.floor(i/N)+.5)
+      ground.touch(x-52,y-52,x+52,y+52)
+    }
     for(let i=0;i<N*N;i++)if(shown[i]!==mask[i]){
       shown[i]=mask[i];fogAge++
       const x=sx(i%N+.5,Math.floor(i/N)+.5),y=sy(i%N+.5,Math.floor(i/N)+.5)
@@ -1244,9 +1284,9 @@ export function createWorld(canvas,mini,handheld=false) {
     for(const {e} of plots)mark('p'+e.id,e.type+plotIndex(e)+colorOf(g,e.p),e.x,e.y,212,212)
     for(const [key,{area}] of marked)if(!kept.has(key)){marked.delete(key);ground.touch(...area)}
   }
-  const layer={g:null,mask:null,basis:null,zoom:1,fogged:null}
+  const layer={g:null,mask:null,basis:null,zoom:1,dpr:1,fogged:null,shade:null,wall:false,look:''}
   const ground=createGround((c,l,t,r,b)=>{
-    const {g,mask,basis,zoom,fogged}=layer
+    const {g,mask,basis,zoom,fogged,shade}=layer
     c.save()
     c.save();c.resetTransform();c.fillStyle='#0c1a26';c.fillRect(0,0,c.canvas.width,c.canvas.height);c.restore()
     const half=N*X,end=N*Y
@@ -1257,9 +1297,10 @@ export function createWorld(canvas,mini,handheld=false) {
     paintFarms(c,plots.filter(({x,y})=>x>x0-260&&x<x1+260&&y>y0-170&&y<y1+170),NOTHING,null,zoom,p=>colorOf(g,p))
     if(fogged) {
       c.save();c.transform(X,Y,-X,Y,0,0)
-      c.drawImage(fog(mask,fogAge,isCampus(g.map)),0,0,N,N)
+      c.drawImage(fog(mask,fogAge,isCampus(g.map),!!shade),0,0,N,N)
       c.restore()
     }
+    if(shade)shadePlots(c,shade,{l:x0,t:y0,r:x1,b:y1},zoom,layer.dpr,layer.wall)
     c.strokeStyle='#a98b54';c.lineWidth=1.5/zoom
     c.beginPath();c.moveTo(0,0);c.lineTo(half,end);c.lineTo(0,end*2)
     c.lineTo(-half,end);c.closePath();c.stroke()
@@ -1341,6 +1382,7 @@ export function createWorld(canvas,mini,handheld=false) {
     if(current!==g) {
       current=g;terrain=buildTerrain(g,handheld)
       seen=null;marked.clear();shown.fill(255);ground.clear();after.clear()
+      layer.shade=null
     }
     const now=performance.now(),time=now/1000
     const dpr=Math.min(2,window.devicePixelRatio||1)
@@ -1360,7 +1402,12 @@ export function createWorld(canvas,mini,handheld=false) {
     const selected=new Set(ui.selected)
     const base=interpolate(g,alpha,basis)
     const position=ui.predictions?ui.predictions.frame(base,now):base
-    const {objects,barriers}=survey(g,mask)
+    // Everything the ground shows about a building in hand is painted once,
+    // and again only where the fog or the plots around it change.
+    const tool=active&&ui.build||null
+    layer.g=g;layer.mask=mask;layer.basis=basis;layer.zoom=zoom;layer.dpr=dpr
+    layer.wall=tool==='palisade'||tool==='wall'
+    const {objects,barriers}=survey(g,mask,pid,tool)
     scene.length=0
     for(const {e,level} of objects) {
       // Units drift by less than two tiles between ticks. Leave everything
@@ -1380,7 +1427,6 @@ export function createWorld(canvas,mini,handheld=false) {
     const v=Object.assign(field,{g,mask,now:g.tick+alpha,left,top,ax,ay,minX,maxX,minY,maxY,sx,sy,time,sparse,dpr,calm:!!still?.matches})
     const jolt=after.shake(v)
     if(jolt){v.left=left+=jolt.x;v.top=top+=jolt.y}
-    layer.g=g;layer.mask=mask;layer.basis=basis;layer.zoom=zoom
     if(layer.fogged!==restricted){layer.fogged=restricted;ground.clear()}
     c.save()
     ground.draw(c,{left,top,sx:ax,sy:ay,turn:basis.angle,width:canvas.width,height:canvas.height})
@@ -1400,7 +1446,7 @@ export function createWorld(canvas,mini,handheld=false) {
     // A matching resource can move a station's foundation to an open tile.
     // Use the same snapped point for its production radius and its ghost.
     const aiming=active&&ui.mouse&&inside(ui.mouse.x,ui.mouse.y)
-    const preview=aiming&&ui.build?placementInfo(g,pid,ui,mask):null
+    const preview=aiming&&ui.build?placementInfo(g,pid,ui,mask,layer.shade):null
     const info=preview||(active&&!ui.build&&!ui.power&&!ui.spell&&selected.size===1?
       selectionInfo(g,pid,g.ids[ui.selected[0]],mask):null)
     if(preview)constructionGrid(c,preview.point,mask,zoom,sx,sy)
@@ -1408,7 +1454,7 @@ export function createWorld(canvas,mini,handheld=false) {
     const {flags,queued}=orders(c,g,selected,pid,mask,now,zoom,position,basis)
     for(let i=0;i<scene.length;i++) {
       const {e,x,y,level}=scene[i]
-      if(e.type==='farm')continue
+      if(e.type==='farm'&&!e.plan)continue
       after.upright(c,v,y)
       const color=colorOf(g,e.p),focus=selected.has(e.id),hover=e.id===ui.hover
       if(focus||hover) {
@@ -1416,6 +1462,12 @@ export function createWorld(canvas,mini,handheld=false) {
         const r=spriteSize(e).radius
         const fill=allied(g,pid,e.p)?mint:e.p>=0&&e.p!==pid?'#ff9478':focus?'#fff6ac':'#faffee'
         footRing(c,x,y,r+2,fill,(focus?2.25:1.5)/zoom)
+      }
+      if(e.plan){
+        c.setTransform(ax,0,0,ay,left,top)
+        setOrigin()
+        planGhost(c,e,color,time,zoom,isFence(e.type)?fenceLinks(barriers,e):null,basis)
+        continue
       }
       // Set the pose outright. Saving and restoring the whole canvas state
       // for every figure cost more than drawing it.
@@ -1484,6 +1536,17 @@ export function createWorld(canvas,mini,handheld=false) {
       const age=g.tick+alpha-fx.tick
       const progress=age/fx.duration
       if(progress<0||progress>1)continue
+      if(fx.type==='notice'){
+        // Money back rises from the spot, even out of sight. Nobody else knows.
+        if(fx.p===pid&&fx.paid){
+          const {faction}=g.players[pid],back=[['food',food(faction).name],['gold',currency(faction).ticker]]
+          c.save()
+          c.globalAlpha=Math.min(1,(1-progress)*3)
+          caption(c,back.filter(([r])=>fx.paid[r]).map(([r,name])=>'+'+fx.paid[r]+' '+name).join('  '),x,y-(24+progress*26)/zoom,zoom)
+          c.restore()
+        }
+        continue
+      }
       if(fx.flight!=null){
         const target=g.ids[fx.targetId]
         let point=impacts.get(fx)

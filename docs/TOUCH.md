@@ -25,8 +25,9 @@ A first real match explains each control once, at the moment it is needed: looki
 | Command your army | Tap **Army** in the bottom corner for every soldier. The panel then shows **Attack**, **Move** and your troop types. Tap **Attack** or **Move**, then a spot on the field or minimap. |
 | Split your army | Tap any soldier, then **Ranged**, **Spears**, **Cavalry** or **Siege** for all of that type across the map. Tap the lit card again to center on them. Swipe the row for Stop, Hold and Patrol. |
 | Plan a route | Turn on **Queue** and tap the destinations in order. Tap **Queue** again when you are done, then tap the map to let go. Every order you queued stays. |
-| Build | Pick a villager. Tap House, Farm, or **Build** for all eligible plans. Tap to place or drag to preview and release. Queue chains buildings. The next tap on open ground leaves the builder to it. |
-| Wall off a gap | Pick a wall, then draw it with one finger, or tap where it starts and tap where it ends. Move the camera with two fingers in between. **Clear start** picks a new start. Turn on **Queue** to add corners. |
+| Build | Pick a villager. Tap House, Farm, or **Build** for all eligible plans. Tap to place or drag to preview and release. Striped land is unexplored and red ground is taken. A tap just beside a good spot takes that spot. Queue chains buildings. The next tap on open ground leaves the builder to it. |
+| Take back a plan | Until a villager starts on it, a building is a pale outline. Tap it, then **Cancel build**, for the full price. A wall goes back in one piece. |
+| Wall off a gap | Pick a wall, then draw it with one finger, or tap where it starts and tap where it ends. Move the camera with two fingers in between. **Clear start** picks a new start. Turn on **Queue** to add corners. It can end against water, cliffs or a building, and it stops at unexplored land. |
 | Train | Pick a production building and tap a unit. Turn on **×5** to request batches. Tap **Rally** and then the map to choose where new units go, or tap a resource. Swipe the command row for more choices. |
 | Save a group | Select troops, tap **More**, then **Save 1**, **2** or **3**. Return to More to recall or replace a group. |
 | Advance | Tap the age ring near the clock, choose a landmark and place it for villagers to build. |

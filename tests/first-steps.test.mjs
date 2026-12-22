@@ -3,7 +3,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createLesson,createTutor,housePlot,wallPlot,lessonSteps,pace} from '../public/game/first-steps.js'
-import {command,tick,canBuild,place,clean,statsFor} from '../public/game/sim.js'
+import {command,tick,canBuild,place,clean,statsFor,plotMap} from '../public/game/sim.js'
 import {planWall} from '../public/game/wall-plan.js'
 
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -55,7 +55,7 @@ test('the ring asks for spots that really work and can be seen',()=>{
   const across=Math.abs(plot.x-plot.y-home.x+home.y)*33,above=(home.x+home.y-plot.x-plot.y)*17
   assert.ok(above<=0||across>90,'house at '+plot.x+','+plot.y)
   const {from,to}=wallPlot(g,home,stage.camp)
-  const plan=planWall(g,0,'palisade',from,to,canBuild)
+  const plan=planWall(from,to,plotMap(g,0,'palisade'))
   assert.equal(plan.points.length,6)
   assert.ok(!plan.reason&&!plan.detour&&(from.x===to.x||from.y===to.y))
   assert.ok(dist({x:(from.x+to.x)/2,y:(from.y+to.y)/2},stage.camp)>6)

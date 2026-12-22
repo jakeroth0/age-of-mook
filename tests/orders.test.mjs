@@ -114,11 +114,12 @@ test('a barracks remembers the last rally set during construction for its first 
   assert.equal(b.progress,0)
   issue(g,{kind:'rally',id,x:24,y:19})
   assert.match(command(g,0,train),/Finish construction/)
-  assert.ok(command(g,0,{kind:'cancel',id}))
   assert.deepEqual(b.queue,[])
   assert.deepEqual([p.food,p.gold,p.reserved],before)
   advance(g,45)
   assert.ok(b.progress>0&&b.progress<1)
+  // Once somebody has started on it, the money stays in the building.
+  assert.ok(command(g,0,{kind:'cancel',id}))
   const destination={x:14.5,y:28.5}
   issue(g,{kind:'rally',id,...destination})
   assert.ok(command(g,1,{kind:'rally',id,x:30,y:30}))

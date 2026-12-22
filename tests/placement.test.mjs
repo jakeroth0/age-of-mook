@@ -58,18 +58,30 @@ test('a rejected footprint explains visible terrain but never identifies hidden 
   const rival=add('keep',41,40,{p:1})
   const site=spot(),idx=cell(site)
   assert.match(preview('tower').reason,/Town Center/)
+  // Out of sight, the preview has nothing to say about it. The order fails.
   mask[cell(rival)]=1
-  assert.equal(preview('tower').reason,'Choose open ground')
-  assert.ok(build('tower'))
+  assert.equal(preview('tower').reason,undefined)
+  assert.match(build('tower'),/Something is in the way out there/)
+  // A corner of its footprint in plain view is known to be solid.
+  g.blocked[idx]=1
+  assert.equal(preview('tower').reason,'Something is in the way')
+  g.blocked[idx]=0
   mask[idx]=0
-  assert.match(preview('tower').reason,/Scout/)
+  assert.equal(preview('tower').reason,'Not explored yet. Send a scout.')
   const blocked=preview('mill')
   assert.equal(blocked.blockedRadius,7)
   assert.equal(blocked.gather,undefined)
   rival.hp=0
   mask[idx]=2
-  g.tiles[idx]='water';g.blocked[idx]=1
-  assert.match(preview('tower').reason,/dry ground/)
+  g.blocked[idx]=1
+  for(const [tile,reason] of [['water',/^Water/],['cliff',/^Cliffs/],['forest',/^Thick forest/]]){
+    g.tiles[idx]=tile
+    assert.match(preview('tower').reason,reason)
+    // The lay of the land is remembered under the fog.
+    mask[idx]=1
+    assert.match(preview('tower').reason,reason)
+    mask[idx]=2
+  }
   g.tiles[idx]='bridge';g.blocked[idx]=0
   assert.match(preview('tower').reason,/bridge/)
   assert.match(preview('tower',spot(80)).reason,/map/)
@@ -184,10 +196,14 @@ test('wall budgets, terrain, queue limits and finished gate upgrades match comma
   p.food=100
   assert.equal(wall().reason,undefined)
   assert.equal(issue(),undefined);assert.equal(p.food,76)
-  const segment=g.ids[g.fences[idx]]
+  const segment=g.entities.find(e=>e.type==='palisade'&&cell(e)===idx)
+  assert.ok(segment.plan)
   assert.equal(preview('gate',segment).point.replace,segment.id)
   assert.equal(preview('gate',segment).reason,undefined)
-  segment.progress=1;p.age=2
+  Object.assign(worker,spot(41,39))
+  for(let i=0;i<300&&segment.progress<1;i++)tick(g)
+  assert.equal(segment.progress,1);assert.equal(g.fences[idx],segment.id)
+  p.age=2;p.food=100
   assert.match(preview('stonegate',segment).reason,/stone wall/)
   assert.equal(preview('gate',segment).point.replace,segment.id)
   assert.equal(build('gate',spot(41)),undefined)
@@ -203,7 +219,9 @@ test('small plots sit flush against each other and larger footprints without ove
     assert.ok(preview('house',point).reason)
     assert.ok(build('house',point))
   }
-  for(let x=36;x<=43;x++)assert.equal(g.blocked[cell(spot(x))],1)
+  // Six plans hold their ground, and still let everyone through.
+  assert.equal(g.entities.filter(e=>e.plan).length,6)
+  for(let x=36;x<=43;x++)assert.equal(g.blocked[cell(spot(x))],0)
   assert.ok(preview('barracks',spot(44)).reason)
   assert.equal(preview('barracks',spot(45)).reason,undefined)
 })
@@ -284,16 +302,17 @@ test('snapping respects explored ground, map bounds and intentionally placed def
   add('house',40,40)
   const shift=type=>preview(type,spot(),{append:true})
   assert.ok(shift('wall').reason)
-  assert.ok(shift('palisade').reason)
+  // A wall can start from the house itself, free of charge. A gate cannot.
+  assert.deepEqual([shift('palisade').anchor,shift('palisade').price],[true,[]])
   assert.ok(shift('gate').reason)
-  mask[cell(spot())]=1
-  assert.match(shift('house').reason,/Scout/)
+  mask[cell(spot())]=0
+  assert.equal(shift('house').reason,'Not explored yet. Send a scout.')
   assert.match(preview('house',spot(80),{append:true}).reason,/map/)
-  mask.fill(1)
+  mask.fill(0)
   mask[cell(spot())]=2
   mask[cell(spot(47))]=2
   assert.ok(shift('house').reason)
-  mask[cell(spot(43))]=2
+  mask[cell(spot(43))]=1
   assert.deepEqual([shift('house').point.x,shift('house').point.y],[43.5,40.5])
 })
 
@@ -382,7 +401,11 @@ test('the local grid fits the snapped farm, snapped camps and the end of a wall'
     for(const set of [rows,columns])for(const offset of [-extent,extent])assert.ok(set.has(offset))
   }
   mask.fill(1)
-  gridEdges(farm.point,mask,()=>assert.fail('grid outside current vision'))
+  let edges=0
+  gridEdges(farm.point,mask,()=>edges++)
+  assert.ok(edges>0,'explored ground is as good as ground in sight')
+  mask.fill(0)
+  gridEdges(farm.point,mask,()=>assert.fail('grid on unexplored land'))
 })
 
 test('a wall reuses true barriers, detours around passable resources, and previews the same order on replay',()=>{
@@ -426,11 +449,9 @@ test('wall joins distinguish friendly gates from gates an enemy can use',()=>{
   assert.ok(route.detour&&!route.reason)
   assert.equal(route.joins.length,0)
   assert.ok(route.points.every(p=>cell(p)!==i))
+  // Out of sight, a rival's gate is nobody's business.
   mask[i]=1
-  gate.p=0
-  assert.deepEqual(plan().points,route.points)
-  mask[cell(spot(43))]=1
-  assert.match(plan().reason,/Scout/)
+  assert.deepEqual([plan().detour,plan().points.length],[false,9])
 })
 
 test('a long span over water consumes only new sections and an impossible route spends nothing',()=>{
@@ -442,7 +463,7 @@ test('a long span over water consumes only new sections and an impossible route 
   assert.equal(plan.price[0].total,24*8)
   for(let y=0;y<80;y++)g.tiles[cell(spot(43,y))]='bridge'
   const before=structuredClone(g)
-  assert.match(build('palisade',start,{x2:end.x,y2:end.y}),/continuous wall/)
+  assert.match(build('palisade',start,{x2:end.x,y2:end.y}),/No way through/)
   assert.deepEqual(g,before)
   assert.equal(p.food,1000)
 })

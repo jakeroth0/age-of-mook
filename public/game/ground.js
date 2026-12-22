@@ -4,19 +4,28 @@
 // Panning paints only the squares that come into view, and a new farm or a
 // moving scout repaints only the part of a square it touches.
 export const SIZE=512
-// After a zoom, replace the stretched picture a few squares at a time.
+// After a zoom or a change of look, replace the old picture a few squares at
+// a time.
 const PER_FRAME=3
 
 export function createGround(paint){
   let squares=new Map(),zx=0,zy=0,angle=NaN,frame=0,still=0
   // The last complete picture at another zoom, stretched while one is made.
-  let old=null
+  let old=null,bounds=null
   const spare=[]
   const retire=set=>{for(const art of set.values())spare.push(art)}
   function clear(){
     retire(squares);squares=new Map()
     if(old)retire(old.squares)
     old=null
+  }
+  // Everything will look different. Keep showing the finished picture until
+  // the new one is complete, so the change never holds up a frame.
+  function renew(){
+    if(!bounds)return clear()
+    if(old)retire(old.squares)
+    old={squares,zx,zy,...bounds,whole:true}
+    squares=new Map();bounds=null
   }
   function canvas(){
     const art=spare.pop()||{sheet:null}
@@ -69,7 +78,6 @@ export function createGround(paint){
       if(u<width&&v<height&&u+w>0&&v+h>0)c.drawImage(old.squares.get(j*4096+i).sheet,u,v,w,h)
     }
   }
-  let bounds=null
   // width and height are backing-store pixels. left and top are whole pixels,
   // so at a resting zoom neither the squares nor their seams are resampled.
   function draw(c,{left,top,sx,sy,turn,width,height}){
@@ -88,12 +96,14 @@ export function createGround(paint){
     const j0=Math.floor(-top/SIZE),j1=Math.floor((height-top-1)/SIZE)
     // The first frame at a new zoom is usually followed by another zoom.
     let room=!still?0:old?PER_FRAME:Infinity,missing=false
+    const fresh=[]
     for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
       const key=j*4096+i
       let art=squares.get(key)
       if(!art){
         if(room--<=0){missing=true;continue}
         squares.set(key,art=canvas())
+        fresh.push(art)
       }
       art.used=frame
       if(art.r<=art.l||art.b<=art.t)continue
@@ -107,8 +117,12 @@ export function createGround(paint){
       art.l=art.t=SIZE;art.r=art.b=0
     }
     if(missing){
+      // Browsers put off painting a canvas until it is first used. Touch each
+      // new square now, under the old picture, instead of all in one frame.
+      if(old?.whole)for(const art of fresh)c.drawImage(art.sheet,0,0,1,1,0,0,1,1)
       if(old)stretch(c,left,top,width,height)
       else direct(c,left,top,0,0,width,height)
+      if(old?.whole){c.setTransform(1,0,0,1,0,0);return}
     }else{
       bounds={i0,i1,j0,j1}
       if(old){retire(old.squares);old=null}
@@ -126,5 +140,5 @@ export function createGround(paint){
     }
     while(spare.length>(old?limit:4)){const {sheet}=spare.pop();sheet.width=sheet.height=0}
   }
-  return {draw,touch,clear}
+  return {draw,touch,clear,renew}
 }

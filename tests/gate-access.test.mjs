@@ -36,18 +36,21 @@ for(const [wall,gate] of [['palisade','gate'],['wall','stonegate']]){
   for(const format of ['3v3','ffa']){
     test(format+' '+gate+' on an unfinished '+wall+' opens only to its team after completion',()=>{
       const {g,builder,travelers}=crossing(format,wall)
-      const index=cell(gap),segment=g.ids[g.fences[index]]
+      const index=cell(gap),segment=g.entities.at(-1)
       const owner=g.players[builder.p].team
       const blocked=p=>movementGrid(g,p.team)[index]
-      // Exercise a new foundation and a partially built one.
+      // Exercise a section that is only planned and a partially built one.
+      for(const p of g.players)assert.equal(blocked(p),0)
       if(format==='3v3')for(let i=0;i<6;i++)tick(g)
       assert.equal(segment.type,wall)
       assert.ok(segment.progress<1)
-      assert.equal(segment.progress>0,format==='3v3')
-      for(const p of g.players)assert.equal(blocked(p),1)
+      assert.equal(!segment.plan,format==='3v3')
+      for(const p of g.players)assert.equal(blocked(p),format==='3v3'?1:0)
       order(g,builder,{kind:'build',type:gate,...gap})
       assert.equal(segment.type,gate)
       assert.ok(segment.progress<1)
+      if(segment.plan)tick(g)
+      assert.equal(g.fences[index],segment.id)
       for(const w of travelers)order(g,w,goal)
       for(let i=0;i<100&&segment.progress<1;i++){
         for(const p of g.players)assert.equal(blocked(p),1)

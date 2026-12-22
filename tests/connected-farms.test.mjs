@@ -63,7 +63,7 @@ test('eight farms join a mill clockwise, share edges without gaps and remain wal
   assert.deepEqual(g.blocked,before)
 })
 
-test('snap to the mill or a neighboring plot, skip obstacles and reject unseen ground before charging',()=>{
+test('snap to the mill or a neighboring plot, skip obstacles and reject unexplored ground before charging',()=>{
   const {g,p,preview,mill,site,farm,ids,issue,advance}=setup()
   const {x,y}=site
   mill()
@@ -71,7 +71,7 @@ test('snap to the mill or a neighboring plot, skip obstacles and reject unseen g
   assert.deepEqual(preview(x+.95,y),north)
   assert.deepEqual(preview(x-1.7,y+.34),{x:x-2,y})
   const corner=Math.floor(x)+1+80*(Math.floor(y)-3)
-  for(const [layer,obstacle] of [[g.masks[0],1],[g.tiles,'bridge'],[g.blocked,1]]){
+  for(const [layer,obstacle] of [[g.masks[0],0],[g.tiles,'bridge'],[g.blocked,1]]){
     const v=layer[corner];layer[corner]=obstacle
     assert.notDeepEqual(preview(),north)
     assert.equal(preview(x,y-2),null)

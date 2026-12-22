@@ -67,6 +67,24 @@ player within eight tiles. As villagers harvest, watch for stumps and
 disturbed stone and gold deposits. These marks are visual. They do not
 change movement, resource yields or the cost of a building.
 
+## Choosing a site · browser edition
+
+`canPlace` in `sim.js` judges a site by what its owner can know: terrain and
+resources once explored, the team's own buildings anywhere, and a rival's
+building only while it is in sight. `plotMap` answers the same question for
+every tile at once. The ground shading, the wall planner and the nearest-spot
+rule for fingers all read it, and a test compares the two tile for tile. The
+order then checks the whole truth (`obscured`) before anybody pays. Never let
+the preview read `g.blocked` under the fog, or it gives hidden buildings away.
+
+A new foundation carries `plan` until `breakGround` clears it. While it does,
+it is not in `g.blocked` or `g.fences`. Anything that looks for rival buildings
+has to skip it. `plannedGrid` adds a team's plans to its passable ground. Wall
+crews route by that grid, so they finish on the side they started from.
+
+`build-shade.js` paints the stripes, crosses and edges into the stored squares
+of the ground. They are repainted only where the fog or the plots change.
+
 ## The battlefield · 0.4.5
 
 Select the Town Center, a Barracks and a Workshop in turn to see the

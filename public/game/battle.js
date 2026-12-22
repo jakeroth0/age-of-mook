@@ -46,7 +46,7 @@ import {isSandbox} from './sandbox.js'
 import {sandboxTools} from './sandbox-ui.js'
 import {openTree} from './tree-ui.js'
 import {PATHS} from './paths.js'
-import {capacity} from './defenses.js'
+import {capacity,isFence,buildingSegment,heldUp} from './defenses.js'
 import {farmer} from './harvest.js'
 import {monumentError} from './objectives.js'
 import {victoryText,victoryTracker,victoryStyle} from './victory-ui.js'
@@ -530,13 +530,13 @@ export function battle(g,pid,session,exit,retry,{lesson,replay}={}){
       if(plan.reason){notice(plan.reason);sfx('cancel');return}
       // A stretch that is already solid needs no work. Carry on from its end.
       if(plan.step==='start'||plan.anchor){walls.mark(plan.point);return}
-      if(plan.busy){notice(plan.busy);sfx('cancel');return}
       const from=lineBuild(type)&&ui.wallStart
       const cmd=from?{kind:'build',type,ids,x:from.x,y:from.y,x2:plan.end.x,y2:plan.end.y,append}
                     :{kind:'build',type,ids,x:plan.snapped?plan.point.x:x,y:plan.snapped?plan.point.y:y,append}
       if(!issue(cmd,plan.point,'build',plan.points))return
       if(append&&lineBuild(type))ui.wallAnchor={x:plan.point.x,y:plan.point.y}
       if(plan.limited)notice('Walls go up 24 sections at a time. Start the next stretch from the end of this one.')
+      else if(plan.edge)notice('The wall stops where the explored land ends. Scout further to go on.')
       return
     }
     if(!forced&&target&&!['attackMove','move','patrol'].includes(mode)){
@@ -918,7 +918,7 @@ export function battle(g,pid,session,exit,retry,{lesson,replay}={}){
     if(b.dataset.type)product(b.dataset.type,ev.shiftKey||!!pad?.trainBatch())
   }
   function cancelTrain(){
-    const site=at().find(e=>e.p===pid&&isLandmark(e.type)&&e.progress<1)
+    const site=at().find(e=>e.p===pid&&(e.plan||isLandmark(e.type)&&e.progress<1))
     if(site){issue({kind:'cancel',id:site.id},null,'cancel');return}
     const b=producers().find(b=>b.queue.length)
     if(!b){notice('Nothing in the training queue.');return}
@@ -1114,7 +1114,7 @@ export function battle(g,pid,session,exit,retry,{lesson,replay}={}){
       if(bonus)title+=' · +'+bonus+'% gathering'
     }else{
       if(!e.variant&&skin(e.faction,e.type,e.age))title+=' · '+TYPES[e.type].name
-      title+=' · '+ownerName(e)+' · '+Math.ceil(e.hp)+' HP'+routeHint(e)
+      title+=' · '+ownerName(e)+' · '+(e.plan?'Not started':Math.ceil(e.hp)+' HP')+routeHint(e)
       if(e.shield>0&&e.shieldUntil>=g.tick)title+=' · Stonebark '+Math.ceil(e.shield)+' HP · '+Math.ceil((e.shieldUntil-g.tick+1)/10)+'s'
       if(e.trailUntil>=g.tick)title+=' · Trail Rush · '+Math.ceil((e.trailUntil-g.tick+1)/10)+'s'
       if(e.p===pid&&['tower','keep','castle'].includes(e.type)&&!(ui.selected.length===1&&ui.selected[0]===e.id))title+=' · '+statsFor(e).range+' tile attack range'
@@ -1235,6 +1235,7 @@ export function battle(g,pid,session,exit,retry,{lesson,replay}={}){
     if(e.p!==pid)return '<p class="empty-state">'+esc(instruction(e)||'')+'</p>'
     if(building(e)){
       if(isLandmark(e.type))return e.progress<1?cmdButton('abandon')+cmdButton('landmark'):cmdButton('landmark')
+      if(e.plan)return cmdButton('abandon')+(rallyEligible(e)?cmdButton('rally'):'')
       if(e.progress<1)return rallyEligible(e)?cmdButton('rally'):'<p class="empty-state">Send villagers to finish construction.</p>'
       const troops=militaryGrid(at(),p.faction)
       const opts=(troops?.units||TYPES[e.type].trains).filter(t=>{
@@ -1356,6 +1357,8 @@ export function battle(g,pid,session,exit,retry,{lesson,replay}={}){
     if(e.solid)return 'Harvest this oak with a villager to open a route'
     if(e.p!==pid)return e.p<0?tips[e.type]:'Select your troops to attack.'
     if(building(e)) {
+      if(e.plan)return isFence(e.type)?'Nobody has started here yet. Cancel takes back every section still on paper.':
+        'Nobody has started here yet. Cancel returns the full cost.'
       if(isLandmark(e.type)){
         const plan=landmarkInfo(p.faction,e.type)
         return e.progress<1?'Right-click with villagers to finish '+plan.name:plan.name+' · '+plan.desc
@@ -1466,6 +1469,7 @@ export function battle(g,pid,session,exit,retry,{lesson,replay}={}){
       let status=organic?Math.ceil(e.amount)+' '+resource(e.type):Math.ceil(hp)+' / '+total+' HP'
       const shield=list.reduce((v,x)=>v+(x.shieldUntil>=g.tick?x.shield||0:0),0)
       if(shield)status+=' · '+Math.ceil(shield)+' shield'
+      if(e.plan&&list.length===1)status='Not started'
       let queue=''
       if(e.type==='keep'&&e.p===pid&&list.length===1){
         const occupied=seats(e)
@@ -1486,7 +1490,8 @@ export function battle(g,pid,session,exit,retry,{lesson,replay}={}){
         const counts={}
         for(const u of list){const key=u.variant||u.type;counts[key]=1+(counts[key]||0)}
         queue=Object.entries(counts).map(([k,v])=>v+' '+myName(k)).join(' · ')
-      }else if(e.progress<1)queue='Building · '+Math.floor(e.progress*100)+'%'+(e.rally?' · Rally set':'')
+      }else if(e.plan)queue=heldUp(g,e)||(mine().some(u=>buildingSegment(u,e.id))?'Villagers on the way':'Waiting for a villager')
+      else if(e.progress<1)queue='Building · '+Math.floor(e.progress*100)+'%'+(e.rally?' · Rally set':'')
       else if(e.stun)queue='Stunned · '+Math.ceil(e.stun/10)+'s'
       else if(e.type==='school'){
         const state=e.paused?'Paused':p.pop+p.reserved>=p.cap?'Pop full':e.autoLeft===0?'Blocked':Math.ceil(e.autoLeft/(10*(1+(p.productionBonus||0)/100)))+'s'
@@ -1632,6 +1637,7 @@ export function battle(g,pid,session,exit,retry,{lesson,replay}={}){
     bar.style.setProperty('--rest',100*p.cooldown/power.cd+'%')
     write(bar.querySelector('small'),wait?Math.ceil(wait/10)+'s':lowMana?'Need 5 mana':p.book?'5 mana':'Ready')
     updateActivity(mode)
+    siteNews()
     hints?.update({queued,placing:mode==='build'&&!lineBuild(ui.build),walling:mode==='build'&&lineBuild(ui.build),
       aiming:!!mode||catalog,selected:list.length>0,busy:paused||dialog.open||catalog||pad.open()||comms.busy()||gameOver()||
         !!$('#notices').textContent||!!board.querySelector('.taunt-pill:not([hidden])'),
@@ -1657,6 +1663,20 @@ export function battle(g,pid,session,exit,retry,{lesson,replay}={}){
     }
     if(queueLast&&p.reserved<queueLast&&!gameOver()){lastEvent=mine().filter(unit).at(-1)||home;sfx('ready')}
     queueLast=p.reserved
+  }
+  // Word from the building sites, for example when an order falls through.
+  const heard=new WeakSet()
+  function siteNews(){
+    for(const fx of g.fx){
+      if(fx.type!=='notice'||fx.p!==pid||heard.has(fx))continue
+      heard.add(fx)
+      const name=landmarkInfo(p.faction,fx.eType)?.name||TYPES[fx.eType].name
+      const off=' '+name+' called off and refunded.'
+      notice({taken:'Something else stands there.'+off,enemy:'Enemies held the spot.'+off,crowded:'No room there.'+off,
+        far:'Your villagers cannot get to the '+name+'. Tap it to cancel.',
+        gap:fx.count+(fx.count===1?' section':' sections')+' left out. Something is in the way out there.'}[fx.reason],4000)
+      sfx('cancel')
+    }
   }
   function resume(){
     hideModal();syncClock();updateHints();stamp='';paused=false;keys.clear();last=performance.now()

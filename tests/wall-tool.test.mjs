@@ -2,7 +2,7 @@
 // touch alike, so exercise them against a real match and the real camera.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createGame,command,vision} from '../public/game/sim.js'
+import {createGame,command,place,tick,vision} from '../public/game/sim.js'
 import {isometric,X,Y} from '../public/game/camera.js'
 import {wallTool} from '../public/game/wall-tool.js'
 import {touchGestures} from '../public/game/touch-gestures.js'
@@ -118,7 +118,7 @@ test('a line past the limit builds the 24 sections that fit',()=>{
   assert.equal(p.food,1000-24*8)
 })
 
-test('a refused line keeps its start and says why, and somebody on the first tile can step aside',()=>{
+test('a refused line keeps its start and says why, and nobody standing on the ground rules it out',()=>{
   const {p,ui,worker,choose,said,built}=setup()
   p.food=20
   choose(spot(38));choose(spot(44))
@@ -129,11 +129,10 @@ test('a refused line keeps its start and says why, and somebody on the first til
   assert.deepEqual(built(),row(38,39))
   Object.assign(worker,{...spot(50),order:null,pending:[]})
   ui.wallAnchor=null
-  choose(spot(50))
-  assert.deepEqual(ui.wallAnchor,spot(50))
-  choose(spot(50))
-  assert.match(said.at(-1),/\S/)
-  assert.equal(built().length,2)
+  const quiet=said.length
+  choose(spot(50));choose(spot(50))
+  assert.equal(said.length,quiet)
+  assert.deepEqual(built(),[...row(38,39),cell(spot(50))])
 })
 
 test('aiming at the face of a wall joins it at either end without paying again',()=>{
@@ -148,10 +147,15 @@ test('aiming at the face of a wall joins it at either end without paying again',
     const clear=face(spot(41),60)
     assert.deepEqual(tool.point(clear),clear)
   }
-  // Walls this player has not scouted stay a secret.
+  // Their own plans stay known in the fog. A rival's wall there is a secret.
   vision(g,0)[cell(spot(41))]=1
-  const hidden=face(spot(41),18)
+  assert.deepEqual(tool.point(face(spot(41),18)),{x:41.5,y:40.5})
+  const {id}=place(g,'palisade',1,55.5,40.5)
+  assert.deepEqual(tool.point(face(spot(55),18)),spot(55))
+  vision(g,0)[cell(spot(55))]=1
+  const hidden=face(spot(55),18)
   assert.equal(tool.point(hidden),hidden)
+  g.ids[id].hp=0;tick(g)
   vision(g,0).fill(2)
   camera.zoom=1
   const before=p.food
@@ -165,6 +169,22 @@ test('aiming at the face of a wall joins it at either end without paying again',
   choose(spot(38));choose(spot(41))
   assert.deepEqual(ui.wallAnchor,spot(41))
   assert.equal(built().length,7)
+})
+
+test('a wall starts on the last explored tile when the click lands just past it',()=>{
+  const {g,ui,tool,choose,said,built}=setup()
+  const seen=vision(g,0)
+  for(let y=0;y<80;y++)for(let x=0;x<34;x++)seen[x+80*y]=0
+  assert.deepEqual(tool.point({x:32.9,y:40.4}),spot(34))
+  choose({x:32.9,y:40.4})
+  assert.deepEqual(ui.wallAnchor,spot(34))
+  // The other end is not pulled about. The line itself stops at the edge.
+  assert.deepEqual(tool.point({x:32.9,y:46.4}),{x:32.9,y:46.4})
+  choose(spot(37))
+  assert.deepEqual(built(),row(34,37))
+  ui.wallAnchor=null
+  choose({x:28.5,y:40.5})
+  assert.equal(said.at(-1),'Not explored yet. Send a scout.')
 })
 
 test('small slips count as clicks, more so for a finger and close up',()=>{

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createGame,command,tick,canBuild} from '../public/game/sim.js'
+import {createGame,command,tick,canBuild,plotMap} from '../public/game/sim.js'
 import {lands,landIds} from '../public/game/lands.js'
 import {planWall} from '../public/game/wall-plan.js'
 
@@ -92,7 +92,7 @@ test('cliffs and deep forest refuse buildings and hold both ends of a wall acros
     const a=reach(-1),b=reach(1)
     if(a&&b&&(!best||Math.hypot(a.x-b.x,a.y-b.y)<Math.hypot(best.a.x-best.b.x,best.a.y-best.b.y)))best={a,b}
   }
-  const plan=planWall(g,0,'palisade',best.a,best.b,canBuild)
+  const plan=planWall(best.a,best.b,plotMap(g,0,'palisade'))
   assert.equal(plan.reason,undefined)
   assert.ok(plan.points.length<=9&&plan.joins.length>=2,JSON.stringify(plan))
 })

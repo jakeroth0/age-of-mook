@@ -62,7 +62,7 @@ export function spellTargets(g,p,card,x,y) {
   const friendly=card===1||card===3||card===5
   const distance=e=>(e.x-x)**2+(e.y-y)**2
   return g.entities.filter(e=>{
-    if(e.p<0||e.hp<=0||e.sheltered||distance(e)>spec.radius**2||
+    if(e.p<0||e.hp<=0||e.sheltered||e.plan||distance(e)>spec.radius**2||
        (g.players[e.p].team===p.team)!==friendly||!visible(g,p,e.x,e.y))return false
     if(card===4)return e.type==='siege'||e.type==='tower'||e.type==='castle'
     // Every player-owned structure has a construction progress field.

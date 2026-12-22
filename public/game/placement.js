@@ -1,10 +1,11 @@
 // Read-only map hints. buildSite and statsFor are also used by the game,
 // so a preview follows the real foundation, including a snapped resource site.
-import {TYPES,statsFor,buildSite,buildRequirement,constructionMargin,canBuild,cost,DISTRICT_RADIUS,districtCount,districtBonus,inDistrict} from './sim.js'
+import {TYPES,statsFor,buildSite,buildRequirement,constructionMargin,plotMap,cost,DISTRICT_RADIUS,districtCount,districtBonus,inDistrict} from './sim.js'
 import {currency,food} from './currency.js'
-import {isFence,isGate,buildingSegment,wallTiles} from './defenses.js'
-import {planWall,wallJoin} from './wall-plan.js'
-import {wallAccess} from './wall-builders.js'
+import {isFence,isGate,buildingSegment,wallTiles,fenceAt,plot} from './defenses.js'
+import {planWall,wallJoin,unexplored} from './wall-plan.js'
+import {wallAccess,siteAccess} from './wall-builders.js'
+import {siteRadius} from './sites.js'
 import {stationFor,pickFarmer} from './harvest.js'
 import {GATHER_RADIUS,gatherPercent} from './economy.js'
 import {landmarkInfo} from './landmarks.js'
@@ -18,35 +19,39 @@ const line=t=>t==='wall'||t==='palisade'
 const defense=t=>t==='keep'||t==='tower'||t==='castle'
 const label=(p,k)=>k==='gold'?currency(p.faction).ticker:k==='food'?food(p.faction).name:k
 
-// Only explain a rejection using currently visible information. Check the
-// whole foundation before looking for a blocker. An enemy's footprint might
-// reach a visible cell while its center is still behind the fog.
+const allied=(g,p,e)=>e.p>=0&&(e.p===p.id||g.players[e.p].team===p.team)
+const terrain={water:'Water is in the way',cliff:'Cliffs are in the way',
+  forest:'Thick forest is in the way',bridge:'Keep the bridge clear'}
+// Only explain a rejection with what the player knows. Check the whole
+// foundation before looking for a blocker. An enemy's footprint might reach a
+// visible cell while its center is still behind the fog.
 function siteReason(g,p,type,{x,y,ring},mask) {
   if(ring)return 'No open plot beside this mill'
   const radius=TYPES[type].radius,r=Math.floor(radius)
   for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){
     if(!inside(x+dx,y+dy))return 'Move inside the map'
-    if(mask[cell(x+dx,y+dy)]!==2)return 'Scout the whole site first'
+    if(!mask[cell(x+dx,y+dy)])return unexplored
   }
   for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){
-    const t=g.tiles[cell(x+dx,y+dy)]
-    if(t==='water')return 'Choose dry ground'
-    if(t==='bridge')return 'Keep the bridge clear'
+    const reason=terrain[g.tiles[cell(x+dx,y+dy)]]
+    if(reason)return reason
   }
+  const beside=(a,b)=>Math.max(0,Math.abs(a-b)-r-.5)**2
+  if(g.sites?.some(s=>beside(x,s.x)+beside(y,s.y)<siteRadius**2))return 'Keep the Sacred Site clear'
   for(const e of g.entities){
-    if(e.hp<=0||e.sheltered||mask[cell(e.x,e.y)]!==2)continue
-    if(type==='farm'&&TYPES[e.type].kind==='unit')continue
+    if(e.hp<=0||e.sheltered||TYPES[e.type].kind==='unit'||e.type==='wood'&&!e.solid)continue
+    if(!allied(g,p,e)&&(e.plan||mask[cell(e.x,e.y)]<(e.p<0?1:2)))continue
     const margin=constructionMargin(type,e.type)
     if(Math.abs(x-e.x)>=margin||Math.abs(y-e.y)>=margin)continue
     if(isGate(type)&&isFence(e.type)){
       const base=type==='gate'?'palisade':'wall'
-      if(g.ids[g.fences?.[cell(x,y)]]?.type===type)return 'A gate is already here'
+      if(fenceAt(g,p.id,cell(x,y))?.type===type)return 'A gate is already here'
       return 'Needs your '+TYPES[base].name.toLowerCase()+' or clear ground'
     }
     if(stationFor(e.type)===type&&cell(x,y)===cell(e.x,e.y))return 'No clear site beside this resource'
     return 'Blocked by '+(landmarkInfo(e.faction,e.type)?.name||TYPES[e.type].name)
   }
-  return 'Choose open ground'
+  return 'Something is in the way'
 }
 
 function gathering(g,p,point,mask) {
@@ -84,7 +89,7 @@ function coverage(g,p,point,mask) {
 }
 
 export function selectionInfo(g,pid,e,mask){
-  if(!e||e.hp<=0||e.p!==pid||mask[cell(e.x,e.y)]!==2||TYPES[e.type].kind!=='building')return
+  if(!e||e.hp<=0||e.p!==pid||!e.plan&&mask[cell(e.x,e.y)]!==2||TYPES[e.type].kind!=='building')return
   const info=coverage(g,g.players[pid],e,mask)
   // Keep the town's outer ring out of unrelated selections.
   if(e.type!=='keep')delete info.district
@@ -108,7 +113,8 @@ function pendingView(g,p,orders){
     for(const [key,value] of Object.entries(cost(p,cmd.type)))paid[key]-=count*value
     if(cmd.kind!=='build')continue
     const first=cmd.tiles[0]
-    const base=isGate(cmd.type)&&first.replace?ids[fences[cell(first.x,first.y)]]:null
+    const at=cell(first.x,first.y)
+    const base=isGate(cmd.type)&&first.replace?ids[fences[at]]||fenceAt(g,p.id,at):null
     for(const {x,y} of cmd.tiles){
       const site={type:cmd.type,p:p.id,x,y,hp:1,progress:0,id:g.next+sites.length,workers:cmd.ids}
       sites.push(site)
@@ -139,8 +145,8 @@ function pendingView(g,p,orders){
 // Repeated clicks can otherwise surround an earlier foundation with eight
 // more houses and leave the first one permanently unfinished. Flood from
 // the edge of the local patch using the same cardinal steps as pathfinding.
-// Never inspect obstacles in the fog. Manually placed walls remain exact.
-function accessCheck(g,pid,type,raw,mask){
+// Go by what the player knows. Manually placed walls remain exact.
+function accessCheck(g,pid,type,raw,plots){
   if(type==='farm')return ()=>true
   const nearby=g.entities.filter(e=>e.p===pid&&e.progress<1&&e.hp>0&&e.type!=='farm'&&
     Math.abs(e.x-raw.x)<=7&&Math.abs(e.y-raw.y)<=7)
@@ -150,7 +156,7 @@ function accessCheck(g,pid,type,raw,mask){
   for(let y=1;y<size-1;y++)for(let x=1;x<size-1;x++){
     if(!inside(x+left,y+top))continue
     const k=cell(x+left,y+top),i=y*size+x
-    if(mask[k]===2&&g.blocked[k])continue
+    if(plots[k]===plot.solid)continue
     base[i]=1
     if(x===1||x===size-2||y===1||y===size-2)edges.push(i)
   }
@@ -187,53 +193,78 @@ const offsets=[]
 for(let dx=-6;dx<=6;dx++)for(let dy=-6;dy<=6;dy++){
   if(dx*dx+dy*dy<=36&&(dx||dy))offsets.push({dx,dy})
 }
-function nearestPlot(g,pid,type,raw,mask){
-  if(!inside(raw.x,raw.y)||mask[cell(raw.x,raw.y)]!==2)return
-  const x=tile(raw.x),y=tile(raw.y)
-  const accessible=accessCheck(g,pid,type,raw,mask)
+function nearestPlot(g,pid,type,raw,plots,reach=6,near){
+  if(!inside(raw.x,raw.y))return
+  const x=tile(raw.x),y=tile(raw.y),r=Math.floor(TYPES[type].radius)
+  const accessible=accessCheck(g,pid,type,raw,plots)
   const distance=({dx,dy})=>(x+dx-raw.x)**2+(y+dy-raw.y)**2
+  function open(x,y){
+    for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++)
+      if(!inside(x+dx,y+dy)||plots[cell(x+dx,y+dy)]!==plot.free)return false
+    return !near||near.has(cell(x,y))
+  }
   for(const {dx,dy} of offsets.slice().sort((a,b)=>distance(a)-distance(b))){
+    if(distance({dx,dy})>reach*reach||!open(x+dx,y+dy))continue
     const site=buildSite(g,pid,type,x+dx,y+dy)
     // A farm or station may have its own snap rules. Only accept a point
     // the simulation will place exactly where the ghost appears.
     if(site&&site.x===x+dx&&site.y===y+dy&&accessible(site))return site
   }
 }
-
-const sameTile=(a,b)=>cell(a.x,a.y)===cell(b.x,b.y)
-function withoutUnits(g){
-  return Object.assign(Object.create(g),{entities:g.entities.filter(e=>TYPES[e.type].kind!=='unit')})
+// The ground on the finger's own side of any wall, building or shore. On top
+// of one of those, the closest edge is the side that was meant.
+function thisSide(raw,plots,reach=3){
+  const x=Math.floor(raw.x),y=Math.floor(raw.y),found=new Set(),front=[]
+  const clear=(a,b)=>inside(a,b)&&Math.abs(a-x)<=reach&&Math.abs(b-y)<=reach&&plots[cell(a,b)]!==plot.solid
+  let best=Infinity
+  if(clear(x,y))front.push([x,y])
+  else for(let a=x-2;a<=x+2;a++)for(let b=y-2;b<=y+2;b++){
+    const d=(a+.5-raw.x)**2+(b+.5-raw.y)**2
+    if(d<best&&clear(a,b)){best=d;front[0]=[a,b]}
+  }
+  for(const [a,b] of front){
+    if(!clear(a,b)||found.has(cell(a,b)))continue
+    found.add(cell(a,b))
+    front.push([a+1,b],[a-1,b],[a,b+1],[a,b-1])
+  }
+  return found
 }
 
-// Villagers can queue a limited number of sections. Past that length keep the
-// wall that fits along the same line, instead of dropping the whole plan.
-function wallLine(view,pid,type,from,to){
-  const plan=planWall(view,pid,type,from,to,canBuild)
-  if(plan.points.length||plan.joins.length)return {plan,to}
-  const tiles=wallTiles(from.x,from.y,to.x,to.y,80)
+const sameTile=(a,b)=>cell(a.x,a.y)===cell(b.x,b.y)
+
+// A wall ends where the explored land ends. Villagers can also queue only a
+// limited number of sections. Past either limit keep the part that fits along
+// the same line, instead of dropping the whole plan.
+function wallLine(from,to,plots){
+  let tiles=wallTiles(from.x,from.y,to.x,to.y,80)
+  const dark=tiles.findIndex(({x,y})=>plots[cell(x,y)]===plot.unknown),edge=dark>0
+  if(edge){tiles=tiles.slice(0,dark);to=tiles.at(-1)}
+  const plan=planWall(from,to,plots)
+  if(plan.points.length||plan.joins.length)return {plan,to,edge}
   let sections=0,last=0
   while(last<tiles.length&&sections<=24){
-    if(!wallJoin(view,pid,tiles[last].x,tiles[last].y))sections++
+    if(!wallJoin(plots,tiles[last].x,tiles[last].y))sections++
     if(sections<=24)last++
   }
-  if(sections<=24)return {plan,to}
+  if(sections<=24)return {plan,to,edge}
   // A detour around an obstacle uses up sections of its own.
   for(const back of [1,2,3,4,6,8,11]){
     const end=tiles[last-back]
     if(!end)break
-    const shorter=planWall(view,pid,type,from,end,canBuild)
+    const shorter=planWall(from,end,plots)
     if(!shorter.reason)return {plan:shorter,to:end,limited:true}
   }
-  return {plan,to}
+  return {plan,to,edge}
 }
 
 // Use only paid tiles for pending orders and prices. The cursor may sit on
-// impassable terrain or a structure that already closes the line.
-export function placementInfo(g,pid,ui,mask) {
+// impassable terrain or a structure that already closes the line. The field
+// passes the plot map it has painted, so a frame does not work it out twice.
+export function placementInfo(g,pid,ui,mask,painted) {
   const p=g.players[pid],type=ui.build,{x,y}=ui.mouse
   // With no pointer on the field, the start of a wall is only a marker.
   if(ui.mouse.rest){
-    const point={x,y,type,p:pid,ok:true},solid=wallJoin(g,pid,x,y)
+    const point={x,y,type,p:pid,ok:true},solid=wallJoin(plotMap(g,pid,type),x,y)
     return {point,points:solid?[]:[point],joins:solid?[{x,y}]:[],step:'rest',touch:ui.touch,chained:ui.append}
   }
   const pending=ui.pendingOrders?.length?pendingView(g,p,ui.pendingOrders):null
@@ -242,25 +273,21 @@ export function placementInfo(g,pid,ui,mask) {
     (type==='monument'&&pending?.sites.some(e=>e.type===type)?'Only one Monument per player':null)
   // The next click on a wall picks its first post, or the end of the line.
   const step=!line(type)||requirement?undefined:!ui.wallStart?'start':sameTile(ui.wallStart,ui.mouse)?'rest':'end'
-  let point,points,joins,anchor,detour,count,blocked,busy,snapped=false
-  let end=ui.mouse,limited
+  const plots=requirement?null:!pending&&painted||plotMap(view,pid,type)
+  let point,points,joins,anchor,detour,count,blocked,snapped=false
+  let end=ui.mouse,limited,edge
   const attempt={x:tile(x),y:tile(y)}
   if(step==='start'||step==='rest'){
-    // The start is only a mark. Whoever stands on it can walk away before
-    // the line is drawn, and an existing barrier holds that end for free.
-    anchor=wallJoin(view,pid,x,y)
+    // The start is only a mark. An existing barrier holds that end for free.
+    anchor=wallJoin(plots,x,y)
     count=anchor?0:1
-    if(!anchor&&!canBuild(view,pid,type,x,y)){
-      const why=siteReason(view,p,type,attempt,mask)
-      if(canBuild(withoutUnits(view),pid,type,x,y))busy=why
-      else blocked=why
-    }
+    if(!anchor&&plots[cell(x,y)]!==plot.free)blocked=siteReason(view,p,type,attempt,mask)
     point={...attempt,type,p:pid,reason:blocked,ok:!blocked}
     points=anchor?[]:[point]
     joins=anchor?[attempt]:[]
   }else if(step==='end'){
-    const drawn=wallLine(view,pid,type,ui.wallStart,ui.mouse),{plan}=drawn
-    end=drawn.to;limited=drawn.limited
+    const drawn=wallLine(ui.wallStart,ui.mouse,plots),{plan}=drawn
+    end=drawn.to;limited=drawn.limited;edge=drawn.edge
     joins=plan.joins
     detour=plan.detour
     count=plan.points.length
@@ -272,8 +299,11 @@ export function placementInfo(g,pid,ui,mask) {
     if(blocked)points.push(point)
   }else{
     let site=!requirement&&buildSite(view,pid,type,x,y,attempt)
-    if(!site&&ui.append&&!requirement&&!isFence(type)){
-      site=nearestPlot(view,pid,type,ui.mouse,mask)
+    if(!site&&!requirement&&!isFence(type)){
+      // A finger covers more than one tile. Take the closest good spot right
+      // beside it, and never one across a wall or a river.
+      if(ui.touch)site=nearestPlot(view,pid,type,ui.mouse,plots,1.6,thisSide(ui.mouse,plots))
+      if(!site&&ui.append&&plots[cell(x,y)]!==plot.unknown)site=nearestPlot(view,pid,type,ui.mouse,plots)
       snapped=!!site
     }
     blocked=requirement||(!site?siteReason(view,p,type,attempt,mask):undefined)
@@ -297,7 +327,8 @@ export function placementInfo(g,pid,ui,mask) {
       return (ui.append||preserve)&&(pending?.jobs.get(w.id)??w.pending?.length??0)+count>24
     }))reason='Order queue full'
     else if(type==='farm'&&!pickFarmer(g,workers,point,ui.append))reason='Choose another villager'
-    else if(count&&!busy&&(step==='rest'||step==='end'))reason=wallAccess(view,pid,workers,points)
+    else if(step==='rest'||step==='end')reason=count?wallAccess(view,pid,workers,points,plots):undefined
+    else if(!step&&!point.replace)reason=siteAccess(view,pid,workers,point,TYPES[type].radius,plots)
   }
   if(reason){
     point.ok=false
@@ -311,5 +342,5 @@ export function placementInfo(g,pid,ui,mask) {
     if(station(type))info.blockedRadius=GATHER_RADIUS
     if(p.faction==='mooch'&&!isFence(type))info.district={home:g.starts[pid],radius:DISTRICT_RADIUS}
   }
-  return {point,points,snapped,reason,price,joins,anchor,detour,step,end,limited,busy,touch:ui.touch,from:step==='end'?ui.wallFrom:null,...info}
+  return {point,points,snapped,reason,price,joins,anchor,detour,step,end,limited,edge,touch:ui.touch,from:step==='end'?ui.wallFrom:null,...info}
 }

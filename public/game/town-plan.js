@@ -3,7 +3,7 @@
 // describes ordinary orders, so the match only ever receives commands that its
 // owner could have given by hand.
 import {TYPES,POP_LIMIT,buildSite,cost,statsFor} from './sim.js'
-import {movementGrid} from './defenses.js'
+import {movementGrid,plannedGrid} from './defenses.js'
 import {yields} from './harvest.js'
 import {GATHER_RADIUS} from './economy.js'
 import {isLandmark,landmarkInfo,landmarkType} from './landmarks.js'
@@ -37,7 +37,7 @@ export function survey(g,p){
       if(e.type==='relic')s.relics.push(e)
       else if(e.amount>0&&(e.type==='gold'||yields(e.type)==='food'))s.nodes.push(e)
     }else if(e.p!==p.id){
-      if(g.players[e.p].team===p.team||fog[cell(e)]!==2)continue
+      if(e.plan||g.players[e.p].team===p.team||fog[cell(e)]!==2)continue
       if(TYPES[e.type].kind==='building')s.foeSites.push(e)
       else s.foes.push(e)
     }else if(TYPES[e.type].kind==='building'){
@@ -112,6 +112,10 @@ export function canSpend(s,price,times=1){
   const kept=savings(s)
   return ['food','gold'].every(r=>!price[r]||s.p[r]-(kept?.[r]||0)>=price[r]*times)
 }
+
+// A plan sees nothing around it. Out of sight, nobody can tell what became of
+// its last builder, so only the player sends another one there.
+export const watched=(s,b)=>!b.plan||s.fog[cell(b)]===2
 
 // An idle villager with nothing queued. Stunned ones keep their old job.
 export const isIdle=w=>!w.order&&!w.pending?.length&&!w.stun
@@ -194,15 +198,17 @@ function plugs(blocked,x,y,r){
 const spacing={house:5.5,mill:6,farm:5,tower:8}
 export function homeSite(s,type,avoid){
   const {g,p,home,fog}=s,steps=roads(s),r=Math.floor(TYPES[type].radius)
+  // Count what is already planned as built, or two plans could close a passage.
+  const taken=plannedGrid(g,p.team)
   const hx=Math.floor(home.x),hy=Math.floor(home.y),toward=Math.hypot(40-home.x,40-home.y)||1
   const ideal=spacing[type]||7,front=type==='house'||type==='farm'?1.4:-1.1
   const around=s.nodes.filter(n=>apart(n,home)<15),spots=[]
   for(let y=Math.max(r,hy-11);y<=Math.min(N-1-r,hy+11);y++)for(let x=Math.max(r,hx-11);x<=Math.min(N-1-r,hx+11);x++){
     const i=y*N+x
-    if(g.blocked[i]||fog[i]!==2||steps[i]<0||avoid?.has(i))continue
+    if(taken[i]||fog[i]!==2||steps[i]<0||avoid?.has(i))continue
     const at={x:x+.5,y:y+.5},d=apart(at,home)
     if(d<2.6+r||d>11)continue
-    const {tight,walls}=plugs(g.blocked,x,y,r)
+    const {tight,walls}=plugs(taken,x,y,r)
     if(tight)continue
     let score=Math.abs(d-ideal)+.35*walls+
       front*((at.x-home.x)*(40-home.x)+(at.y-home.y)*(40-home.y))/(d*toward)
@@ -302,7 +308,7 @@ export function headroom(buildings){
   return Math.min(8,Math.max(2,1+2*busy))
 }
 export function housing(s){
-  const {p}=s,going=s.buildings.filter(b=>b.progress<1&&isHousing(p,b))
+  const {p}=s,going=s.buildings.filter(b=>b.progress<1&&isHousing(p,b)&&(watched(s,b)||s.builders.has(b.id)))
   const room=p.cap-p.pop-p.reserved
   return {room,going,short:p.cap<POP_LIMIT&&room+8*going.length<=headroom(s.buildings)}
 }

@@ -207,7 +207,7 @@ export function createAftermath(handheld=false) {
     }
     // A new foundation clears the ground it stands on.
     if(wrecks.length)for(const {e} of objects){
-      if(!(e.progress<1))continue
+      if(!(e.progress<1)||e.plan)continue
       for(const w of wrecks){
         if(w.tick>g.tick-RUBBLE&&Math.hypot(w.x-e.x,w.y-e.y)<TYPES[e.type].radius+.6)w.tick=min(w.tick,g.tick-RUBBLE)
       }
