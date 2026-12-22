@@ -3,6 +3,7 @@
 export function touchGestures({
   map,listen,mapPos,world,pan,zoom,field,dragbox,mine,unit,spriteSize,
   mode,ui,lineBuild,click,at,rallyEligible,goTo,pid,point,
+  wallPoint=q=>world.point(q.x,q.y),keepStart=()=>{},lineSlop=()=>16,
   shift=()=>false,blocked=()=>false
 }){
   const fingers=new Map()
@@ -18,6 +19,11 @@ export function touchGestures({
     dragbox.hidden=true
     point(null)
   }
+  // A pinch, a panel or the system can end a line before the finger lifts.
+  // Its start stays put. A stray first finger of a pinch leaves no mark.
+  function holdLine(ev){
+    if(gesture?.moved&&gesture.line&&ev.timeStamp-gesture.when>=180)keepStart(gesture.from)
+  }
   function cancel(){
     if(!fingers.size)return
     fingers.clear()
@@ -31,6 +37,7 @@ export function touchGestures({
     fingers.set(ev.pointerId,q)
     if(fingers.size>1){
       field.reset()
+      holdLine(ev)
       clearPreview()
       pinch=span()
       return
@@ -38,7 +45,7 @@ export function touchGestures({
     const tool=mode()
     const line=tool==='build'&&lineBuild(ui.build)
     const aim=tool==='build'||tool==='power'||tool==='spell'
-    gesture={tool,build:ui.build,start:q,when:ev.timeStamp,line,aim,moved:false}
+    gesture={tool,build:ui.build,start:q,when:ev.timeStamp,line,aim,moved:false,from:line?wallPoint(q):null}
     point(q)
   }
   function move(ev){
@@ -60,10 +67,11 @@ export function touchGestures({
     }
     const {start,tool,line,aim,moved}=gesture
     if(!moved){
-      if(Math.hypot(q.x-start.x,q.y-start.y)<9)return
+      // A tap picks one end of a wall, so allow a finger to roll further.
+      if(Math.hypot(q.x-start.x,q.y-start.y)<(line?lineSlop():9))return
       gesture.moved=true
       field.reset()
-      if(line&&!ui.wallAnchor)ui.wallStart=world.point(start.x,start.y)
+      if(line&&!ui.wallAnchor)ui.wallStart=gesture.from
     }
     point(aim&&inside(q)?q:null)
     if(tool==='box'){
@@ -97,14 +105,17 @@ export function touchGestures({
     return null
   }
   function finish(q,ev){
-    const {tool,build,start,moved,aim,when}=gesture
+    const {tool,build,start,moved,aim,when,line}=gesture
     if(tool!==mode()||build!==ui.build)return
     const input={pointerType:'touch',button:0,shiftKey:!!(shift()||ev.shiftKey)}
     if(tool==='box'&&moved){field.box(boxed(start,q),input);return}
-    if(!inside(q)||moved&&!aim)return
+    // The preview waits under the first touch until the finger clearly moves.
+    if(line&&!moved)q=start
+    if(!inside(q)){holdLine(ev);return}
+    if(moved&&!aim)return
     // Pointer capture keeps reporting the canvas after sliding onto the
     // minimap or an overlaid button. Do not build or cast underneath it.
-    if(moved&&map.ownerDocument&&map.ownerDocument.elementFromPoint(ev.clientX,ev.clientY)!==map)return
+    if(moved&&map.ownerDocument&&map.ownerDocument.elementFromPoint(ev.clientX,ev.clientY)!==map){holdLine(ev);return}
     if(tool&&tool!=='box'){click(q,input);return}
     const target=world.hit(q.x,q.y)
     // Hold to inspect an enemy, select a farm instead of harvesting it,
@@ -149,7 +160,7 @@ export function touchGestures({
   on('pointerdown',down)
   on('pointermove',move)
   on('pointerup',up)
-  on('pointercancel',cancel)
-  on('lostpointercapture',ev=>{if(fingers.has(ev.pointerId))cancel()})
-  return {cancel}
+  on('pointercancel',ev=>{holdLine(ev);cancel()})
+  on('lostpointercapture',ev=>{if(fingers.has(ev.pointerId)){holdLine(ev);cancel()}})
+  return {cancel,active:()=>fingers.size>0}
 }

@@ -156,8 +156,12 @@ test('wall budgets, terrain, queue limits and finished gate upgrades match comma
   const wall=()=>preview('palisade',end,{wallStart:start,append:true})
   const issue=()=>build('palisade',start,{x2:end.x,y2:end.y,append:true})
   assert.match(preview('wall').reason,/Age II/)
-  assert.match(preview('palisade',spot(64),{wallStart:start}).reason,/24/)
   assert.equal(preview('palisade',spot(63),{wallStart:start}).points.length,24)
+  // Past the queue limit, offer the longest wall along the same line.
+  const long=preview('palisade',spot(70),{wallStart:start})
+  assert.equal(long.reason,undefined)
+  assert.deepEqual([long.limited,long.points.length,long.end],[true,24,spot(63)])
+  assert.equal(preview('palisade',spot(63),{wallStart:start}).limited,undefined)
   worker.pending=Array(22).fill({kind:'move',...spot()})
   assert.match(wall().reason,/queue full/)
   assert.ok(issue())
@@ -333,6 +337,19 @@ test('floating hint stays readable at each edge without covering the cursor',()=
       assert.ok(x<box.x||x>box.x+bw||y<box.y||y>box.y+bh)
     }
   }
+})
+
+test('on a phone the card clears the finger, the thumb buttons and the wall being drawn',()=>{
+  const size={width:48,height:58,radius:23},w=390,h=652,bw=172,bh=72
+  for(const zoom of [.6,.78,1.2])for(const x of [90,195,300])for(const y of [140,300,520]){
+    const at={x,y},box=cardBox(at,size,w,h,bw,bh,zoom,at,{touch:true})
+    assert.ok(box.x>=62&&box.x+bw<=w-62&&box.y>=50&&box.y+bh<=h-54)
+    assert.ok(box.x>x+20||box.x+bw<x-20||box.y>y+20||box.y+bh<y-20,'under the finger')
+  }
+  // A line drawn upward runs back below the finger, so the card goes above.
+  const at={x:195,y:300},from={x:195,y:440}
+  const box=cardBox(at,size,w,h,bw,bh,.78,at,{touch:true,from})
+  assert.ok(box.y+bh<at.y||box.x>at.x+10||box.x+bw<at.x-10)
 })
 
 test('gentle pans do not flip the placement card, and snapping keeps the original cursor clear',()=>{

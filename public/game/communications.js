@@ -3,6 +3,7 @@ import {TAUNTS,parseTaunt,playTaunt,tauntList,stopTaunts} from './taunts.js'
 import {mapSignals,signals} from './pings.js'
 import {binding,chatFor} from './keymap.js'
 import {touchLayout} from './touch-hud.js'
+import {tauntPill} from './taunt-pill.js'
 
 const bubble='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 4h18v13H9l-6 4zM7 9h10M7 13h6"/></svg>'
 const labels={team:'Team',all:'All',self:'Only me'}
@@ -69,12 +70,14 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
   const book=find('.radio-book'),options=find('.radio-options'),preview=find('.radio-preview')
   const channel=find('select'),input=find('.radio-send input'),search=find('[type=search]'),toggle=find('#chat')
   let gone=false,sending=false,volume=Number(read('tauntVolume',70)),muted=read('muteTaunts','0')==='1'
-  let pingAudio=read('pingAudio','1')==='1'
+  let pingAudio=read('pingAudio','1')==='1',offers=read('tauntOffers','1')==='1',heard=null
   channel.value=local?'self':battle&&teams?'team':'all'
   const markers=battle?mapSignals({map,mini,world,center,root,on,send:transmit,icon:I,esc,alert:notice,privateOnly,reset,close}):null
+  const pill=battle&&touch?tauntPill({root,icon:I('Volume2'),clan:g.players[pid].faction,send:taunt,allowed:()=>offers&&!muted}):null
   const keyFor=p=>p?.ref||session?.playerRef?.(p?.id)||p?.name
   function close() {
     markers?.cancel()
+    pill?.retract()
     if(root.contains(document.activeElement))document.activeElement.blur()
     card.hidden=true;feed.hidden=false
     toggle.setAttribute('aria-expanded','false')
@@ -88,7 +91,7 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
     if(view==='settings')settings()
   }
   function open(all=false) {
-    reset();markers?.cancel()
+    reset();markers?.cancel();pill?.retract()
     card.hidden=false;feed.hidden=true;toggle.setAttribute('aria-expanded','true')
     if(!local&&all)channel.value='all'
     section('');previewTaunt()
@@ -112,10 +115,12 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
   function settings() {
     options.innerHTML='<label>Taunt volume<input aria-label="Taunt volume" type="range" min="0" max="100" value="'+volume+'"></label>'+
       '<label><input type="checkbox" id="mute-taunts" '+(muted?'checked':'')+'>Mute incoming taunts</label>'+
+      (touch?'<label><input type="checkbox" id="offer-taunts" '+(offers?'checked':'')+'>Offer me a taunt now and then</label>':'')+
       '<label><input type="checkbox" id="sound-pings" '+(pingAudio?'checked':'')+'>Ping sounds</label>'+
       (local?'':'<strong>Mute players</strong>')+players().map((p,i)=>p.bot||i===mine()?'':'<label><input type="checkbox" data-mute="'+i+'" '+(state.muted.has(keyFor(p))?'checked':'')+'>'+esc(p.name)+'</label>').join('')
     find('[type=range]').oninput=e=>{volume=e.target.valueAsNumber;save('tauntVolume',volume);if(!volume)stopTaunts()}
     find('#mute-taunts').onchange=e=>{muted=e.target.checked;save('muteTaunts',muted?'1':'0');if(muted)stopTaunts()}
+    if(touch)find('#offer-taunts').onchange=e=>{offers=e.target.checked;save('tauntOffers',offers?'1':'0')}
     find('#sound-pings').onchange=e=>{pingAudio=e.target.checked;save('pingAudio',pingAudio?'1':'0')}
     for(const checkbox of options.querySelectorAll('[data-mute]'))checkbox.onchange=()=>{
       const key=keyFor(players()[Number(checkbox.dataset.mute)])
@@ -156,7 +161,10 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
     state.history.push(entry)
     if(state.history.length>100)state.history.shift()
     show(entry,true)
-    if(m.kind==='taunt')speak(m.id)
+    if(m.kind==='taunt'){
+      if(heard&&m.pid===mine()&&m.id===heard.id&&performance.now()<heard.until)heard=null
+      else speak(m.id)
+    }
     if(m.kind==='ping'){
       markers?.paint(entry)
       if(pingAudio)sfx(m.type==='attack'?'alert':'ready')
@@ -168,6 +176,17 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
       else receive({...message,scope:'self',pid,name:'You'})
       return true
     }catch(e){if(!gone)notice(e.message,3500);return false}
+  }
+  // The one-tap button on a phone taunts the whole match. Play it here at once,
+  // because an iPhone only allows sound that starts inside the tap, and let the
+  // relay's echo of it arrive in silence.
+  async function taunt(id){
+    if(local)return transmit({kind:'taunt',scope:'self',id})
+    speak(id)
+    heard={id,until:performance.now()+9000}
+    const sent=await transmit({kind:'taunt',scope:'all',id})
+    if(!sent)heard=null
+    return sent
   }
   find('form').onsubmit=async e=>{
     e.preventDefault()
@@ -246,6 +265,7 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
   const unsubscribe=session?.onSignal(receive)
   return {
     arm:markers?.arm,jump:markers?.jump,draw:markers?.draw,busy:()=>!card.hidden||markers?.busy(),
+    offer:state=>pill?.update({...state,busy:state.busy||!card.hidden||!!markers?.busy()}),
     close,updateRoom(data){room=data;if(!options.hidden)settings()},
     dispose(){gone=true;abort.abort();unsubscribe?.();markers?.dispose();root.remove();stopTaunts()}
   }

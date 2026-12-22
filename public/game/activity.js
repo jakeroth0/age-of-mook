@@ -366,6 +366,9 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
     renderStrip(productionRows(g,pid,queueName))
     return modes[display]
   }
+  // Soldiers trade blows all match long. Anything else is trouble at home.
+  update.raided=()=>alerts.some(row=>row.priority>1)
+  update.open=()=>!panel.hidden
   update.latest=()=>{
     if(!alerts.length)return
     if(!panel.hidden)close()

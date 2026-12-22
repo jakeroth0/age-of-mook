@@ -6,8 +6,10 @@ import {spriteSize} from './sprites.js'
 const brass='#edc77e',mint='#a3f3c5',blue='#8ce8ef',paper='#fff4de',red='#ff9b84'
 const clamp=(n,a,b)=>Math.min(Math.max(n,a),Math.max(a,b))
 
-function lines({point,price,points,anchor,joins,detour,range,gather,mill,district,reason}) {
-  const rows=[]
+function lines({point,price,points,anchor,joins,detour,range,gather,mill,district,reason,step,limited,touch,chained}) {
+  const rows=[],press=touch?'Tap':'Click'
+  // Halfway along a chain of corners the player already knows the way.
+  if(chained&&!price)return rows
   if(range)rows.push(['Attack range',range+' tiles',brass])
   if(gather){
     const {nodes,covered,gains,bonus,radius,planned}=gather
@@ -26,9 +28,12 @@ function lines({point,price,points,anchor,joins,detour,range,gather,mill,distric
   }
   if(point.replace)rows.push(['Converts '+TYPES[point.type==='gate'?'palisade':'wall'].name,'',mint])
   if(point.type==='gate'||point.type==='stonegate')rows.push(['Opens on completion','Your team',blue])
-  if(anchor&&!reason)rows.push(['Solid barrier','Click to connect',blue])
+  // Say what the next click does to a wall before anything is paid for.
+  if(step==='start'&&!reason)rows.push([anchor?'Solid barrier':'Wall start',anchor?'Start here':press+' or drag',blue])
+  else if(step==='rest'&&!reason)rows.push(['Wall start',press+' the end',blue])
+  else if(anchor&&!reason)rows.push(['Already solid',press+' to start here',blue])
   else if(joins&&points.length&&price?.length){
-    rows.push([points.length+' new section'+(points.length===1?'':'s'),detour?'Rerouted':'',reason?red:mint])
+    rows.push([points.length+' new section'+(points.length===1?'':'s'),limited?'Max length':detour?'Rerouted':'',reason?red:limited?brass:mint])
     if(joins.length)rows.push(['Already blocked',joins.length+' tile'+(joins.length===1?'':'s'),blue])
   }
   if(reason)rows.push([reason,'',red])
@@ -36,24 +41,34 @@ function lines({point,price,points,anchor,joins,detour,range,gather,mill,distric
 }
 
 // Rank the four sides by room for the card, keeping it off the cursor,
-// minimap alerts, selection shortcuts and the top of the roster.
-export function cardBox(at,size,w,h,bw,bh,zoom,cursor) {
+// minimap alerts, selection shortcuts and the top of the roster. On a phone
+// also clear the thumb buttons at both edges, the finger and the hand below
+// it. A wall being drawn starts at "from" and should stay in view.
+export function cardBox(at,size,w,h,bw,bh,zoom,cursor,{touch,from}={}) {
   const dx=size.width*zoom*.5+17,dy=size.height*zoom+11
-  const limit=h>300?54:8
+  const limit=h>300?54:8,side=touch?62:7,ceiling=touch?50:7,reach=touch?30:14
   const candidates=[
     [at.x+dx,at.y-bh+7],[at.x-dx-bw,at.y-bh+7],
     [at.x-bw/2,at.y-dy-bh],[at.x-bw/2,at.y+size.radius*.48*zoom+17]
   ]
+  const trail=from?Array.from({length:13},(_,i)=>({x:from.x+(at.x-from.x)*i/12,y:from.y+(at.y-from.y)*i/12})):[]
+  const behind=x=>trail.filter(q=>q.x>x-8&&q.x<x+bw+8)
+  if(from){
+    const x=clamp(at.x-bw/2,side,w-bw-side)
+    candidates.push([x,Math.min(at.y,...behind(x).map(q=>q.y))-dy-bh])
+  }
   let best,lowest=Infinity
-  for(const [u,v] of candidates){
-    const x=clamp(u,7,w-bw-7),y=clamp(v,7,h-bh-limit)
+  for(const [i,[u,v]] of candidates.entries()){
+    const x=clamp(u,side,w-bw-side),y=clamp(v,ceiling,h-bh-limit)
     // Ignore subpixel rounding when ranking clear sides. Otherwise slow
     // camera movement can flip the card from left to right every frame.
     let cost=Math.abs(u-x)+Math.abs(v-y)
-    if(cursor&&x<cursor.x+14&&x+bw>cursor.x-14&&y<cursor.y+14&&y+bh>cursor.y-14)cost+=1000
+    if(cursor&&x<cursor.x+reach&&x+bw>cursor.x-reach&&y<cursor.y+reach&&y+bh>cursor.y-reach)cost+=1000
     if(x<at.x+dx-6&&x+bw>at.x-dx+6&&y<at.y+size.radius*.48*zoom+8&&y+bh>at.y-dy+5)cost+=900
-    if(y<Math.min(230,.42*h)&&(x<Math.min(161,w*.19)||x+bw>w-Math.min(203,w*.21)))cost+=400
+    if(!touch&&y<Math.min(230,.42*h)&&(x<Math.min(161,w*.19)||x+bw>w-Math.min(203,w*.21)))cost+=400
     if(y+bh>h-120&&x+bw>w-220)cost+=180
+    if(touch&&i===3)cost+=150
+    cost+=40*behind(x).filter(q=>q.y>y&&q.y-size.height*zoom<y+bh).length
     if(cost<lowest){best={x:Math.round(x),y:Math.round(y)};lowest=cost}
   }
   return best
@@ -74,7 +89,7 @@ export function drawPlacementCard(c,info,at,w,h,zoom,cursor) {
   if(card?.key!==key)card={key,...letter(c,info,rows,title,selected,compact,w,ratio)}
   const {sheet,bw,bh}=card
   const size=spriteSize(point)
-  let {x,y}=cardBox(at,size,w,h,bw,bh,zoom,cursor)
+  let {x,y}=cardBox(at,size,w,h,bw,bh,zoom,cursor,info)
   if(selected){
     if(at.x<0||at.x>w||at.y<0||at.y>h)return
     const above=Math.round(at.y-size.height*zoom-bh-16)

@@ -16,11 +16,13 @@ Open **Multiplayer → Custom Game** to host. Pick a clan and color, open **Map 
 | Command your army | Tap **Army** in the bottom corner for every soldier. The panel then shows **Attack**, **Move** and your troop types. Tap **Attack** or **Move**, then a spot on the field or minimap. |
 | Split your army | Tap any soldier, then **Ranged**, **Spears**, **Cavalry** or **Siege** for all of that type across the map. Tap the lit card again to center on them. Swipe the row for Stop, Hold and Patrol. |
 | Plan a route | Turn on **Queue** and tap the destinations in order. Tap **Queue** again to stop adding orders. |
-| Build | Pick a villager. Tap House, Farm, or **Build** for all eligible plans. Tap to place or drag to preview and release. Queue chains buildings. Drag between endpoints to build walls. |
+| Build | Pick a villager. Tap House, Farm, or **Build** for all eligible plans. Tap to place or drag to preview and release. Queue chains buildings. |
+| Wall off a gap | Pick a wall, then draw it with one finger, or tap where it starts and tap where it ends. Move the camera with two fingers in between. **Clear start** picks a new start. Turn on **Queue** to add corners. |
 | Train | Pick a production building and tap a unit. Turn on **×5** to request batches. Tap the map or a resource to set a rally point. Swipe the command row for more choices. |
 | Save a group | Select troops, tap **More**, then **Save 1**, **2** or **3**. Return to More to recall or replace a group. |
 | Advance | Tap the age ring near the clock, choose a landmark and place it for villagers to build. |
 | Coordinate | The speech bubble opens chat and taunts. The pin lets you mark a location for yourself or your team. |
+| Throw a taunt | Now and then a taunt such as **112** appears above the speech bubble for a few seconds. One tap sends it to everyone in the match and plays it. |
 | Get help | Open **More → Touch guide**. The game menu also has the beginner coach and settings. |
 
 ## The army panel
@@ -28,5 +30,11 @@ Open **Multiplayer → Custom Game** to host. Pick a clan and color, open **Map 
 **Army** shows how many soldiers you have. It selects all of them without moving the camera, so your next tap can be the target. Tap it again to go to them. Villagers, scouts, monks and traders stay out of it.
 
 While a soldier is selected, the bottom panel keeps its height and shows large Attack and Move buttons with one card per troop type. Each card has a live count and dims when you have none. The lit card matches your current selection. Specialists follow their class: crossbows, mages and Planeswalkers are Ranged, guards are Spears, Tony Packs and camelCase riders are Cavalry, and catapults, bombards, rams and Quakehorn are Siege. Tap **Deselect** or a building to bring back the usual panel.
+
+## Taunts on offer
+
+The taunt button shows up at random, first after about a minute and then every minute or two. A won fight, a razed building or a new age can bring it sooner. It draws mostly from the calls numbered 105 and up, leans toward 112 and your own clan, and does not repeat the last ten. It stays away while you place a building, box troops, aim an order, chat or have a menu open, and whenever your town is under attack. Against computer players only you hear it.
+
+To turn it off, open the speech bubble, tap the sliders and clear **Offer me a taunt now and then**. **Mute incoming taunts** turns it off too. Your phone remembers both. PC players do not get the button.
 
 Touch controls use the regular selection, command, cost, placement and multiplayer rules. The mobile renderer bakes a smaller terrain texture. The underlying map, hit tests, unit art, fog, population limits and simulation are shared with PC.

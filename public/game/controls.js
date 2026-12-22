@@ -442,7 +442,7 @@ export function battleKeys(api){
       return
     }
     if(code==='Tab'&&!alt){fire(()=>tab(ctrl||shift));return}
-    if(code==='Escape'&&!macro){fire(()=>{if(mode()||grid())clearMode();else if(at().length)select([]);else menu()});return}
+    if(code==='Escape'&&!macro){fire(()=>{if(mode()||grid()){if(!api.back?.())clearMode()}else if(at().length)select([]);else menu()});return}
     if(code==='F10'&&!macro){fire(menu);return}
     if(classicKeys&&!macro&&ctrl&&!alt&&!shift&&['ArrowUp','ArrowDown'].includes(code)){
       fire(code==='ArrowUp'?actions.allIdle:actions.idleTroops);return

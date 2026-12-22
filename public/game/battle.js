@@ -10,6 +10,7 @@ import {spellbook,manaError} from './spellbook.js'
 import {spellTargets} from './spells.js'
 import {CARDS} from './cards.js'
 import {placementInfo} from './placement.js'
+import {wallTool} from './wall-tool.js'
 import {battleActivity} from './activity.js'
 import {construction,emblem} from './command-grid.js'
 import {selectionInfo,selectionStyle} from './selection-info.js'
@@ -70,9 +71,9 @@ const tips={
   get keep(){return gridText('Q villager · W scout · Choose Advance to enter a new age.')},
   farm:'One villager grows food indefinitely. Click a mill to fill one of eight nearby plots.',
   deer:'Send a villager to hunt and gather food.',
-  palisade:'Shift-click corners to connect palisades, or drag up to 24 sections.',
+  palisade:'Drag a line, or click one end and then the other. Hold Shift to add corners.',
   gate:'Place on clear ground or your palisade, even during construction. Opens for your team when finished.',
-  wall:'Shift-click corners to connect stone walls, or drag up to 24 sections.',
+  wall:'Drag a line, or click one end and then the other. Hold Shift to add corners.',
   stonegate:'Place on clear ground or your stone wall, even during construction. Opens for your team when finished.',
   monument:'Defend this Monument for two minutes after construction to win. One per player.',
   castle:'Fortify a pass or protect your town with a strong defensive building.',
@@ -130,7 +131,8 @@ const actions={
   abandon:['X','Cancel build','Abandon this foundation and refund the cost.','Delete'],
   clear:['X','Deselect','Clear selection.','Esc'],
   move:['Navigation','Move','Move to a point without fighting.',''],
-  cancel:['X','Cancel','Cancel the current command.','Esc']
+  cancel:['X','Cancel','Cancel the current command.','Esc'],
+  clearStart:['X','Clear start','Pick another start for this wall. Press again to put the tool away.','Esc']
 }
 // A compact visual caption preserves the full spoken command name.
 const compact={economy:'Econ',advanced:'Tech',military:'Army',defend:'Walls',tower:'Tower',undo:'Cancel',school:'School',scout:'Scout',
@@ -254,7 +256,7 @@ export function battle(g,pid,session,exit,retry){
   const gameOver=()=>p.dead||g.winner!==null
   const teamAlive=()=>teams&&g.players.some(u=>!u.dead&&u.team===p.team)
   const keep=()=>g.entities.find(e=>e.p===pid&&e.type==='keep')
-  const ui={append:false,selected:[],hover:null,mouse:null,build:null,power:false,marker:null,alpha:0}
+  const ui={append:false,selected:[],hover:null,mouse:null,build:null,power:false,marker:null,alpha:0,touch:handheld}
   if(session?.network){
     ui.predictions=createPredictions(g,pid)
     session.onApplied=ui.predictions.confirm
@@ -463,6 +465,7 @@ export function battle(g,pid,session,exit,retry){
   // A tree canopy can be several tiles above its footprint on the canvas.
   // Snap both the ghost and the issued order when the player hits the art.
   function buildPoint(pos,target){
+    if(lineBuild(ui.build))return walls.point(pos)
     if(ui.build==='farm'&&target?.type==='mill'&&target.p===pid)return {x:target.x,y:target.y}
     if(!target)return pos
     const match=target.type===gatheringSites[ui.build]||
@@ -470,6 +473,8 @@ export function battle(g,pid,session,exit,retry){
       (target.type===gateBase[ui.build]&&target.p===pid)
     return match?{x:target.x,y:target.y}:pos
   }
+  const walls=wallTool({g,pid,ui,world,armed:()=>mode==='build'&&lineBuild(ui.build),fog:()=>vision(g,pid),
+    cancelDrag:()=>clearDrag(),refresh:()=>refresh(),sfx})
   function goTo(pos,target,forced=false,append=false){
     if(mode==='build')pos=buildPoint(pos,target)
     const x=clamp(pos.x,.1,79.9),y=clamp(pos.y,.1,79.9)
@@ -514,20 +519,18 @@ export function battle(g,pid,session,exit,retry){
       // Preview and click share the same snapped site, cost and rejection reason.
       // In LAN play the host still validates the original order independently.
       if(pos.x<0||pos.y<0||pos.x>=80||pos.y>=80){notice('Choose a site inside the map.');return}
-      if(ui.wallAnchor)ui.wallStart=ui.wallAnchor
-      const plan=placementInfo(g,pid,{...ui,mouse:{x,y},append},vision(g,pid))
+      const plan=lineBuild(type)?walls.choose({x,y},append):
+        placementInfo(g,pid,{...ui,mouse:{x,y},append},vision(g,pid))
       if(plan.reason){notice(plan.reason);sfx('cancel');return}
-      if(plan.anchor){
-        ui.wallAnchor={x:plan.point.x,y:plan.point.y}
-        ui.marker={...ui.wallAnchor,time:performance.now(),color:'#8ce8ef'}
-        return
-      }
+      // A stretch that is already solid needs no work. Carry on from its end.
+      if(plan.step==='start'||plan.anchor){walls.mark(plan.point);return}
+      if(plan.busy){notice(plan.busy);sfx('cancel');return}
       const from=lineBuild(type)&&ui.wallStart
-      const cmd=from?{kind:'build',type,ids,x:from.x,y:from.y,x2:x,y2:y,append}
+      const cmd=from?{kind:'build',type,ids,x:from.x,y:from.y,x2:plan.end.x,y2:plan.end.y,append}
                     :{kind:'build',type,ids,x:plan.snapped?plan.point.x:x,y:plan.snapped?plan.point.y:y,append}
-      if(issue(cmd,plan.point,'build',plan.points)&&append&&lineBuild(type)){
-        ui.wallAnchor={x:plan.point.x,y:plan.point.y}
-      }
+      if(!issue(cmd,plan.point,'build',plan.points))return
+      if(append&&lineBuild(type))ui.wallAnchor={x:plan.point.x,y:plan.point.y}
+      if(plan.limited)notice('Walls go up 24 sections at a time. Start the next stretch from the end of this one.')
       return
     }
     if(!forced&&target&&!['attackMove','move','patrol'].includes(mode)){
@@ -564,6 +567,7 @@ export function battle(g,pid,session,exit,retry){
   function cancelTarget(ev){
     if(ev.button!==2||(!mode&&!grid))return false
     const nextOrder=ev.shiftKey&&repeating
+    if(!nextOrder&&walls.back())return true
     setMode()
     return !nextOrder
   }
@@ -631,6 +635,7 @@ export function battle(g,pid,session,exit,retry){
   if(handheld){
     finger=touchGestures({map,listen,mapPos,world,pan,zoom,field,dragbox,mine,unit,spriteSize,
       mode:()=>mode,ui,lineBuild,click,at,rallyEligible,goTo,pid,point:q=>{pointer=q},
+      wallPoint:q=>walls.point(world.point(q.x,q.y)),keepStart:walls.hold,lineSlop:()=>walls.slop(true),
       shift:()=>ui.append,blocked:()=>paused||dialog.open||comms.busy()})
     pad=touchHud({board,listen,I,notice,at,
       queue:value=>{queued=value;trackShift({shiftKey:false});pad.setQueued(value)},
@@ -644,12 +649,15 @@ export function battle(g,pid,session,exit,retry){
     ev.preventDefault();map.setPointerCapture(ev.pointerId)
     const q=mapPos(ev)
     pointers.set(ev.pointerId,q)
-    if(pointers.size>1){field.reset();ui.wallStart=null;drag=null;dragbox.hidden=true;pinch=touches();return}
+    if(pointers.size>1){
+      field.reset()
+      if(drag?.moved&&ev.timeStamp-drag.when>=180)walls.hold(drag.from)
+      ui.wallStart=null;drag=null;dragbox.hidden=true;pinch=touches();return
+    }
     if(ev.button!==0)field.reset()
     const line=ev.button===0&&mode==='build'&&lineBuild(ui.build)
-    if(line&&!ui.wallAnchor)ui.wallStart=world.point(q.x,q.y)
     const orient=classicKeys&&ev.button===2&&ev.pointerType!=='touch'&&!mode&&!grid&&ownUnits().length>0
-    drag={q,prev:q,orient,pan:ev.button===1||ev.button===2&&!orient||ev.pointerType==='touch'&&!box&&!line,moved:false,button:ev.button,id:ev.pointerId}
+    drag={q,prev:q,orient,when:ev.timeStamp,from:line?walls.point(world.point(q.x,q.y)):null,pan:ev.button===1||ev.button===2&&!orient||ev.pointerType==='touch'&&!box&&!line,moved:false,button:ev.button,id:ev.pointerId}
     pointer=q
   })
   listen(map,'pointermove',ev=>{
@@ -666,7 +674,22 @@ export function battle(g,pid,session,exit,retry){
       return
     }
     if(!drag||drag.id!==ev.pointerId)return
-    if(Math.hypot(q.x-drag.q.x,q.y-drag.q.y)>(ev.pointerType==='touch'?10:5))drag.moved=true
+    if(drag.from&&ev.pointerType==='mouse'){
+      // The other button drops the line. A release lost to another window
+      // leaves the start in place for the next click.
+      if(ev.buttons&2){if(!walls.back())clearDrag();return}
+      if(ev.buttons===0){
+        const {from,moved}=drag
+        clearDrag()
+        if(moved)walls.hold(from)
+        return
+      }
+    }
+    const byTouch=ev.pointerType==='touch',slop=drag.from?walls.slop(byTouch):byTouch?10:5
+    if(!drag.moved&&Math.hypot(q.x-drag.q.x,q.y-drag.q.y)>slop){
+      drag.moved=true
+      if(drag.from&&!ui.wallAnchor)ui.wallStart=drag.from
+    }
     if(drag.moved){
       if(drag.orient)previewDirection(drag.q,q)
       else if(drag.pan)pan(drag.prev.x-q.x,drag.prev.y-q.y)
@@ -684,6 +707,11 @@ export function battle(g,pid,session,exit,retry){
     const q=mapPos(ev)
     if(!drag.moved&&!ui.wallAnchor)ui.wallStart=null
     if(drag.moved&&drag.orient)faceMove(drag.q,q,ev.shiftKey)
+    // The canvas still owns a drag that slides onto a panel or out of the
+    // window. Nothing goes up back there.
+    else if(drag.from&&map.ownerDocument?.elementFromPoint&&map.ownerDocument.elementFromPoint(ev.clientX,ev.clientY)!==map){
+      if(drag.moved)walls.hold(drag.from)
+    }
     else if(drag.moved&&!drag.pan&&(!mode||box)){
       const list=mine().filter(e=>{
         if(!unit(e))return false
@@ -755,7 +783,7 @@ export function battle(g,pid,session,exit,retry){
   }
   function useOrder(action,append=ui.append){
     if(handheld&&action==='buildMenu'){applyMode();catalog=true;refresh();return}
-    if(action==='cancel'){setMode();return}
+    if(action==='cancel'){if(!walls.back())setMode();return}
     if(action==='autoVillagers'){
       const list=at(),id=list[0]?.id
       if(list.length!==1||!villagers.canToggle(id))return
@@ -925,7 +953,7 @@ export function battle(g,pid,session,exit,retry){
     at,select,mine,cycle,inView,unit,building,focus,center,findIdle,findScout,findArmy,
     onGroups:(data,choose)=>{hud.onGroups(data,choose);pad?.groups(data,choose)},toggleMini:hud.toggleMini,
     ping:comms.arm,lastPing:comms.jump,
-    idle,army,armyGroup:armies.pick,findKeep,useOrder,fieldMap,powerMode,menu,help,zoom,startView,resume,product,clearMode:()=>setMode(),
+    idle,army,armyGroup:armies.pick,findKeep,useOrder,fieldMap,powerMode,menu,help,zoom,startView,resume,product,clearMode:()=>setMode(),back:walls.back,
     spellbook:toggleBook,armCard,mode:()=>mode,editBindings:()=>showBindings(resume),cancelTrain,setGrid,grid:()=>grid,
     follow:()=>{if(!ownUnits().length){notice('Select a unit to follow.');return}following=!following;notice(following?'Following selection':'Camera unlocked',1400)},
     latest:()=>lastEvent,
@@ -1054,7 +1082,7 @@ export function battle(g,pid,session,exit,retry){
     describe(hover,title,{left:x,right:x,top:y-20,bottom:y+16})
   }
   const cmdButton=id=>{
-    const [icon,label,desc,fallback]=actions[id]
+    const [icon,label,desc,fallback]=actions[id==='cancel'&&ui.wallAnchor?'clearStart':id]
     const key=({attackMove:'attack',stop:'stop',hold:'hold',patrol:'patrol',undo:'cancelTrain',abandon:'cancelTrain',landmark:classicKeys&&at()[0]?.type==='worker'?'age3':'tree',defend:'defend',unload:'unload',shelter:'shelter',garrison:'garrison',rally:classicKeys?'shelter':''})[id]
     const hotkey=classicKeys&&id==='unload'?gridKey('D'):key?binding(key):gridKey(fallback)
     const marker=hotkey&&hotkey!=='Unbound'?'<kbd>'+esc(hotkey==='Delete'?'Del':hotkey)+'</kbd>':''
@@ -1218,7 +1246,10 @@ export function battle(g,pid,session,exit,retry){
   function instruction(e){
     if(gameOver())return 'Battle report'
     if(handheld&&mode==='build'){
-      if(lineBuild(ui.build))return ui.wallAnchor?'Tap the next corner or turn off Queue':'Drag a wall or use Queue to tap corners'
+      if(lineBuild(ui.build)){
+        if(ui.wallAnchor)return ui.append?'Tap the next corner. Turn off Queue to finish.':'Tap or drag to where the wall ends'
+        return ui.wallStart?'Lift your finger to build':'Drag along the wall, or tap where it starts'
+      }
       if(gateBase[ui.build])return 'Tap your wall, even while it is being built'
       const name=landmarkInfo(p.faction,ui.build)?.name||TYPES[ui.build].name
       if(!gatheringSites[ui.build]&&ui.build!=='farm')return 'Tap to place '+name+' or drag to preview'
@@ -1245,8 +1276,9 @@ export function battle(g,pid,session,exit,retry){
       return 'Choose '+target+' to build beside it and gather, or select clear ground'
     }
     if(mode==='build'&&lineBuild(ui.build)){
-      return ui.wallAnchor?'Click the next corner · Shift to continue · Esc to cancel':
-        'Drag a line or Shift-click corners · Blue tiles already block troops'
+      const press=touch()?'Tap':'Click'
+      if(ui.wallAnchor)return ui.append?press+' the next corner · Release Shift to finish':press+' where the wall ends · Right-click clears the start'
+      return ui.wallStart?'Release to build · Right-click to cancel':'Drag to draw the wall, or '+press.toLowerCase()+' where it starts'
     }
     if(mode==='build'&&gateBase[ui.build])return 'Click your '+TYPES[gateBase[ui.build]].name.toLowerCase()+' at any stage or clear ground · Opens for your team when finished'
     if(mode==='build')return 'Place '+TYPES[ui.build].name+' · Shift-click to repeat on nearest clear ground'
@@ -1309,10 +1341,15 @@ export function battle(g,pid,session,exit,retry){
     if(e.type==='scout')return verb+' the fog to explore new ground'
     return verb+' to move or attack · Use attack-move to fight en route'
   }
-  hint.onclick=()=>{if(gameOver())results();else if(mode)setMode();else help()}
+  hint.onclick=()=>{if(gameOver())results();else if(mode){if(!walls.back())setMode()}else help()}
   selection.onclick=ev=>{
     if(!ev.target.closest('button')&&hint.textContent)notice(hint.textContent)
   }
+  // Now and then the chat corner of a phone offers a taunt to send. It stays
+  // away while the player is in the middle of anything else.
+  const tally=()=>({kills:p.kills,razed:counters(p).razed,age:p.age})
+  const engaged=()=>paused||practice||dialog.open||gameOver()||!!mode||!!grid||catalog||pad.open()||
+    updateActivity.open()||updateActivity.raided()
   function refresh(){
     const fog=vision(g,pid)
     ui.selected=ui.selected.filter(id=>{
@@ -1333,7 +1370,7 @@ export function battle(g,pid,session,exit,retry){
       }
     }
     const studies=Object.keys(p.research)
-    const newStamp=[ui.selected.join('-'),mode,grid,catalog,ui.build,productionStamp,p.monument,p.faction==='josh'&&e?.type==='workshop'&&hasBehemoth(g,pid),p.productionBonus,p.age,studies.length,activeStudies,hud.desktop,e?.age,e?.garrison?.length,p.twins?.[2],p.twins?.[3],e?.carrying,e?.order?.returning,e?.hunted,e?.relics,e?.upgraded,building(e)&&producers().some(b=>b.queue.length),e?.progress<1,e?.queue?.filter(q=>TYPES[q.type].kind==='upgrade').map(q=>q.type).join(','),gameOver()].join('/')
+    const newStamp=[ui.selected.join('-'),mode,grid,catalog,ui.build,!!ui.wallAnchor,productionStamp,p.monument,p.faction==='josh'&&e?.type==='workshop'&&hasBehemoth(g,pid),p.productionBonus,p.age,studies.length,activeStudies,hud.desktop,e?.age,e?.garrison?.length,p.twins?.[2],p.twins?.[3],e?.carrying,e?.order?.returning,e?.hunted,e?.relics,e?.upgraded,building(e)&&producers().some(b=>b.queue.length),e?.progress<1,e?.queue?.filter(q=>TYPES[q.type].kind==='upgrade').map(q=>q.type).join(','),gameOver()].join('/')
     if(stamp!==newStamp){
       stamp=newStamp
       tip.hidden=true;tipSource=null
@@ -1540,6 +1577,7 @@ export function battle(g,pid,session,exit,retry){
     bar.style.setProperty('--rest',100*p.cooldown/power.cd+'%')
     write(bar.querySelector('small'),wait?Math.ceil(wait/10)+'s':lowMana?'Need 5 mana':p.book?'5 mana':'Ready')
     updateActivity(mode)
+    if(handheld)comms.offer({tally,busy:engaged(),hold:finger.active()||minidrag!=null})
     updateTip()
     coach.update(!!mode||gameOver(),false,fog)
     updateDeeds(g.tick,!gameOver()&&!mode)
@@ -1700,10 +1738,13 @@ export function battle(g,pid,session,exit,retry){
     }
     ui.mouse=pointer?world.point(pointer.x,pointer.y):null
     const target=pointer&&!drag?world.hit(pointer.x,pointer.y):null
-    if(mode==='build'&&pointer){
-      ui.mouse=buildPoint(ui.mouse,target)
+    if(mode==='build'){
+      if(pointer)ui.mouse=buildPoint(ui.mouse,target)
+      // Keep the start of a wall in view while no pointer is on the field.
+      else if(ui.wallAnchor)ui.mouse={...ui.wallAnchor,rest:true}
       if(ui.wallAnchor)ui.wallStart=ui.wallAnchor
-      if(ui.wallStart)write(hint,instruction())
+      ui.wallFrom=ui.wallStart&&world.screen(ui.wallStart.x,ui.wallStart.y)
+      if(lineBuild(ui.build))write(hint,instruction())
     }
     if(!mode)map.style.cursor=target?'pointer':'default'
     ui.hover=target?.id??null

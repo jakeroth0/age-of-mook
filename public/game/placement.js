@@ -2,7 +2,7 @@
 // so a preview follows the real foundation, including a snapped resource site.
 import {TYPES,statsFor,buildSite,buildRequirement,constructionMargin,canBuild,cost,DISTRICT_RADIUS,districtCount,districtBonus,inDistrict} from './sim.js'
 import {currency,food} from './currency.js'
-import {isFence,isGate,buildingSegment} from './defenses.js'
+import {isFence,isGate,buildingSegment,wallTiles} from './defenses.js'
 import {planWall,wallJoin} from './wall-plan.js'
 import {wallAccess} from './wall-builders.js'
 import {stationFor,pickFarmer} from './harvest.js'
@@ -200,19 +200,67 @@ function nearestPlot(g,pid,type,raw,mask){
   }
 }
 
+const sameTile=(a,b)=>cell(a.x,a.y)===cell(b.x,b.y)
+function withoutUnits(g){
+  return Object.assign(Object.create(g),{entities:g.entities.filter(e=>TYPES[e.type].kind!=='unit')})
+}
+
+// Villagers can queue a limited number of sections. Past that length keep the
+// wall that fits along the same line, instead of dropping the whole plan.
+function wallLine(view,pid,type,from,to){
+  const plan=planWall(view,pid,type,from,to,canBuild)
+  if(plan.points.length||plan.joins.length)return {plan,to}
+  const tiles=wallTiles(from.x,from.y,to.x,to.y,80)
+  let sections=0,last=0
+  while(last<tiles.length&&sections<=24){
+    if(!wallJoin(view,pid,tiles[last].x,tiles[last].y))sections++
+    if(sections<=24)last++
+  }
+  if(sections<=24)return {plan,to}
+  // A detour around an obstacle uses up sections of its own.
+  for(const back of [1,2,3,4,6,8,11]){
+    const end=tiles[last-back]
+    if(!end)break
+    const shorter=planWall(view,pid,type,from,end,canBuild)
+    if(!shorter.reason)return {plan:shorter,to:end,limited:true}
+  }
+  return {plan,to}
+}
+
 // Use only paid tiles for pending orders and prices. The cursor may sit on
 // impassable terrain or a structure that already closes the line.
 export function placementInfo(g,pid,ui,mask) {
   const p=g.players[pid],type=ui.build,{x,y}=ui.mouse
+  // With no pointer on the field, the start of a wall is only a marker.
+  if(ui.mouse.rest){
+    const point={x,y,type,p:pid,ok:true},solid=wallJoin(g,pid,x,y)
+    return {point,points:solid?[]:[point],joins:solid?[{x,y}]:[],step:'rest',touch:ui.touch,chained:ui.append}
+  }
   const pending=ui.pendingOrders?.length?pendingView(g,p,ui.pendingOrders):null
   const view=pending?.game||g,paid=pending?.paid||p
   const requirement=buildRequirement(view,p,type)||
     (type==='monument'&&pending?.sites.some(e=>e.type===type)?'Only one Monument per player':null)
-  const drag=line(type)&&(ui.wallStart||wallJoin(view,pid,x,y))
-  let point,points,joins,anchor,detour,count,blocked,snapped=false
+  // The next click on a wall picks its first post, or the end of the line.
+  const step=!line(type)||requirement?undefined:!ui.wallStart?'start':sameTile(ui.wallStart,ui.mouse)?'rest':'end'
+  let point,points,joins,anchor,detour,count,blocked,busy,snapped=false
+  let end=ui.mouse,limited
   const attempt={x:tile(x),y:tile(y)}
-  if(drag&&!requirement){
-    const plan=planWall(view,pid,type,ui.wallStart||ui.mouse,ui.mouse,canBuild)
+  if(step==='start'||step==='rest'){
+    // The start is only a mark. Whoever stands on it can walk away before
+    // the line is drawn, and an existing barrier holds that end for free.
+    anchor=wallJoin(view,pid,x,y)
+    count=anchor?0:1
+    if(!anchor&&!canBuild(view,pid,type,x,y)){
+      const why=siteReason(view,p,type,attempt,mask)
+      if(canBuild(withoutUnits(view),pid,type,x,y))busy=why
+      else blocked=why
+    }
+    point={...attempt,type,p:pid,reason:blocked,ok:!blocked}
+    points=anchor?[]:[point]
+    joins=anchor?[attempt]:[]
+  }else if(step==='end'){
+    const drawn=wallLine(view,pid,type,ui.wallStart,ui.mouse),{plan}=drawn
+    end=drawn.to;limited=drawn.limited
     joins=plan.joins
     detour=plan.detour
     count=plan.points.length
@@ -249,7 +297,7 @@ export function placementInfo(g,pid,ui,mask) {
       return (ui.append||preserve)&&(pending?.jobs.get(w.id)??w.pending?.length??0)+count>24
     }))reason='Order queue full'
     else if(type==='farm'&&!pickFarmer(g,workers,point,ui.append))reason='Choose another villager'
-    else if(drag&&count)reason=wallAccess(view,pid,workers,points)
+    else if(count&&!busy&&(step==='rest'||step==='end'))reason=wallAccess(view,pid,workers,points)
   }
   if(reason){
     point.ok=false
@@ -263,5 +311,5 @@ export function placementInfo(g,pid,ui,mask) {
     if(station(type))info.blockedRadius=GATHER_RADIUS
     if(p.faction==='mooch'&&!isFence(type))info.district={home:g.starts[pid],radius:DISTRICT_RADIUS}
   }
-  return {point,points,snapped,reason,price,joins,anchor,detour,...info}
+  return {point,points,snapped,reason,price,joins,anchor,detour,step,end,limited,busy,touch:ui.touch,from:step==='end'?ui.wallFrom:null,...info}
 }

@@ -71,7 +71,9 @@ Select a villager. On a desktop-sized screen you can click any building directly
 | E · Age III | Q monastery, A siege workshop, Z castle |
 | R · Wonder | Z Monument in Open victory |
 
-Hold Shift and click the same patch of ground to place more buildings on nearby clear tiles. Buildings can share an edge. With a wall selected, Shift-click the first post and each new corner. Every click pays only for new sections. Release Shift to finish. Dragging still works.
+Hold Shift and click the same patch of ground to place more buildings on nearby clear tiles. Buildings can share an edge.
+
+Draw a wall or palisade in one drag, or click where it starts and then where it ends. The first click is free and only marks the spot, so you can move the camera before choosing the end. Hold Shift to add more corners and release it to finish. Start or end on a wall you already have to join it, and pay only for new sections. An order builds up to 24 sections. Esc, a right-click or Cancel clears the start first, then puts the tool away.
 
 Send several villagers to one farm to spread them across nearby plots. Extra hands wait together for selection. When a food or gold deposit runs out, villagers seek another explored, reachable source of the same resource.
 

@@ -91,8 +91,9 @@ export function touchHud({board,listen,I,notice,queue,chooseVillager,selectIdle,
     [1,2,3].map(d=>'<div><button data-recall="'+d+'"></button><button data-save="'+d+'"></button></div>').join('')+
     '</div><details><summary>Touch guide</summary><p>Tap a unit, then its destination, resource or enemy. Hold to inspect or clear. Double-tap to select the same type.</p>'+
     '<p>Tap Army for every soldier, or tap one soldier and pick a type. Then tap Attack or Move and choose a spot on the field or minimap. Tap Army again to go to them.</p>'+
-    '<p>Drag to pan. Pinch to zoom. Choose Select and drag a box to group troops. Use Queue for waypoints and repeat placement. Drag a wall from end to end.</p>'+
-    '<p>Tap a building to train. Use ×5 for batches or tap the map to rally. Tap the minimap to travel, or use two fingers to move the camera while placing a building.</p></details>'
+    '<p>Drag to pan. Pinch to zoom. Choose Select and drag a box to group troops. Use Queue for waypoints and repeat placement. Draw a wall with one finger, or tap where it starts and where it ends.</p>'+
+    '<p>Tap a building to train. Use ×5 for batches or tap the map to rally. Tap the minimap to travel, or use two fingers to move the camera while placing a building.</p>'+
+    '<p>Now and then a taunt appears above the chat button. Tap it to send it to everyone. The chat settings can turn it off.</p></details>'
   const utility=get('.touch-utility-grid')
   utility.append(get('#worker-total'),make('touch-idle-all','Pickaxe','All idle',selectIdle),
     get('#production-toggle'),get('#tree'),get('#atlas'),get('#deeds'),
@@ -175,6 +176,7 @@ export function touchHud({board,listen,I,notice,queue,chooseVillager,selectIdle,
   return {
     update,
     setQueued(value){if(!batch)batchMode(value)},
+    open:()=>!more.hidden,
     trainBatch:()=>batch&&append.getAttribute('aria-pressed')==='true',
     groups(list,choose){groups=list;group=choose}
   }
