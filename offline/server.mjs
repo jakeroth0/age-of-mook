@@ -76,7 +76,7 @@ const types = new Map(Object.entries({
   '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.webp':'image/webp',
   '.png':'image/png', '.jpg':'image/jpeg', '.woff2':'font/woff2', '.ttf':'font/ttf',
-  '.txt':'text/plain; charset=utf-8', '.json':'application/json', '.pcm':'application/octet-stream'
+  '.txt':'text/plain; charset=utf-8', '.json':'application/json', '.pcm':'application/octet-stream', '.mp3':'audio/mpeg'
 }))
 
 export function handler(publicRoot, db, relay) {

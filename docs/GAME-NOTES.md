@@ -83,7 +83,10 @@ and spatial sounds from visible units.
 
 After changing the relic art, run `node native/tools/relic.mjs`.
 Regenerate the score and combat samples with `python3 scripts/audio/score.py`
-and `python3 scripts/audio/war.py`. Both editions use the same PCM files.
+and `python3 scripts/audio/war.py`. The Windows game embeds these PCM files.
+Browsers play MP3s made from them, plus their own set of battle, town and
+destruction sounds. The [sound guide](AUDIO.md) covers both and explains how
+to swap in recordings.
 
 ## Quakehorn and the spellbook · 0.4.4
 

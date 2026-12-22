@@ -54,6 +54,7 @@ import {tradeGold} from './trade.js'
 import {gatherPercent} from './economy.js'
 import {drawSprite,spriteSize} from './sprites.js'
 import {routeReplies} from './soundscape.js'
+import {createEarshot} from './earshot.js'
 import {$,app,I,esc,clans,soundtrack,clamp,badge,sfx,clanSound,guide,dialog,hideModal,showModal,notice,fullControl,toggleFull,desktop,soundControl,iconButton,maps,levels,classicKeys} from './common.js'
 
 const unit=e=>e&&TYPES[e.type].kind==='unit', building=e=>e&&TYPES[e.type].kind==='building'
@@ -214,38 +215,6 @@ export function battle(g,pid,session,exit,retry){
   const label=e=>isLandmark(e.type)?landmarkInfo(e.faction,e.type)?.name||TYPES[e.type].name:e.type==='deer'&&e.hunted?'Venison':e.solid?'Blocking oak':e.type==='gold'?money.ticker+' mine':e.type==='food'?meal.name:rank(e)+unitName(e.faction,e.variant||e.type,e.age)
   const ageDetail=c.age||tips.age
   const completed=new Set(Object.keys(p.research))
-  const cueTimes=Object.create(null),heard=new WeakSet()
-  function sounds(fog){
-    if(document.hidden)return
-    let combat=false
-    for(const fx of g.fx){
-      if(heard.has(fx))continue
-      heard.add(fx)
-      // Include our own skirmishes off screen, but never reveal a fight in fog.
-      if(fx.type==='build'||fx.type==='trade')continue
-      if(fx.p!==pid&&fog[Math.floor(fx.x)+80*Math.floor(fx.y)]!==2)continue
-      const visible=inView(fx)
-      if(fx.p!==pid&&!visible)continue
-      if(fx.type==='spell'){clanSound(CARDS[fx.card].school.toLowerCase()+'Rune');continue}
-      combat=true
-      const dog=fx.type==='hit'&&g.players[fx.p]?.faction==='josh'&&['rider','scout'].includes(fx.eType)
-      const key=dog?'tony':fx.charge?'charge':fx.type
-      const powerCast=Object.hasOwn(clans,key)
-      if(!powerCast&&!visible)continue
-      if(!powerCast){
-        const pan=2*world.screen(fx.x,fx.y).x/Math.max(1,world.size().clientWidth)-1
-        // Keep Josh's terriers light on their feet. Other mounted melee
-        // contributes both the hoof rhythm and the blade on contact.
-        const impact=dog?'hit':fx.type==='hit'&&['rider','scout'].includes(fx.eType)?fx.eType:key
-        soundtrack.impact(impact,pan,1)
-        if(!['cookie','note','charge','crag','tony','faultfire','golf'].includes(key))continue
-      }
-      if(g.tick-(cueTimes[key]??-100)<(key==='note'?2:key==='tony'?24:9))continue
-      cueTimes[key]=g.tick
-      clanSound(key)
-    }
-    soundtrack.update(g.tick,combat||g.entities.some(e=>e.p===pid&&e.hurt>=g.tick-2))
-  }
   const display=colorView(g,pid)
   const controls=new AbortController()
   const listen=(node,event,f,extra={})=>node.addEventListener(event,f,{signal:controls.signal,...extra})
@@ -337,6 +306,7 @@ export function battle(g,pid,session,exit,retry){
     '<div class="build-sequence"></div><div id="site-switch" role="group" aria-label="Building shortcuts" hidden></div><div id="selected"></div><div id="orders"></div>'+
     '<button id="power" data-tip="'+esc(power.desc+' '+power.cd/10+'s cooldown. (R)')+'">'+I(c.icon)+'<strong>'+power.name+'</strong><small>Ready</small><kbd>R</kbd></button></div><div id="tip" hidden></div></div>'
   const board=$('.battle'),map=$('#mapview'),mini=$('#mini'),world=createWorld(map,mini,handheld),cam=world.camera
+  const ears=createEarshot({g,pid,world,sound:soundtrack,clanSound,sfx,clans})
   if(handheld)board.classList.add('touch-ui')
   const dragbox=$('#rect'),orders=$('#orders'),selection=$('#selected'),tip=$('#tip'),hint=$('#instruction'),hover=$('#hover'),bar=$('#power')
   const syncClock=()=>board.querySelector('.clock').classList.toggle('hide-time',!preferences.timer)
@@ -353,7 +323,7 @@ export function battle(g,pid,session,exit,retry){
   const updateActivity=battleActivity({
     g,pid,board,mini,listen,select,center,queueName,binding,
     cancelLast,miniature,draw:sprite,
-    signal:e=>{lastEvent=e;sfx('alert')},
+    signal:(e,priority)=>{lastEvent=e;ears.alarm(e,priority)},
     reset:()=>{if(mode||grid)setMode()},
     selection:()=>ui.selected.join(',')
   })
@@ -1581,7 +1551,7 @@ export function battle(g,pid,session,exit,retry){
     updateTip()
     coach.update(!!mode||gameOver(),false,fog)
     updateDeeds(g.tick,!gameOver()&&!mode)
-    sounds(fog)
+    ears.tick(fog)
     const finished=[]
     for(const id of studies)if(!completed.has(id)){
       completed.add(id)
@@ -1594,7 +1564,7 @@ export function battle(g,pid,session,exit,retry){
       notice(ageName(p.age)+' · '+(chosen?chosen.name+' · '+chosen.desc:p.age===3?tips.age3:ageDetail),4400)
       if(p.faction==='salmon'&&p.age===2)clanSound('glasses')
       else if(p.faction==='burd'&&p.age===2)clanSound('pumpjack')
-      else sfx('ready')
+      else ears.age()
     }
     if(queueLast&&p.reserved<queueLast&&!gameOver()){lastEvent=mine().filter(unit).at(-1)||home;sfx('ready')}
     queueLast=p.reserved
@@ -1718,8 +1688,11 @@ export function battle(g,pid,session,exit,retry){
     }
     if(gameOver()&&(!over||g.winner!==null&&over==='watch')){
       over=g.winner!==null?'end':'watch'
-      soundtrack.stop()
-      sfx(won(p)?'won':g.winner===null&&teamAlive()?'alert':'lost');select([]);results()
+      // A fallen clan can go on watching, so the battle stays audible.
+      if(over==='end')soundtrack.stop()
+      if(!won(p)&&g.winner===null&&teamAlive())sfx('alert')
+      else ears.over(won(p))
+      select([]);results()
     }
     if(updated!==g.tick){
       updated=g.tick

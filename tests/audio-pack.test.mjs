@@ -2,12 +2,19 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {clips} from '../public/game/audio-pack.js'
 import {clipUrl,createSoundscape} from '../public/game/soundscape.js'
+import {recordings} from '../public/game/recordings.js'
 import {playTaunt,stopTaunts} from '../public/game/taunts.js'
 
 // Tiny stand-ins carry a numeric take ID to the fake decoder. No audio
 // device, external files or network service is involved.
 const data=id=>'data:audio/mpeg;base64,'+btoa(String.fromCharCode(id))
 const loaded=()=>new Promise(resolve=>setImmediate(resolve))
+// What is left of a sound once it has passed every fader on the desk.
+const reaches=source=>{
+  let level=1
+  for(let node=source.output;node;node=node.output)level*=node.gain?.value??1
+  return +level.toFixed(6)
+}
 
 function pack(t,items){
   const old={...clips}
@@ -35,7 +42,7 @@ function mixer(t,available=false){
       return node
     },
     createGain(){
-      return {connect(){},disconnect(){},gain:{setTargetAtTime(v){this.value=v}}}
+      return {connect(to){this.output=to},disconnect(){},gain:{setTargetAtTime(v){this.value=v}}}
     }
   }
   const state=createSoundscape({
@@ -62,8 +69,9 @@ test('music independently falls back from a broken recording and still crossfade
   assert.equal(battle.buffer.id,undefined)
   assert.deepEqual(peace.startAt,battle.startAt)
   assert.ok(peace.loop&&battle.loop)
-  assert.deepEqual(loads.sort(),['/audio/battle.pcm','/audio/voices.pcm','/audio/war.pcm'])
-  const gains=()=>[peace.output.gain.value,battle.output.gain.value]
+  // Each bank asks for its MP3 first and falls back to the plain PCM file.
+  assert.deepEqual(loads.sort(),['battle.mp3','battle.pcm','foley.mp3','voices.mp3','voices.pcm','war.pcm'].map(f=>'/audio/'+f))
+  const gains=()=>[reaches(peace),reaches(battle)]
   assert.deepEqual(gains(),[.35,0])
   state.update(12,true)
   assert.deepEqual(gains(),[0,.35])
@@ -88,14 +96,15 @@ test('both optional soundtracks, 24 complete unit takes and all six effects work
   await loaded()
   assert.deepEqual(sources.map(s=>s.buffer.id),[31,32])
   state.update(10,true)
-  assert.equal(sources[1].output.gain.value,.35)
+  assert.equal(reaches(sources[1]),.35)
   state.adjust('voices',55)
+  const line=.55*1.05
   for(const [i,role] of roles.entries())for(let n=0;n<3;n++){
     state.say(role,n)
     const node=sources.at(-1)
     assert.equal(node.buffer.id,3*i+n+1)
     assert.deepEqual(node.startAt,[context.currentTime])
-    assert.equal(node.output.gain.value,.55)
+    assert.ok(Math.abs(reaches(node)-line)<1e-6)
     node.onended()
   }
   Object.entries(effects).forEach(([key,type],i)=>{
@@ -105,7 +114,7 @@ test('both optional soundtracks, 24 complete unit takes and all six effects work
     assert.deepEqual(sources.at(-1).startAt,[context.currentTime])
   })
   state.adjust('voices',0)
-  assert.equal(sources.at(-1).output.gain.value,0)
+  assert.equal(reaches(sources.at(-1)),0)
   const count=sources.length
   state.say('worker')
   state.hide(true)
@@ -121,6 +130,7 @@ test('a recorded taunt respects volume, cancellation and local speech fallback',
     play(){return Promise.resolve()}
     pause(){this.paused=true}
   }
+  await recordings()
   const mocks={Audio,SpeechSynthesisUtterance:class{constructor(text){this.text=text}},
     speechSynthesis:{getVoices:()=>[{lang:'en',localService:true}],speak:t=>spoken.push(t),cancel(){}}}
   for(const [key,value] of Object.entries(mocks)){

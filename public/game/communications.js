@@ -1,5 +1,6 @@
 import {I,esc,read,save,notice,sfx,soundEnabled,dialog} from './common.js'
 import {TAUNTS,parseTaunt,playTaunt,tauntList,stopTaunts} from './taunts.js'
+import {recordings,withRecordings} from './recordings.js'
 import {mapSignals,signals} from './pings.js'
 import {binding,chatFor} from './keymap.js'
 import {touchLayout} from './touch-hud.js'
@@ -91,6 +92,7 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
     if(view==='settings')settings()
   }
   function open(all=false) {
+    recordings()
     reset();markers?.cancel();pill?.retract()
     card.hidden=false;feed.hidden=true;toggle.setAttribute('aria-expanded','true')
     if(!local&&all)channel.value='all'
@@ -102,7 +104,7 @@ export function communications({session,room,g,pid,map,mini,world,center,reset=(
     preview.textContent=id&&TAUNTS[id]?'/'+id+'   '+TAUNTS[id]:'Type a taunt number or open the book.'
   }
   function speak(id){
-    if(!muted&&volume>0&&soundEnabled())playTaunt(id,volume/100)
+    if(!muted&&volume>0&&soundEnabled())withRecordings(()=>{if(!gone&&!muted&&volume>0)playTaunt(id,volume/100)})
   }
   function listTaunts() {
     const query=search.value.toLowerCase().trim().replace(/^\//,'')

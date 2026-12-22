@@ -169,7 +169,7 @@ export function raidTracker(){
     const first=alerts[0]
     if(first&&g.tick-first.tick<=8&&first.tick-(first.announced??-Infinity)>=120&&g.tick-lastSound>=25){
       lastSound=first.announced=g.tick
-      signal({x:first.x,y:first.y})
+      signal({x:first.x,y:first.y},first.priority)
     }
     return alerts
   }

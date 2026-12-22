@@ -10,6 +10,12 @@ for (const name of ['peace','battle','voices','war']) {
   files['/audio/'+name+'.pcm'] = await readFile(new URL('../public/audio/'+name+'.pcm',import.meta.url))
 }
 const nextTurn = () => new Promise(resolve=>setImmediate(resolve))
+// What is left of a sound once it has passed every fader on the desk.
+const reaches = source=>{
+  let level=1
+  for(let node=source.output;node;node=node.output)level*=node.gain?.value??1
+  return +level.toFixed(6)
+}
 const load = async url=>Uint8Array.from(files[url]).buffer
 const bank = (options={}) => {
   const saved = options.saved || {}
@@ -37,7 +43,7 @@ function context(){
     },
     createGain(){
       return {
-        connect(){},disconnect(){this.disconnected=true},
+        connect(to){this.output=to},disconnect(){this.disconnected=true},
         gain:{setTargetAtTime(value,at,time){this.value=value;this.at=at;this.time=time}}
       }
     }
@@ -72,7 +78,7 @@ test('music stays synchronized across combat, cooldown, visibility and independe
   assert.ok(a.startArgs[0]>ctx.currentTime)
   assert.equal(a.buffer.data.length,32*22050)
   assert.equal(a.buffer.data[11213],files['/audio/peace.pcm'].readInt16LE(11213*2)/32768)
-  const mix=()=>[a.output.gain.value,b.output.gain.value]
+  const mix=()=>[reaches(a),reaches(b)]
   assert.deepEqual(mix(),[.35,0])
   state.update(12,true)
   assert.deepEqual(mix(),[0,.35])
@@ -134,7 +140,7 @@ test('only the latest order waits behind an active line, muting cancels it, and 
   state.adjust('voices',0)
   assert.ok(ctx.sources[3].stopped)
   assert.equal(ctx.sources[3].onended,null)
-  assert.equal(ctx.sources[0].output.gain.value,.35)
+  assert.equal(reaches(ctx.sources[0]),.35)
   state.say('worker')
   assert.equal(ctx.sources.length,4)
   state.attach(null)
@@ -144,7 +150,7 @@ test('only the latest order waits behind an active line, muting cancels it, and 
   state.attach(other)
   state.say('trader')
   assert.equal(other.sources.length,3)
-  assert.equal(other.sources[2].output.gain.value,.75)
+  assert.ok(Math.abs(reaches(other.sources[2])-.75*1.05)<1e-6)
   state.stop()
   assert.ok(other.sources.every(s=>s.stopped))
 })
@@ -227,7 +233,7 @@ test('the three magic schools, Quakehorn and Davis use distinct, bounded clips o
 
 test('battlefield voices require a company, obey voice mute, and pan with the fighters',async()=>{
   const state=bank(),ctx=context(),pans=[]
-  ctx.createStereoPanner=()=>{const p={pan:{},connect(){},disconnect(){}};pans.push(p);return p}
+  ctx.createStereoPanner=()=>{const p={pan:{},connect(to){this.output=to},disconnect(){}};pans.push(p);return p}
   state.attach(ctx);state.start();await nextTurn()
   state.impact('rider',-.7,1)
   assert.equal(ctx.sources.length,4)
@@ -237,7 +243,7 @@ test('battlefield voices require a company, obey voice mute, and pan with the fi
   assert.deepEqual(choir.startArgs,[13,15,2])
   assert.ok(Math.abs(pans[2].pan.value+.3)<1e-4)
   state.adjust('voices',0)
-  assert.equal(choir.output.gain.value,0)
+  assert.equal(reaches(choir),0)
   ctx.currentTime=17
   state.impact('hit',.7,180)
   assert.equal(ctx.sources.length,6)

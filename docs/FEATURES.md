@@ -118,7 +118,7 @@ Press `F9` in battle or choose **How to play → Controls → Hotkeys** before s
 | --- | --- | --- |
 | Key remapping | Included | Change named actions, training and construction grid slots, team and all chat, pings, and last event. Numbered control groups, camera bookmarks, panning and escape controls keep their fixed combinations. See the [key list](../public/game/keymap.js). |
 | Input and visual cues | Included | Mouse, keyboard and touch controls, fullscreen, selectable army colors, labeled ping icons and chart lines with different dash patterns. |
-| Audio and reading support | Partial | Sound, music, unit voices, ping sounds and taunt controls. No dedicated menu narration, general chat reader, high-contrast mode or configurable interface text size. |
+| Audio and reading support | Partial | Separate sliders for music, unit voices, effects and ambience under **Settings → Audio**, ping sounds and taunt controls. Battle, building and town sounds follow the camera. The [sound guide](AUDIO.md) lists them all. No dedicated menu narration, general chat reader, high-contrast mode or configurable interface text size. |
 | Editing and mods | Partial | **Dev Mode** tunes balance in skirmishes and Sandbox. Compare matchups, try examples, review edits, save named presets or exchange codes. Multiplayer matches always use standard rules. No map editor, custom multiplayer rules editor or mod marketplace. |
 
 AoE IV documents [remappable keys](https://support.ageofempires.com/hc/en-us/articles/7473968190356-Fully-Remappable-Keys), [accessibility options](https://www.ageofempires.com/age-iv-accessibility/) and [mod types and the Content Editor](https://support.ageofempires.com/hc/en-us/articles/4417116886932-Introduction-to-Age-of-Empires-IV-Mods).

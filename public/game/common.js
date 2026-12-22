@@ -1,6 +1,7 @@
 import {I} from './icons.js'
 import {clans} from './lineups.js'
 import {createSoundscape} from './soundscape.js'
+import {deskFor,plugIn} from './mixer.js'
 import {playClanSound} from './clansound.js'
 export {clans}
 import {POWERS} from './sim.js'
@@ -23,31 +24,64 @@ export const badge=f=>{
   return '<span class="badge" style="'+portrait(f)+';--face:'+(solo?160:800)+'%;--center:'+center+'%"></span>'
 }
 export const iconButton=(id,icon,label,extra='')=>'<button class="icon-button" id="'+id+'" title="'+label+'" aria-label="'+label+'" '+extra+'>'+I(icon)+'</button>'
-export const soundtrack=createSoundscape({read,save})
-let ctx, sound=read('sound','1')==='1'
+// A phone gets fewer sounds at once. Its speaker could not tell them apart.
+const small=globalThis.matchMedia?.('(pointer:coarse)').matches
+export const soundtrack=createSoundscape({read,save,limit:small?15:26})
+let ctx, sound=read('sound','1')==='1', stuck=0
 export const soundEnabled=()=>sound
 export function soundControl(id='sound'){return iconButton(id,sound?'Volume2':'VolumeX',sound?'Mute sound':'Enable sound')}
 export function audioOn(){
   if(!sound)return
   try{
-    ctx??=new AudioContext()
-    if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{})
+    if(!ctx){
+      ctx=new (globalThis.AudioContext||globalThis.webkitAudioContext)()
+      plugIn(ctx)
+    }
+    if(ctx.state!=='running')ctx.resume().catch(()=>{})
     soundtrack.attach(ctx)
   }catch{}
 }
-document.addEventListener('pointerdown',audioOn)
-document.addEventListener('keydown',audioOn)
-document.addEventListener('visibilitychange',()=>soundtrack.hide(document.hidden))
+function audioOff(){
+  soundtrack.attach(null)
+  // End short effects too. Resuming a suspended graph would replay stale cues.
+  if(ctx)ctx.close().catch(()=>{})
+  plugIn(null)
+  ctx=null
+}
+// A finger only counts as permission to play once it lifts, a mouse as soon
+// as it presses. Listen for both, ahead of anything that stops the event.
+for(const event of ['pointerdown','pointerup','touchend','click','keydown'])
+  document.addEventListener(event,audioOn,{capture:true,passive:true})
+// After a call, a locked screen or another app, an iPhone can report that
+// audio is running while its clock stands still. Nudge it, and start over
+// with the next tap if that does not help.
+function revive(){
+  if(!sound||!ctx)return
+  const old=ctx,then=old.currentTime
+  if(old.state!=='running')old.resume().catch(()=>{})
+  setTimeout(async()=>{
+    if(document.hidden||ctx!==old||old.currentTime>then){stuck=0;return}
+    if(stuck++>1){stuck=0;audioOff();return}
+    await old.suspend().catch(()=>{})
+    await old.resume().catch(()=>{})
+  },450)
+}
+document.addEventListener('visibilitychange',()=>{
+  soundtrack.hide(document.hidden)
+  if(!document.hidden)revive()
+})
+globalThis.addEventListener?.('pageshow',revive)
+const mixes={music:'Music',voices:'Unit voices',effects:'Effects',ambience:'Ambience'}
 export function audioSettings(){
-  return '<div class="mixers">'+['music','voices'].map(key=>{
+  return '<div class="mixers">'+Object.entries(mixes).map(([key,label])=>{
     const n=soundtrack.volume(key)
-    return '<label for="mix-'+key+'">'+(key==='music'?'Music':'Unit voices')+'</label>'+
+    return '<label for="mix-'+key+'">'+label+'</label>'+
       '<input type="range" id="mix-'+key+'" min="0" max="100" value="'+n+'" aria-valuetext="'+n+'%">'+
       '<output for="mix-'+key+'">'+n+'%</output>'
   }).join('')+'</div>'
 }
 export function bindAudioSettings(){
-  for(const key of ['music','voices']){
+  for(const key of Object.keys(mixes)){
     const slider=$('#mix-'+key)
     slider.oninput=()=>{
       soundtrack.adjust(key,slider.valueAsNumber)
@@ -55,21 +89,25 @@ export function bindAudioSettings(){
       slider.nextElementSibling.value=slider.value+'%'
     }
     if(key==='voices')slider.onchange=()=>soundtrack.say('worker')
+    // Let the player hear the new level.
+    if(key==='effects')slider.onchange=()=>{if(!soundtrack.play('clash'))sfx('attack')}
   }
 }
 const notes={tap:[385,573],select:[330,493,660],march:[160,200],start:[196,294,392,494,587],won:[261,329,392,523,660,784],lost:[294,233,196,147],attack:[145,76],power:[415,830,1244,1660],ready:[660,880],alert:[329,247,329],build:[120,156],train:[262,392],cancel:[270,225]}
+// The notes of the menus and orders share the Effects slider with the battle.
+const loudest=.0525
 export function clanSound(key){
   if(sound&&ctx&&ctx.state==='running')playClanSound(ctx,key)
 }
 export function sfx(name='tap'){
   if(!sound||!ctx||ctx.state!=='running')return
   const long=['start','won','lost','power'].includes(name)
-  const pitches=notes[name]||notes.tap
+  const pitches=notes[name]||notes.tap,output=deskFor(ctx).input('effects')
   pitches.forEach((hz,i)=>{
     let a=ctx.createOscillator(),v=ctx.createGain(),t=ctx.currentTime+i*(long?.105:.047),d=long?.76:.17
     a.type=hz<170?'triangle':'sine';a.frequency.value=hz
-    v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(long?.056:.042,t+.009);v.gain.exponentialRampToValueAtTime(.0001,t+d)
-    a.connect(v);v.connect(ctx.destination);a.start(t);a.stop(t+d+.01)
+    v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(long?loudest*1.33:loudest,t+.009);v.gain.exponentialRampToValueAtTime(.0001,t+d)
+    a.connect(v);v.connect(output);a.start(t);a.stop(t+d+.01)
   })
 }
 document.addEventListener('click',e=>{
@@ -78,12 +116,7 @@ document.addEventListener('click',e=>{
   if(b.id==='sound'||b.id==='menu-sound'){
     sound=!sound;save('sound',sound?'1':'0')
     if(sound){audioOn();sfx('select')}
-    else{
-      soundtrack.attach(null)
-      // End short effects too. Resuming a suspended graph would replay stale cues.
-      if(ctx)ctx.close().catch(()=>{})
-      ctx=null
-    }
+    else audioOff()
     for(const toggle of document.querySelectorAll('#sound,#menu-sound')){
       toggle.innerHTML=I(sound?'Volume2':'VolumeX')
       toggle.title=sound?'Mute sound':'Enable sound'

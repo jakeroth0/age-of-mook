@@ -96,4 +96,10 @@ voices and shared libraries (libflite.so.1). Run python3 scripts/audio/score.py
 for the music and python3 scripts/audio/generate.py for the voices. They
 replace the PCM tracks in public/audio. Listen to the results before committing.
 
+Browsers play MP3 versions of those tracks and one file with all battlefield
+and town sounds. Run node scripts/web-audio.mjs after changing a PCM track or
+scripts/audio/foley.js. It needs FFmpeg, and Playwright with Chromium. The
+[sound guide](docs/AUDIO.md) lists every sound, how to replace it with a
+recording and a prompt for each.
+
 </details>

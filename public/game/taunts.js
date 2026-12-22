@@ -2,7 +2,9 @@
 // travels over the wire. Never read arbitrary player text as a voice line.
 // Keep the numbered slots stable. See docs/TAUNTS.md for the player guide.
 import {friendTaunts} from './friend-taunts.js'
-import {clipUrl} from './soundscape.js'
+import {clipUrl} from './recordings.js'
+import {fetchPCM} from './soundscape.js'
+import {deskFor,speaker} from './mixer.js'
 import {periodLines} from './period-lines.js'
 const groups = [
   ['Banter', {
@@ -179,6 +181,17 @@ export function parseTaunt(text) {
 if (typeof window !== 'undefined') {
   try { globalThis.speechSynthesis?.getVoices() } catch {}
 }
+// An iPhone lets a page speak on its own only after it has spoken once
+// during a tap. An empty line on the first tap is enough.
+const nav = globalThis.navigator
+if (/iP(hone|ad|od)/.test(nav?.userAgent) || /Mac/.test(nav?.platform) && nav?.maxTouchPoints > 1)
+  globalThis.document?.addEventListener?.('touchend', () => {
+    try {
+      const line = new SpeechSynthesisUtterance(' ')
+      line.volume = 0
+      speechSynthesis.speak(line)
+    } catch {}
+  }, {once:true, passive:true, capture:true})
 let speech, context, recording
 const notes = new Set()
 globalThis.document?.addEventListener?.('visibilitychange',()=>{
@@ -206,10 +219,15 @@ export function stopTaunts() {
 function cue(id, volume) {
   try {
     const Audio = globalThis.AudioContext || globalThis.webkitAudioContext
-    if (!Audio) return false
-    if (!context || context.state === 'closed') context = new Audio()
-    const ctx = context
-    if (ctx.state !== 'running') ctx.resume().catch(() => {})
+    let ctx = speaker(), output
+    if (ctx) output = deskFor(ctx).speech
+    else {
+      if (!Audio) return false
+      if (!context || context.state === 'closed') context = new Audio()
+      ctx = context
+      output = ctx.destination
+      if (ctx.state !== 'running') ctx.resume().catch(() => {})
+    }
     function note(at, hz, end, length, gain) {
       const osc = ctx.createOscillator(), level = ctx.createGain()
       const t = ctx.currentTime + at, off = t + length
@@ -219,7 +237,7 @@ function cue(id, volume) {
       level.gain.exponentialRampToValueAtTime(Math.max(.0001, volume * gain), t + .008)
       level.gain.exponentialRampToValueAtTime(.0001, off)
       osc.connect(level)
-      level.connect(ctx.destination)
+      level.connect(output)
       notes.add(osc)
       osc.onended = () => { notes.delete(osc); osc.disconnect(); level.disconnect() }
       osc.start(t)
@@ -251,7 +269,28 @@ export function playTaunt(id, volume = 1) {
   if (!isTaunt(id) || !Number.isFinite(volume) || volume <= 0 || globalThis.document?.hidden) return false
   volume = Math.min(1, volume)
   stopTaunts()
-  const url=clipUrl('taunt-'+id)
+  const url=clipUrl('taunt-'+id),shared=speaker()
+  if(url&&shared){
+    // A phone only lets the context that a tap has started play a call that
+    // arrives on its own. It also keeps the battle quiet underneath.
+    const line=recording={pause(){try{this.source?.stop()}catch{}}}
+    fetchPCM(url).then(bytes=>shared.decodeAudioData(bytes)).then(buffer=>{
+      if(recording!==line)return
+      const desk=deskFor(shared),source=shared.createBufferSource(),gain=shared.createGain()
+      source.buffer=buffer
+      gain.gain.value=volume
+      source.connect(gain);gain.connect(desk.speech)
+      source.onended=()=>{gain.disconnect();if(recording===line)recording=null}
+      line.source=source
+      desk.duck('voice',buffer.duration)
+      source.start()
+    }).catch(()=>{
+      if(recording!==line)return
+      recording=null
+      if(!globalThis.document?.hidden)defaultCall(id,volume)
+    })
+    return true
+  }
   if(url&&globalThis.Audio){
     try{
       const audio=new globalThis.Audio(url)
@@ -293,6 +332,9 @@ function defaultCall(id,volume){
       if (!globalThis.document?.hidden) cue(id, volume)
     }
     speech = line
+    const ctx = speaker()
+    // About fifteen letters a second, at the pace of a town crier.
+    if (ctx) deskFor(ctx).duck('voice', .6 + line.text.length / 15)
     synth.speak(line)
     return true
   } catch {
