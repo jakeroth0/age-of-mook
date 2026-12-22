@@ -1388,6 +1388,7 @@ export function createWorld(canvas,mini,handheld=false) {
       if(e.type==='farm')continue
       const color=colorOf(g,e.p),focus=selected.has(e.id),hover=e.id===ui.hover
       if(focus||hover) {
+        c.setTransform(ax,0,0,ay,left,top)
         const r=spriteSize(e).radius
         const fill=allied(g,pid,e.p)?mint:e.p>=0&&e.p!==pid?'#ff9478':focus?'#fff6ac':'#faffee'
         footRing(c,x,y,r+2,fill,(focus?2.25:1.5)/zoom)
