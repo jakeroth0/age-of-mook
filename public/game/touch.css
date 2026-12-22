@@ -50,6 +50,7 @@
 .touch-ui .fieldview :is(.shortcuts,.touch-tools) button{
  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;color:#f5dfb3;font-weight:700;
  min-height:0;width:100%;height:var(--key);padding:0;position:relative;border:0;background:none}
+.touch-ui .touch-tools #box{display:flex}
 .touch-ui .fieldview :is(.shortcuts,.touch-tools) button+button{border-top:1px solid #9cb9cb38}
 .touch-ui .fieldview :is(.shortcuts,.touch-tools) button svg{width:19px;height:19px;display:block;flex:none}
 .touch-ui .fieldview :is(.shortcuts,.touch-tools) button span{display:block;font:700 10px/1 'DM Sans';letter-spacing:-.15px}

@@ -210,8 +210,9 @@ function raid(s){
 // nothing that is nearly enough for the next age, and use only what is in
 // sight. With `auto` on, they leave out the work that Auto-help already does.
 // Pass a plan's `from` as `only` to work out that one again, right before it is
-// carried out.
-export function coachPlans(g,p,{limit=3,only,skip=()=>false,auto=false,memory=createMemory(),view}={}){
+// carried out. `troop` is the soldier already on offer. It stays the answer for
+// as long as it can be trained, so nobody taps archers and gets guards.
+export function coachPlans(g,p,{limit=3,only,skip=()=>false,auto=false,memory=createMemory(),view,troop}={}){
   if(!p||p.dead||g.winner!==null)return []
   const s=view||survey(g,p),taught=new Map(),makers=[]
   s.avoid=memory.danger
@@ -432,13 +433,13 @@ export function coachPlans(g,p,{limit=3,only,skip=()=>false,auto=false,memory=cr
     const engine=type=>type==='siege'||type==='ram'
     const batch=type=>engine(type)||attack?1:Math.min(room,p.age===1?2:3)
     const type=kinds.filter(t=>idleSites.some(b=>b.type===trainers[t])&&extra(cost(p,t),batch(t)))
-      .sort((a,b)=>worth(b)-worth(a)||kinds.indexOf(a)-kinds.indexOf(b))[0]
+      .sort((a,b)=>(b===troop)-(a===troop)||worth(b)-worth(a)||kinds.indexOf(a)-kinds.indexOf(b))[0]
     if(!type)return null
     const sites=idleSites.filter(b=>b.type===trainers[type]),price=cost(p,type)
     let n=Math.min(room,engine(type)?1:p.age===1?4:6)
     while(n>1&&!extra(price,n))n--
     const foe=against(type)
-    return {id:'troops',icon:icons[type],resource:'army',title:'Train '+many(n,type),
+    return {id:'troops',troop:type,icon:icons[type],resource:'army',title:'Train '+many(n,type),
       why:foe?'Good against '+names[foe]:'Your '+title(sites[0].type)+' is idle',
       detail:foe?capital(names[type])+' beat the '+names[foe]+' you have seen.':
         'Your '+title(sites[0].type)+' is idle and you can afford more soldiers.',

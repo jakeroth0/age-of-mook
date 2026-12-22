@@ -1148,6 +1148,7 @@ dialog:has(.deed-book){width:min(94vw,770px);max-height:94dvh;padding:26px 30px 
 #site-jobs i{display:flex;justify-content:center;align-items:center;width:20px;height:21px;background:#07131f;border:1px solid #574e3d;border-radius:2px;min-width:0}
 #site-jobs i:first-child{border-color:var(--gold)}
 #site-jobs i :is(svg,canvas){height:19px;width:100%;object-fit:contain}
+#selected #site-jobs i canvas{display:block}
 #site-jobs strong{font-size:.72rem;color:#bceacb}
 #site-jobs:hover strong{color:var(--gold)}
 @media(min-width:741px){

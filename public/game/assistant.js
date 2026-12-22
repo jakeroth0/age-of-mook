@@ -17,7 +17,7 @@ export function createAssistant(g,p,{auto=()=>false}={}){
   const memory=createMemory(),quiet=new Map(),waved=new Map()
   let current=null,since=0,misses=0,hopeful='',votes=0
   let next=g.tick+opening
-  const ask=options=>coachPlans(g,p,{memory,auto:auto(),skip:id=>quiet.get(id)>g.tick,limit:1,...options})[0]||null
+  const ask=options=>coachPlans(g,p,{memory,auto:auto(),skip:id=>quiet.get(id)>g.tick,limit:1,troop:current?.troop,...options})[0]||null
   function show(plan){
     current=plan;since=g.tick
     misses=votes=0;hopeful=''
@@ -60,9 +60,10 @@ export function createAssistant(g,p,{auto=()=>false}={}){
     return current
   }
   // The same idea worked out afresh, so its orders match the field right now.
+  // It may be off by a soldier or two, but never by the kind of soldier.
   function take(){
     const plan=current&&ask({only:current.from})
-    if(plan&&plan.id===current.id)return plan
+    if(plan&&plan.id===current.id&&plan.troop===current.troop)return plan
     current=null
     return null
   }

@@ -50,6 +50,38 @@ test('every suggestion can be carried out as offered, for the price it names',()
   for(const kind of ['scout','barracks','troops','advance'])assert.ok(kinds.has(kind),kind)
 })
 
+test('a tap trains the soldiers it promised, whatever the rival fields meanwhile',()=>{
+  const {g,p,put}=match(),helper=createAssistant(g,p,{auto:()=>true})
+  p.age=2;p.cap=60;p.food=p.gold=600
+  for(const [type,dx,dy] of [['barracks',-6,3],['range',6,3],['stable',0,7]])put(type,0,dx,dy)
+  put('mill',0,-4,-5);put('mine',0,5,-5);put('house',0,-8,-3)
+  // Leave nothing better to say than which soldiers to train.
+  let plan
+  for(let i=0;i<4000&&plan?.id!=='troops';i++){
+    g.tick++
+    plan=helper.look()
+    if(plan&&plan.id!=='troops')helper.done(plan)
+  }
+  assert.equal(plan?.id,'troops')
+  const {troop}=plan,wave=troop==='rider'?'spear':'rider'
+  assert.ok(plan.orders.every(o=>o.type===troop))
+  for(let i=0;i<12;i++)put(wave,1,14+i*.4,14)
+  g.masks[0].fill(2)
+  for(let i=0;i<40&&helper.current?.id==='troops';i++){
+    g.tick++
+    helper.look()
+    if(helper.current?.id==='troops')assert.equal(helper.current.troop,troop)
+  }
+  const sent=helper.current?.id==='troops'&&helper.take()
+  if(sent)assert.ok(sent.orders.every(o=>o.type===troop))
+  // Fresh eyes answer what is on the field now.
+  const [fresh]=coachPlans(g,p,{memory:(()=>{const m=createMemory();remember(m,survey(g,p));return m})(),only:'troops',limit:1})
+  assert.equal(fresh.id,'troops')
+  // Not possible any more, so nothing else goes out in its place.
+  for(const b of g.entities)if(b.p===0&&b.type===({spear:'barracks',archer:'range',rider:'stable'})[troop])b.queue=[{type:troop,left:9,total:9}]
+  if(helper.current?.id==='troops')assert.equal(helper.take(),null)
+})
+
 test('suggestions read only what this seat can see and change nothing',()=>{
   const {g,p,put}=match(),memory=createMemory()
   for(let i=0;i<10;i++)put('spear',0,3+i*.5,-4)

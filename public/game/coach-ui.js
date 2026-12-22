@@ -60,10 +60,10 @@ export function createCoach({g,p,world,handheld=false,practice=false,auto,carry,
     const done=!!plan.thanks,why=done?'':handheld?plan.why:plan.detail
     const name=handheld&&plan.short||plan.title
     const bill=Object.entries(plan.price||{}).filter(([,n])=>n>0)
-    const key=[plan.id,name,why,plan.label,bill].join('|')
+    const idea=plan.id+(plan.troop||''),key=[idea,name,why,plan.label,bill].join('|')
     if(shown===key)return
     // Counting up from 9 to 10 soldiers is not a new suggestion.
-    if(shown.split('|')[0]!==plan.id)changed=performance.now()
+    if(shown.split('|')[0]!==idea)changed=performance.now()
     shown=key
     card.dataset.idea=plan.id
     card.classList.toggle('urgent',!!plan.urgent)
