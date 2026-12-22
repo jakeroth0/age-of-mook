@@ -416,7 +416,8 @@ export function battle(g,pid,session,exit,retry,{lesson,replay}={}){
     // Tapping Army again only moves the camera, so a route in progress stays.
     if(handheld){
       const same=ids.length===ui.selected.length&&ids.every(id=>ui.selected.includes(id))
-      if(intent.state()==='queue')notice('')
+      // What Queue last said no longer holds.
+      if(intent.state()==='queue'||queued&&!same)notice('')
       if(!same||!queued)intent.fresh()
       if(!same){queued=ui.append=false;pad?.fresh()}
     }
