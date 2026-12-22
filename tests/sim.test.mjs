@@ -338,8 +338,8 @@ test('economic passives add income and transfer actual food on hit',()=>{
   Object.assign(find(thief,'scout',0),{x:40.5,y:40.5})
   Object.assign(find(thief,'scout',1),{x:41.2,y:40.5})
   advance(thief,8)
-  assert.equal(thief.players[0].food,283)
-  assert.equal(thief.players[1].food,277)
+  assert.equal(thief.players[0].food,282)
+  assert.equal(thief.players[1].food,278)
 })
 
 test('a catapult can break a keep from beyond arrow range and end the match',()=>{
@@ -351,7 +351,7 @@ test('a catapult can break a keep from beyond arrow range and end the match',()=
   Object.assign(enemy,{x:13,y:67})
   advance(g,4)
   issue(g,{kind:'target',ids:[siege.id],target:target.id})
-  advance(g,25*TYPES.siege.delay)
+  advance(g,29*TYPES.siege.delay)
   assert.equal(target.hp,0)
   assert.equal(siege.hp,siege.maxHp)
   assert.equal(g.winner,0)

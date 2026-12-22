@@ -10,7 +10,7 @@ import {counters} from '../public/game/results-data.js'
 const cadet=()=>({id:0,faction:'davis',age:1,paths:{},twins:{},research:{}})
 const field=()=>({landmarks:true,tick:30,entities:[]})
 const rates=p=>[davisBuildRate(p),davisTrainingRate(p),davisDefense(p),davisSiege(p)]
-const finish=(g,p,type,branch,second=false)=>finishUpgrade(g,p,{type,branch},null,second)
+const finish=(g,p,type,branch,second=false)=>finishUpgrade(g,p,{type,branch},statsFor,second)
 
 test('Davis pairs finished out of order unlock research and cumulative ranks without advancing twice',()=>{
   const g=field(),p=cadet(),twins=p.twins

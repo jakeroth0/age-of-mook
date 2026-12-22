@@ -14,7 +14,10 @@ All seven clans start with 280 food, 150 gold, five villagers and a scout. Three
 | Spearman | 55 | 10 |
 | Archer | 45 | 25 |
 | Rider | 65 | 30 |
-| Catapult | 95 | 100 |
+| Guard | 75 | 25 |
+| Crossbow | 60 | 40 |
+| Catapult | 140 | 140 |
+| Battering Ram | 110 | 65 |
 | Age II | 350 | 200 |
 | Age III | 800 | 500 |
 
@@ -24,32 +27,78 @@ One villager needs 30 seconds to complete the first landmark and 60 seconds for 
 
 The population cap is 200. At the cap a bot commits its idle military immediately. Smaller raids precede a large assault, with earlier pressure on Hard. In 4v2, both defending bots prioritize a watchtower and the AI sends smaller raiding parties during the opening. They pay normal prices. Open victory still requires holding all three Sacred Sites or keeping a completed Monument standing for two minutes. A banked Bud Light provides one gold per second. Relics never start a victory timer.
 
+## Combat follows Age of Empires 4
+
+Unit health, damage, armor and bonus damage use the published AoE4 values from the [aoe4world data set](https://github.com/aoe4world/data), patch 17.1.12388. Troops here cross the ground at twice AoE4 speed, so attack intervals are half as long. A fight plays out like the AoE4 version at double speed.
+
+| Unit | AoE4 model | Health by age | Damage by age | Reload | Armor melee / ranged |
+| --- | --- | --- | --- | ---: | --- |
+| Spearman | Spearman | 80 · 90 · 110 | 7 · 8 · 9 | 0.9 s | 0 / 0 |
+| Archer | Archer | 60 · 70 · 80 | 4 · 5 · 7 | 0.8 s | 0 / 0 |
+| Rider | Horseman | 110 · 125 · 155 | 8 · 9 · 11 | 0.9 s | 0 / 2, then 3 |
+| Guard | Man-at-Arms | – · 120 · 155 | – · 10 · 12 | 0.7 s | 3 / 3, then 4 / 4 |
+| Crossbow | Crossbowman | – · – · 80 | – · – · 11 | 1.1 s | 0 / 0 |
+| Catapult | Mangonel | – · 110 · 130 | – · 14 · 18 | 3.4 s | 0 / 0 |
+| Battering Ram | Ram | – · 410 · 410 | – · 90 · 90 | 2.6 s | 0 / 6 |
+
+Troops already on the field gain their new health and damage the moment the clan advances.
+
+| Bonus | Here | AoE4 |
+| --- | --- | --- |
+| Spearman against riders | 3.5× | 8 + 20, or 3.5× |
+| Archer against spearmen | 2× | 5 + 5 |
+| Rider against archers, crossbows and siege | 2× | 9 + 9 |
+| Crossbow against Guards and Quakehorn | +13 | +10 against heavy units |
+| Catapult against archers and crossbows | 2× | 10 + 10 per stone |
+| Catapult against buildings | 7× | 10 + 30 per stone |
+
+Each cell gives the seconds one attacker needs to kill a passive target in Age III. The AoE4 figure in parentheses is halved to match the pace.
+
+| Attacker | Spearman | Guard | Archer | Rider | Catapult |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Spearman | 10.9 (11.3) | 27.1 (28.1) | 7.3 (7.5) | 3.7 (3.8) | 12.7 (13.1) |
+| Guard | 6.4 (6.2) | 13.4 (13.1) | 4.3 (4.1) | 8.5 (8.3) | 7.1 (6.9) |
+| Archer | 5.7 (5.7) | 40.9 (41.4) | 8.9 (8.9) | 30.5 (30.9) | 14.5 (14.6) |
+| Crossbow | 10.0 (9.6) | 7.8 (9.6) | 7.8 (7.4) | 21.0 (20.2) | 12.2 (11.7) |
+| Rider | 8.2 (7.9) | 19.9 (19.3) | 2.8 (2.6) | 12.7 (12.3) | 4.6 (4.4) |
+
+With 2,400 resources on each side in Age III and no player control, spearmen beat riders, riders beat archers, crossbows and catapults, archers beat spearmen, Guards beat spearmen, archers and riders, crossbows edge out Guards and catapults crush archers and crossbows.
+
+Some numbers depart from AoE4 on purpose.
+
+- Catapults cost less and do less than a Mangonel because they fill one population slot instead of three. Their stones still splash 75% of the damage within 2.1 tiles.
+- Crossbows get +13 instead of +10 so the counter works without careful kiting.
+- Buildings have about half their AoE4 health, so rams deal 90 instead of 200.
+- Archers in Age I and catapults in Age II have no AoE4 equivalent. Those values extend the curve down.
+- There is no Knight. Riders follow the Horseman. Clan specials, Quakehorn, Planeswalkers and the Bagel Bombard keep their own rules.
+
 ## Timing results
 
 All matches use the same simulator as browser play. The times below are game clock readings from deterministic AI play at ten ticks per second. Human decisions, network behavior and rendering can change the experience. No match has a forced end at 25 minutes.
 
-Run `node scripts/playtest-timing.mjs` for 18 Standard bot matches on Green Valley with Open victory and landmark construction. The script rotates all seven clans. Each cell below shows the seed and finish time. All 18 finished. The median was **15m 41s** and 16 of 18 lasted between 15 and 25 minutes. The first Age II completion in each game fell between 2m 56s and 3m 17s. First Age III ranged from 8m 04s to 8m 42s.
+Run `node scripts/playtest-timing.mjs` for 18 Standard bot matches on Green Valley with Open victory and landmark construction. The script rotates all seven clans. Each cell below shows the seed and finish time. All 18 finished. The median was **15m 47s** and 14 of 18 lasted between 15 and 25 minutes. The other four were co-op matches that ended between 14m 25s and 14m 49s. The first Age II completion in each game fell between 2m 56s and 3m 09s. First Age III ranged from 8m 01s to 8m 42s.
 
 | 1v1 | 3v3 | 4v2 co-op |
 | --- | --- | --- |
-| 1 · 15:29 | 2 · 21:42 | 3 · 15:18 |
-| 4 · 17:18 | 5 · 15:39 | 6 · 14:19 |
-| 7 · 16:08 | 8 · 17:50 | 9 · 15:03 |
-| 10 · 15:38 | 11 · 16:08 | 12 · 15:24 |
-| 13 · 15:36 | 14 · 16:12 | 15 · 14:53 |
-| 16 · 15:43 | 17 · 16:20 | 18 · 18:22 |
+| 1 · 15:39 | 2 · 17:08 | 3 · 14:49 |
+| 4 · 18:21 | 5 · 15:38 | 6 · 14:27 |
+| 7 · 18:32 | 8 · 16:07 | 9 · 14:25 |
+| 10 · 16:23 | 11 · 15:34 | 12 · 14:37 |
+| 13 · 15:56 | 14 · 19:09 | 15 · 15:17 |
+| 16 · 15:58 | 17 · 16:10 | 18 · 15:13 |
 
-Seed 2 ended by Sacred Sites. The other 17 ended by conquest. The two shortest matches came from four allies against two defenders. All six seats were AI-controlled in these co-op tests. A separate co-op check with four idle human slots and two Hard bots on seed 9 ended at tick 4692, 7m 49s, in two independent runs.
+Seeds 4 and 14 ended with a Monument and seed 7 by Sacred Sites. The other 15 ended by conquest. All six seats were AI-controlled in the co-op tests. A separate co-op check with four idle human slots and two Hard bots on seed 9 ended at tick 5244, 8m 44s.
 
-Run `node scripts/playtest-timing.mjs --six` for six additional Standard bot matches in six-player free-for-all. Each ended by conquest. Together with the Green Valley series, 24 of 24 games finished and 22 of 24 landed in the target window. The 30-minute cutoff belongs to the test harness only.
+Run `node scripts/playtest-timing.mjs --six` for six additional Standard bot matches in six-player free-for-all. Seeds 3 and 5 ended with a Monument and the rest by conquest. Together with the Green Valley series, 24 of 24 games finished and 20 of 24 landed in the target window. The 30-minute cutoff belongs to the test harness only.
 
 | Seed | Map | Time | Winner |
 | ---: | --- | ---: | --- |
-| 1 | Green Valley | 15:41 | Davis |
-| 2 | The Isles | 16:04 | Mooch |
-| 3 | Split River | 19:31 | Husky |
-| 4 | Drillfield | 23:36 | Mooch |
-| 5 | Duck Pond | 17:28 | Josh |
-| 6 | Stadium Woods | 20:18 | Mooch |
+| 1 | Green Valley | 15:43 | Mooch |
+| 2 | The Isles | 16:44 | Mooch |
+| 3 | Split River | 18:25 | Salmon |
+| 4 | Drillfield | 18:12 | Mooch |
+| 5 | Duck Pond | 18:54 | Mooch |
+| 6 | Stadium Woods | 18:27 | Salmon |
+
 
 To check the economy, age cap, construction, AI mobilization, relics and finished reports, run `node --test tests/browser-economy.test.mjs tests/clan-guide.test.mjs tests/activity.test.mjs`. The advanced edition in `advanced-v0.6.3-pre.1` has separate expectations for four resources and four ages.

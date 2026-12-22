@@ -129,8 +129,8 @@ function waypoint(s,u,point) {
 export const TYPES = {
   monument,
   ...defenses,
-  worker: {name:'Villager',kind:'unit',food:40,time:75,radius:.3,hp:45,sight:6,speed:2.35,range:.55,damage:5,delay:12},
-  trader:{name:'Trader',kind:'unit',food:65,gold:25,time:105,radius:.4,hp:65,sight:7,speed:3.25,range:0,damage:0,delay:0},
+  worker: {name:'Villager',kind:'unit',food:40,time:75,radius:.3,hp:50,sight:6,speed:2.35,range:.55,damage:6,delay:19},
+  trader:{name:'Trader',kind:'unit',food:65,gold:25,time:105,radius:.4,hp:90,sight:7,speed:3.25,range:0,damage:0,delay:0},
   post:{name:'Trade Post',kind:'resource',radius:.85,hp:1},
   school:{name:'Military School',kind:'building',food:140,gold:80,time:120,radius:1.5,hp:680,sight:6,trains:['spear','archer','rider','siege']},
   market:{name:'Market',kind:'building',food:90,gold:20,time:100,radius:1.5,hp:650,sight:7,trains:['trader']},
@@ -141,18 +141,18 @@ export const TYPES = {
   tools:{name:'Improved Tools',kind:'upgrade',food:50,gold:25,time:120,radius:0},
   age3:{name:'Age III',kind:'upgrade',food:800,gold:500,time:600,radius:0},
   blacksmith:{name:'Blacksmith',kind:'building',food:85,gold:60,time:90,radius:1.5,hp:730,sight:6,trains:[]},
-  monk: {name:'Monk',kind:'unit',gold:50,time:80,radius:.3,hp:65,sight:8,speed:3,range:0,damage:0,delay:0},
-  scout: {name:'Scout',kind:'unit',food:55,time:70,radius:.4,hp:85,sight:14,speed:4.8,range:.6,damage:6,delay:10},
-  spear: {name:'Spearman',kind:'unit',food:55,gold:10,time:85,radius:.3,hp:92,sight:7,speed:2.5,range:1.05,damage:11,delay:10},
-  archer: {name:'Archer',kind:'unit',food:45,gold:25,time:90,radius:.3,hp:60,sight:8,speed:2.5,range:5.6,damage:9,delay:12},
-  rider: {name:'Rider',kind:'unit',food:65,gold:30,time:105,radius:.4,hp:132,sight:8,speed:3.8,range:.65,damage:14,delay:10},
-  siege: {name:'Catapult',kind:'unit',food:95,gold:100,time:190,radius:.6,hp:108,sight:10,speed:1.8,range:9,damage:34,delay:30},
+  monk: {name:'Monk',kind:'unit',gold:50,time:80,radius:.3,hp:90,sight:8,speed:3,range:0,damage:0,delay:0},
+  scout: {name:'Scout',kind:'unit',food:55,time:70,radius:.4,hp:110,sight:14,speed:4.8,range:.6,damage:2,delay:10},
+  spear: {name:'Spearman',kind:'unit',food:55,gold:10,time:85,radius:.3,hp:80,sight:7,speed:2.5,range:1.05,damage:7,delay:9},
+  archer: {name:'Archer',kind:'unit',food:45,gold:25,time:90,radius:.3,hp:60,sight:8,speed:2.5,range:5.6,damage:4,delay:8},
+  rider: {name:'Rider',kind:'unit',food:65,gold:30,time:105,radius:.4,hp:110,sight:8,speed:3.8,range:.65,damage:8,delay:9,plates:2},
+  siege: {name:'Catapult',kind:'unit',food:140,gold:140,time:200,radius:.6,hp:110,sight:10,speed:1.6,range:9,damage:14,delay:34},
   // Paid specialists share their parent role for formations, upgrades and
   // selection. The variant remains on the recruit for stats and targeting.
-  guard:{name:'Guard',kind:'unit',base:'spear',minAge:2,food:75,gold:40,time:110,radius:.3,hp:140,sight:7,speed:2.3,range:.75,damage:13,delay:10,armor:3,plates:3},
-  crossbow:{name:'Crossbow',kind:'unit',base:'archer',minAge:3,food:60,gold:40,time:105,radius:.3,hp:70,sight:8,speed:2.4,range:5.6,damage:12,delay:14},
+  guard:{name:'Guard',kind:'unit',base:'spear',minAge:2,food:75,gold:25,time:105,radius:.3,hp:120,sight:7,speed:2.25,range:.75,damage:10,delay:7,armor:3,plates:3},
+  crossbow:{name:'Crossbow',kind:'unit',base:'archer',minAge:3,food:60,gold:40,time:110,radius:.3,hp:80,sight:8,speed:2.25,range:5.6,damage:11,delay:11},
   planeswalker:{name:'Planeswalker',kind:'unit',base:'archer',minAge:2,food:85,gold:90,time:160,radius:.3,hp:85,sight:8,speed:2.45,range:6.2,damage:18,delay:20},
-  ram:{name:'Battering Ram',kind:'unit',base:'siege',minAge:2,food:110,gold:65,time:160,radius:.6,hp:320,sight:8,speed:1.65,range:1,damage:50,delay:20,plates:6},
+  ram:{name:'Battering Ram',kind:'unit',base:'siege',minAge:2,food:110,gold:65,time:175,radius:.6,hp:410,sight:8,speed:1.5,range:1,damage:90,delay:26,plates:6},
   behemoth:{name:'Quakehorn',kind:'unit',base:'siege',minAge:3,food:300,gold:200,time:400,radius:.6,hp:500,sight:10,speed:1.35,range:5.5,damage:52,delay:40},
   keep:{name:'Town Center',kind:'building',radius:1.5,hp:2800,sight:14,range:6.5,damage:18,delay:10,trains:['worker','scout','age','monk','age3']},
   house:{name:'House',kind:'building',food:65,time:55,radius:.65,hp:340,sight:5,trains:[]},
@@ -168,6 +168,32 @@ export const TYPES = {
   deer:{name:'Deer',kind:'resource',radius:.48},
   relic:{name:'Bud Light',kind:'resource',radius:.48,hp:1}
 }
+// Troops harden with every age, as they do in Age of Empires 4. The entries in
+// TYPES hold each unit's first available age. Health and damage follow the
+// published AoE4 values, with attack intervals halved because troops here also
+// cross the ground at twice AoE4's pace. Clan bonuses stay on top of the ranks.
+const ranks={
+  spear:{2:{hp:90,damage:8},3:{hp:110,damage:9}},
+  guard:{3:{hp:155,damage:12,armor:4,plates:4}},
+  archer:{2:{hp:70,damage:5},3:{hp:80,damage:7}},
+  crossbow:{3:{}},
+  rider:{2:{hp:125,damage:9},3:{hp:155,damage:11,plates:3}},
+  siege:{3:{hp:130,damage:18}},
+  ram:{3:{}},
+  scout:{3:{}},
+  worker:{3:{}}
+}
+function rankedStats(base,type,age){
+  const rank=ranks[type]?.[age]
+  // Clan inventions without an AoE4 counterpart keep a flat final-age bonus.
+  if(!rank)return ranks[type]||age<3||!base.damage?base:{...base,damage:base.damage*1.25}
+  const stock=TYPES[type],out={...base}
+  if(rank.hp)out.hp=base.hp+rank.hp-stock.hp
+  if(rank.damage)out.damage=base.damage*rank.damage/stock.damage
+  if(rank.armor)out.armor=rank.armor
+  if(rank.plates)out.plates=rank.plates
+  return out
+}
 registerLandmarks(TYPES)
 // Treat each branch and its corresponding AI savings goal as one price.
 // Under default rules solo and online use the same prices.
@@ -182,7 +208,7 @@ const orders=createOrders({TYPES,order,canBuild,cost,foundation,command,march,vi
 export const POWERS = {
   mooks:{name:'Sonic Burp',desc:'Blast enemies for 46 damage and stun troops for 1.5 seconds.',passive:'Bagel ovens produce 1.5 extra food per second.',cd:520,radius:4.5,damage:46,stun:15},
   burd:{name:'Fish Hook',desc:'Reel enemies into a cluster, dealing 32 damage and stunning them for 3 seconds.',passive:'Optimized fishing scripts boost all gathering by 15%.',cd:450,radius:5.5,damage:32,stun:30},
-  mooch:{name:'Bear Blitz',desc:'Hurl a Chicago tackle for 72 damage in a tight area.',passive:'Troops steal up to 3 food per hit. Camels steal up to 6.',cd:550,radius:3.5,damage:72},
+  mooch:{name:'Bear Blitz',desc:'Hurl a Chicago tackle for 72 damage in a tight area.',passive:'Troops steal up to 2 food per hit. Camels steal up to 5.',cd:550,radius:3.5,damage:72},
   salmon:{name:'Chip Chord',desc:'Shower enemies with tortilla chips for 43 damage in a wide area.',passive:'Collect your squad for 15% less food and gold per unit.',cd:480,radius:5.5,damage:43},
   husky:{name:'Camera Flash',desc:'Blind troops for 2 seconds and defenses for 6 seconds.',passive:'Archers and catapults fire peanuts for 25% more damage.',cd:500,radius:5,stun:60},
   josh:{name:'Coconut Charge',desc:'Heal your units for 30 HP and grant 35% more movement speed for 8 seconds.',passive:'Villagers build 25% faster. Each house grows 1 food every 2 seconds.',cd:500,radius:6,heal:30,haste:35,duration:80},
@@ -204,12 +230,12 @@ const boltStats={
 const boulder={...TYPES.siege,damage:TYPES.siege.damage*1.25}
 // A 25% faster build rate takes four ticks for every five base work ticks.
 // Each build time is divisible by five, so no fractional ticks are lost.
-const heronCannon={...TYPES.siege,range:10.5,damage:53,delay:45,speed:1.45,sight:11}
+const heronCannon={...TYPES.siege,range:10.5,damage:25,delay:45,speed:1.45,sight:11}
 const lodge=[null,TYPES.keep,{...TYPES.keep,range:7.5},{...TYPES.keep,range:8.5},{...TYPES.keep,range:9.5}]
 const joshStats={
   archer:longBow,
-  scout:{...TYPES.scout,damage:10},
-  rider:{...TYPES.rider,hp:114,speed:4.37},
+  scout:{...TYPES.scout,damage:6},
+  rider:{...TYPES.rider,hp:TYPES.rider.hp-15,speed:4.37},
   siege:{...TYPES.siege,hp:TYPES.siege.hp+20}
 }
 const buildable=Object.keys(TYPES).filter(type=>TYPES[type].kind==='building' && TYPES[type].time)
@@ -272,9 +298,10 @@ export function statsFor(owner,type=owner.variant||owner.type) {
     const time=Math.round(spec.time*duration*base.time/(100*TYPES[type].time))
     base={...base,food:Math.round(spec.food*price/100),gold:Math.round(spec.gold*price/100),time}
   }
-  if(owner.age>=3 && base.kind==='unit' && base.damage && type!=='worker'){
-    if(!eliteStats.has(base))eliteStats.set(base,{...base,damage:base.damage*1.25})
-    base=eliteStats.get(base)
+  if(owner.age>=2 && base.kind==='unit'){
+    let ages=eliteStats.get(base)
+    if(!ages)eliteStats.set(base,ages=[])
+    base=ages[owner.age]??=rankedStats(base,type,owner.age)
   }
   if(owner.bonuses)base=upgradedStats(base,base.base||type,owner.bonuses)
   if(owner.twins&&(base.kind==='building'||type==='siege'||base.base==='siege')){
@@ -1272,7 +1299,8 @@ function visibleFoe(g,e,b) {
   return living(b) && b.p>=0 && !ally(g,e.p,b.p) && canStrike(e,b) && g.masks[e.p][at(b)]===2
 }
 function counterTarget(e,b) {
-  if(e.variant==='crossbow')return b.variant==='guard'||b.variant==='behemoth'||b.type==='rider'
+  // Bolts punch through heavy armor. Riders are light cavalry and run them down.
+  if(e.variant==='crossbow')return b.variant==='guard'||b.variant==='behemoth'
   return !e.variant&&b.variant!=='guard'&&counters[e.type]===b.type
 }
 function acquire(g,space,e) {
@@ -1304,6 +1332,8 @@ function matchup(p,key,base=stockCounters[key]){
   const pct=p.tuning?.['counter.'+key]
   return pct===undefined?base:base*pct/100
 }
+// Read armor from the target's own age. Buildings never carry unit armor.
+const armorOf=e=>isUnit(e)?statsFor(e):undefined
 // A blink is a short retreat after firing. Test the entire segment using
 // movement's corner rules, and spend no cooldown when pinned against terrain.
 function blink(g,p,e,target,reach){
@@ -1351,16 +1381,19 @@ function fire(g,p,e,b,space){
   }
   const counter=counterTarget(e,b)
   let mult=counter&&!e.variant ? matchup(p,e.type) : 1
-  const bonus=charge||counter&&e.variant==='crossbow'?10:0
+  const bonus=charge?7:counter&&e.variant==='crossbow'?13:0
+  // Catapult shot scatters over loose lines of bowmen, direct hit and splash alike.
+  const volley=v=>artillery&&!e.variant&&v.type==='archer'?matchup(p,'volley'):1
   // A mounted unit that gets past the escort can dismantle a siege engine
   // before it reloads. Splash damage against the rest of the formation stays intact.
   if(e.type==='rider' && b.type==='siege')mult=matchup(p,'antiSiege')
   if(p.faction==='mooch' && e.type==='rider' && b.type==='rider')mult=1.5
+  if(artillery)mult=volley(b)
   if(isBuilding(b)) mult=artillery ? matchup(p,'siege',behemoth?2:stockCounters.siege) : climb ? 2 : ranged ? .6 : 1
-  damage(g,p,b,armoredHit(b,Math.max(1,Math.round(power*mult))+bonus,ranged,TYPES[b.variant]))
+  damage(g,p,b,armoredHit(b,Math.max(1,Math.round(power*mult))+bonus,ranged,armorOf(b)))
   if(e.variant==='planeswalker')blink(g,p,e,b,reach)
   if(p.faction==='mooch' && isUnit(e)) {
-    const stolen=Math.min(g.players[b.p].food,e.type==='rider'?6:3)
+    const stolen=Math.min(g.players[b.p].food,e.type==='rider'?5:2)
     p.food+=stolen; g.players[b.p].food-=stolen
     report(p).stolen+=stolen
     if(stolen>0&&e.type==='rider')award(p,'heist')
@@ -1388,10 +1421,10 @@ function fire(g,p,e,b,space){
       if(v!==b&&living(v)&&!ally(g,v.p,e.p)&&d2(v,b)<=sq(2.1))splash.push(v)
     })
     splash.sort((l,r)=>d2(l,b)-d2(r,b)||l.id-r.id)
-    for(const v of splash.slice(0,4)) damage(g,p,v,armoredHit(v,Math.round(power*.5),true,TYPES[v.variant]))
+    for(const v of splash.slice(0,4)) damage(g,p,v,armoredHit(v,Math.round(power*.5),true,armorOf(v)))
   }else if(artillery) {
     nearby(space,b,3,v=>{
-      if(!ally(g,v.p,e.p) && v!==b && d2(v,b)<=sq(2.1)) damage(g,p,v,armoredHit(v,Math.round(power*.75),true,TYPES[v.variant]))
+      if(!ally(g,v.p,e.p) && v!==b && d2(v,b)<=sq(2.1)) damage(g,p,v,armoredHit(v,Math.round(power*.75*volley(v)),true,armorOf(v)))
     })
   }
 }
@@ -1742,7 +1775,7 @@ function think(g,p,level) {
     let type=recruit(b)
     if(!saving&&p.age>=2){
       const special=type==='spear'&&known.some(e=>e.type==='archer'&&!e.variant)?'guard':
-        type==='archer'&&p.age>=3&&known.some(e=>e.type==='rider'||e.variant==='guard'||e.variant==='behemoth')?'crossbow':null
+        type==='archer'&&p.age>=3&&known.some(e=>e.variant==='guard'||e.variant==='behemoth')?'crossbow':null
       if(special&&!troops.some(e=>e.variant===special)&&enough(p,special))type=special
     }
     if(surplus(type))train(g,p,b,type)

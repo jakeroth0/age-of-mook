@@ -36,9 +36,9 @@ test('selection portraits separate specialists, isolate one type and exclude wit
 test('unit attributes include veteran research, clan stats, specialist armor and tuning',()=>{
   const card=panel(),bonuses={armor:1,plates:2,spear:2}
   const guard=card.render(unit(1,'guard',{bonuses,tuning:{'spear.speed':150}}))
-  assert.match(guard,/15 damage/)
+  assert.match(guard,/12 damage/)
   assert.match(guard,/4 melee \/ 5 ranged/)
-  assert.match(guard,/3.45 tiles per second/)
+  assert.match(guard,/3.38 tiles per second/)
   assert.match(card.render(unit(2,'archer')),/6.6 tiles/)
   assert.doesNotMatch(card.render(unit(3,'worker',{bonuses})),/Armor ·/)
   assert.doesNotMatch(card.render(unit(4,'trader')),/attack ·/)

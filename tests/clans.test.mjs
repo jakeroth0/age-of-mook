@@ -55,21 +55,21 @@ test('existing and newly created units and buildings inherit age and clan only f
     assert.equal(e.age,1)
   }
   const rider=recruit(g,'rider')
-  assert.equal(rider.maxHp,132)
+  assert.equal(rider.maxHp,110)
   rider.hp-=19
   ageUp(g)
-  assert.equal(rider.maxHp,152)
-  assert.equal(rider.hp,133,'evolution must preserve missing HP')
+  assert.equal(rider.maxHp,145)
+  assert.equal(rider.hp,126,'evolution must preserve missing HP')
   const newRider=recruit(g,'rider')
-  assert.equal(newRider.maxHp,152)
-  assert.equal(newRider.hp,152)
-  assert.equal(statsFor(g.players[1],'rider').hp,132)
+  assert.equal(newRider.maxHp,145)
+  assert.equal(newRider.hp,145)
+  assert.equal(statsFor(g.players[1],'rider').hp,110)
   recruit(g,'siege')
   for(const e of g.entities)if(e.p>=0){
     assert.equal(e.faction,g.players[e.p].faction)
     assert.equal(e.age,e.p===0?2:1)
   }
-  assert.equal(TYPES.rider.hp,132)
+  assert.equal(TYPES.rider.hp,110)
 })
 
 test('Penny runs 20% faster, and the Agent sees exactly three more tiles',()=>{
@@ -105,17 +105,17 @@ test('Burd knights have 20 bonus HP and recharge their first-strike bonus after 
   const knight=recruit(g,'rider')
   assert.equal(knight.hp,TYPES.rider.hp+20)
   const target=strike(g,knight)
-  assert.equal(target.maxHp-target.hp,24)
+  assert.equal(target.maxHp-target.hp,15)
   assert.ok(g.fx.some(f=>f.tick===g.tick&&f.charge))
   advance(g,10)
-  assert.equal(target.maxHp-target.hp,24+14)
-  knight.stun=28
-  advance(g,29)
-  assert.equal(target.maxHp-target.hp,24+14+14)
+  assert.equal(target.maxHp-target.hp,15+8)
+  knight.stun=27
+  advance(g,28)
+  assert.equal(target.maxHp-target.hp,15+8+8)
   assert.ok(!g.fx.some(f=>f.charge))
   knight.stun=29
   advance(g,30)
-  assert.equal(target.maxHp-target.hp,24+14+14+24)
+  assert.equal(target.maxHp-target.hp,15+8+8+15)
   assert.ok(g.fx.some(f=>f.tick===g.tick&&f.charge))
 })
 
@@ -135,8 +135,8 @@ test('only Age II Burd earns one offshore gold per five full seconds after advan
   assert.equal(g.players[1].gold,2000)
 })
 
-test('Mooch Camels steal up to six food while Pride Guards still take three',()=>{
-  for(const [type,amount] of [['rider',6],['spear',3]]){
+test('Mooch Camels steal up to five food while Pride Guards still take two',()=>{
+  for(const [type,amount] of [['rider',5],['spear',2]]){
     const g=game('mooch')
     const thief=recruit(g,type)
     const before=g.players[0].food
@@ -165,16 +165,16 @@ test('Age II glasses extend Piano Bard range on existing and future archers',()=
   assert.equal(statsFor(newer).range,7)
   assert.equal(statsFor(bard).sight,10)
   strike(g,bard,7)
-  assert.equal(foe.maxHp-foe.hp,TYPES.archer.damage)
+  assert.equal(foe.maxHp-foe.hp,statsFor(bard).damage)
   assert.equal(bard.moving,false)
   assert.ok(g.fx.some(f=>f.type==='note'))
 })
 
 test('clan projectiles preserve attack identity, artillery splash and Husky peanut damage',()=>{
   for(const [clan,type,shot,damage] of [
-    ['mooks','archer','pulse',9],['burd','archer','round',9],['mooch','archer','arrow',9],
-    ['salmon','archer','note',9],['husky','archer','disc',11],
-    ['husky','siege','boulder',43],['mooch','siege','cookie',34],['burd','siege','stone',34],['davis','siege','golf',34]
+    ['mooks','archer','pulse',4],['burd','archer','round',4],['mooch','archer','arrow',4],
+    ['salmon','archer','note',4],['husky','archer','disc',5],
+    ['husky','siege','boulder',18],['mooch','siege','cookie',14],['burd','siege','stone',14],['davis','siege','golf',14]
   ]){
     const g=game(clan)
     const shooter=recruit(g,type)
@@ -193,7 +193,7 @@ test('climbing spears do double damage to buildings only',()=>{
     const g=game('husky')
     const climber=recruit(g,'spear')
     const foe=strike(g,climber,fort?2:1,fort)
-    assert.equal(foe.maxHp-foe.hp,fort?22:11)
+    assert.equal(foe.maxHp-foe.hp,fort?14:7)
     assert.equal(g.fx.some(f=>f.type==='rope'),fort)
   }
 })
@@ -245,14 +245,14 @@ test('Josh workers construct buildings at 125% rate, without a faster repair rat
   }
 })
 
-test('Tony bites for ten, fighting dogs move faster with less HP, and the stone monster launches crags',()=>{
+test('Tony bites three times harder than other scouts, fighting dogs move faster with less HP, and the stone monster launches crags',()=>{
   const g=game('josh')
   const tony=own(g,'scout')
   assert.equal(statsFor(tony).sight,14)
   const foe=strike(g,tony)
-  assert.equal(foe.maxHp-foe.hp,10)
+  assert.equal(foe.maxHp-foe.hp,6)
   const dogs=recruit(g,'rider')
-  assert.equal(dogs.hp,114)
+  assert.equal(dogs.hp,TYPES.rider.hp-15)
   assert.ok(Math.abs(statsFor(dogs).speed-TYPES.rider.speed*1.15)<.0001)
   const siegeGame=game('josh')
   const stone=recruit(siegeGame,'siege')
@@ -278,7 +278,7 @@ test('Coconut Charge requires vision and affects only living units of its own se
   Object.assign(rival,{x:tony.x,y:tony.y-1,hp:12})
   issue(g,{kind:'power',x:tony.x,y:tony.y})
   assert.equal(tony.hp,44)
-  assert.equal(close.hp,45)
+  assert.equal(close.hp,close.maxHp)
   assert.equal(edge.hp,40)
   for(const u of [tony,close,edge])assert.equal(u.hasteUntil,80)
   assert.equal(outside.hp,10)
@@ -442,7 +442,7 @@ test('Heron workshop siege upgrades in place to a Bagel Bombard with building da
   const bystander=own(g,'scout',1)
   Object.assign(bystander,{x:fort.x+2,y:fort.y,stun:100})
   strike(g,cannon,10,true)
-  assert.equal(fort.maxHp-fort.hp,Math.round(stats.damage*3.5))
+  assert.equal(fort.maxHp-fort.hp,Math.round(stats.damage*7))
   assert.equal(bystander.maxHp-bystander.hp,Math.round(stats.damage*.75))
   assert.ok(g.fx.some(f=>f.type==='bagel'&&f.radius===2.1))
 })

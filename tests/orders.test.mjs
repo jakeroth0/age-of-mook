@@ -79,7 +79,8 @@ test('queued workers switch tasks after depletion and build commands charge only
 test('hold fights only in range while patrol loops and engages enemies en route',()=>{
   const g=match(),a=get(g,'scout'),b=get(g,'worker',1),ids=[a.id]
   Object.assign(a,{x:35.5,y:38.5})
-  Object.assign(b,{x:38.5,y:38.5,order:null})
+  // Scouts hit softly, so start with a villager who is already hurt.
+  Object.assign(b,{x:38.5,y:38.5,order:null,hp:12,maxHp:12})
   issue(g,{kind:'hold',ids})
   advance(g,15)
   assert.equal(pos(a,35.5,38.5),0)

@@ -4,9 +4,9 @@ import {sections,normalizeTuning,readPresets,savePreset,deletePreset} from '../p
 import {minimums} from '../public/game/tuning.js'
 import {TYPES,POWERS,powerFor,statsFor,cost} from '../public/game/sim.js'
 
-test('all 84 slider values describe real options, with defaults obtained from stock game stats',()=>{
+test('all 85 slider values describe real options, with defaults obtained from stock game stats',()=>{
   const fields=sections.flatMap(s=>s.fields)
-  assert.equal(fields.length,84)
+  assert.equal(fields.length,85)
   assert.deepEqual(fields.filter(f=>f.id.startsWith('economy.')).map(f=>[f.id,f.base]),[['economy.food',72],['economy.gold',60]])
   assert.deepEqual(fields.map(f=>f.id).sort(),Object.keys(minimums).sort())
   const all=Object.fromEntries(fields.map(f=>[f.id,200]))

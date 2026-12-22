@@ -142,7 +142,7 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f),pla
     const costs=Object.entries(price).filter(([,v])=>v>0).map(([k,v])=>v+' '+names[k]).join(' · ')
     const paths=PATHS[f][age]
     const benefits=age===3
-      ? '<b>Age III</b> Military attacks deal 25% more damage. Trade routes earn 50% more '+names.gold+' per return.'
+      ? '<b>Age III</b> Troops gain more health and attack. Trade routes earn 50% more '+names.gold+' per return.'
       : age===1?'<b>Age I</b> '+c.highlight
       : '<b>Age II</b> '+(c.age||'Build workshops for siege engines and markets for traders.')
     $('.age-rule').innerHTML=benefits+(paths?'<div class="roster-paths">'+paths.map(b=>'<span><b>'+b.name+'</b> '+b.desc+(b.unlock?'<small>'+RESEARCH[b.unlock].name+' · '+TYPES[RESEARCH[b.unlock].building].name+'</small>':'')+'</span>').join('')+'</div>':'')
