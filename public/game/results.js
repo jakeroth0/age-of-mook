@@ -1,4 +1,4 @@
-import {I,badge,clans,dialog,esc,maps,showModal,hideModal,notice} from './common.js'
+import {I,badge,clans,dialog,esc,maps,matchTypes,showModal,hideModal,notice} from './common.js'
 import {showDeeds,deedCount} from './deed-ui.js'
 import {TYPES,POWERS} from './sim.js'
 import {PATHS} from './paths.js'
@@ -444,7 +444,7 @@ export function showHistory(){
     '<p>Up to five finished matches are saved in this browser at this game address.</p>'+
     (games.length?games.map(r=>'<button class="rp-game" type="button" '+accent(r.p)+'>'+badge(r.p.faction)+
       '<span><strong>'+verdict(r)+' · '+esc(maps[r.g.map])+'</strong><small>'+played(r)+' · '+
-      (r.online?'Multiplayer':'Skirmish')+' · '+esc(r.g.format==='ffa'?'Free-for-all':r.g.format)+
+      (r.online?'Multiplayer':'Skirmish')+' · '+esc(matchTypes[r.g.format])+
       (r.network.length?' · Match #'+r.network[0].match_id:'')+'</small></span>'+
       '<time>'+clock(r.g.tick)+'</time>'+I('ChevronRight')+'</button>').join('')+
       '<div class="row">'+action('rp-clear','Clear history','X')+'</div>':'<p>No finished matches yet.</p>')+
@@ -523,7 +523,7 @@ export function showReport({g,p,lineup,won,teams,title,subtitle,watch,session,bu
     '<header><h2 id="rp-title" tabindex="-1">'+title+'</h2>'+
     '<div class="rp-nav" role="group" aria-label="Battle reports">'+pages.map(name=>
       '<button type="button">'+name+'</button>').join('')+'</div>'+
-    '<div class="rp-stamp">'+esc(maps[g.map])+' · '+(teams?esc(g.format):'Free-for-all')+'<time>'+formatTime(g.tick)+'</time></div></header>'+
+    '<div class="rp-stamp">'+esc(maps[g.map])+' · '+esc(matchTypes[g.format]||'Free-for-all')+'<time>'+formatTime(g.tick)+'</time></div></header>'+
     (!end?'<p class="rp-caption">Your results so far. All players’ stats unlock when the battle ends.</p>':'')+
     (failed?'<p class="rp-caption">Browser storage is unavailable. This report was not saved.</p>':'')+
     '<div class="rp-frame"><div id="rp-body"></div><aside aria-label="Match log"></aside></div>'+

@@ -117,6 +117,7 @@ export async function connect({
     first = await post({
       op: previous ? 'lobby' : joined ? 'join' : 'create',
       token, name, autoName, faction, color, map, difficulty, bots, code, format, team, objectives,
+      coop:true, // This copy knows the friends vs computers layout.
       signalAfter:'latest'
     })
   } catch (error) {
@@ -151,7 +152,7 @@ export async function connect({
   let serverTime = -1000, readAt = 0, lead = 3, status = ''
   const outbox = [], events = []
   const playerRef = pid => (room || first).players[pid]?.ref
-  const session = { code, pid:first.pid, advance, send, canAutoTrain, signal, onSignal, playerRef, start, kick, changeTeam, changeColor, changeClan, leave, close }
+  const session = { code, pid:first.pid, advance, send, canAutoTrain, signal, onSignal, playerRef, start, kick, changeTeam, changeComputers, changeColor, changeClan, leave, close }
   if(browser){
     session.network=stats.summary
     session.rejoin=()=>{
@@ -272,6 +273,9 @@ export async function connect({
   }
   async function changeTeam(ref, team, swap) {
     return lobbyChange('team', {ref, team, swap})
+  }
+  async function changeComputers(details) {
+    return lobbyChange('computers', details)
   }
   async function changeColor(color) {
     return lobbyChange('color', {color})

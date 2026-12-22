@@ -1556,7 +1556,7 @@ export function battle(g,pid,session,exit,retry){
     population.classList.toggle('at-cap',committed>=p.cap)
     describeCount(population.parentElement,'Population '+p.pop+' of '+p.cap+pending+' · '+room)
     describeCount($('#relic-total'),p.relics+' Bud Light relics')
-    write($('#age'),ageName(p.age)+(teams?' · Team '+p.team:''));write($('#time'),formatTime(g.tick))
+    write($('#age'),ageName(p.age)+(teams&&g.format!=='coop'?' · Team '+p.team:''));write($('#time'),formatTime(g.tick))
     const countIdle=idle().length,btnIdle=$('#idle')
     if(btnIdle.dataset.count!==String(countIdle)){
       btnIdle.dataset.count=countIdle
@@ -1724,9 +1724,9 @@ export function battle(g,pid,session,exit,retry){
     const winner=won(p),end=g.winner!==null,stillIn=!end&&teamAlive()
     const title=winner?'Victory':g.winner===-1?'Draw':stillIn?'Clan defeated':'Defeat'
     let subtitle='Your clan has fallen. The battle continues.'
-    if(stillIn)subtitle='Your allies are still fighting. Spectate to follow Team '+p.team+'.'
+    if(stillIn)subtitle='Your allies are still fighting. Spectate to follow '+(g.format==='coop'?'them.':'Team '+p.team+'.')
     else if(g.winner===-1)subtitle='All clans fell.'
-    else if(end&&teams)subtitle='Team '+g.players[g.winner].team+' defeated all rival clans.'
+    else if(end&&teams)subtitle=(g.format==='coop'?won?'Your team':'The computers':'Team '+g.players[g.winner].team)+' defeated all rival clans.'
     else if(end)subtitle=winner?'Your clan is the last one standing.':'Last clan standing · '+esc(g.players[g.winner].name)
     subtitle=victoryText(g,p)||subtitle
     const watch=!end||session

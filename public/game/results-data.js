@@ -240,7 +240,7 @@ function decodeField(field,count,duration){
   })}
 }
 function decode({date,map,format,winner,local,online,players,points,field,match_id,network}){
-  if(!valid(date)||date>8.64e15||!word(map)||!['ffa','2v2','3v3','2v2v2','4v2'].includes(format)||
+  if(!valid(date)||date>8.64e15||!word(map)||!['ffa','2v2','3v3','2v2v2','4v2','coop'].includes(format)||
     !Array.isArray(players)||players.length<2||players.length>6||!index(local,players.length)||
     !(winner===-1||index(winner,players.length))||!Array.isArray(points)||!points.length||points.length>361)return
   // Older reports never tracked cumulative construction per sample, so we

@@ -22,7 +22,7 @@ const page = 100;
 type Data = Record<string, unknown>;
 type Transport = "internet" | "lan" | "desktop" | "browser";
 const hosted = (transport: Transport) => transport === "browser" || transport === "desktop";
-const formats = { ffa: [], "2v2": [1, 2], "3v3": [1, 2], "2v2v2": [1, 2, 3], "4v2": [1, 2] };
+const formats = { ffa: [], "2v2": [1, 2], "3v3": [1, 2], "2v2v2": [1, 2, 3], "4v2": [1, 2], coop: [1, 2] };
 type Format = keyof typeof formats;
 type Human = { name: string; autoName?: boolean; faction: string; token: string; ref: string; team?: number; color?: string };
 type Lobby = { format?: Format; objectives?: boolean; landmarks?: boolean; members: Human[]; bots: number; pool?: string[]; map: string; difficulty: string; seed: number };
@@ -67,8 +67,32 @@ function member(data: Data, token: string, humans: Human[] = []): Human {
 function teams(lobby: Lobby): number[] { return formats[lobby.format ?? "ffa"]; }
 function sideSize(lobby: Lobby) { return lobby.format === "3v3" ? 3 : 2; }
 function capacity(lobby: Lobby) { return lobby.format === "2v2" ? 4 : 6; }
-function humanLimit(lobby: Lobby) { return lobby.format === "4v2" ? 4 : capacity(lobby); }
+// Friends against computers always leaves one seat for a computer. The host
+// asks for a number of them, and friends take their seats when it gets full.
+function humanLimit(lobby: Lobby) { return lobby.format === "4v2" ? 4 : lobby.format === "coop" ? 5 : capacity(lobby); }
+function computerCount(lobby: Lobby) {
+  const remaining = capacity(lobby) - lobby.members.length;
+  return teams(lobby).length && lobby.format !== "coop" ? remaining : Math.min(lobby.bots, remaining);
+}
+function changeComputers(lobby: Lobby, data: Data) {
+  if (lobby.format !== "coop") throw new Issue("Only a friends vs computers room can change its computers.");
+  const { bots, difficulty } = data;
+  if (bots === undefined && difficulty === undefined) throw new Issue("Choose the number of computers or their difficulty.");
+  if (bots !== undefined) {
+    if (typeof bots !== "number" || !Number.isInteger(bots) || bots < 1 || bots > 5) throw new Issue("Choose one to five computers.");
+    if (bots > capacity(lobby) - lobby.members.length) throw new Issue("All six seats are taken.", 409);
+    lobby.bots = bots;
+  }
+  if (difficulty !== undefined) {
+    if (typeof difficulty !== "string" || !levels.includes(difficulty)) throw new Issue("Choose a difficulty.");
+    lobby.difficulty = difficulty;
+  }
+}
 function chooseSide(lobby: Lobby, seats: {team?: number}[], requested?: unknown) {
+  if (lobby.format === "coop") {
+    if (requested !== undefined && requested !== 1) throw new Issue("Friends share one team against the computers.");
+    return 1;
+  }
   if (lobby.format === "4v2") {
     if (requested !== undefined && requested !== 1) throw new Issue("Friends play on Team 1 in 4v2 co-op.");
     // Human joins stop at four. Then fill any gaps before the two AI opponents.
@@ -89,6 +113,7 @@ function chooseSide(lobby: Lobby, seats: {team?: number}[], requested?: unknown)
 }
 function changeSide(lobby: Lobby, pid: number, data: Data) {
   if (lobby.format === "4v2") throw new Issue("Teams are fixed in 4v2 co-op.");
+  if (lobby.format === "coop") throw new Issue("Friends share one team against the computers.");
   if (!teams(lobby).length || typeof data.team !== "number" || !teams(lobby).includes(data.team)) {
     throw new Issue("Choose a valid team.");
   }
@@ -111,15 +136,14 @@ function info(code: string, lobby: Lobby, pid: number, started: boolean) {
   const players = lobby.members.map(({ name, autoName, faction, ref, team, color }) => ({
     name: autoName ? "Mook " + botNames[faction] : name, faction, ref, team, color, bot: false
   }));
-  const remaining = capacity(lobby) - players.length;
-  const count = teams(lobby).length ? remaining : Math.min(lobby.bots, remaining);
+  const count = computerCount(lobby);
   // Bot factions are part of the replay. Never substitute a newly introduced
   // clan for a bot already playing in an older room.
   const pool = lobby.pool ?? originalClans;
   const choices = pool.filter(c => !players.some(p => p.faction === c)).concat(pool.filter(c => players.some(p => p.faction === c)));
   for (let i = 0; i < count; i++) {
     const faction = choices[i];
-    players.push({ name: "Bot " + botNames[faction], faction, bot: true, color: undefined, ref: "bot" + i, team: chooseSide(lobby, players) });
+    players.push({ name: "Bot " + botNames[faction], faction, bot: true, color: undefined, ref: "bot" + i, team: lobby.format === "coop" ? 2 : chooseSide(lobby, players) });
   }
   const colors = resolveColors(players);
   const roster = players.map((p, i) => ({ ...p, color: colors[i], manualColor: !!p.color }));
@@ -444,6 +468,7 @@ async function create(db: D1Database, token: string, data: Data, desktop: boolea
   if (typeof data.bots !== "number" || !Number.isInteger(data.bots) || data.bots < 0 || data.bots > 5) throw new Issue("Choose up to five bots.");
   const format = data.format === undefined ? "ffa" : data.format;
   if (typeof format !== "string" || !Object.hasOwn(formats, format)) throw new Issue("Choose a match type.");
+  if (format === "coop" && data.bots < 1) throw new Issue("Choose at least one computer to play against.");
   if(data.objectives !== undefined && typeof data.objectives !== "boolean")throw new Issue("Choose victory rules.");
   // With more clans than seats, a fixed order would never field Davis as
   // a bot. Rotate once at creation and keep this order across reconnects.
@@ -481,8 +506,14 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
     let started = row.started;
     if (data.op === "join" && pid === -1) {
       if (started !== null) throw new Issue("This match is already underway.", 409);
-      if (lobby.members.length >= humanLimit(lobby)) {
-        throw new Issue(humanLimit(lobby) === 4 ? "All four seats are taken." : "All six seats are taken.", 409);
+      const limit = humanLimit(lobby);
+      if (lobby.members.length >= limit) {
+        throw new Issue("All " + (limit === 4 ? "four" : limit === 5 ? "five" : "six") + " seats are taken.", 409);
+      }
+      // A copy of the game from before this match type would lay out the
+      // battlefield differently. Ask it to update instead of falling out of step.
+      if (lobby.format === "coop" && data.coop !== true) {
+        throw new Issue(transport === "desktop" ? "Update Age of Mook for Windows to join this room." : "Refresh the game, then join this room again.", 426);
       }
       const guest = member(data, token, lobby.members);
       if (!(lobby.pool ?? originalClans).includes(guest.faction)) {
@@ -537,6 +568,8 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
         const target = lobby.members.findIndex(m => m.ref === data.ref);
         if (target < 1) throw new Issue("That seat is unavailable.", 409);
         lobby.members.splice(target, 1);
+      } else if (data.op === "computers") {
+        changeComputers(lobby, data);
       } else throw new Issue("Unknown room action.");
     }
     const result = await db.prepare(`UPDATE rooms SET revision=revision+1, lobby=?, started=?, expires=?

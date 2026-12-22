@@ -471,6 +471,17 @@ const starts = {
 // middle towns so their mines and deer stay clear of both channels.
 const coopStarts=[[11,12],[30,12],[49,12],[68,12],[20,67],[59,67]]
 const coopIsles=[[12,14],[34,9],[45,18],[67,14],[12,67],[67,67]]
+// Friends against computers can split six seats any way they like. The larger
+// side takes the north edge, where every map has room for a line of four.
+// Each spot already hosts a town in another format, clear of water and mines.
+function coopPositions(map,friends,rivals){
+  const large=Math.max(friends,rivals),small=Math.min(friends,rivals)
+  const four=map==='isles'?coopIsles:coopStarts,row=[[12,12],[39,12],[67,12]],corners=[[12,67],[67,67]]
+  const north=[[[14,14]],[[13,13],[66,13]],row,four.slice(0,4),row.concat(corners)][large-1]
+  const south=small===1?[large===1?[65,65]:[39,67]]:small===3?[[12,67],[39,67],[67,67]]:
+    large===2?[[13,66],[66,66]]:large===4?four.slice(4):corners
+  return north.concat(south)
+}
 // Physical seat order, clockwise from the northwest. With five or six seats
 // the center starts have two close neighbors while corner starts have one.
 const perimeter={5:[0,2,4,1,3],6:[0,2,4,1,3,5]}
@@ -578,6 +589,12 @@ function layout(format,players){
       return {team,slot}
     })
   }
+  if(format==='coop'){
+    const friends=players.filter(p=>p.team===1).length,rivals=players.length-friends
+    if(players.length>6||!friends||!rivals||players.some(p=>p.team!==1&&(p.team!==2||!p.bot)))throw Error('Invalid co-op teams')
+    const next=friends<rivals?[rivals,0]:[0,friends]
+    return players.map(({team})=>({team,slot:next[team-1]++}))
+  }
   const rows={'2v2':[[0,3],[2,1]],'3v3':[[0,2,4],[5,3,1]],'2v2v2':[[0,2],[4,1],[3,5]]}
   const groups=Object.hasOwn(rows,format)?rows[format]:null
   if(!groups)return players.map((_,i)=>({team:i+1,slot:i}))
@@ -587,7 +604,9 @@ function layout(format,players){
 }
 export function createGame({seed=1,map='valley',difficulty='standard',players,format='ffa',objectives=false,landmarks=false,soloPace=false}) {
   const seats=layout(format,players),colors=resolveColors(players)
-  const positions=format==='4v2'?(map==='isles'?coopIsles:coopStarts):starts[players.length]
+  const friends=seats.filter(seat=>seat.team===1).length
+  const positions=format==='coop'?coopPositions(map,friends,seats.length-friends):
+    format==='4v2'?(map==='isles'?coopIsles:coopStarts):starts[players.length]
   const masks=new Map()
   for(const {team} of seats)if(!masks.has(team))masks.set(team,new Uint8Array(CELLS))
   const g={
@@ -1604,7 +1623,18 @@ function botSpot(g,p,b,type){
     if(valid(x,y)) return {x,y}
   }
 }
-function raidTarget(g,p,base,enemies){
+// Fewer computers than friends dig in, as the pair in 4v2 always has.
+const outnumbered=(g,p)=>p.team===2&&(g.format==='4v2'||
+  g.format==='coop'&&g.players.filter(u=>u.team===1).length*2>g.players.length)
+function raidTarget(g,p,base,enemies,level){
+  if(g.format==='coop'&&g.tick<level.push){
+    // Early raids take turns between the friends within similar reach, so
+    // nobody sits out the opening. Full attacks go for the nearest town.
+    const towns=g.players.map(u=>closest(base,enemies,e=>e.p===u.id&&conquestSite(g,e))).filter(Boolean)
+    const near=Math.min(...towns.map(e=>d2(base,e)))
+    const reach=towns.filter(e=>d2(base,e)<=near*1.3)
+    return reach[(Math.floor(g.tick/level.wave)+p.id)%reach.length]
+  }
   const seats=perimeter[g.players.length]
   if(!seats||g.format!=='ffa')return closest(base,enemies,e=>conquestSite(g,e))
   const targetFor=id=>enemies.find(e=>e.p===id&&conquestSite(g,e))
@@ -1636,7 +1666,7 @@ function think(g,p,level) {
   const workshop=all.find(e=>e.type==='workshop')
   const enemies=g.entities.filter(e=>e.p>=0 && !ally(g,p.id,e.p) && living(e))
   const known=enemies.filter(e=>g.masks[p.id][at(e)]===2)
-  const target=(g.objectives&&objectiveTarget(g,p,enemies,known))||raidTarget(g,p,base,enemies)
+  const target=(g.objectives&&objectiveTarget(g,p,enemies,known))||raidTarget(g,p,base,enemies,level)
   if(!target)return
   if(scout && !scout.order) {
     const point=g.tick<(level===levels.easy?level.first:450) ? {x:38,y:34} : target
@@ -1692,7 +1722,7 @@ function think(g,p,level) {
   else if(g.objectives&&g.tick>=level.push+600&&!monumentError(g,p)&&
     (troops.length>=5||enough(p,'monument')))want='monument'
   else if(p.age>=3&&p.gold>=200&&!has('castle'))want='castle'
-  else if((level===levels.hard||g.format==='4v2'&&p.team===2)&&g.tick>1600&&!has('tower'))want='tower'
+  else if((level===levels.hard||outnumbered(g,p))&&g.tick>1600&&!has('tower'))want='tower'
   else if(has('mill')&&workers.length>=6&&all.filter(e=>e.type==='farm').length<
     (p.food<150?Math.floor(workers.length/3):1))want='farm'
   else want=missingPathBuilding(p,has)
@@ -1790,7 +1820,7 @@ function think(g,p,level) {
     // Early raids pressure villagers without abandoning the entire home
     // army. Increase the size of successive waves and bring up siege later.
     // Scale co-op raiding parties for four allied seats facing only two.
-    const interval=level.wave*(g.format==='4v2'?2:1)
+    const interval=level.wave*(g.format==='4v2'||outnumbered(g,p)?2:1)
     const limit=3+Math.floor((g.tick-level.first)/interval)
     const force=raids?idle.filter(e=>e.type!=='siege').slice(0,limit):troops
     // Regroup even the last surviving siege unit if a previous order stalled.

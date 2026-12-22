@@ -25,7 +25,7 @@ Each villager gathers 1.2 food per second on a farm or berry patch, 1.6 on a hun
 
 One villager needs 30 seconds to complete the first landmark and 60 seconds for the second, before clan bonuses. Extra builders speed both up. There are two age choices and one optional project per path. Age III is final. A completed pair gives Davis a promotion even if he builds the partner after advancing. Two pairs earn Captain.
 
-The population cap is 200. At the cap a bot commits its idle military immediately. Smaller raids precede a large assault, with earlier pressure on Hard. In 4v2, both defending bots prioritize a watchtower and the AI sends smaller raiding parties during the opening. They pay normal prices. Open victory still requires holding all three Sacred Sites or keeping a completed Monument standing for two minutes. A banked Bud Light provides one gold per second. Relics never start a victory timer.
+The population cap is 200. At the cap a bot commits its idle military immediately. Smaller raids precede a large assault, with earlier pressure on Hard. In 4v2, both defending bots prioritize a watchtower and the AI sends smaller raiding parties during the opening. Friends vs Computers does the same whenever the friends outnumber the computers, and its early raids take turns between the friends within similar reach. Computers pay normal prices. Open victory still requires holding all three Sacred Sites or keeping a completed Monument standing for two minutes. A banked Bud Light provides one gold per second. Relics never start a victory timer.
 
 ## Combat follows Age of Empires 4
 

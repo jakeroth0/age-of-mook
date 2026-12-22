@@ -123,7 +123,8 @@
 .hall .net-share,.hall .win-options label,.hall #resume,.hall .tabs button {min-height:44px}
 .hall .net-share {margin:0}
 .hall .net-share input {width:19px;height:19px}
-.hall .match-launch {margin-top:0}
+/* The settings run past one phone screen. Keep the way into battle in reach. */
+.hall .match-launch {margin:0 0 -6px;position:sticky;bottom:0;z-index:3;padding:10px 0 max(6px,var(--safe-b));background:linear-gradient(transparent,#091926 12%)}
 .hall .lobby>.row {
   position:sticky;
   bottom:0;
@@ -146,6 +147,8 @@
 .hall .room-clan select,.hall .seat-side select {min-height:44px}
 .hall .room-clan svg {top:50%;transform:translateY(-50%)}
 .hall .seat-side select {width:94px}
+.hall .rival-level select {min-height:44px;font-size:16px}
+.hall .rival-count .icon-button {min-width:44px;min-height:44px;padding:0;display:grid;place-items:center}
 .hall .seats {gap:6px}
 .hall .lobby .seat {min-height:58px;padding:6px;gap:7px}
 .hall .lobby .seat>div {min-width:0}

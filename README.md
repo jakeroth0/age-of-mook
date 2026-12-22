@@ -4,7 +4,9 @@
 
 Pick a clan, enter a name and choose a color. Select **Create room** and send **Copy invite link** to up to five friends. Anyone with the link can join while seats remain. The six-character code also works on the **Join a game** tab. Refresh the same tab to reconnect.
 
-Choose free-for-all, 2v2, three teams of two, 3v3 or four friends against two bots. In team games the computer fills unused seats. For a six-person free-for-all leave **Fill seats** at **No bots**. Select **Start battle** when everyone is ready. Use the fullscreen button in the top bar.
+To team up, choose **Multiplayer → Friends vs Computers**. Everyone who joins is on your team, up to five players. In the room the host can set one to five computers and their difficulty, right up to the start. If the room fills up, the next friend takes a computer's seat.
+
+To play each other, choose **Custom Game** and pick free-for-all, 2v2, three teams of two, 3v3 or 4v2 co-op. In team games the computer fills unused seats. For a six-person free-for-all leave **Fill seats** at **No bots**. Select **Start battle** when everyone is ready. Use the fullscreen button in the top bar.
 
 ## Your first battle
 

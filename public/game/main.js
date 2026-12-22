@@ -1,4 +1,4 @@
-import {$,app,esc,clans,portrait,factions,badge,sfx,guide,dialog,hideModal,showModal,notice,read,save,desktop,fullControl,soundControl,iconButton,I,maps,levels} from './common.js'
+import {$,app,esc,clans,portrait,factions,badge,sfx,guide,dialog,hideModal,showModal,notice,read,save,desktop,fullControl,soundControl,iconButton,I,maps,levels,matchTypes} from './common.js'
 import {PALETTE,defaultColor,colorName,resolveColors} from './colors.js'
 import {createGame,powerFor,applyTuning} from './sim.js'
 import {activeRules,editBalance} from './lab.js'
@@ -23,11 +23,12 @@ import {openSettings} from './settings.js'
 import {frontMenu} from './front-menu.js'
 import {touchLayout} from './touch-hud.js'
 
-const formats={ffa:'Free-for-all','2v2':'2v2','3v3':'3v3','2v2v2':'2v2v2','4v2':'4v2 co-op'}
+// Friends vs computers needs friends, so only online rooms offer it.
+const soloTypes=Object.fromEntries(Object.entries(matchTypes).filter(([id])=>id!=='coop'))
 const computers=Array.from({length:5},()=>({faction:'',difficulty:'easy'}))
 const soloSeats=()=>computerSeats(computers,format,bots,team)
 let soloPreset='easy'
-let format='ffa',team=1,objectives=true
+let format='ffa',team=1,objectives=true,rivals=2
 let lobbyChat
 let invite=(new URL(location.href).searchParams.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)
 let online=!!(globalThis.mookBrowser||appOnline||invite||resumeCode()||location.hash==='#multiplayer'), current=read('clan','mooks'),map='campus',difficulty='easy',bots=1,onlineBots=0,name=read('name',''),mode=invite?'join':'host',room,session,stopGame,busy=false
@@ -90,9 +91,11 @@ function showFront(page='home',focus){
   if(touchMenu)window.scrollTo(0,0)
   history.replaceState(null,'',location.pathname)
   frontMenu({page,focus,current,color:manualColor,setup:choice=>{
-    online=choice==='host'||choice==='join'
+    online=['team','host','join'].includes(choice)
     practice=choice==='practice'
-    if(online)mode=choice
+    if(online)mode=choice==='join'?'join':'host'
+    if(choice==='team')format='coop'
+    else if(format==='coop')format='ffa'
     makeMain()
     // Tapping Join should leave the clan picker visible until the player
     // actually wants to type. Focusing a text input summons the OS keyboard.
@@ -104,7 +107,7 @@ if(hasMenu)document.addEventListener('keydown',e=>{
   if($('.hall .setup')){
     e.preventDefault()
     sfx('cancel')
-    showFront(online?'multi':'solo',online?mode:practice?'practice':'skirmish')
+    showFront(online?'multi':'solo',online?mode==='host'&&format==='coop'?'team':mode:practice?'practice':'skirmish')
   }
 })
 function header(lobby=false){
@@ -194,6 +197,7 @@ function centerClan(behavior){
 function changeTab(v){
   if(busy)return
   if(v!==online)practice=false
+  if(!v&&format==='coop')format='ffa'
   online=v;sfx()
   history.replaceState(null,'',location.pathname)
   $('#solo').setAttribute('aria-pressed',String(!v));$('#multi').setAttribute('aria-pressed',String(v))
@@ -256,17 +260,23 @@ function settings(){
   editor.querySelector('small').textContent=String(count)
   editor.title=count?'Skirmish balance editor · '+count+' modified settings':'Adjust skirmish balance'
   const controls=$('#setup-controls')
-  const teamGame=format!=='ffa'
-  const slots=teamGame
+  const teamGame=format!=='ffa',coop=format==='coop'
+  const slots=coop
+    ? select('rivals','Computers','UsersRound',{1:'1',2:'2',3:'3',4:'4',5:'5'},rivals)
+    : teamGame
     ? select('team','Your team','UsersRound',Object.fromEntries(sides(format).map(t=>[t,'Team '+t])),team)
     : select('bots',online?'Fill seats':'AI players','UsersRound',botOptions(),online?onlineBots:bots)
-  const options=mapControl(map)+select('format','Match type','Swords',formats,format)+slots+select('difficulty','Difficulty','Shield',levels,difficulty)
+  const matchType=select('format','Match type','Swords',online?matchTypes:soloTypes,format)
+  const opponents=slots+select('difficulty','Difficulty','Shield',levels,difficulty)
+  const options=mapControl(map)+matchType+opponents
   const victoryText=()=>objectives?'Also win by holding all three Sacred Sites or defending a Monument for two minutes.':'Conquest only. Destroy each rival’s Town Centers and completed age landmarks.'
   const victory='<div class="win-options"><label title="Conquest always wins. Enable two extra paths to victory."><input type="checkbox" aria-describedby="win-description" id="objectives" '+(objectives?'checked':'')+'>'+I('Trophy')+'Open victory</label><span id="win-description">'+victoryText()+'</span></div>'
-  const teamHint=format==='4v2'
+  const teamHint=coop
+    ? touchMenu?'Everyone who joins is on your team.':'Everyone who joins is on your team. Bring up to four friends.'
+    : format==='4v2'
     ? online?'Bring up to three friends against two bots. Bots fill open spots on your team.':'You and three AI allies face two computer opponents.'
     : online?'Choose sides in the room. Bots fill empty seats when you start.':'Bots fill the other seats. Teammates share vision and can trade.'
-  const hint=victory+(teamGame?'<p class="match-note">'+teamHint+'</p>':'')
+  const note=teamGame?'<p class="match-note">'+teamHint+'</p>':'',hint=victory+note
   const nick='<label class="field">'+I('UserRound')+'<span>Player name</span><input autocomplete="off" id="nickname" maxlength="18" placeholder="'+clans[current].name+'" value="'+esc(name)+'"></label>'
   const resume=resumeCode()
   const onlineTabs='<div class="online-choice"><div class="tabs"><button id="host" aria-pressed="'+(mode==='host')+'">Host a game</button><button id="join" aria-pressed="'+(mode==='join')+'">Join a game</button></div>'+
@@ -274,14 +284,15 @@ function settings(){
   const joinFields='<label class="field">'+I('UsersRound')+'<span>Room code</span><input id="code" autocomplete="off" autocapitalize="characters" maxlength="6" value="'+esc(invite)+'" placeholder="6 characters"/></label>'+
     '<p class="match-note">'+(touchMenu?'You can change clan and color in the room.':'Enter the six-character code from your host. You can change your clan and color in the room.')+'</p>'
   const joining=online&&mode==='join'
-  // Invitations go straight to name and code. On a phone, keep hosting
-  // defaults one tap away and retain the disclosure when a choice redraws it.
+  // Invitations go straight to name and code. A phone shows who plays whom,
+  // keeps the map and victory rules one tap away and retains the disclosure
+  // when a choice redraws it.
   const touchHost=touchMenu&&online&&!joining
   const fields=touchHost
-    ? '<div class="match-fields">'+nick+'</div>'+
+    ? '<div class="match-fields">'+nick+matchType+opponents+'</div>'+note+
       '<details class="room-rules"'+($('.room-rules')?.open?' open':'')+'>'+
-        '<summary><span>Map &amp; rules<small>'+maps[map]+' · '+formats[format]+'</small></span>'+I('ChevronDown')+'</summary>'+
-        '<div class="match-fields">'+options+'</div>'+hint+
+        '<summary><span>Map &amp; rules<small>'+maps[map]+' · '+(objectives?'Open victory':'Conquest')+'</small></span>'+I('ChevronDown')+'</summary>'+
+        '<div class="match-fields">'+mapControl(map)+'</div>'+victory+
       '</details>'
     : '<div class="match-fields">'+(online?nick:'')+(joining?joinFields:options)+'</div>'+
       (online?'':soloOptions)+(joining?'':hint)
@@ -294,6 +305,7 @@ function settings(){
     $('#objectives').onchange=e=>{
       objectives=e.target.checked
       $('#win-description').textContent=victoryText()
+      if(touchHost)$('.room-rules small').textContent=maps[map]+' · '+(objectives?'Open victory':'Conquest')
       sfx()
     }
     $('#map').onclick=()=>pickMap(map,id=>{map=id;settings();$('#map').focus({preventScroll:true})})
@@ -302,7 +314,8 @@ function settings(){
       if(!sides(format).includes(team))team=1
       sfx();settings();$('#format').focus({preventScroll:true})
     }
-    if(format==='4v2')$('#team').disabled=true
+    if(coop)$('#rivals').onchange=e=>{rivals=+e.target.value;sfx()}
+    else if(format==='4v2')$('#team').disabled=true
     else if(teamGame)$('#team').onchange=e=>{team=+e.target.value;sfx();updateDifficulty()}
     else $('#bots').onchange=e=>{if(online)onlineBots=+e.target.value;else bots=+e.target.value;sfx();updateDifficulty()}
     $('#difficulty').onchange=e=>{
@@ -365,7 +378,7 @@ async function enter(code){
   disable(true);sfx()
   if(appOnline||globalThis.mookBrowser)$('#connection').textContent=code?'Joining '+code+'…':'Creating an online room…'
   try{
-    session=await connect({name:name.trim()||clans[current].name,autoName:!name.trim(),faction:current,color:manualColor,code,map,difficulty,bots:onlineBots,format,objectives,team:!code&&format!=='ffa'?team:undefined,
+    session=await connect({name:name.trim()||clans[current].name,autoName:!name.trim(),faction:current,color:manualColor,code,map,difficulty,bots:format==='coop'?rivals:onlineBots,format,objectives,team:!code&&format!=='ffa'?team:undefined,
       onLobby:showRoom,onStart:launch,onError:(message,fatal)=>{if(fatal)makeMain();notice(message)},
       onStatus:msg=>$('#connection').textContent=msg})
     invite=''
@@ -401,6 +414,23 @@ function roomPicker(data){
   return '<div class="army-options"><label class="room-clan"><small>Your clan</small><select id="room-clan">'+menu+'</select>'+I('ChevronDown')+'</label>'+
     colorPicker(me.faction,me.color,me.manualColor,taken)+'</div>'
 }
+// Friends on one side, computers on the other. The host sets the computers
+// here, so nobody has to leave and make a new room to change the challenge.
+function coopSides(data,roster,seat,friends){
+  const bots=data.bots,open=5-friends
+  const invite=open?'<div class="seat empty">'+I('UserRound')+'Room for '+open+' more friend'+(open===1?'':'s')+'</div>':''
+  const step=(id,icon,label,off)=>'<button id="'+id+'" class="icon-button" aria-label="'+label+'" title="'+label+'"'+(off?' disabled':'')+'>'+I(icon)+'</button>'
+  const controls=data.host?
+    '<div class="rival-count" role="group" aria-label="Number of computers">'+step('fewer-rivals','Minus','Remove a computer',bots<2)+
+      '<b aria-live="polite">'+bots+'</b>'+step('more-rivals','Plus','Add a computer',friends+bots>5)+'</div>'+
+      '<label class="rival-level"><select id="rival-level" aria-label="Computer difficulty">'+Object.entries(levels).map(([id,label])=>
+        '<option value="'+id+'"'+(id===data.difficulty?' selected':'')+'>'+label+'</option>').join('')+'</select>'+I('ChevronDown')+'</label>':
+    '<span>'+bots+' · '+levels[data.difficulty]+'</span>'
+  const side=(team,title,info,rows)=>'<section class="coop-side" data-side="'+team+'"><header><h2>'+title+'</h2>'+info+'</header>'+
+    '<div class="seats team-seats">'+rows+'</div></section>'
+  return '<div class="coop-sides">'+side(1,'Your team','<span>'+friends+' of 5</span>',roster.filter(r=>!r.p.bot).map(seat).join('')+invite)+
+    side(2,'Computers',controls,roster.filter(r=>r.p.bot).map(seat).join(''))+'</div>'
+}
 async function changeArmy(action,selector){
   const lobby=$('.lobby')
   lobby.inert=true
@@ -409,6 +439,7 @@ async function changeArmy(action,selector){
     sfx('select')
   }catch(e){
     if($('#room-clan'))$('#room-clan').value=room.players[room.pid].faction
+    if($('#rival-level'))$('#rival-level').value=room.difficulty
     notice(e.message)
   }finally{
     lobby.inert=false
@@ -426,31 +457,41 @@ function showRoom(data){
   for(const {faction} of room.players)loadRealm(faction)
   warm()
   manualColor=me.manualColor?colors[room.pid]:undefined
-  const n=room.players.length,type=data.format||'ffa',teamGame=type!=='ffa'
-  const roster=Array.from({length:seats(type)},(_,i)=>({p:room.players[i],i}))
+  const n=room.players.length,type=data.format||'ffa',teamGame=type!=='ffa',coop=type==='coop'
+  const roster=Array.from({length:coop?n:seats(type)},(_,i)=>({p:room.players[i],i}))
   if(teamGame)roster.sort((a,b)=>a.p.team-b.p.team)
-  const rows=roster.map(({p,i})=>{
+  const seat=({p,i})=>{
     if(!p)return '<div class="seat empty">'+I('UserRound')+'Open seat</div>'
     const kick=room.host&&i>0&&!p.bot?'<button class="icon-button" aria-label="Remove '+esc(p.name)+'" data-kick="'+i+'">'+I('X')+'</button>':''
     const role=p.bot?'Bot':i===0?'Host':'Player'
-    const side=teamGame?sidePicker(data,p,i):'<span>'+role+'</span>'
+    const side=coop?'':teamGame?sidePicker(data,p,i):'<span>'+role+'</span>'
     const title=esc(p.name)+(i===room.pid?' (you)':'')
     const dye='<p class="seat-color"><i style="--dye:'+colors[i]+'"></i>'+colorName(colors[i])+'</p>'
     return '<div class="seat'+(i===room.pid?' local-seat':'')+'"'+(teamGame?' data-side="'+p.team+'"':'')+'>'+badge(p.faction)+'<div><strong>'+title+'</strong><p>'+clans[p.faction].name+(teamGame&&i===0?' · Host':'')+'</p>'+dye+'</div>'+side+kick+'</div>'
-  }).join('')
+  }
   const humanCount=n-room.bots
+  const rows=coop?coopSides(room,roster,seat,humanCount):
+    '<div class="seats'+(teamGame?' team-seats '+(type==='3v3'?'triples':'pairs'):'')+'">'+roster.map(seat).join('')+'</div>'
   const seatInfo=type==='4v2'?humanCount+' of 4 players':teamGame?humanCount+' player'+(humanCount===1?'':'s'):n+' of 6 seats'
   const botInfo=room.bots?room.bots+' '+levels[room.difficulty]+' bot'+(room.bots===1?'':'s'):''
-  const summary=[maps[room.map],formats[type],room.objectives?"Open victory":"Conquest",seatInfo,botInfo].filter(Boolean).join(' &nbsp;·&nbsp; ')
-  const tip=type==='4v2'
+  const summary=[maps[room.map],matchTypes[type],room.objectives?"Open victory":"Conquest",...(coop?[]:[seatInfo,botInfo])].filter(Boolean).join(' &nbsp;·&nbsp; ')
+  const tip=coop
+    ? '<p class="team-tip">Everyone who joins is on your team.'+(n===6&&humanCount<5?' The room is full, so the next friend takes a computer’s seat.':'')+'</p>'
+    : type==='4v2'
     ? '<p class="team-tip">Everyone joins Team 1 against two bots. '+(humanCount<4?'Friends replace AI allies as they join.':'All four friends are here.')+'</p>'
     : teamGame?'<p class="team-tip">'+(room.host?'Use the team menus to move or swap players.':'Use your team menu to switch sides. The host can swap players.')+(room.bots?' Friends replace bots as they join.':'')+'</p>':''
   const copyAction=appOnline?action('copy','Copy code','Copy'):action('copy','Copy invite link','Link')
-  app.innerHTML='<div class="hall">'+header(true)+'<section class="lobby"><h1><i></i>'+(appOnline?'Online room':'Battle room')+'<i></i></h1><div class="invite"><div><small>Room code</small><b>'+esc(data.code)+'</b></div>'+'<div class="invite-actions">'+copyAction+action('copy-message','Copy message','UsersRound','outline')+'</div>'+'</div><div class="link-area"></div>'+(me.color?roomPicker(data):'')+'<div class="seats'+(teamGame?' team-seats '+(type==='3v3'?'triples':'pairs'):'')+'">'+rows+'</div><div class="lobby-summary"><p>'+summary+'</p>'+tip+'</div><div class="row">'+action('leave',room.host?'Close room':'Leave room','LogOut','outline')+(room.host?action('begin','Start battle','Swords'):'<span>Waiting for the host…</span>')+'</div></section></div>'
+  app.innerHTML='<div class="hall">'+header(true)+'<section class="lobby"><h1><i></i>'+(appOnline?'Online room':'Battle room')+'<i></i></h1><div class="invite"><div><small>Room code</small><b>'+esc(data.code)+'</b></div>'+'<div class="invite-actions">'+copyAction+action('copy-message','Copy message','UsersRound','outline')+'</div>'+'</div><div class="link-area"></div>'+(me.color?roomPicker(data):'')+rows+'<div class="lobby-summary"><p>'+summary+'</p>'+tip+'</div><div class="row">'+action('leave',room.host?'Close room':'Leave room','LogOut','outline')+(room.host?action('begin','Start battle','Swords'):'<span>Waiting for the host…</span>')+'</div></section></div>'
   const clanMenu=$('#room-clan')
   if(!lobbyChat)lobbyChat=communications({session,room:data})
   else lobbyChat.updateRoom(data)
   if(clanMenu)clanMenu.onchange=()=>changeArmy(()=>session.changeClan(clanMenu.value),'#room-clan')
+  if(coop&&room.host){
+    const count=(id,change)=>$(id).onclick=()=>changeArmy(()=>session.changeComputers({bots:room.bots+change}),id)
+    count('#fewer-rivals',-1);count('#more-rivals',1)
+    const level=$('#rival-level')
+    level.onchange=()=>changeArmy(()=>session.changeComputers({difficulty:level.value}),'#rival-level')
+  }
   app.querySelectorAll('[data-color]').forEach(button=>button.onclick=()=>{
     const value=button.dataset.color
     changeArmy(()=>session.changeColor(value),'[data-color="'+value+'"]')

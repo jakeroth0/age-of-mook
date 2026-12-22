@@ -643,6 +643,26 @@ dialog:has(.book){width:min(94vw,810px);max-height:94dvh;padding:24px 28px 25px}
 @media(max-width:790px){.team-seats .seat{padding:7px;gap:7px}.team-seats .seat .badge{width:34px;height:42px}}
 @media(max-width:365px){.team-seats .seat .badge{display:none}.team-seats .icon-button{padding:2px}}
 
+/* Friends on one side, computers on the other. The host's controls sit in the
+   heading of the side they change. */
+.coop-sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 14px;width:100%;align-items:start}
+.coop-side{--side:#8ecaff;min-width:0}
+.coop-side[data-side="2"]{--side:#ffab98}
+.coop-side header{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:6px;border-bottom:1px solid color-mix(in srgb,var(--side) 45%,transparent)}
+.coop-side h2{font:700 1rem/1.2 'DM Sans',sans-serif;color:var(--side);margin:0 auto 0 0;letter-spacing:0;text-align:left}
+.coop-side header>span{color:var(--ivory);font-size:.94rem}
+.coop-side .seats{grid-template-columns:minmax(0,1fr);gap:8px}
+.coop-side .kick,.coop-side .seat>.icon-button{margin-left:auto}
+.rival-count{display:flex;align-items:center;border:1px solid #9aabb666;border-radius:3px;background:#101e2c}
+.rival-count b{min-width:1.6em;text-align:center;font-size:1.05rem}
+.rival-count .icon-button{padding:8px 10px;border-radius:0}
+.rival-count .icon-button:disabled{opacity:.3}
+.rival-level{position:relative}
+.rival-level select{appearance:none;font-size:.94rem;font-weight:700;padding:8px 26px 8px 10px;border:1px solid #9aabb666;background:#101e2c;border-radius:3px;line-height:1.35}
+.rival-level select option{background:var(--frame)}
+.rival-level svg{pointer-events:none;position:absolute;right:7px;top:50%;transform:translateY(-50%);width:15px}
+@media(max-width:740px){.coop-sides{grid-template-columns:minmax(0,1fr)}}
+
 /* Eight roster cards and three age tabs. */
 .book .squad{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
 .book .squad button{min-width:0;overflow-wrap:anywhere}

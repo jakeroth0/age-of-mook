@@ -15,7 +15,8 @@ const pages={
     ['practice','Hammer','Sandbox','Place armies and control the clock.']
   ],
   multi:[
-    ['host','UsersRound','Custom Game','Create a room for up to six players.'],
+    ['team','UsersRound','Friends vs Computers','Team up online against AI rivals.'],
+    ['host','Swords','Custom Game','Create a room for up to six players.'],
     ['join','Link','Join by Code','Enter a six-character room code.']
   ]
 }

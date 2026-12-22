@@ -6,7 +6,7 @@ import {conquestSite} from './landmarks.js'
 
 const clock=n=>[Math.floor(n/60),n%60].map(v=>String(v).padStart(2,'0')).join(':')
 const goal=kind=>kind==='sites'?'Sacred Sites':'Monument'
-const label=(g,u)=>g.format==='ffa'?u.name:'Team '+u.team
+const label=(g,u)=>g.format==='ffa'?u.name:g.format==='coop'?u.bot?'The computers':'Your team':'Team '+u.team
 
 // The small silhouettes remain readable against the battlefield at 17px.
 const marks={

@@ -14,6 +14,7 @@ export function save(k,v){try{localStorage.setItem('aom.'+k,v)}catch{}}
 export const factions=Object.keys(clans)
 export const maps={campus:'Drillfield',pond:'Duck Pond',woods:'Stadium Woods',valley:'Green Valley',river:'Split River',isles:'The Isles'}
 export const levels={easy:'Easy',standard:'Standard',hard:'Hard'}
+export const matchTypes={coop:'Friends vs computers',ffa:'Free-for-all','2v2':'2v2','3v3':'3v3','2v2v2':'2v2v2','4v2':'4v2 co-op'}
 const portraits={josh:'/tony.webp',davis:'/davis.webp'}
 export const portrait=f=>(portraits[f]?'--art:url('+portraits[f]+');--crop:cover;--offset:50%':'--offset:'+(factions.indexOf(f)*25)+'%')+';--tone:'+clans[f].accent
 // The small badge zooms in on the face. The five-person strip is 800%
@@ -247,8 +248,8 @@ export function guide(close=hideModal,tab=0,online=false){
   }).join(''),
   (desktop&&location.protocol!=='http:'?
     '<article><h3>'+I('UsersRound')+' Play with friends</h3><p>Open Multiplayer and choose Online. To host, select Host online, choose your clan and match settings, then click Create room. Use Copy code to invite your friends. Anyone with the six-character code can take an open seat.</p><p>Joining? Enter the code under Online, select Join by code, then pick a clan and click Join room. Press F8 to return to the main menu.</p></article>':
-  '<article><h3>'+I('UsersRound')+' Play with friends</h3><p>Choose Multiplayer, pick a clan and enter your name. Pick a map and match type before creating a room. Choose free-for-all, 2v2, 3v3 or three teams of two. Send the invite link or six-character room code to your friends. Anyone with access to the game and the code can take an open seat.</p></article>')+
-  '<article><h3>'+I('Flag')+' Start together</h3><p>In team games, choose your side from the team menu. The host can swap players. Bots fill open team seats when the match starts. In free-for-all, the host chooses how many bots to include. The host starts the match when everyone is present. New players cannot join mid-game. The game keeps running during menus and disconnects.</p></article>'+
+  '<article><h3>'+I('UsersRound')+' Play with friends</h3><p>Choose Multiplayer, pick a clan and enter your name. Pick a map and match type before creating a room. Friends vs computers puts everyone who joins on one team against one to five computers. You can also choose free-for-all, 2v2, 3v3 or three teams of two. Send the invite link or six-character room code to your friends. Anyone with access to the game and the code can take an open seat.</p></article>')+
+  '<article><h3>'+I('Flag')+' Start together</h3><p>In team games, choose your side from the team menu. The host can swap players. Bots fill open team seats when the match starts. In free-for-all, the host chooses how many bots to include. In friends vs computers, the host can add or remove computers and change their difficulty right in the room. The host starts the match when everyone is present. New players cannot join mid-game. The game keeps running during menus and disconnects.</p></article>'+
   '<article><h3>'+I('RotateCcw')+' Reconnect</h3><p>'+(desktop&&location.protocol!=='http:'?'Open the Windows game and use the same code to rejoin your online room.':'Refresh the original tab and use Rejoin to reclaim your seat.')+' Leaving through the game menu surrenders your clan. Rooms expire after an hour in the lobby or three hours in battle.</p></article>']
   showModal('<h2>How to play</h2>'+(online?'<p class="alert">This online battle is still running.</p>':'')+'<div class="tabs">'+['Basics','Controls','Clans','Online'].map((n,i)=>'<button data-guide="'+i+'" aria-selected="'+(i===tab)+'">'+n+'</button>').join('')+'</div>'+sections[tab],close)
   if(tab===1){
