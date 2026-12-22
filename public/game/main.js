@@ -22,6 +22,7 @@ import {startFullscreen} from './fullscreen-keys.js'
 import {openSettings} from './settings.js'
 import {frontMenu} from './front-menu.js'
 import {touchLayout} from './touch-hud.js'
+import {newcomer} from './first-visit.js'
 
 // Friends vs computers needs friends, so only online rooms offer it.
 const soloTypes=Object.fromEntries(Object.entries(matchTypes).filter(([id])=>id!=='coop'))
@@ -77,6 +78,7 @@ function warm(){
     // The battle HUD attaches this sheet itself. Having it cached avoids a
     // moment of unstyled controls on a slow connection.
     if(touchMenu)void fetch('/game/touch.css').catch(()=>{})
+    if(touchMenu&&newcomer())void import('./first-steps-ui.js').catch(()=>{})
   },600)
 }
 if(touchMenu){
@@ -90,7 +92,8 @@ function showFront(page='home',focus){
   if(busy)return
   if(touchMenu)window.scrollTo(0,0)
   history.replaceState(null,'',location.pathname)
-  frontMenu({page,focus,current,color:manualColor,setup:choice=>{
+  frontMenu({page,focus,current,color:manualColor,touch:touchMenu,fresh:touchMenu&&newcomer(),setup:choice=>{
+    if(choice==='tutorial')return tutorial()
     online=['team','host','join'].includes(choice)
     practice=choice==='practice'
     if(online)mode=choice==='join'?'join':'host'
@@ -373,6 +376,36 @@ async function skirmish(sandbox=false){
   applyTuning(g,activeRules)
   await launch(g,0)
 }
+// Two hands-on minutes on a field of their own. Nobody pays for the tutorial
+// until somebody asks for it. It never runs while a room is waiting.
+async function tutorial(){
+  if(busy||session)return
+  busy=true
+  if(!desktop)void startFullscreen()
+  sfx();notice('Setting up the field…',12000)
+  // One choice at a time while it loads.
+  const menu=$('.front-hall')
+  if(menu)menu.inert=true
+  try{
+    const {openLesson}=await import('./first-steps-ui.js')
+    const {g,lesson}=await openLesson({faction:current,color:manualColor,play:firstMatch,menu:()=>makeMain(true)})
+    // Keep the message up until everything has arrived.
+    await ready(g,0)
+    await launch(g,0,lesson)
+  }catch(e){
+    console.error(e)
+    busy=false
+    notice('Unable to load the tutorial. Check your connection and try again.',7500)
+  }
+  if(menu)menu.inert=false
+}
+// The suggestion at the end of the tutorial, whatever the menus were set to.
+function firstMatch(){
+  online=practice=false;format='ffa';map='campus';bots=1
+  soloPreset='easy'
+  for(const computer of computers)Object.assign(computer,{faction:'',difficulty:'easy'})
+  makeMain();skirmish()
+}
 async function enter(code){
   if(busy)return
   disable(true);sfx()
@@ -553,14 +586,15 @@ function showRoom(data){
     app.querySelectorAll('[data-kick]').forEach(b=>b.onclick=async()=>{try{await session.kick(+b.dataset.kick)}catch(e){notice(e.message)}})
   }
 }
-async function launch(g,pid){
+async function launch(g,pid,lesson){
   try{
     if(!desktop)void startFullscreen()
     lobbyChat?.dispose()
     lobbyChat=null
     hideModal();notice('');sfx('start')
     const {battle}=await ready(g,pid)
-    stopGame=battle(g,pid,session,()=>{makeMain(true)},()=>{makeMain();skirmish()})
+    stopGame=battle(g,pid,session,()=>{makeMain(true)},()=>{makeMain();skirmish()},
+      {lesson,replay:touchMenu&&(()=>{makeMain(true);tutorial()})})
     busy=false
   }catch(e){
     console.error(e)

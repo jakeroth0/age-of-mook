@@ -10,6 +10,11 @@ const pages={
     ['history','Clock3','Match History'],
     ['settings','Settings','Settings']
   ],
+  // A phone also gets the hands-on tutorial. A mouse goes straight to the book.
+  learn:[
+    ['tutorial','Pointer','Play the Tutorial','Hands on. About two minutes.'],
+    ['guide','BookOpen','How to Play','Rules, controls and clans.']
+  ],
   solo:[
     ['skirmish','Swords','Skirmish','Face the AI, alone or on a team.'],
     ['practice','Hammer','Sandbox','Place armies and control the clock.']
@@ -21,11 +26,12 @@ const pages={
   ]
 }
 
-export function frontMenu({page,focus,current,color,setup}){
+const welcome=['tutorial','Pointer','New here?','Learn the basics · 2 min']
+export function frontMenu({page,focus,current,color,setup,touch=false,fresh=false}){
   const back=()=>{sfx('cancel');draw('home',page)}
   const actions={
     solo:()=>draw('solo'),multi:()=>draw('multi'),back,
-    learn:()=>guide(),settings:openSettings,
+    learn:()=>touch?draw('learn'):guide(),guide:()=>guide(),settings:openSettings,
     history:async()=>{
       const {showHistory}=await import('./results.js')
       if(panel.isConnected&&!dialog.open)showHistory()
@@ -44,8 +50,9 @@ export function frontMenu({page,focus,current,color,setup}){
     page=next
     const title=pages.home.find(([id])=>id===page)?.[2]
     nav.setAttribute('aria-label',title||'Main menu')
-    nav.innerHTML=(title?'<h2>'+title+'</h2>':'')+pages[page].map(([id,icon,label,hint])=>
-      '<button data-front="'+id+'"'+(hint?' aria-label="'+label+'" aria-describedby="hint-'+id+'"':'')+'>'+
+    const items=fresh&&page==='home'?[welcome,...pages.home]:pages[page]
+    nav.innerHTML=(title?'<h2>'+title+'</h2>':'')+items.map(([id,icon,label,hint])=>
+      '<button data-front="'+id+'"'+(id===welcome[0]&&page==='home'?' class="welcome"':'')+(hint?' aria-label="'+label+'" aria-describedby="hint-'+id+'"':'')+'>'+
       I(icon)+'<span>'+label+(hint?'<small id="hint-'+id+'">'+hint+'</small>':'')+'</span></button>'
     ).join('')+(title?'<button data-front="back" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Back</button>':'')
     const rows=Array.from(nav.querySelectorAll('button'))

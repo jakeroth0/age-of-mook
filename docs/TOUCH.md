@@ -6,6 +6,14 @@ Open [Age of Mook](https://age-of-mook.dampgrass5.chatgpt.site) in the browser. 
 
 Open **Multiplayer → Custom Game** to host. Pick a clan and color, open **Map & rules** to change the teams, map or bots, then create the room. Use Share on supported devices or copy the invite. An invitation opens Join with the room code filled in. Refresh in the same tab to rejoin.
 
+## Learn by playing
+
+On a phone that has never played, the start menu opens with **New here? Learn the basics**. It takes about two minutes on a calm field of its own. One short sentence at a time, a ring marks what to touch, and a step is done when it has really happened: look around, send a villager to gold, let go, train a villager, build a house, draw a wall, take a small camp with your army. Anything you do early counts. Take your time, because nobody attacks and nothing runs out. If a step will not work out, more help appears after a few seconds, then **Skip this step**. **Skip** leaves at any time.
+
+Afterwards it is under **Learn**, and under **More → Tutorial** in a solo match, which ends that match. An online match never offers it. The tutorial saves no result and changes no settings. An invitation always goes straight to its room.
+
+A first real match explains each control once, at the moment it is needed: looking around, a first selection, Queue, a first building, a first wall, a first army. The hint takes the place of the assistant for a few seconds and stays away while anything else is on screen. Do it before the hint comes, or finish the tutorial, and you will not see it.
+
 ## Play by touch
 
 | Goal | Gesture |

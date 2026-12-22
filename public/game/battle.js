@@ -18,6 +18,8 @@ import {buildingPanel,distributeTraining} from './building-panel.js'
 import {gatherMeter,shortages,compass} from './field-info.js'
 import {tapIntent,touchGestures} from './touch-gestures.js'
 import {touchHud,touchLayout,touchPlans} from './touch-hud.js'
+import {hintLine} from './first-hints.js'
+import {markPlayed} from './first-visit.js'
 import {armyPanel} from './army-panel.js'
 import {armyRole} from './army-groups.js'
 import {battleHud} from './battle-hud.js'
@@ -177,7 +179,9 @@ const describeCount=(el,text)=>{if(el.getAttribute('aria-label')!==text)el.setAt
 const infoButton=(id,icon,label,key,desc)=>'<button id="'+id+'" aria-label="'+esc(desc)+'" data-tip="'+esc(desc+(key?' ('+key+')':''))+'">'+I(icon)+'<span>'+label+'</span>'+(key?'<kbd>'+key+'</kbd>':'')+'</button>'
 const button=(id,label,icon,css='outline')=>'<button id="'+id+'" class="action '+css+'">'+I(icon)+label+'</button>'
 
-export function battle(g,pid,session,exit,retry){
+// "lesson" mounts the tutorial on a world made for it. "replay" starts it
+// from a solo match.
+export function battle(g,pid,session,exit,retry,{lesson,replay}={}){
   const practice=!session&&isSandbox(g)
   const aiLabel=()=>{
     const bots=g.players.filter(u=>u.bot).map(u=>u.difficulty??g.difficulty)
@@ -231,7 +235,7 @@ export function battle(g,pid,session,exit,retry){
   const listen=(node,event,f,extra={})=>node.addEventListener(event,f,{signal:controls.signal,...extra})
   const mine=()=>g.entities.filter(e=>e.p===pid)
   const handheld=touchLayout()
-  let finger,pad,queued=false,catalog=false
+  let finger,pad,hints,queued=false,catalog=false
   const touch=()=>handheld||matchMedia('(pointer:coarse)').matches
   const gameOver=()=>p.dead||g.winner!==null
   const teamAlive=()=>teams&&g.players.some(u=>!u.dead&&u.team===p.team)
@@ -344,7 +348,7 @@ export function battle(g,pid,session,exit,retry){
   const comms=communications({session,g,pid,map,mini,world,center,reset:()=>{
     edge.reset();keys.clear();clearDrag();ui.append=queued;tip.hidden=hover.hidden=true
   }})
-  const tools=practice?sandboxTools({g,map,world,listen,interrupt,resume,dev,focus:center,
+  const tools=practice&&!lesson?sandboxTools({g,map,world,listen,interrupt,resume,dev,focus:center,
     refresh:()=>{stamp='';coach.look(true);refresh()},reset:()=>{clearDrag();setMode();edge.reset();keys.clear()}}):null
   function center(a,b){
     following=false
@@ -443,6 +447,7 @@ export function battle(g,pid,session,exit,retry){
     if(cmd.kind==='cancel')villagers.cancelled(cmd.id)
     helper.manual(cmd)
     if(handheld)intent.sent(cmd,hostile(g.ids[cmd.target]))
+    hints?.did(cmd)
     if(point)ui.marker={x:point.x,y:point.y,time:performance.now(),color:['attack','power'].includes(sound)?'#ffac7e':'#fff199'}
     if(cmd.ids?.length){
       const response=replyTo(cmd,g.ids[cmd.target],cmd.ids.map(id=>g.ids[id]).filter(e=>e?.p===pid&&unit(e)))
@@ -648,6 +653,7 @@ export function battle(g,pid,session,exit,retry){
       chooseVillager:()=>cycle(mine().filter(e=>e.type==='worker'&&e.hp>0&&!e.sheltered),'Train villagers at your Town Center.'),
       order:action=>useOrder(action,queued),
       selectIdle:()=>idle().length?select(idle(),false,true):notice('All villagers are busy.'),
+      replay:replay&&!session&&!practice?askReplay:null,
       clear:()=>select([])})
   }
   listen(map,'pointerdown',ev=>{
@@ -769,6 +775,12 @@ export function battle(g,pid,session,exit,retry){
       if(!issue(cmd,i?null:point,i?'power':sound,tiles))return i>0
     }
     return true
+  }
+  // A first match explains each control once, on the spot. The tutorial has
+  // its own way of doing that.
+  if(handheld&&!practice){
+    markPlayed()
+    hints=hintLine({field:$('.fieldview'),icon:I,cam,selected:ownUnits,army,touching:()=>finger.active()||minidrag!=null})
   }
   const coach=createCoach({g,p,world,handheld,practice,carry,symbol:res,signal:controls.signal,
     auto:()=>assisted,advance:()=>showTree(keep(),raiseLandmark)})
@@ -1620,7 +1632,11 @@ export function battle(g,pid,session,exit,retry){
     bar.style.setProperty('--rest',100*p.cooldown/power.cd+'%')
     write(bar.querySelector('small'),wait?Math.ceil(wait/10)+'s':lowMana?'Need 5 mana':p.book?'5 mana':'Ready')
     updateActivity(mode)
-    if(handheld)comms.offer({tally,busy:engaged(),hold:finger.active()||minidrag!=null})
+    hints?.update({queued,placing:mode==='build'&&!lineBuild(ui.build),walling:mode==='build'&&lineBuild(ui.build),
+      aiming:!!mode||catalog,selected:list.length>0,busy:paused||dialog.open||catalog||pad.open()||comms.busy()||gameOver()||
+        !!$('#notices').textContent||!!board.querySelector('.taunt-pill:not([hidden])'),
+      idleTown:!assisted&&!!keep()&&!keep().queue.length&&p.pop+p.reserved<p.cap&&!shortages(cost(p,'worker'),p).length})
+    if(handheld)comms.offer({tally,busy:engaged()||!!hints?.visible,hold:finger.active()||minidrag!=null})
     updateTip()
     coach.update(!!mode||catalog||gameOver())
     updateDeeds(g.tick,!gameOver()&&!mode)
@@ -1703,9 +1719,9 @@ export function battle(g,pid,session,exit,retry){
   function menu(){
     if(gameOver()){results();return}
     interrupt()
-    showModal('<section class="game-pause"><h2>'+(session?'Game menu':'Game paused')+'</h2><div class="summary">'+maps[g.map]+' · '+(session?'Online · Battle continues':practice?'Sandbox':aiLabel())+' · '+formatTime(g.tick)+'</div>'+
+    showModal('<section class="game-pause"><h2>'+(session?'Game menu':'Game paused')+'</h2><div class="summary">'+maps[g.map]+' · '+(session?'Online · Battle continues':lesson?'Tutorial':practice?'Sandbox':aiLabel())+' · '+formatTime(g.tick)+'</div>'+
     '<div class="pause-options">'+button('continue','Resume game','Play','gold')+button('battle-settings','Settings','Settings')+button('how','How to play','BookOpen')+button('menu-tree','Tech Tree','BookOpenText')+button('roster-guide','Clan roster','Shield')+button('review-deeds','Clan deeds','ShieldCheck')+button('binds','Hotkeys','Settings')+button('macros','Macros','List')+helperButton('coach','coach-menu')+(practice?'':helperButton('help','help-menu'))+
-    (!session?button('speed','Speed ×'+scale,'Timer')+button('balance',g.tuning?'Dev Mode · On':'Dev Mode','SlidersHorizontal'):'')+button('concede',practice?'Exit sandbox':'Surrender','Flag')+'</div></section>',resume)
+    (!session?button('speed','Speed ×'+scale,'Timer')+button('balance',g.tuning?'Dev Mode · On':'Dev Mode','SlidersHorizontal'):'')+button('concede',lesson?'Leave tutorial':practice?'Exit sandbox':'Surrender','Flag')+'</div></section>',resume)
     menuNavigation(dialog.querySelector('.game-pause'),'.pause-options button')
     $('#continue').focus({preventScroll:true})
     $('#battle-settings').onclick=()=>{
@@ -1727,6 +1743,7 @@ export function battle(g,pid,session,exit,retry){
     $('#review-deeds').onclick=()=>showDeeds(p,menu,'Menu',!!session)
     if($('#speed'))$('#speed').onclick=ev=>{scale=scale===1?1.5:scale===1.5?2:1;ev.currentTarget.innerHTML=I('Timer')+'Speed ×'+scale}
     $('#concede').onclick=()=>{
+      if(lesson)return leave()
       if(practice){
         showModal('<h2>Exit sandbox?</h2><p class="summary">Your practice field will be discarded. A sandbox never creates a match report.</p><div class="row">'+button('back','Cancel','X')+button('confirm','Exit sandbox','LogOut','gold')+'</div>',menu)
         $('#back').onclick=menu
@@ -1742,6 +1759,14 @@ export function battle(g,pid,session,exit,retry){
         resume()
       }
     }
+  }
+  // The match behind the question is thrown away, so ask first.
+  function askReplay(){
+    interrupt()
+    showModal('<h2>Play the tutorial?</h2><p class="summary">It takes about two minutes. This match will end.</p><div class="row">'+
+      button('back','Cancel','X')+button('confirm','Start tutorial','Play','gold')+'</div>',resume)
+    $('#back').onclick=resume
+    $('#confirm').onclick=replay
   }
   async function leave(){
     try{if(session)await session.leave();exit()}catch(e){notice(e.message)}
@@ -1814,10 +1839,13 @@ export function battle(g,pid,session,exit,retry){
     if(!paused||!updated||gameOver()&&!dialog.open)world.draw(display,pid,ui)
     coach.draw()
     comms.draw(now)
+    tutor?.frame(now)
     if(!paused)hoverInfo()
     anim=requestAnimationFrame(frame)
   }
-  ui.selected=keep()?[keep().id]:[]
+  ui.selected=keep()&&!lesson?[keep().id]:[]
+  const tutor=lesson?.({board,map,world,pan,zoom,interrupt,resume,signal:controls.signal,state:()=>({mode,catalog,build:ui.build,
+    anchored:!!ui.wallAnchor,selected:ui.selected,touching:!!finger?.active()||minidrag!=null,busy:paused||dialog.open||!!pad?.open()})})
   refresh()
   soundtrack.hide(document.hidden)
   soundtrack.start()

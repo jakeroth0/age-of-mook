@@ -9,7 +9,7 @@ export function touchPlans(available){
     'castle','monument'].filter(available)
 }
 
-export function touchHud({board,listen,I,notice,queue,chooseVillager,selectIdle,clear,at,order}){
+export function touchHud({board,listen,I,notice,queue,chooseVillager,selectIdle,clear,at,order,replay}){
   const get=s=>board.querySelector(s),field=get('.fieldview'),left=get('.shortcuts'),orders=get('#orders')
   if(!document.getElementById('touch-sheet')){
     const css=document.createElement('link')
@@ -28,20 +28,6 @@ export function touchHud({board,listen,I,notice,queue,chooseVillager,selectIdle,
   more.setAttribute('aria-label','More controls')
   more.hidden=true
   field.append(right,more)
-  // A non-blocking introduction on the first match only. It never takes
-  // pointer input or delays an invited player.
-  try{
-    if(localStorage.getItem('aom.touchIntro')!=='seen'){
-      const first=document.createElement('div')
-      first.className='touch-intro'
-      first.textContent='Tap a unit, then a target. Drag to pan or pinch to zoom.'
-      field.append(first)
-      const done=()=>first.remove()
-      listen(first,'animationend',done)
-      listen(board,'pointerdown',done,{capture:true,once:true})
-      localStorage.setItem('aom.touchIntro','seen')
-    }
-  }catch{}
   let group,groups={},batch=false
   const toggle=show=>{
     more.hidden=!show
@@ -105,6 +91,8 @@ export function touchHud({board,listen,I,notice,queue,chooseVillager,selectIdle,
   utility.append(get('#worker-total'),make('touch-idle-all','Pickaxe','All idle',selectIdle),
     get('#production-toggle'),get('#tree'),get('#atlas'),get('#deeds'),
     make('touch-clear','X','Clear',clear),get('#learn'),get('#sound'))
+  // Only a solo match can stop for the tutorial.
+  if(replay)utility.append(make('touch-lesson','Pointer','Tutorial',replay))
   get('.touch-helpers').append(...board.querySelectorAll('.topstrip [data-helper]'))
   listen(more,'click',ev=>{
     const b=ev.target.closest('button')
