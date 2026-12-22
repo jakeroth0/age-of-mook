@@ -420,6 +420,11 @@ function bake(type,color,pose){
   cache.set(id,canvas)
   return canvas
 }
+export function bareSpecialist(e,color,pose=0){
+  const type=e.variant||e.type
+  if(Object.hasOwn(sizes,type))return {img:bake(type,color,pose),x:-32,y:-36,w:64,h:48,
+    body:{w:sizes[type].width,h:sizes[type].height}}
+}
 export function drawSpecialist(c,e,color,time,moving,tick){
   const type=e.variant||e.type
   if(!Object.hasOwn(sizes,type))return false

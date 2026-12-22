@@ -25,6 +25,8 @@ import { createWear } from './trails.js'
 import { siteRadius } from './sites.js'
 import { isometric, X, Y } from './camera.js'
 import { createGround } from './ground.js'
+import { createAftermath } from './aftermath.js'
+import { createSky, drawBlaze, drawChips, drawThump, drawWorks, settle, SETTLE } from './liveliness.js'
 import { setDensity, setOrigin, drawArt, zooming } from './density.js'
 
 const N = 80
@@ -1187,6 +1189,18 @@ export function createWorld(canvas,mini,handheld=false) {
   let seen=null
   const shown=new Uint8Array(N*N),marked=new Map(),plots=[]
   let fogAge=0
+  const after=createAftermath(handheld),sky=createSky()
+  const still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+  // What the falling pieces of a building or a joined wall are cut from.
+  const portrait=(g,before)=>e=>{
+    const color=colorOf(g,e.p),art={...e,hp:e.maxHp,stun:0,hit:-100}
+    const links=isFence(e.type)&&fenceLinks(before.barriers,e)
+    return ctx=>{
+      setOrigin()
+      if(links)barrier(ctx,art,color,0,0,links,projection())
+      else{drawSprite(ctx,art,color,0,false,0);drawStandard(ctx,art,color,0)}
+    }
+  }
   function survey(g,mask){
     if(seen&&seen.tick===g.tick&&seen.mask===mask&&seen.list===g.entities&&seen.count===g.entities.length)return seen
     const objects=[],barriers=new Set()
@@ -1201,6 +1215,7 @@ export function createWorld(canvas,mini,handheld=false) {
     }
     for(const e of g.entities)add(e)
     for(const e of remembered)add(e)
+    after.observe(g,seen,objects,e=>colorOf(g,e.p),portrait(g,seen))
     seen={tick:g.tick,mask,list:g.entities,count:g.entities.length,objects,barriers}
     changes(g,mask)
     return seen
@@ -1257,7 +1272,7 @@ export function createWorld(canvas,mini,handheld=false) {
     const {clientWidth,clientHeight}=sizeOf(canvas)
     return fieldView(camera,clientWidth,clientHeight,Math.min(2,window.devicePixelRatio||1),projection())
   }
-  const scene=[],pool=[]
+  const scene=[],pool=[],field={}
   // Follow a visible, moving target up to contact. Once struck, ground dust
   // should stay where the projectile landed, even if the rider keeps moving.
   const impacts=new WeakMap()
@@ -1324,7 +1339,7 @@ export function createWorld(canvas,mini,handheld=false) {
   function draw(g,pid,ui) {
     if(current!==g) {
       current=g;terrain=buildTerrain(g,handheld)
-      seen=null;marked.clear();shown.fill(255);ground.clear()
+      seen=null;marked.clear();shown.fill(255);ground.clear();after.clear()
     }
     const now=performance.now(),time=now/1000
     const dpr=Math.min(2,window.devicePixelRatio||1)
@@ -1332,7 +1347,8 @@ export function createWorld(canvas,mini,handheld=false) {
     if(w<=0||h<=0)return
     const zoom=camera.zoom
     const basis=projection(),{sx,sy}=basis
-    const {left,top,rx,ry}=fieldView(camera,w,h,dpr,basis)
+    const frame=fieldView(camera,w,h,dpr,basis),{rx,ry}=frame
+    let {left,top}=frame
     const minX=-left/(rx*zoom),minY=-top/(ry*zoom)
     const maxX=minX+w/zoom,maxY=minY+h/zoom
     const active=g.winner==null&&!g.players[pid]?.dead
@@ -1359,7 +1375,10 @@ export function createWorld(canvas,mini,handheld=false) {
     }
     scene.sort((a,b)=>a.y-b.y || a.x-b.x)
 
-    const ax=rx*zoom,ay=ry*zoom
+    const ax=rx*zoom,ay=ry*zoom,sparse=g.fx.length>85||zoom<.63
+    const v=Object.assign(field,{g,mask,now:g.tick+alpha,left,top,ax,ay,minX,maxX,minY,maxY,sx,sy,time,sparse,dpr,calm:!!still?.matches})
+    const jolt=after.shake(v)
+    if(jolt){v.left=left+=jolt.x;v.top=top+=jolt.y}
     layer.g=g;layer.mask=mask;layer.basis=basis;layer.zoom=zoom
     if(layer.fogged!==restricted){layer.fogged=restricted;ground.clear()}
     c.save()
@@ -1373,6 +1392,10 @@ export function createWorld(canvas,mini,handheld=false) {
     drawDucks(c,g,mask,time,zoom,basis)
     pixels=Math.max(ax,ay)
     drawSites(c,g,zoom,ui.mouse,basis)
+    setDensity(ax,ay)
+    after.ground(c,v)
+    after.begin(v)
+    c.setTransform(ax,0,0,ay,left,top)
     // A matching resource can move a station's foundation to an open tile.
     // Use the same snapped point for its production radius and its ghost.
     const aiming=active&&ui.mouse&&inside(ui.mouse.x,ui.mouse.y)
@@ -1381,11 +1404,11 @@ export function createWorld(canvas,mini,handheld=false) {
       selectionInfo(g,pid,g.ids[ui.selected[0]],mask):null)
     if(preview)constructionGrid(c,preview.point,mask,zoom,sx,sy)
     if(info)coverage(c,info,zoom,basis)
-    setDensity(ax,ay)
     const {flags,queued}=orders(c,g,selected,pid,mask,now,zoom,position,basis)
     for(let i=0;i<scene.length;i++) {
       const {e,x,y,level}=scene[i]
       if(e.type==='farm')continue
+      after.upright(c,v,y)
       const color=colorOf(g,e.p),focus=selected.has(e.id),hover=e.id===ui.hover
       if(focus||hover) {
         c.setTransform(ax,0,0,ay,left,top)
@@ -1405,9 +1428,18 @@ export function createWorld(canvas,mini,handheld=false) {
         const kick=1-recoil/3
         px+=(scene[i].art.flip?1:-1)*4*kick*kick*ax
       }
-      c.setTransform(ax,0,0,ay,px,py)
-      setOrigin(px,py)
       let art=scene[i].art
+      const works=TYPES[e.type].kind==='building'&&!isFence(e.type)
+      const fresh=works&&e.completedTick>0?g.tick+alpha-e.completedTick:SETTLE
+      if(fresh<SETTLE&&!v.calm){
+        // The finished building drops onto its foundation.
+        const s=settle(fresh)
+        c.setTransform(ax*(1.5-.5*s),0,0,ay*s,px,py)
+        setOrigin()
+      }else{
+        c.setTransform(ax,0,0,ay,px,py)
+        setOrigin(px,py)
+      }
       // A lethal hit can trigger a new target or move order before the
       // bellow finishes. Keep the head pointed along the recorded shot.
       if(e.variant==='behemoth'&&recoil>=0&&recoil<6.25){
@@ -1426,7 +1458,19 @@ export function createWorld(canvas,mini,handheld=false) {
       if(e.hasteUntil>=g.tick||e.trailUntil>=g.tick)drawHaste(c,e,time)
       if(e.shield>0&&e.shieldUntil>=g.tick)drawWard(c,e,time,spriteSize(e).height)
       if(c.globalAlpha!==1)c.globalAlpha=1
+      if(works){
+        if(e.hp<e.maxHp*.66&&e.progress===1){
+          setOrigin(px,py)
+          drawBlaze(c,e,time,spriteSize(e),sparse)
+          setOrigin()
+        }else if(art.progress<e.progress)drawWorks(c,e,time,spriteSize(e))
+        else if(fresh<SETTLE)drawThump(c,fresh,spriteSize(e))
+      }else if(e.type==='worker'&&e.order&&!e.moving&&!sparse){
+        const {kind,resource,source}=e.order
+        drawChips(c,e,g.tick+alpha,kind==='gather'?source==='deer'?'':resource:kind==='clear'?'wood':kind)
+      }
     }
+    after.upright(c,v,Infinity)
     c.setTransform(ax,0,0,ay,left,top)
     setOrigin()
     for(const point of flags)rallyFlag(c,point,colorOf(g,pid),now,zoom)
@@ -1449,27 +1493,28 @@ export function createWorld(canvas,mini,handheld=false) {
         }
         const seen=mask[cell(point.x,point.y)]===2
         if(!seen)continue
-        const u=sx(point.x,point.y),v=sy(point.x,point.y)
+        const u=sx(point.x,point.y),q=sy(point.x,point.y)
         if(Math.min(x,u)>maxX+110||Math.max(x,u)<minX-110||
-          Math.min(y,v)>maxY+188||Math.max(y,v)<minY-80)continue
+          Math.min(y,q)>maxY+188||Math.max(y,q)<minY-80)continue
         const size=spriteSize({type:fx.targetType})
         const wall=TYPES[fx.targetType].kind==='building'
         const close=wall&&fx.type==='hit'
         // Short weapons meet the nearer facade, never stretch through a keep.
-        const edge=close?1-Math.min(.75,size.width*.42/Math.max(1,Math.hypot(u-x,2*(v-y)))):1
+        const edge=close?1-Math.min(.75,size.width*.42/Math.max(1,Math.hypot(u-x,2*(q-y)))):1
         const z=size.height*(close?.14:wall?.32:.48)
         c.setTransform(ax,0,0,ay,left+x*ax,top+y*ay)
         setOrigin(left+x*ax,top+y*ay)
-        drawCombat(c,fx,age,(u-x)*edge,(v-y)*edge,z,visible,seen,g.fx.length>85||zoom<.63)
+        drawCombat(c,fx,age,(u-x)*edge,(q-y)*edge,z,visible,seen,sparse)
         c.setTransform(ax,0,0,ay,left,top)
         setOrigin()
         continue
       }
       if(!visible)continue
       if(fx.type==='death'){
-        if(x<minX-125||x>maxX+125||y<minY-83||y>maxY+160)continue
+        // Buildings and guns make their own dust as they come down.
+        if(x<minX-125||x>maxX+125||y<minY-83||y>maxY+160||TYPES[fx.eType]?.kind==='building'||fx.eType==='siege')continue
         c.save();c.translate(x,y)
-        drawRubble(c,fx,progress,TYPES[fx.eType]?.kind==='building',g.fx.length>85||zoom<.63)
+        drawRubble(c,fx,progress,false,sparse)
         c.restore()
         continue
       }
@@ -1487,6 +1532,9 @@ export function createWorld(canvas,mini,handheld=false) {
       else drawEffect(c,fx,colorOf(g,fx.p),progress,sx(tx,ty)-x,sy(tx,ty)-y)
       c.restore()
     }
+    after.dust(c,v)
+    c.setTransform(ax,0,0,ay,left,top)
+    sky(c,v)
     for(const item of scene)status(c,item,g,ui,selected,zoom,active?pid:-1)
     // Planned walls join the real ones without being remembered as built.
     const planned=preview||ui.pendingOrders?.length?new Set(barriers):barriers

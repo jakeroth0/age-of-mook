@@ -36,7 +36,7 @@ const tones={
 }
 // Cache the translucent falloff once per pigment. No particle objects survive
 // the draw call and there is no canvas allocation per soldier or per frame.
-function puff(c,tone,x,y,rx,ry,alpha){
+export function puff(c,tone,x,y,rx,ry,alpha){
   if(alpha<.015||rx<=0||ry<=0)return
   let sheet=sheets.get(tone)
   if(!sheet) {

@@ -2,7 +2,7 @@
 // the standard use the player's dye, even in mirrors and shared-team games.
 import {realmFrames,REALM_ROW} from './realm-frames.js'
 import {storedRelics} from './relic-art.js'
-import {drawPennant} from './fabric.js'
+import {drawFlutter,drawWisp} from './liveliness.js'
 import {placeArt} from './density.js'
 
 let sheet
@@ -84,19 +84,18 @@ const pride={
   barracks:[[-41,-64,22]],stable:[[13,-74,23]],range:[[5,-73,23]],
   workshop:[[26,-85,23]],blacksmith:[[-5.5,-75,18]]
 }
-function banners(c,faction,type,color){
+// Flags go up when the work is finished, and then keep moving.
+function banners(c,faction,type,color,time,id){
   const site=type==='school'?'barracks':type
   if(faction==='mooch'&&pride[site]){
-    for(const [x,y,w,pole=w*.64] of pride[site]){
-      drawPennant(c,color,x,y,w,w*.5,pole,{pride:true,wind:x<0 ? .35 : -.45})
-    }
+    for(const [x,y,w,pole=w*.64] of pride[site])drawFlutter(c,color,x,y,w,w*.5,pole,true,time,id+(x<0?0:4))
     return
   }
   const anchor=sockets[faction]?.[site]
   if(!anchor)return
   const [x,y]=anchor
   const w=site==='house'?14:site==='university'?21:18
-  drawPennant(c,color,x,y,w,w*.42,w*.68,{wind:Math.sin(x+y)*.84})
+  drawFlutter(c,color,x,y,w,w*.42,w*.68,false,time,id)
 }
 
 function cutout(c,faction,[x,y,w,h]){
@@ -129,11 +128,11 @@ function bake(faction,type,color){
     const t=tower.getContext('2d');cutout(t,faction,guard);fabric(t,color)
     c.drawImage(tower,-66,-97,49,114)
   }
-  banners(c,faction,type,color)
   return {tile,left,top}
 }
 
 // Anchored to each painted chimney mouth. The atlas captures only the masonry.
+const hearths={mooks:[13,-49],burd:[7.7,-48.5],salmon:[-10.5,-44],josh:[13.6,-48.5],davis:[14,-48.5]}
 const forge={mooks:[-8,-83],burd:[19,-83],mooch:[23,-83],salmon:[23,-83],husky:[-11,-71],josh:[13,-83],davis:[18,-83]}
 export function drawRealm(c,e,color,time){
   if(!Object.hasOwn(profile,e.type) || !Object.hasOwn(realmFrames,e.faction))return false
@@ -162,15 +161,10 @@ export function drawRealm(c,e,color,time){
     c.save();c.fillStyle='#c99050';c.fillRect(-post-2,edge,post*2+4,2);c.restore()
   }else{
     blit()
-    if(e.type==='blacksmith'&&e.artPose==null){
-      const [x,y]=forge[e.faction]
-      c.save()
-      for(let i=0;i<4;i++){
-        const u=(time*.125+i*.25)%1
-        c.fillStyle='rgba(255,221,178,'+(.35*(1-u))+')';c.beginPath()
-        c.arc(x+u*7,y-u*23,2+u*5,0,2*Math.PI);c.fill()
-      }
-      c.restore()
+    banners(c,e.faction,e.type,color,time,e.id||0)
+    if(e.artPose==null){
+      const smoke=e.type==='blacksmith'?forge[e.faction]:e.type==='house'?hearths[e.faction]:null
+      if(smoke)drawWisp(c,smoke[0],smoke[1],time,e.id||0,e.type==='house'?.72:1.15)
     }
     if(e.type==='monastery'&&e.relics)storedRelics(c,e.relics,e.faction)
   }

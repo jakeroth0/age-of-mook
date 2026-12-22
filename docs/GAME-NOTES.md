@@ -222,6 +222,27 @@ impacts follow the simulation. They do not change combat stats. The native
 and LAN renderers share the 2D artwork in `public/muster.webp` and the
 sprite frame definitions in `public/game/frames.js`.
 
+In the browser edition, what the simulation removes in one tick takes a few
+seconds to leave the screen:
+
+- Soldiers and horses fall and lie on the field for about five seconds.
+- Buildings smoke below 66% health and burn below 40%. When they are lost,
+  they come down from one end in their own dust and leave rubble made of
+  their own walls. It clears after about 20 seconds, or at once when somebody
+  builds there.
+- Walls and siege engines break up in place, and cleared trees topple.
+- A falling Town Center, castle or landmark shakes the view for a moment.
+- Villagers swing on the beat and chips fly. Builders raise dust, and a
+  finished building settles onto its foundation. Flags wave, chimneys smoke
+  and now and then a few birds cross the map.
+
+All of this lives in `public/game/aftermath.js` and `public/game/liveliness.js`
+and only reads the match. Each seat animates only losses it could see. Every
+moving piece is a stored picture, so keep gradients, fonts and clipping paths
+out of the frame loop. Busy fights use fewer puffs and there are caps on
+fallen soldiers and ruins, with lower ones on phones. The shake, the bounce
+and the birds stay off when the device asks for reduced motion.
+
 ## Army colors
 
 Select a clan to use its default, then pick a different swatch before

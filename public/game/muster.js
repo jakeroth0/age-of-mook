@@ -258,11 +258,29 @@ function whole(key,img,color,radius,flip,bombard){
   return sides[view]={sheet,x:-left,y:-top,w:left+right,h:top+bottom}
 }
 
+// A figure or a tree by itself, with no shadow, for one that is falling over.
+export function bareFigure(e,color,pose=0) {
+  if(!sheet)return
+  const t=e.type,key=frameFor(e,pose)
+  if(!Object.hasOwn(frames,key))return
+  const personal=t==='worker'||(units.has(t)&&e.faction==='davis')
+  const [,,w,h,ax,ay]=frames[key]
+  return {img:tile(key,neutral.has(t)?'':color,personal?e.faction:'',t==='trader'&&e.order?.returning),
+    x:-ax/3,y:-ay/3,w:w/3,h:h/3}
+}
+
+// Villagers strike on the beat, breathe, then lift the tool for the next blow.
+const chores=new Set(['build','gather','clear'])
+export function workBeat(e,tick,moving) {
+  const beat=tick-e.hit
+  if(beat>=0&&beat<10&&e.type==='worker'&&!moving&&e.order&&chores.has(e.order.kind))return beat
+}
 export function paintMuster(c,e,color,time,moving,tick) {
   if(!sheet)return false
   const t=e.type, unit=units.has(t), structure=!unit&&!neutral.has(t)
   let dt=tick-e.hit
-  if(t==='worker' && e.order && ['build','gather'].includes(e.order.kind) && dt<5) dt=(tick+(e.id||0))%10
+  const beat=workBeat(e,tick,moving)
+  if(beat!==undefined)dt=beat<2.2?Math.min(1.9,beat):beat>6.8?3:9
   const hit=dt>=0 && dt<5
   const pose=e.artPose??(hit?(dt<2?3:4):moving?1+(Math.floor((time+(e.id||0)*.53)*5)%2):0)
   const key=frameFor(e,pose)
