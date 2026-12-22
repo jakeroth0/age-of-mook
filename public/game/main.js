@@ -15,6 +15,7 @@ import {projectileReady} from './projectile-sheet.js'
 import {musterReady} from './muster.js'
 import {loadRealm} from './realms.js'
 import {loadQuake} from './quake-art.js'
+import {reliefReady} from './relief.js'
 import {sides,seats,computerSeats,commonDifficulty,soloPlayers} from './single-player.js'
 import {soloOptions,bindComputers} from './single-player-ui.js'
 import {helperButton,bindHelper} from './assist-switches.js'
@@ -46,7 +47,7 @@ const ready=async(g,pid)=>{
     loadRealm(faction)
     if(faction==='josh')loadQuake()
   }
-  const art=Promise.all([musterReady,wildlifeReady,projectileReady(),clanArt(g.players[pid].faction)])
+  const art=Promise.all([musterReady,wildlifeReady,projectileReady(),reliefReady(g),clanArt(g.players[pid].faction)])
   // Every sheet has drawn stand-ins, so a stalled download never blocks a match.
   await Promise.race([art,new Promise(done=>setTimeout(done,8000))])
   return import('./battle.js')

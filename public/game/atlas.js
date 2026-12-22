@@ -4,6 +4,8 @@ import {isCampus,places} from './campus.js'
 import {drawCampusTurf} from './grounds.js'
 import {tradeMarker} from './world.js'
 import {isLand,lands} from './lands.js'
+import {createRelief,reliefReady} from './relief.js'
+import {isometric} from './camera.js'
 
 const info={
   ...lands,...places,
@@ -40,13 +42,82 @@ function rose(c){
   }
   circle(c,0,0,5,'#16252e');circle(c,0,0,3,'#ffe8ab');c.restore()
 }
+// Two stacked coins, so gold is never taken for a town.
+function coin(c,x,y,k){
+  c.save();c.translate(x,y);c.scale(k,k)
+  circle(c,1.6,2.6,7.7,'#14212a');circle(c,-.4,-.8,7.7,'#14212a')
+  circle(c,1.6,2.6,6.1,'#a86c18');circle(c,-.4,-.8,6.1,'#ffcf4d')
+  c.lineWidth=1.3
+  for(const [ink,r,a,b] of [['#b07a1f',3.8,0,2*Math.PI],['#fff6cf',5.3,3.3,4.9]]){
+    c.strokeStyle=ink;c.beginPath();c.arc(-.4,-.8,r,a,b);c.stroke()
+  }
+  c.restore()
+}
+function antlers(c,x,y,k){
+  c.save();c.translate(x,y);c.scale(k,k)
+  circle(c,0,0,8,'#11212e')
+  c.lineWidth=1.9;c.lineCap='round';c.strokeStyle='#ffcd86'
+  for(const sign of [-1,1]){
+    c.beginPath();c.moveTo(0,5);c.lineTo(0,1);c.lineTo(sign*4,-2);c.lineTo(sign*4,-4);c.stroke()
+    c.beginPath();c.moveTo(sign*2,-.5);c.lineTo(sign*2,-4);c.stroke()
+  }
+  c.restore()
+}
+// The seats and the seed that show best what makes a land special. The older
+// maps look the same in every match.
+const samples={hills:[4,21],crown:[4,21],ranges:[2,1972],pass:[2,1972],gorge:[2,1972],deepwood:[2,1972]}
+const examples=new Map()
+function example(id){
+  let look=examples.get(id)
+  if(!look){
+    const [seats,seed]=samples[id]||[6,1972]
+    const g=createGame({map:id,seed,format:seats===4?'2v2':'ffa',players:Array.from({length:seats},()=>({faction:'mooks'}))})
+    look={tiles:g.tiles,trees:g.entities.filter(e=>e.type==='wood'),relief:createRelief(g)}
+    examples.set(id,look)
+  }
+  return look
+}
 // Render scenery from a fixed example. Live markers are limited to team
 // starts, friendly markets, visible supplies and discovered trade posts.
 export function previewMap(canvas,id){
-  if(canvas?.getContext)paint(canvas,id,null,true)
+  if(!canvas?.getContext)return
+  paint(canvas,id,null,true)
+  painted(canvas,id,()=>paint(canvas,id,null,true))
+}
+// Rocks and trees may still be on their way. Paint once more when they are
+// here, unless the canvas shows another map by then.
+const showing=new WeakMap()
+function painted(canvas,id,again){
+  showing.set(canvas,id)
+  if(isLand(id))reliefReady(example(id))?.then(()=>{if(showing.get(canvas)===id)again()})
+}
+// The battlefield's own rocks and trees in miniature.
+const flat=isometric()
+function scenery(c,relief,mask,ratio){
+  c.save()
+  c.translate(W/2,top);c.scale(dx/33,dy/17)
+  // At the size of a stamp, a dark rim keeps the ridges apart from the grass.
+  if(ratio<.5)relief.outline(c,flat,mask)
+  relief.paint(c,flat,-2640,-150,2640,2760,mask,ratio*dx/33)
+  c.restore()
+}
+// Nobody knows yet what lies there. One pixel per tile gives it a soft edge.
+function darken(c,mask){
+  const veil=document.createElement('canvas'),v=veil.getContext('2d')
+  veil.width=veil.height=80
+  const image=v.createImageData(80,80)
+  for(let i=0;i<6400;i++)image.data.set([8,20,30,mask[i]?0:158],i*4)
+  v.putImageData(image,0,0)
+  c.save();c.transform(dx,dy,-dx,dy,W/2,top)
+  c.beginPath();c.rect(0,0,80,80);c.clip()
+  c.drawImage(veil,0,0)
+  c.restore()
 }
 function paint(canvas,id,live,thumbnail=false){
-  const g=createGame({map:id,seed:1972,players:Array.from({length:6},()=>({faction:'mooks'}))})
+  // A land is different every time, so the field map shows the one being
+  // played, and only as much of it as this player has explored.
+  const own=live&&isLand(id)
+  const {trees,relief}=own?{trees:live.trees,relief:createRelief(live)}:example(id),tiles=(live||example(id)).tiles
   const c=canvas.getContext('2d')
   c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
   const bg=c.createRadialGradient(440,224,32,440,225,510)
@@ -67,7 +138,6 @@ function paint(canvas,id,live,thumbnail=false){
   turf.addColorStop(0,'#9faf69');turf.addColorStop(.66,'#748f50');turf.addColorStop(1,'#3c653e')
   c.fillStyle=turf;c.fillRect(0,0,80,80)
   for(let i=0;i<2200;i++)circle(c,rand()*80,rand()*80,rand()*2.6,i%2?'#bec66d15':'#22462611')
-  const tiles=live?.tiles||g.tiles
   for(let i=0;i<6400;i++)if(tiles[i]==='sand'){
     c.fillStyle='#c2b178'
     c.fillRect(i%80,Math.floor(i/80),1.12,1.12)
@@ -80,15 +150,15 @@ function paint(canvas,id,live,thumbnail=false){
       c.fillRect(x-.07,y-.07,1.14,1.14)
       if(rand()<.12){c.fillStyle='#bcf0ff6e';c.fillRect(x+.14,y+.3,.6,.09)}
     }
-    if(tile==='cliff'){c.fillStyle='#5c5148';c.fillRect(x-.05,y-.05,1.1,1.1)}
-    if(tile==='forest'){c.fillStyle='#24452c';c.fillRect(x-.05,y-.05,1.1,1.1)}
     if(tile==='bridge'){
       c.fillStyle='#8d6439';c.fillRect(x-.05,y-.05,1.1,1.1)
       c.fillStyle='#f5d595';c.fillRect(x+.04,y+.04,.92,.92)
     }
   }
   c.restore()
-  for(const tree of g.entities.filter(e=>e.type==='wood').sort((a,b)=>a.x+a.y-b.x-b.y)){
+  if(relief)scenery(c,relief,own?live.mask:null,canvas.width/W)
+  if(own&&live.mask)darken(c,live.mask)
+  for(const tree of [...trees].sort((a,b)=>a.x+a.y-b.x-b.y)){
     const [x,y]=project(tree.x,tree.y),r=tree.solid?6.8:4+rand()*3.5,amber=tree.tree==='autumn'
     circle(c,x+1,y+2,r,'#172e2688')
     circle(c,x,y-2,r,amber?'#a35321':'#20422a')
@@ -118,33 +188,21 @@ function paint(canvas,id,live,thumbnail=false){
   canvas.setAttribute('aria-label',maps[id]+' terrain. '+labels.map(a=>a[0]).join(', '))
   if(!live)return
   const [X,Y]=project(live.cam.x,live.cam.y),[hx,hy]=project(live.home.x,live.home.y)
-  for(const node of live.supplies){
-    const [x,y]=project(node.x,node.y)
-    c.save()
-    c.translate(x,y)
-    c.lineWidth=1.9;c.lineCap='round'
-    circle(c,0,0,8,'#11212e')
-    if(node.type==='stone'){
-      c.strokeStyle='#dbefff';c.fillStyle='#63859c'
-      c.beginPath();c.moveTo(-5,3);c.lineTo(0,-5);c.lineTo(5,3);c.closePath();c.fill();c.stroke()
-    }else{
-      c.strokeStyle='#ffcd86'
-      for(const sign of [-1,1]){
-        c.beginPath();c.moveTo(0,5);c.lineTo(0,1);c.lineTo(sign*4,-2);c.lineTo(sign*4,-4);c.stroke()
-        c.beginPath();c.moveTo(sign*2,-.5);c.lineTo(sign*2,-4);c.stroke()
-      }
-    }
-    c.restore()
+  // The chart is less than half as wide on a phone. Its marks stay readable.
+  const k=Math.min(1.7,Math.max(1,560/(canvas.clientWidth||W)))
+  for(const {type,x,y} of live.supplies){
+    const [a,b]=project(x,y)
+    if(type==='gold')coin(c,a,b,k);else antlers(c,a,b,k)
   }
   for(const ally of live.allies){
     const [x,y]=project(ally.x,ally.y)
-    circle(c,x,y,10,'#14222d');circle(c,x,y,8,'#80ffce');circle(c,x,y,5,ally.color)
+    circle(c,x,y,10*k,'#14222d');circle(c,x,y,8*k,'#80ffce');circle(c,x,y,5*k,ally.color)
   }
   for(const {x,y,type,p} of live.stalls){
     const [a,b]=project(x,y)
-    tradeMarker(c,a,b,type==='post'?'#ffdc83':p===live.pid?'#fff':'#80ffce',type==='post'?1.95:1.5)
+    tradeMarker(c,a,b,type==='post'?'#ffdc83':p===live.pid?'#fff':'#80ffce',(type==='post'?1.95:1.5)*k)
   }
-  circle(c,hx,hy,11,'#14222d');circle(c,hx,hy,8,'#fff0b4');circle(c,hx,hy,6,live.color)
+  circle(c,hx,hy,11*k,'#14222d');circle(c,hx,hy,8*k,'#fff0b4');circle(c,hx,hy,6*k,live.color)
   c.strokeStyle='#14222d';c.lineWidth=6;c.strokeRect(X-28,Y-16,56,32)
   c.strokeStyle='white';c.lineWidth=3;c.strokeRect(X-28,Y-16,56,32)
   canvas.onclick=e=>{
@@ -157,33 +215,60 @@ function paint(canvas,id,live,thumbnail=false){
 export function pickMap(id,choose){
   let choice=id
   const list=([name,has])=>'<section><small>'+name+'</small>'+
-    Object.keys(maps).filter(has).map(k=>'<button data-map="'+k+'">'+maps[k]+I('Check')+'</button>').join('')+'</section>'
-  showModal('<div class="atlas"><h2>Choose a map</h2><div class="atlas-layout"><div class="regions">'+regions.map(list).join('')+'</div><div class="chart-frame">'+panel+'</div></div><div class="atlas-caption"><div id="map-text"></div><button class="action gold" id="pick-map">'+I('Check')+'Select map</button></div></div>',hideModal)
+    Object.keys(maps).filter(has).map(k=>'<button data-map="'+k+'"><canvas width="264" height="156" aria-hidden="true"></canvas><span>'+maps[k]+I('Check')+'</span></button>').join('')+'</section>'
+  showModal('<div class="atlas picker"><h2>Choose a map</h2><div class="atlas-layout"><div class="regions">'+regions.map(list).join('')+'</div><div class="chart-frame">'+panel+'</div></div><div class="atlas-caption"><div id="map-text"></div><button class="action gold" id="pick-map">'+I('Check')+'Select map</button></div></div>',hideModal)
   const buttons=dialog.querySelectorAll('[data-map]')
   function update(){
     for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.map===choice))
     const d=info[choice]
     $('#map-text').innerHTML='<h3>'+maps[choice]+' <small>'+d.tag+'</small></h3><p>'+d.desc+'</p>'
-    paint($('.chart'),choice)
+    const chart=$('.chart'),shown=choice
+    paint(chart,shown)
+    painted(chart,shown,()=>paint(chart,shown))
   }
   for(const b of buttons)b.onclick=()=>{choice=b.dataset.map;sfx();update()}
   $('#pick-map').onclick=()=>{sfx('select');hideModal();choose(choice)}
   update()
+  dialog.querySelector('[aria-pressed=true]').scrollIntoView?.({block:'nearest'})
+  // One small picture at a time, so the list opens at once and scrolls freely.
+  const queue=[...buttons]
+  ;(function next(){
+    const b=queue.shift()
+    if(!b?.isConnected)return
+    previewMap(b.firstElementChild,b.dataset.map)
+    setTimeout(next,12)
+  })()
+}
+const away=(a,b)=>Math.sqrt((a.x-b.x)**2+(a.y-b.y)**2)
+// Gold and deer that are not used up, one entry for all that stand together.
+export function finds(g,seen){
+  const list=[]
+  for(const type of ['deer','gold']){
+    const left=g.entities.filter(e=>e.type===type&&e.amount>0&&seen(e))
+    while(left.length){
+      const group=[left.pop()]
+      for(const e of group)for(let i=left.length-1;i>=0;i--)if(away(e,left[i])<3.4)group.push(...left.splice(i,1))
+      const middle=k=>group.reduce((sum,e)=>sum+e[k],0)/group.length
+      list.push({type,x:middle('x'),y:middle('y')})
+    }
+  }
+  return list
 }
 export function fieldGuide(g,pid,cam,center,close,running){
   const id=g.map,d=info[id],home=g.starts[pid]
-  const anchors=[['Your TC',home.x,home.y],...(d.labels||[['Center',40,40]])]
-  const supplies=g.entities.filter(e=>(e.type==='deer'||e.type==='stone')&&e.amount>0&&
-    g.masks[pid][Math.floor(e.x)+80*Math.floor(e.y)]===2)
-  const distance=e=>(e.x-cam.x)**2+(e.y-cam.y)**2
-  for(const type of ['deer','stone']){
-    const nearest=supplies.filter(e=>e.type===type).sort((a,b)=>distance(a)-distance(b))[0]
-    if(nearest)anchors.push(['Nearest '+type,nearest.x,nearest.y])
-  }
+  const mask=g.winner===null?g.masks[pid]:null
+  const seen=e=>!mask||mask[Math.floor(e.x)+80*Math.floor(e.y)]>0
+  const supplies=finds(g,seen),anchors=[['Your TC',home.x,home.y]]
+  const closest=(type,to,least=0)=>supplies.filter(e=>e.type===type&&away(e,to)>least).sort((a,b)=>away(a,to)-away(b,to))[0]
+  // The vein beside the Town Center is no news. This is where to grow next.
+  const vein=closest('gold',home,11),deer=closest('deer',cam)
+  if(vein)anchors.push(['Next gold',vein.x,vein.y])
+  if(deer)anchors.push(['Nearest deer',deer.x,deer.y])
+  anchors.push(...(d.labels||[['Center',40,40]]))
   const jump=(a,b)=>{center(a,b);close()}
   showModal('<div class="atlas in-battle"><h2>'+maps[id]+'</h2>'+panel+
     '<div class="map-jumps">'+anchors.map(([name],i)=>'<button data-jump="'+i+'">'+name+'</button>').join('')+'</div>'+
-    '<p>'+d.desc+'</p><p class="chart-note">Tap to move your view. Gold awnings mark trade posts. Antlers show deer and peaks show stone within sight.</p>'+
+    '<p>'+d.desc+'</p><p class="chart-note">Tap to move your view. Coins mark the gold you have found and antlers mark deer. Gold awnings are trade posts.</p>'+
     (running?'<p class="alert">The online battle continues.</p>':'')+'</div>',close)
   for(const b of dialog.querySelectorAll('[data-jump]')){
     const [,x,y]=anchors[b.dataset.jump]
@@ -191,8 +276,7 @@ export function fieldGuide(g,pid,cam,center,close,running){
   }
   const ally=p=>p.id!==pid&&p.team!=null&&p.team===g.players[pid].team&&!p.dead
   const allies=g.players.filter(ally).map(p=>({...g.starts[p.id],color:p.color}))
-  const stalls=g.entities.filter(e=>e.type==='post'
-    ? g.masks[pid][Math.floor(e.x)+80*Math.floor(e.y)]>0
-    : e.type==='market'&&e.progress===1&&(e.p===pid||ally(g.players[e.p])))
-  paint($('.chart'),id,{tiles:g.tiles,cam,home,color:g.players[pid].color,jump,pid,allies,stalls,supplies})
+  const stalls=g.entities.filter(e=>e.type==='post'?seen(e):e.type==='market'&&e.progress===1&&(e.p===pid||ally(g.players[e.p])))
+  const trees=g.entities.filter(e=>e.type==='wood'&&seen(e))
+  paint($('.chart'),id,{tiles:g.tiles,trees,mask,cam,home,color:g.players[pid].color,jump,pid,allies,stalls,supplies})
 }

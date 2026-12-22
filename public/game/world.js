@@ -26,6 +26,7 @@ import { createWear } from './trails.js'
 import { siteRadius } from './sites.js'
 import { isometric, X, Y } from './camera.js'
 import { createGround } from './ground.js'
+import { chartColor, createRelief } from './relief.js'
 import { createAftermath } from './aftermath.js'
 import { createSky, drawBlaze, drawChips, drawThump, drawWorks, settle, SETTLE } from './liveliness.js'
 import { setDensity, setOrigin, drawArt, zooming } from './density.js'
@@ -250,7 +251,7 @@ function buildTerrain(g,handheld) {
     else if(t!=='sand' && n<.68) meadow(c,x,y,random(),random)
   }
   bridges(c,g)
-  return {floor,water,wear:createWear(g,X,Y)}
+  return {floor,water,wear:createWear(g,X,Y),relief:createRelief(g)}
 }
 
 // Glints move every frame, so they sit above the stored ground and dim
@@ -365,8 +366,7 @@ function smallMap(canvas,camera) {
   const ctx=canvas.getContext('2d')
   const tile=buffer(N), c=tile.getContext('2d'), image=c.createImageData(N,N)
   const color={
-    water:[44,122,151],grass:[116,145,79],sand:[194,174,116],bridge:[166,121,73],
-    cliff:[128,114,99],forest:[42,82,52]
+    water:[44,122,151],grass:[116,145,79],sand:[194,174,116],bridge:[166,121,73]
   }
   const resourceColor={stone:'#e2e4ed',deer:'#eda673',wood:'#234731',food:'#ce7670',gold:'#f5ca4d'}
   // The background includes fog and turf. Markers move on discrete sim
@@ -391,7 +391,8 @@ function smallMap(canvas,camera) {
     for(let i=0;i<N*N;i++) {
       if(known[i]===mask[i])continue
       known[i]=mask[i];changed=true
-      const col=color[g.tiles[i]]||color.grass
+      // Rock and woods stay a secret until somebody has seen them.
+      const col=mask[i]&&chartColor(g,i)||color[g.tiles[i]]||color.grass
       const t=mask[i]===2?1:mask[i]===1 ? .55 : g.tiles[i]==='water' ? .34 : .12
       data[i*4]=32+(col[0]-32)*t
       data[i*4+1]=48+(col[1]-48)*t
@@ -1265,9 +1266,11 @@ export function createWorld(canvas,mini,handheld=false) {
       ground.touch(x-52,y-52,x+52,y+52)
     }
     for(let i=0;i<N*N;i++)if(shown[i]!==mask[i]){
+      // Rock and trees reach further up at the moment they come to light.
+      const rise=terrain.relief&&!shown[i]?150:90
       shown[i]=mask[i];fogAge++
       const x=sx(i%N+.5,Math.floor(i/N)+.5),y=sy(i%N+.5,Math.floor(i/N)+.5)
-      ground.touch(x-130,y-90,x+130,y+90)
+      ground.touch(x-130,y-rise,x+130,y+90)
     }
     const kept=new Set()
     const mark=(key,value,x,y,w,h)=>{
@@ -1295,6 +1298,12 @@ export function createWorld(canvas,mini,handheld=false) {
     c.drawImage(terrain.floor,-half,0,half*2,end*2)
     terrain.wear.draw(c,mask,x0,y0,x1,y1)
     paintFarms(c,plots.filter(({x,y})=>x>x0-260&&x<x1+260&&y>y0-170&&y<y1+170),NOTHING,null,zoom,p=>colorOf(g,p))
+    if(terrain.relief){
+      // Rock and forest stand upright however the ground is turned.
+      c.restore();c.save()
+      terrain.relief.paint(c,basis,l,t,r,b,fogged?mask:null,c.getTransform().a)
+      if(basis.rotated)basis.ground(c)
+    }
     if(fogged) {
       c.save();c.transform(X,Y,-X,Y,0,0)
       c.drawImage(fog(mask,fogAge,isCampus(g.map),!!shade),0,0,N,N)

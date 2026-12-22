@@ -227,7 +227,7 @@ function decodeField(field,count,duration){
   if(!field)return null // Reports saved before battle tracking.
   const {terrain,starts,sites,fights}=field
   const pos=a=>Array.isArray(a)&&a.length===2&&a.every(n=>valid(n)&&n<80)
-  if(typeof terrain!=='string'||!/^([wbst.]{6400})$/.test(terrain)||
+  if(typeof terrain!=='string'||!/^([wbstcf.]{6400})$/.test(terrain)||
     !Array.isArray(starts)||starts.length!==count||!starts.every(pos)||
     !Array.isArray(sites)||sites.length>3||!sites.every(pos)||
     !Array.isArray(fights)||fights.length>maxBattles)throw Error('Invalid battlefield')

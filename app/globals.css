@@ -485,6 +485,17 @@ dialog:has(.atlas){width:min(93vw,830px);max-height:94dvh;padding:26px 30px}
 .map-jumps{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:14px 0}
 .map-jumps button{border-color:var(--line);color:var(--gold);padding:8px 12px}
 .in-battle .chart-note{font-size:.89rem;color:#b1c3cf}
+.picker .regions section{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.picker .regions small{grid-column:1/-1;margin:0 0 -1px 2px}
+.picker .regions section+section{margin-top:14px}
+.picker .regions button{display:grid;align-content:start;gap:3px;padding:4px 4px 6px;text-align:center;font-size:.86rem;line-height:1.16;background:#ffffff08;border-color:#dbddeb1f}
+.picker .regions canvas{width:100%;height:auto;display:block;aspect-ratio:22/13}
+.picker .regions span{display:flex;gap:4px;align-items:center;justify-content:center;text-wrap:balance}
+.picker .regions svg{width:14px;height:14px;flex:none}
+.picker .regions button[aria-pressed=false] svg{display:none}
+.picker .regions button[aria-pressed=true]{background:linear-gradient(170deg,#7f653252,#64553526);border-color:var(--gold);box-shadow:inset 0 0 0 1px #ccab6d80}
+dialog:has(.picker){width:min(94vw,1010px)}
+.picker .atlas-layout{grid-template-columns:372px 1fr}
 @media(max-width:740px){
   .config .map-choice b{font-size:1rem}
   dialog:has(.atlas){padding:20px 15px}
@@ -502,6 +513,35 @@ dialog:has(.atlas){width:min(93vw,830px);max-height:94dvh;padding:26px 30px}
   #map-text{min-height:0}
   .map-jumps{margin:10px 0}
   .map-jumps button{font-size:.85rem;padding:8px}
+  /* The picture and the words stay put. Only the list of maps scrolls, and the
+     button to choose one is always in reach. */
+  dialog:has(.picker){padding:14px 12px}
+  .picker{display:flex;flex-direction:column;max-height:calc(94dvh - 32px)}
+  .picker h2{order:0;margin:2px 34px 10px}
+  .picker .atlas-layout,.picker .atlas-caption{display:contents}
+  .picker .chart-frame{order:1}
+  .picker .chart{width:auto;max-width:100%;max-height:25dvh;margin:auto}
+  .picker #map-text{order:2;flex:none;margin:8px 2px 10px;min-height:5.4em}
+  .picker .regions{order:3;flex:1 1 auto;min-height:116px;overflow-y:auto;overscroll-behavior:contain;margin-inline:-4px;padding:2px 4px 18px;border-top:1px solid var(--line);touch-action:pan-y;-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),#0000);mask-image:linear-gradient(#000 calc(100% - 18px),#0000)}
+  .picker .regions button{scroll-margin:30px 0 20px}
+  .picker .regions section{gap:6px}
+  .picker .regions small{margin-top:7px}
+  .picker .regions section+section{margin-top:6px}
+  .picker .regions button{font-size:.81rem;padding:3px 3px 5px;justify-content:normal}
+  .picker #pick-map{order:4;flex:none;margin-top:4px}
+}
+@media(max-height:560px) and (min-width:560px){
+  dialog:has(.picker){padding:12px 18px;width:min(96vw,900px)}
+  .picker{display:grid;grid-template-columns:1.05fr 1fr;grid-template-rows:auto auto auto auto;column-gap:18px;max-height:calc(94dvh - 28px)}
+  .picker h2{grid-column:2;margin:0 34px 8px 0;font-size:1.15rem}
+  .picker .atlas-layout,.picker .atlas-caption{display:contents}
+  .picker .regions{grid-column:1;grid-row:1/5;overflow-y:auto;overscroll-behavior:contain;max-height:calc(94dvh - 28px);padding:0 8px 18px 0;touch-action:pan-y;-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),#0000);mask-image:linear-gradient(#000 calc(100% - 18px),#0000)}
+  .picker .regions button{scroll-margin:30px 0 20px}
+  .picker .chart-frame{grid-column:2}
+  .picker .chart{width:auto;max-width:100%;max-height:40dvh;margin:auto}
+  .picker #map-text{grid-column:2;min-height:0;margin:6px 0}
+  .picker #map-text p{font-size:.86rem;line-height:1.25}
+  .picker #pick-map{grid-column:2;align-self:end}
 }
 @media(max-height:600px) and (min-width:741px){.zoom{display:none}}
 

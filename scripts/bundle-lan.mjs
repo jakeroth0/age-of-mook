@@ -83,6 +83,7 @@ const client = buildSync({
   .replace(/\/goods\/[a-z-]+\.webp/g,path=>embed(path))
   .replaceAll('/wildlife.webp',embed('/wildlife.webp'))
   .replaceAll('/projectiles.webp',embed('/projectiles.webp'))
+  .replaceAll('/crags.webp',embed('/crags.webp'))
   .replaceAll('/quake.webp',embed('/quake.webp'))
   .replaceAll('/tony.webp',embed('/tony.webp'))
   .replaceAll('/davis.webp',embed('/davis.webp'))
