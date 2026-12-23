@@ -1,10 +1,13 @@
 import {dialog,showModal,hideModal,fullControl,soundControl,audioSettings,bindAudioSettings,classicKeys} from './common.js'
 import {preferences,setControl,controlDefaults} from './preferences.js'
+import {helping,setHelper,usual,helperText} from './assist-switches.js'
 import {editKeys} from './keymap.js'
 import {editMacros} from './macros.js'
 
 const rows={
   Game:[
+    ['help','Auto-help',helperText('help')],
+    ['coach','Assistant',helperText('coach')],
     ['timer','Show game time','Display elapsed time above the battlefield.'],
     ['exclusive','Exclusive control groups','Assigning units removes them from other control groups.'],
     ['focusGroups','Focus on selected group','Center the camera on a single press instead of a double press.'],
@@ -16,8 +19,10 @@ const rows={
     ['panSpeed','Camera pan speed'],['rotateSpeed','Camera rotation speed'],['zoomSpeed','Mouse wheel speed']
   ]
 }
+// These two belong to the match rather than to the controls.
+const helpers=new Set(['help','coach'])
 function setting([id,name,info]){
-  const value=preferences[id]
+  const value=helpers.has(id)?helping(id):preferences[id]
   const control=typeof value==='boolean'?'<input type="checkbox" '+(value?'checked':'')+'>':
     '<input type="range" min="25" max="200" step="5" value="'+value+'"><output>'+value+'%</output>'
   return '<label data-control="'+id+'"><span>'+name+(info?'<small>'+info+'</small>':'')+'</span>'+control+'</label>'
@@ -54,13 +59,15 @@ export function openSettings(close=hideModal){
     for(const row of root.querySelectorAll('[data-control]')){
       const input=row.querySelector('input'),out=row.querySelector('output')
       input.oninput=()=>{
-        setControl(row.dataset.control,out?input.valueAsNumber:input.checked)
+        const {control}=row.dataset
+        if(helpers.has(control)){setHelper(control,input.checked);return}
+        setControl(control,out?input.valueAsNumber:input.checked)
         if(out)out.value=input.value+'%'
       }
     }
     const reset=root.querySelector('[data-reset]')
     if(reset)reset.onclick=()=>{
-      for(const [key] of rows[page])setControl(key,controlDefaults[key])
+      for(const [key] of rows[page])helpers.has(key)?setHelper(key,usual()):setControl(key,controlDefaults[key])
       show(page)
     }
     root.querySelector('[data-done]').onclick=close

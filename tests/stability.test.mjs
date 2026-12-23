@@ -6,6 +6,7 @@ import {createWorld} from '../public/game/world.js'
 import {createGame} from '../public/game/sim.js'
 import {installMuster,paintMuster} from '../public/game/muster.js'
 import {frames} from '../public/game/frames.js'
+import {SIZE} from '../public/game/ground.js'
 
 globalThis.document={createElement:()=>createCanvas(1,1)}
 globalThis.window={devicePixelRatio:1}
@@ -83,9 +84,17 @@ test('the Town Center follows the same origin as the landscape and fades gradual
   Object.assign(world.camera,{x:keep.x+.013,y:keep.y-.045,zoom:1.16})
   const blit=ctx.drawImage.bind(ctx)
   let floor,gate,opacity
+  // The ground arrives as stored squares once the zoom settles. The Town
+  // Center may be blitted from its half-size copy at this zoom.
+  const sized=(image,k)=>image.width===Math.ceil(frames.keep[2]/k)&&image.height===Math.ceil(frames.keep[3]/k)
   ctx.drawImage=(image,...args)=>{
     if(image.width>3000)floor=ctx.getTransform()
-    if(image.width===frames.keep[2]&&image.height===frames.keep[3]){
+    if(image.width===SIZE&&image.height===SIZE){
+      floor=ctx.getTransform()
+      assert.ok(floor.a===1&&floor.d===1)
+      floor={e:args[0],f:args[1]}
+    }
+    if(sized(image,1)||sized(image,2)){
       gate=ctx.getTransform();opacity=ctx.globalAlpha
     }
     blit(image,...args)
@@ -127,6 +136,7 @@ test('masonry, timber walls and their gates stay joined during pans and in-tile 
   for(const [wall,gate,axis] of [['wall','stonegate','x'],['palisade','gate','y']]){
     Object.assign(world.camera,{...anchor,zoom:1.16})
     g.entities=[]
+    sample() // Settle the zoom, so both previews sit on the stored ground.
     // Moving the mouse around the same destination square must not flip the preview.
     const drag=mouse=>sample({mouse,wallStart:anchor,build:wall})
     assert.deepEqual(drag({x:40.51,y:40.9}),drag({x:40.9,y:40.51}))

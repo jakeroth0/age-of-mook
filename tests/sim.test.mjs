@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame, command, tick, vision, TYPES, POWERS, canBuild, cost } from '../public/game/sim.js'
-import { campusResources, campusTile } from '../public/game/campus.js'
+import { campusTrees, campusTile } from '../public/game/campus.js'
+import { landIds } from '../public/game/lands.js'
 
 const campusMaps=['campus','pond','woods']
 
@@ -36,7 +37,7 @@ function invariants(g) {
 }
 
 test('every map and seat count has fair starts, fog, income, and a scout path across the map',()=>{
-  for (const map of ['valley','river','isles',...campusMaps]) for(let n=2;n<=6;n++){
+  for (const map of ['valley','river','isles',...campusMaps,...landIds]) for(let n=2;n<=6;n++){
     const g=match(map,n)
     const scout=find(g,'scout')
     for(const e of g.entities.filter(e=>e.p===-1)){
@@ -83,8 +84,8 @@ test('campus scenarios keep equal starting towns, connected resources and build 
       assert.deepEqual(starter.map(({tree,...other})=>other),classic.entities.slice(0,lastStarter+1),context)
       for(const tree of ['oak','elm','autumn'])assert.ok(starter.some(e=>e.tree===tree),context+' needs '+tree)
       const extra=g.entities.slice(lastStarter+1).filter(e=>e.type!=='relic'&&e.type!=='post')
-      const resource=({type,x,y,amount,tree,solid})=>({type,x,y,amount,tree,solid:!!solid})
-      assert.deepEqual(extra.map(resource),campusResources(map,seed,g.starts).map(resource),context)
+      const tree=({x,y,amount,tree,solid})=>({x,y,amount,tree,solid:!!solid})
+      assert.deepEqual(extra.filter(e=>e.type==='wood').map(tree),campusTrees(map,seed,g.starts).map(tree),context)
       for(const type of ['gold','wood','food'])assert.ok(extra.some(e=>e.type===type),context+' needs '+type)
       const walkable=reachable(g)
       const isolated=g.blocked.findIndex((value,i)=>!value&&!walkable.has(i))
@@ -338,8 +339,8 @@ test('economic passives add income and transfer actual food on hit',()=>{
   Object.assign(find(thief,'scout',0),{x:40.5,y:40.5})
   Object.assign(find(thief,'scout',1),{x:41.2,y:40.5})
   advance(thief,8)
-  assert.equal(thief.players[0].food,283)
-  assert.equal(thief.players[1].food,277)
+  assert.equal(thief.players[0].food,282)
+  assert.equal(thief.players[1].food,278)
 })
 
 test('a catapult can break a keep from beyond arrow range and end the match',()=>{
@@ -351,7 +352,7 @@ test('a catapult can break a keep from beyond arrow range and end the match',()=
   Object.assign(enemy,{x:13,y:67})
   advance(g,4)
   issue(g,{kind:'target',ids:[siege.id],target:target.id})
-  advance(g,25*TYPES.siege.delay)
+  advance(g,29*TYPES.siege.delay)
   assert.equal(target.hp,0)
   assert.equal(siege.hp,siege.maxHp)
   assert.equal(g.winner,0)

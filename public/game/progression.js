@@ -79,10 +79,11 @@ export function finishUpgrade(g,p,job,statsFor,second=false){
     if(e.p!==p.id || e.hp<=0)return
     e.age=p.age
     e.bonuses=p.bonuses
-    if(age===2 && e.type==='rider' && p.faction==='salmon'){
-      const upgraded=statsFor(e).hp
-      e.hp+=upgraded-e.maxHp
-      e.maxHp=upgraded
+    // Troops already in the field gain their new rank's health at once.
+    const upgraded=age?statsFor(e):null
+    if(upgraded?.kind==='unit'&&upgraded.hp!==e.maxHp){
+      e.hp=Math.max(1,e.hp+upgraded.hp-e.maxHp)
+      e.maxHp=upgraded.hp
     }
   }
   for(const e of g.entities)update(e)

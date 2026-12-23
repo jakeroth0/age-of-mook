@@ -1,4 +1,4 @@
-import {I,badge,clans,dialog,esc,maps,showModal,hideModal,notice} from './common.js'
+import {I,badge,clans,dialog,esc,maps,matchTypes,showModal,hideModal,notice} from './common.js'
 import {showDeeds,deedCount} from './deed-ui.js'
 import {TYPES,POWERS} from './sim.js'
 import {PATHS} from './paths.js'
@@ -6,6 +6,7 @@ import {landmarkInfo} from './landmarks.js'
 import {ageFor} from './progression.js'
 import {counters,timeline,reportPlayers,saveReport,readReports,clearReports,battleReport,battleWindow,incomeRate,loadNetworkReport} from './results-data.js'
 import {routes} from './campus.js'
+import {roll} from './relief.js'
 import {matchMessages} from './communications.js'
 import {scoreBreakdown,scoreGuide} from './score.js'
 import {reportStyle} from './results-style.js'
@@ -301,6 +302,41 @@ const delta=v=>v?'<span class="'+(v>0?'rp-gain':'rp-loss')+'">'+(v>0?'+':'−')+
 
 // Paint the actual 80×80 map, including the opening tree cover. All texture
 // comes from coordinates, never the simulation RNG. Draw once per visit.
+// Deep forest as a mat of uneven crowns, and rock as a relief lit from the
+// upper left: how many neighbors are rock too tells how high a tile lies.
+function heights(c,tiles,dot){
+  const each=(kind,draw)=>{
+    for(let i=0;i<tiles.length;i++)if(tiles[i]===kind)draw(i,i%80*10+5,Math.floor(i/80)*10+5)
+  }
+  const at=(x,y)=>x<0||y<0||x>79||y>79||tiles[y*80+x]==='c'?1:0
+  const high=(x,y)=>{
+    let n=0
+    for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++)n+=at(x+a,y+b)
+    return n
+  }
+  each('f',(i,x,y)=>dot(x+2.5,y+3.5,10,'#0e1d16b8'))
+  each('f',(i,x,y)=>dot(x,y,8.6,'#1a3022'))
+  each('f',(i,x,y)=>{
+    if(roll(i,31)<.3)return
+    const r=4.6+roll(i,32)*4.4,a=x+roll(i,33)*7-3.5,b=y+roll(i,34)*7-3.5,autumn=roll(i,35)<.03
+    dot(a+1.2,b+1.8,r,'#12241a');dot(a,b,r*.9,autumn?'#7d5a28':i%2?'#2c4a33':'#335239')
+    dot(a-r*.24,b-r*.3,r*.52,autumn?'#b98a3c':'#4a6b40')
+  })
+  each('c',(i,x,y)=>dot(x+3,y+4.5,10,'#11160fc4'))
+  each('c',(i,x,y)=>dot(x,y,9,'#4b443a'))
+  each('c',(i,x,y)=>{
+    const a=i%80,b=Math.floor(i/80)
+    const light=Math.max(-1,Math.min(1,(high(a+1,b)-high(a-1,b)+high(a,b+1)-high(a,b-1))*.085+roll(i,36)*.7-.35))
+    const tone=[134,123,107].map((v,k)=>Math.round(light>0?v+([205,195,174][k]-v)*light:v+(v-[66,59,51][k])*light))
+    c.fillStyle='rgb('+tone+')'
+    c.beginPath()
+    for(let k=0;k<6;k++){
+      const turn=k*1.047+roll(i,40+k)*.7,r=5.2+roll(i,50+k)*4.6
+      c.lineTo(x+Math.cos(turn)*r,y+Math.sin(turn)*r)
+    }
+    c.fill()
+  })
+}
 function drawField(canvas,field,map){
   const c=canvas.getContext('2d'),tiles=field.terrain
   const dot=(x,y,r,color)=>{
@@ -329,6 +365,7 @@ function drawField(canvas,field,map){
   for(const [radius,ink] of [[9,'#91a295'],[8,'#48798b'],[7,'#2a556b']]){
     for(let i=0;i<tiles.length;i++)if(tiles[i]==='w')dot(i%80*10+5,Math.floor(i/80)*10+5,radius,ink)
   }
+  heights(c,tiles,dot)
   for(let i=0;i<tiles.length;i++){
     const x=i%80*10+5,y=Math.floor(i/80)*10+5
     if(tiles[i]==='w'&&Math.cos(i*87)>.32){
@@ -444,7 +481,7 @@ export function showHistory(){
     '<p>Up to five finished matches are saved in this browser at this game address.</p>'+
     (games.length?games.map(r=>'<button class="rp-game" type="button" '+accent(r.p)+'>'+badge(r.p.faction)+
       '<span><strong>'+verdict(r)+' · '+esc(maps[r.g.map])+'</strong><small>'+played(r)+' · '+
-      (r.online?'Multiplayer':'Skirmish')+' · '+esc(r.g.format==='ffa'?'Free-for-all':r.g.format)+
+      (r.online?'Multiplayer':'Skirmish')+' · '+esc(matchTypes[r.g.format])+
       (r.network.length?' · Match #'+r.network[0].match_id:'')+'</small></span>'+
       '<time>'+clock(r.g.tick)+'</time>'+I('ChevronRight')+'</button>').join('')+
       '<div class="row">'+action('rp-clear','Clear history','X')+'</div>':'<p>No finished matches yet.</p>')+
@@ -523,7 +560,7 @@ export function showReport({g,p,lineup,won,teams,title,subtitle,watch,session,bu
     '<header><h2 id="rp-title" tabindex="-1">'+title+'</h2>'+
     '<div class="rp-nav" role="group" aria-label="Battle reports">'+pages.map(name=>
       '<button type="button">'+name+'</button>').join('')+'</div>'+
-    '<div class="rp-stamp">'+esc(maps[g.map])+' · '+(teams?esc(g.format):'Free-for-all')+'<time>'+formatTime(g.tick)+'</time></div></header>'+
+    '<div class="rp-stamp">'+esc(maps[g.map])+' · '+esc(matchTypes[g.format]||'Free-for-all')+'<time>'+formatTime(g.tick)+'</time></div></header>'+
     (!end?'<p class="rp-caption">Your results so far. All players’ stats unlock when the battle ends.</p>':'')+
     (failed?'<p class="rp-caption">Browser storage is unavailable. This report was not saved.</p>':'')+
     '<div class="rp-frame"><div id="rp-body"></div><aside aria-label="Match log"></aside></div>'+

@@ -4,6 +4,29 @@
 
 These notes track changes to the game by version. Paths in commands start at the repository root.
 
+
+## Faster battlefield · browser edition
+
+The field used to repaint its whole landscape, and build a fresh shadow
+gradient under every soldier, on every frame. It now keeps finished pictures
+and copies them.
+
+- `public/game/ground.js` stores the land, farms, tracks and fog as 512-pixel
+  squares at the current zoom. Panning paints only new squares. A change in
+  sight or a new farm repaints only the part it touches. During a zoom the last
+  picture is stretched, then replaced a few squares at a time.
+- `public/game/density.js` keeps each sprite at its exact size on screen once
+  the zoom rests, and on whole pixels. Portraits and the offline art tools
+  still use the full-size art.
+- `muster.js` bakes a soldier and his shadows into one image. `combatfx.js`
+  stamps blades, arrows and sparks. Fights with more than 85 effects share a
+  few painted impact frames.
+- The dark corners are a page layer over the canvas, `.field-shade`.
+
+When adding art to the field, avoid gradients, fonts, clipping and element
+sizes (`clientWidth`) inside the frame loop. Paint once, then stamp. The rules
+of the game and the 10 Hz simulation are not affected.
+
 ## Mook Davis · 0.4.8
 
 Pick **Davis** in either edition to command Fort Fairway. His Army ROTC cadets
@@ -27,6 +50,8 @@ School combines a drill hall and watchtower. Farms still share the same grid
 and crops, with unique windmills and mill yards. To rebuild the embedded
 Windows sprites after an art change, run `node native/tools/assets.mjs`
 before compiling. The desktop packer embeds the same sheet for offline play.
+The browser edition downloads one clan at a time from `public/realms/`. Run
+`node scripts/web-art.mjs` after changing the sheet.
 
 ## The map · 0.4.6
 
@@ -41,6 +66,24 @@ soil and can create a dirt path to a nearby finished building of the same
 player within eight tiles. As villagers harvest, watch for stumps and
 disturbed stone and gold deposits. These marks are visual. They do not
 change movement, resource yields or the cost of a building.
+
+## Choosing a site · browser edition
+
+`canPlace` in `sim.js` judges a site by what its owner can know: terrain and
+resources once explored, the team's own buildings anywhere, and a rival's
+building only while it is in sight. `plotMap` answers the same question for
+every tile at once. The ground shading, the wall planner and the nearest-spot
+rule for fingers all read it, and a test compares the two tile for tile. The
+order then checks the whole truth (`obscured`) before anybody pays. Never let
+the preview read `g.blocked` under the fog, or it gives hidden buildings away.
+
+A new foundation carries `plan` until `breakGround` clears it. While it does,
+it is not in `g.blocked` or `g.fences`. Anything that looks for rival buildings
+has to skip it. `plannedGrid` adds a team's plans to its passable ground. Wall
+crews route by that grid, so they finish on the side they started from.
+
+`build-shade.js` paints the stripes, crosses and edges into the stored squares
+of the ground. They are repainted only where the fog or the plots change.
 
 ## The battlefield · 0.4.5
 
@@ -58,7 +101,10 @@ and spatial sounds from visible units.
 
 After changing the relic art, run `node native/tools/relic.mjs`.
 Regenerate the score and combat samples with `python3 scripts/audio/score.py`
-and `python3 scripts/audio/war.py`. Both editions use the same PCM files.
+and `python3 scripts/audio/war.py`. The Windows game embeds these PCM files.
+Browsers play MP3s made from them, plus their own set of battle, town and
+destruction sounds. The [sound guide](AUDIO.md) covers both and explains how
+to swap in recordings.
 
 ## Quakehorn and the spellbook · 0.4.4
 
@@ -196,6 +242,27 @@ bombards recoil into a cloud of smoke. Attack and recovery poses, trails and
 impacts follow the simulation. They do not change combat stats. The native
 and LAN renderers share the 2D artwork in `public/muster.webp` and the
 sprite frame definitions in `public/game/frames.js`.
+
+In the browser edition, what the simulation removes in one tick takes a few
+seconds to leave the screen:
+
+- Soldiers and horses fall and lie on the field for about five seconds.
+- Buildings smoke below 66% health and burn below 40%. When they are lost,
+  they come down from one end in their own dust and leave rubble made of
+  their own walls. It clears after about 20 seconds, or at once when somebody
+  builds there.
+- Walls and siege engines break up in place, and cleared trees topple.
+- A falling Town Center, castle or landmark shakes the view for a moment.
+- Villagers swing on the beat and chips fly. Builders raise dust, and a
+  finished building settles onto its foundation. Flags wave, chimneys smoke
+  and now and then a few birds cross the map.
+
+All of this lives in `public/game/aftermath.js` and `public/game/liveliness.js`
+and only reads the match. Each seat animates only losses it could see. Every
+moving piece is a stored picture, so keep gradients, fonts and clipping paths
+out of the frame loop. Busy fights use fewer puffs and there are caps on
+fallen soldiers and ruins, with lower ones on phones. The shake, the bounce
+and the birds stay off when the device asks for reduced motion.
 
 ## Army colors
 

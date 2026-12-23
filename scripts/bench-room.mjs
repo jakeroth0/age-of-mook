@@ -166,10 +166,10 @@ async function prepare({i,loaded,lossy,optimized,socket,render,coop}){
       }
     }
   }else window.WebSocket=undefined
-  const [{connect},{place,command,updateSight},{resourcesReady},{wildlifeReady},{projectileReady}]=await Promise.all([
+  const [{connect},{place,command,updateSight},{loadResources},{wildlifeReady},{projectileReady}]=await Promise.all([
     import('/game/online.js'),import('/game/sim.js'),import('/game/currency.js'),import('/game/wildlife-sheet.js'),import('/game/projectile-sheet.js')
   ])
-  await Promise.all([resourcesReady,wildlifeReady,projectileReady()])
+  await Promise.all([loadResources(['mooks','burd','mooch','salmon','husky','josh'][i]),wildlifeReady,projectileReady()])
   const {battle}=await import('/game/battle.js')
   let rng=0x1100+i
   const rand=()=>((rng=Math.imul(rng,1664525)+1013904223>>>0)/4294967296)

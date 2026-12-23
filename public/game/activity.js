@@ -169,7 +169,7 @@ export function raidTracker(){
     const first=alerts[0]
     if(first&&g.tick-first.tick<=8&&first.tick-(first.announced??-Infinity)>=120&&g.tick-lastSound>=25){
       lastSound=first.announced=g.tick
-      signal({x:first.x,y:first.y})
+      signal({x:first.x,y:first.y},first.priority)
     }
     return alerts
   }
@@ -366,6 +366,9 @@ export function battleActivity({g,pid,board,mini,listen,select,center,queueName,
     renderStrip(productionRows(g,pid,queueName))
     return modes[display]
   }
+  // Soldiers trade blows all match long. Anything else is trouble at home.
+  update.raided=()=>alerts.some(row=>row.priority>1)
+  update.open=()=>!panel.hidden
   update.latest=()=>{
     if(!alerts.length)return
     if(!panel.hidden)close()

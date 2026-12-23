@@ -6,7 +6,8 @@ export const powers={
   mooks:['damage','stun'],burd:['damage','stun'],mooch:['damage'],
   salmon:['damage'],husky:['stun'],josh:['heal','haste','duration'],davis:['damage']
 }
-export const counters={spear:3,archer:2.25,rider:2.25,antiSiege:2.5,siege:3.5}
+// Full damage multipliers, matched to the AoE4 bonus damage of each pairing.
+export const counters={spear:3.5,archer:2,rider:2,antiSiege:2,volley:2,siege:7}
 // Base work is in tenths of a second for one villager.
 export const lateAges=[
   {id:'ageIII',age:3,food:800,gold:500,time:600}

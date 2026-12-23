@@ -42,6 +42,7 @@ const punctuation={'.':'Period',',':'Comma','/':'Slash',"'":'Quote'}
 const digits=[...'123456789']
 const fixed=new Set(['Ctrl+H','Ctrl+M'])
 const allowed=new Set(['town','idle','allIdle','scout','monk','age3','trader','idleArmy','idleTroops','army',
+  'armySpears','armyRanged','armyCavalry','armySiege',
   'villagers','screen','all','attack','stop','hold','patrol','power','cancelTrain',
   'food','gold','wood','stone','garrison','defend','unload','shelter','returnWork','military','economy','tech','landmarks','focus'])
 

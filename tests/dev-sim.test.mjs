@@ -23,7 +23,7 @@ test('local tuning is isolated and cannot arrive as a match option, player field
   assert.deepEqual(values,{'worker.hp':180,'spear.speed':25,'siege.damage':250})
   assert.ok(Object.isFrozen(values))
   for(const e of a.g.entities)assert.equal(e.tuning,e.p===-1?undefined:values)
-  assert.equal(statsFor(a.find('worker')).hp,81)
+  assert.equal(statsFor(a.find('worker')).hp,90)
   assert.equal(statsFor(a.find('worker')),statsFor(a.find('worker',1)))
   assert.equal(statsFor(a.p,'archer'),TYPES.archer)
   assert.equal(statsFor(b.find('worker')),TYPES.worker)
@@ -42,20 +42,20 @@ test('adjustments preserve current health and attack cooldown ratios and affect 
   const changes={'scout.hp':200,'scout.delay':200,'scout.speed':150,'scout.damage':125,'scout.range':50}
   tune(changes)
   changes['scout.hp']=25
-  assert.deepEqual([scout.hp,scout.maxHp,scout.delay],[68,170,10])
+  assert.deepEqual([scout.hp,scout.maxHp,scout.delay],[68,220,10])
   assert.equal(statsFor(scout).speed,TYPES.scout.speed*1.2*1.5)
   assert.equal(statsFor(scout).range,.3)
-  assert.equal(statsFor(scout).damage,7.5)
+  assert.equal(statsFor(scout).damage,2.5)
   assert.equal(statsFor(scout),statsFor(p,'scout'))
   train(tc,'scout')
   advance(TYPES.scout.time)
   const fresh=g.entities.findLast(e=>e.p===0&&e.type==='scout')
   assert.notEqual(fresh,scout)
   assert.equal(fresh.tuning,g.tuning)
-  assert.deepEqual([fresh.hp,fresh.maxHp],[170,170])
+  assert.deepEqual([fresh.hp,fresh.maxHp],[220,220])
   fresh.hp=1
   tune({'scout.hp':25})
-  assert.deepEqual([fresh.hp,fresh.maxHp],[1,21])
+  assert.deepEqual([fresh.hp,fresh.maxHp],[1,28])
   fresh.hp=0
   tune({})
   assert.equal(fresh.hp,0)
@@ -102,19 +102,19 @@ test('Salmon evolution and Age III attacks stack with settings and survive reset
   train(find('stable'),'rider')
   advance(TYPES.rider.time)
   const rider=find('rider')
-  assert.equal(rider.hp,198)
+  assert.equal(rider.hp,165)
   rider.hp-=10
   train(tc,'age')
   advance(TYPES.age.time)
-  assert.deepEqual([rider.hp,rider.maxHp],[218,228])
+  assert.deepEqual([rider.hp,rider.maxHp],[208,218])
   assert.equal(statsFor(p,'archer').range,10.5)
   train(tc,'age3')
   advance(TYPES.age3.time)
-  assert.equal(statsFor(rider).damage,35)
+  assert.equal(statsFor(rider).damage,22)
   tune({})
-  assert.equal(statsFor(rider).damage,17.5)
+  assert.equal(statsFor(rider).damage,11)
   assert.equal(statsFor(p,'archer').range,7)
-  assert.equal(rider.maxHp,152)
+  assert.equal(rider.maxHp,175)
 })
 
 test('each gathering rate scales independently with exact fractional banking and clan bonuses',()=>{
@@ -177,10 +177,10 @@ test('Josh healing, haste and duration apply through actual movement and preserv
   assert.equal(tony.hasteUntil,undefined)
 })
 
-test('the five damage multipliers apply only to their designated matchup',()=>{
+test('the six damage multipliers apply only to their designated matchup',()=>{
   for(const [type,target,key,expected] of [
-    ['spear','rider','spear',17],['archer','spear','archer',10],['rider','archer','rider',16],
-    ['rider','siege','antiSiege',18],['siege','keep','siege',60],['spear','scout','spear',11]
+    ['spear','rider','spear',12],['archer','spear','archer',4],['rider','archer','rider',8],
+    ['rider','siege','antiSiege',8],['siege','archer','volley',14],['siege','keep','siege',49],['spear','scout','spear',7]
   ]){
     const {find,tune,issue,advance}=game('salmon')
     const actor=find('scout'),fort=target==='keep'
@@ -211,7 +211,7 @@ test('very short melee reach still permits contact and long shots require a spot
   const {find,tune,advance,idle}=game('mooch')
   idle()
   const archer=find('scout'),enemy=find('scout',1)
-  Object.assign(archer,{type:'archer',x:32.5,y:40.5,hp:60,maxHp:60})
+  Object.assign(archer,{type:'archer',x:32.5,y:40.5,hp:TYPES.archer.hp,maxHp:TYPES.archer.hp})
   Object.assign(enemy,{x:44.5,y:40.5,stun:200})
   tune({'archer.range':250})
   advance(12)

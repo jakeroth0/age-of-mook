@@ -10,7 +10,7 @@ const botNames: Record<string, string> = {
 };
 const clans = Object.keys(botNames);
 const originalClans = ["mooks", "burd", "mooch", "salmon", "husky"];
-const maps = ["valley", "river", "isles", "campus", "pond", "woods"];
+const maps = ["valley", "river", "isles", "campus", "pond", "woods", "ranges", "pass", "gorge", "hills", "deepwood", "crown"];
 const levels = ["easy", "standard", "hard"];
 const hour = 3_600_000;
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -22,10 +22,10 @@ const page = 100;
 type Data = Record<string, unknown>;
 type Transport = "internet" | "lan" | "desktop" | "browser";
 const hosted = (transport: Transport) => transport === "browser" || transport === "desktop";
-const formats = { ffa: [], "2v2": [1, 2], "3v3": [1, 2], "2v2v2": [1, 2, 3], "4v2": [1, 2] };
+const formats = { ffa: [], "2v2": [1, 2], "3v3": [1, 2], "2v2v2": [1, 2, 3], "4v2": [1, 2], coop: [1, 2] };
 type Format = keyof typeof formats;
 type Human = { name: string; autoName?: boolean; faction: string; token: string; ref: string; team?: number; color?: string };
-type Lobby = { format?: Format; objectives?: boolean; landmarks?: boolean; members: Human[]; bots: number; pool?: string[]; map: string; difficulty: string; seed: number };
+type Lobby = { format?: Format; objectives?: boolean; landmarks?: boolean; members: Human[]; bots: number; pool?: string[]; map: string; difficulty: string; seed: number; rules?: number };
 type Room = { code: string; revision: number; started: number | null; lobby: string };
 
 class Issue extends Error {
@@ -40,6 +40,10 @@ function reply(value: unknown, status = 200) {
 }
 function validObject(value: unknown): value is Data {
   return !!value && typeof value === "object" && !Array.isArray(value);
+}
+// Which rules a player's copy of the game follows. Older copies never say.
+function ruleset(data: Data) {
+  return typeof data.rules === "number" && Number.isSafeInteger(data.rules) && data.rules > 0 ? data.rules : 0;
 }
 function validUUID(v: unknown): v is string {
   return typeof v === "string" && uuid.test(v);
@@ -67,8 +71,32 @@ function member(data: Data, token: string, humans: Human[] = []): Human {
 function teams(lobby: Lobby): number[] { return formats[lobby.format ?? "ffa"]; }
 function sideSize(lobby: Lobby) { return lobby.format === "3v3" ? 3 : 2; }
 function capacity(lobby: Lobby) { return lobby.format === "2v2" ? 4 : 6; }
-function humanLimit(lobby: Lobby) { return lobby.format === "4v2" ? 4 : capacity(lobby); }
+// Friends against computers always leaves one seat for a computer. The host
+// asks for a number of them, and friends take their seats when it gets full.
+function humanLimit(lobby: Lobby) { return lobby.format === "4v2" ? 4 : lobby.format === "coop" ? 5 : capacity(lobby); }
+function computerCount(lobby: Lobby) {
+  const remaining = capacity(lobby) - lobby.members.length;
+  return teams(lobby).length && lobby.format !== "coop" ? remaining : Math.min(lobby.bots, remaining);
+}
+function changeComputers(lobby: Lobby, data: Data) {
+  if (lobby.format !== "coop") throw new Issue("Only a friends vs computers room can change its computers.");
+  const { bots, difficulty } = data;
+  if (bots === undefined && difficulty === undefined) throw new Issue("Choose the number of computers or their difficulty.");
+  if (bots !== undefined) {
+    if (typeof bots !== "number" || !Number.isInteger(bots) || bots < 1 || bots > 5) throw new Issue("Choose one to five computers.");
+    if (bots > capacity(lobby) - lobby.members.length) throw new Issue("All six seats are taken.", 409);
+    lobby.bots = bots;
+  }
+  if (difficulty !== undefined) {
+    if (typeof difficulty !== "string" || !levels.includes(difficulty)) throw new Issue("Choose a difficulty.");
+    lobby.difficulty = difficulty;
+  }
+}
 function chooseSide(lobby: Lobby, seats: {team?: number}[], requested?: unknown) {
+  if (lobby.format === "coop") {
+    if (requested !== undefined && requested !== 1) throw new Issue("Friends share one team against the computers.");
+    return 1;
+  }
   if (lobby.format === "4v2") {
     if (requested !== undefined && requested !== 1) throw new Issue("Friends play on Team 1 in 4v2 co-op.");
     // Human joins stop at four. Then fill any gaps before the two AI opponents.
@@ -89,6 +117,7 @@ function chooseSide(lobby: Lobby, seats: {team?: number}[], requested?: unknown)
 }
 function changeSide(lobby: Lobby, pid: number, data: Data) {
   if (lobby.format === "4v2") throw new Issue("Teams are fixed in 4v2 co-op.");
+  if (lobby.format === "coop") throw new Issue("Friends share one team against the computers.");
   if (!teams(lobby).length || typeof data.team !== "number" || !teams(lobby).includes(data.team)) {
     throw new Issue("Choose a valid team.");
   }
@@ -111,15 +140,14 @@ function info(code: string, lobby: Lobby, pid: number, started: boolean) {
   const players = lobby.members.map(({ name, autoName, faction, ref, team, color }) => ({
     name: autoName ? "Mook " + botNames[faction] : name, faction, ref, team, color, bot: false
   }));
-  const remaining = capacity(lobby) - players.length;
-  const count = teams(lobby).length ? remaining : Math.min(lobby.bots, remaining);
+  const count = computerCount(lobby);
   // Bot factions are part of the replay. Never substitute a newly introduced
   // clan for a bot already playing in an older room.
   const pool = lobby.pool ?? originalClans;
   const choices = pool.filter(c => !players.some(p => p.faction === c)).concat(pool.filter(c => players.some(p => p.faction === c)));
   for (let i = 0; i < count; i++) {
     const faction = choices[i];
-    players.push({ name: "Bot " + botNames[faction], faction, bot: true, color: undefined, ref: "bot" + i, team: chooseSide(lobby, players) });
+    players.push({ name: "Bot " + botNames[faction], faction, bot: true, color: undefined, ref: "bot" + i, team: lobby.format === "coop" ? 2 : chooseSide(lobby, players) });
   }
   const colors = resolveColors(players);
   const roster = players.map((p, i) => ({ ...p, color: colors[i], manualColor: !!p.color }));
@@ -444,6 +472,7 @@ async function create(db: D1Database, token: string, data: Data, desktop: boolea
   if (typeof data.bots !== "number" || !Number.isInteger(data.bots) || data.bots < 0 || data.bots > 5) throw new Issue("Choose up to five bots.");
   const format = data.format === undefined ? "ffa" : data.format;
   if (typeof format !== "string" || !Object.hasOwn(formats, format)) throw new Issue("Choose a match type.");
+  if (format === "coop" && data.bots < 1) throw new Issue("Choose at least one computer to play against.");
   if(data.objectives !== undefined && typeof data.objectives !== "boolean")throw new Issue("Choose victory rules.");
   // With more clans than seats, a fixed order would never field Davis as
   // a bot. Rotate once at creation and keep this order across reconnects.
@@ -451,7 +480,7 @@ async function create(db: D1Database, token: string, data: Data, desktop: boolea
   const offset = seed % clans.length;
   const pool = clans.slice(offset).concat(clans.slice(0, offset));
   const lobby: Lobby = {
-    landmarks: true, objectives: data.objectives === true, format: format as Format, members: [member(data, token)], bots: data.bots, pool, map: data.map, difficulty: data.difficulty, seed,
+    landmarks: true, objectives: data.objectives === true, format: format as Format, members: [member(data, token)], bots: data.bots, pool, map: data.map, difficulty: data.difficulty, seed, rules: ruleset(data),
   };
   lobby.members[0].team = chooseSide(lobby, [], data.team);
   // Expired rooms are inaccessible immediately. Reclaim a small number
@@ -481,8 +510,18 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
     let started = row.started;
     if (data.op === "join" && pid === -1) {
       if (started !== null) throw new Issue("This match is already underway.", 409);
-      if (lobby.members.length >= humanLimit(lobby)) {
-        throw new Issue(humanLimit(lobby) === 4 ? "All four seats are taken." : "All six seats are taken.", 409);
+      const limit = humanLimit(lobby);
+      if (lobby.members.length >= limit) {
+        throw new Issue("All " + (limit === 4 ? "four" : limit === 5 ? "five" : "six") + " seats are taken.", 409);
+      }
+      // Another version of the game would lay out the battlefield differently
+      // and fall out of step. Ask whoever is behind to update.
+      const rules = lobby.rules ?? 0;
+      if (rules < ruleset(data)) {
+        throw new Issue("The host has an older copy of the game. Ask them to update and create a new room.", 409);
+      }
+      if (rules > ruleset(data) || (lobby.format === "coop" && data.coop !== true)) {
+        throw new Issue(transport === "desktop" ? "Update Age of Mook for Windows to join this room." : "Refresh the game, then join this room again.", 426);
       }
       const guest = member(data, token, lobby.members);
       if (!(lobby.pool ?? originalClans).includes(guest.faction)) {
@@ -493,6 +532,10 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
     } else if (pid === -1) {
       throw new Issue(missing, 403);
     } else if (data.op === "join" || data.op === "lobby") {
+      // Coming back with a newer copy would replay the match by other rules.
+      if (data.rules !== undefined && ruleset(data) !== (lobby.rules ?? 0)) {
+        throw new Issue("The game was updated after this room opened. Create a new room to play on.", 410);
+      }
       const queue = batch ? desktopQueue(batch[1].results as Mail[]) :
         transport === "lan" && pendingSignals(db, code, data.signalAfter);
       const room = info(code, lobby, pid, started !== null);
@@ -537,6 +580,8 @@ async function lobbyRequest(db: D1Database, token: string, code: string, data: D
         const target = lobby.members.findIndex(m => m.ref === data.ref);
         if (target < 1) throw new Issue("That seat is unavailable.", 409);
         lobby.members.splice(target, 1);
+      } else if (data.op === "computers") {
+        changeComputers(lobby, data);
       } else throw new Issue("Unknown room action.");
     }
     const result = await db.prepare(`UPDATE rooms SET revision=revision+1, lobby=?, started=?, expires=?

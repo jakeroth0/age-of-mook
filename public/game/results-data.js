@@ -46,7 +46,7 @@ export function reportCasualty(g,p,e){
 // Retain the opening forest and terrain so the original battlefield survives
 // resource depletion. Only the final report may display rival positions.
 function recordField(g){
-  const tiles=g.tiles.map(tile=>({water:'w',sand:'s',bridge:'b'})[tile]||'.')
+  const tiles=g.tiles.map(tile=>({water:'w',sand:'s',bridge:'b',cliff:'c',forest:'f'})[tile]||'.')
   for(const e of g.entities)if(e.type==='wood')tiles[Math.floor(e.y)*80+Math.floor(e.x)]='t'
   battlefields.set(g,{terrain:tiles.join(''),starts:g.starts.map(({x,y})=>[x,y]),fights:[]})
 }
@@ -227,7 +227,7 @@ function decodeField(field,count,duration){
   if(!field)return null // Reports saved before battle tracking.
   const {terrain,starts,sites,fights}=field
   const pos=a=>Array.isArray(a)&&a.length===2&&a.every(n=>valid(n)&&n<80)
-  if(typeof terrain!=='string'||!/^([wbst.]{6400})$/.test(terrain)||
+  if(typeof terrain!=='string'||!/^([wbstcf.]{6400})$/.test(terrain)||
     !Array.isArray(starts)||starts.length!==count||!starts.every(pos)||
     !Array.isArray(sites)||sites.length>3||!sites.every(pos)||
     !Array.isArray(fights)||fights.length>maxBattles)throw Error('Invalid battlefield')
@@ -240,7 +240,7 @@ function decodeField(field,count,duration){
   })}
 }
 function decode({date,map,format,winner,local,online,players,points,field,match_id,network}){
-  if(!valid(date)||date>8.64e15||!word(map)||!['ffa','2v2','3v3','2v2v2','4v2'].includes(format)||
+  if(!valid(date)||date>8.64e15||!word(map)||!['ffa','2v2','3v3','2v2v2','4v2','coop'].includes(format)||
     !Array.isArray(players)||players.length<2||players.length>6||!index(local,players.length)||
     !(winner===-1||index(winner,players.length))||!Array.isArray(points)||!points.length||points.length>361)return
   // Older reports never tracked cumulative construction per sample, so we

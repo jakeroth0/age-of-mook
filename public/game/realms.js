@@ -1,11 +1,12 @@
 // Each clan owns its rooflines and masonry. Only the cobalt cloth mask and
 // the standard use the player's dye, even in mirrors and shared-team games.
-import {realmFrames} from './realm-frames.js'
+import {realmFrames,REALM_ROW} from './realm-frames.js'
 import {storedRelics} from './relic-art.js'
-import {drawPennant} from './fabric.js'
+import {drawFlutter,drawWisp} from './liveliness.js'
+import {placeArt} from './density.js'
 
 let sheet
-const tiles = new Map()
+const tiles = new Map(), rows = new Map(), requested = new Map()
 export function installRealms(source) {
   for (const frames of Object.values(realmFrames)) {
     for (const [x,y,w,h] of Object.values(frames)) {
@@ -15,13 +16,28 @@ export function installRealms(source) {
   sheet=source
   tiles.clear()
 }
-export const realmsReady=typeof Image==='undefined' ? Promise.resolve() :
-  new Promise(resolve=>{
-    const image=new Image()
-    image.onload=()=>{installRealms(image);resolve()}
-    image.onerror=()=>resolve() // retain the original muster artwork offline
-    image.src='/realms.webp'
-  })
+const fetchArt=(src,install)=>new Promise(resolve=>{
+  const image=new Image()
+  image.onload=()=>{install(image);resolve(true)}
+  image.onerror=()=>resolve(false) // retain the original muster artwork offline
+  image.src=src
+})
+const wholeSheet=()=>{
+  if(!requested.has('all'))requested.set('all',fetchArt('/realms.webp',installRealms))
+  return requested.get('all')
+}
+// The browser edition downloads only the clans in the match. The LAN and
+// single-file builds already carry the whole sheet, so they keep using it.
+export function loadRealm(faction){
+  if(typeof Image==='undefined'||sheet||!Object.hasOwn(realmFrames,faction))return Promise.resolve()
+  if(!globalThis.mookBrowser)return wholeSheet()
+  if(!requested.has(faction)){
+    requested.set(faction,fetchArt('/realms/'+faction+'.webp',image=>rows.set(faction,image))
+      .then(ok=>ok||wholeSheet()))
+  }
+  return requested.get(faction)
+}
+if(!globalThis.mookBrowser)loadRealm('mooks')
 
 // Width, roof height and apron below the ground anchor in field coordinates.
 // Footprints, order ranges and selection radii do not depend on this artwork.
@@ -68,28 +84,31 @@ const pride={
   barracks:[[-41,-64,22]],stable:[[13,-74,23]],range:[[5,-73,23]],
   workshop:[[26,-85,23]],blacksmith:[[-5.5,-75,18]]
 }
-function banners(c,faction,type,color){
+// Flags go up when the work is finished, and then keep moving.
+function banners(c,faction,type,color,time,id){
   const site=type==='school'?'barracks':type
   if(faction==='mooch'&&pride[site]){
-    for(const [x,y,w,pole=w*.64] of pride[site]){
-      drawPennant(c,color,x,y,w,w*.5,pole,{pride:true,wind:x<0 ? .35 : -.45})
-    }
+    for(const [x,y,w,pole=w*.64] of pride[site])drawFlutter(c,color,x,y,w,w*.5,pole,true,time,id+(x<0?0:4))
     return
   }
   const anchor=sockets[faction]?.[site]
   if(!anchor)return
   const [x,y]=anchor
   const w=site==='house'?14:site==='university'?21:18
-  drawPennant(c,color,x,y,w,w*.42,w*.68,{wind:Math.sin(x+y)*.84})
+  drawFlutter(c,color,x,y,w,w*.42,w*.68,false,time,id)
 }
 
+function cutout(c,faction,[x,y,w,h]){
+  const row=sheet?null:rows.get(faction)
+  c.drawImage(row||sheet,x,row?y%REALM_ROW:y,w,h,0,0,w,h)
+}
 function bake(faction,type,color){
   const [w,h,apron]=profile[type], school=type==='school'
-  const [x,y,sw,sh]=realmFrames[faction][school?'barracks':type]
+  const frame=realmFrames[faction][school?'barracks':type],[,,sw,sh]=frame
   const out=document.createElement('canvas')
   out.width=sw;out.height=sh
   const ctx=out.getContext('2d')
-  ctx.drawImage(sheet,x,y,sw,sh,0,0,sw,sh)
+  cutout(ctx,faction,frame)
   fabric(ctx,color)
   const tile=document.createElement('canvas')
   const left=Math.ceil(w*.70),top=h+16
@@ -104,19 +123,20 @@ function bake(faction,type,color){
   c.drawImage(out,-w/2,-h,w,h+apron)
   // A muster school is a drill hall with its own flanking guard tower.
   if(school){
-    const [u,v,a,b]=realmFrames[faction].tower
+    const guard=realmFrames[faction].tower,[,,a,b]=guard
     const tower=document.createElement('canvas');tower.width=a;tower.height=b
-    const t=tower.getContext('2d');t.drawImage(sheet,u,v,a,b,0,0,a,b);fabric(t,color)
+    const t=tower.getContext('2d');cutout(t,faction,guard);fabric(t,color)
     c.drawImage(tower,-66,-97,49,114)
   }
-  banners(c,faction,type,color)
   return {tile,left,top}
 }
 
 // Anchored to each painted chimney mouth. The atlas captures only the masonry.
+const hearths={mooks:[13,-49],burd:[7.7,-48.5],salmon:[-10.5,-44],josh:[13.6,-48.5],davis:[14,-48.5]}
 const forge={mooks:[-8,-83],burd:[19,-83],mooch:[23,-83],salmon:[23,-83],husky:[-11,-71],josh:[13,-83],davis:[18,-83]}
 export function drawRealm(c,e,color,time){
-  if(!sheet || !Object.hasOwn(profile,e.type) || !Object.hasOwn(realmFrames,e.faction))return false
+  if(!Object.hasOwn(profile,e.type) || !Object.hasOwn(realmFrames,e.faction))return false
+  if(!sheet && !rows.has(e.faction)){loadRealm(e.faction);return false}
   const key=e.faction+':'+e.type+':'+color
   let art=tiles.get(key)
   if(!art){
@@ -126,7 +146,7 @@ export function drawRealm(c,e,color,time){
     tiles.set(key,art)
   }
   const {tile,left,top}=art
-  const blit=()=>c.drawImage(tile,-left,-top,tile.width/3,tile.height/3)
+  const blit=()=>placeArt(c,tile,-left,-top,tile.width/3,tile.height/3)
   if(e.progress<1){
     const [w,h]=profile[e.type],edge=-e.progress*h,post=w*.37
     c.save();c.globalAlpha*=.25;blit();c.restore()
@@ -141,15 +161,10 @@ export function drawRealm(c,e,color,time){
     c.save();c.fillStyle='#c99050';c.fillRect(-post-2,edge,post*2+4,2);c.restore()
   }else{
     blit()
-    if(e.type==='blacksmith'&&e.artPose==null){
-      const [x,y]=forge[e.faction]
-      c.save()
-      for(let i=0;i<4;i++){
-        const u=(time*.125+i*.25)%1
-        c.fillStyle='rgba(255,221,178,'+(.35*(1-u))+')';c.beginPath()
-        c.arc(x+u*7,y-u*23,2+u*5,0,2*Math.PI);c.fill()
-      }
-      c.restore()
+    banners(c,e.faction,e.type,color,time,e.id||0)
+    if(e.artPose==null){
+      const smoke=e.type==='blacksmith'?forge[e.faction]:e.type==='house'?hearths[e.faction]:null
+      if(smoke)drawWisp(c,smoke[0],smoke[1],time,e.id||0,e.type==='house'?.72:1.15)
     }
     if(e.type==='monastery'&&e.relics)storedRelics(c,e.relics,e.faction)
   }

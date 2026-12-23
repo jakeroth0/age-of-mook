@@ -79,7 +79,8 @@ test('queued workers switch tasks after depletion and build commands charge only
 test('hold fights only in range while patrol loops and engages enemies en route',()=>{
   const g=match(),a=get(g,'scout'),b=get(g,'worker',1),ids=[a.id]
   Object.assign(a,{x:35.5,y:38.5})
-  Object.assign(b,{x:38.5,y:38.5,order:null})
+  // Scouts hit softly, so start with a villager who is already hurt.
+  Object.assign(b,{x:38.5,y:38.5,order:null,hp:12,maxHp:12})
   issue(g,{kind:'hold',ids})
   advance(g,15)
   assert.equal(pos(a,35.5,38.5),0)
@@ -113,11 +114,12 @@ test('a barracks remembers the last rally set during construction for its first 
   assert.equal(b.progress,0)
   issue(g,{kind:'rally',id,x:24,y:19})
   assert.match(command(g,0,train),/Finish construction/)
-  assert.ok(command(g,0,{kind:'cancel',id}))
   assert.deepEqual(b.queue,[])
   assert.deepEqual([p.food,p.gold,p.reserved],before)
   advance(g,45)
   assert.ok(b.progress>0&&b.progress<1)
+  // Once somebody has started on it, the money stays in the building.
+  assert.ok(command(g,0,{kind:'cancel',id}))
   const destination={x:14.5,y:28.5}
   issue(g,{kind:'rally',id,...destination})
   assert.ok(command(g,1,{kind:'rally',id,x:30,y:30}))

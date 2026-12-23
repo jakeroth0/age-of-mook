@@ -28,6 +28,7 @@ The game can handle only keys the browser sends to the page. To save camera 4, h
 | Cycle food gatherers or gold miners | Ctrl+F or Ctrl+G |
 | Seek shelter with selected villagers, then return everyone to work | G, then Ctrl+Shift+R |
 | Select all villagers, military or units | Ctrl+Shift+V, Ctrl+Shift+C or Ctrl+Shift+A |
+| Select all spearmen, ranged units, cavalry or siege | Ctrl+Shift+S, D, F or G. Repeat any army key to center on those troops |
 | Select military, economy, research or landmark buildings | F1, F2, F3 or F4 |
 | Cycle types or individual buildings of the same kind | Tab, Shift+Tab to go back. Keep cycling to return to the group |
 | Focus the selection or show players | F5 or F6 |
@@ -53,9 +54,21 @@ The game can handle only keys the browser sends to the page. To save camera 4, h
 
 **Plan an attack.** Shift-right-click successive waypoints on the field or minimap. Use Shift+A and click to add an attack-move, or Shift+V to hold at the end. A patrol with Hold queued stops at the next waypoint.
 
+## A second pair of hands
+
+Click the lightbulb for the **assistant**. It shows one good next move above the command panel, with its price, the reason and a ring on the field where it would happen. Click the button and the orders go out. The cross skips it for a minute. **Auto-help** in the game menu, or under **Settings → Game**, keeps villagers training and working and builds houses in time. Both start off on a computer. See [how they behave](TOUCH.md#the-assistant-and-auto-help).
+
+## Selecting part of your army
+
+The strip above the command panel shows your army and each troop type with a live count. Click one to select those units across the whole map. Click it again to center the camera on them, or Shift-click to add them to your selection. On a smaller window the strip gives way to building shortcuts while a building is selected. The keys work at any size.
+
+The type keys sit beside **Ctrl+Shift+C** on the home row, in the same order as the recruits on Q W E T: spearmen, ranged, cavalry, siege. Specialists follow their class, so crossbows and Planeswalkers count as ranged and rams and Quakehorn as siege. Scouts, monks and traders are not part of the army. Find a scout with Slash. Change these keys under **F9 → Units**. An older layout that already uses one of these combinations keeps its own shortcut.
+
 ## Building with villagers
 
 Select a villager. On a desktop-sized screen you can click any building directly. Hover for costs and requirements. For keyboard play, press the group letter, then the building letter and click the ground. **Q then A** places a farm. **Esc** cancels placement or backs out of the group. Hold Shift to place several foundations. Compact windows show one group at a time.
+
+You can build on any ground you have explored. While you place something, striped land is unexplored and red ground is taken. A new building stays a pale plan until a villager starts on it. Select it and press **Delete** to take it back for the full price.
 
 | Page | Buildings |
 | --- | --- |
@@ -64,7 +77,9 @@ Select a villager. On a desktop-sized screen you can click any building directly
 | E · Age III | Q monastery, A siege workshop, Z castle |
 | R · Wonder | Z Monument in Open victory |
 
-Hold Shift and click the same patch of ground to place more buildings on nearby clear tiles. Buildings can share an edge. With a wall selected, Shift-click the first post and each new corner. Every click pays only for new sections. Release Shift to finish. Dragging still works.
+Hold Shift and click the same patch of ground to place more buildings on nearby clear tiles. Buildings can share an edge.
+
+Draw a wall or palisade in one drag, or click where it starts and then where it ends. The first click is free and only marks the spot, so you can move the camera before choosing the end. Hold Shift to add more corners and release it to finish. Start or end on a wall you already have to join it, and pay only for new sections. An order builds up to 24 sections. Esc, a right-click or Cancel clears the start first, then puts the tool away.
 
 Send several villagers to one farm to spread them across nearby plots. Extra hands wait together for selection. When a food or gold deposit runs out, villagers seek another explored, reachable source of the same resource.
 

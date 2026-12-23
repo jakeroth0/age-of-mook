@@ -1,5 +1,6 @@
 // Short, original mono cues. Render a cue only once per AudioContext so a
 // volley of projectiles doesn't create a graph full of short-lived oscillators.
+import {deskFor} from './mixer.js'
 const mixers = new WeakMap()
 const rate = 32000, tau = Math.PI * 2, sin = Math.sin
 const melody = [392,493.88,587.33,739.99,659.26,587.33,493.88,440]
@@ -227,7 +228,8 @@ export function playClanSound(ctx,key) {
     // Bound the whole clan bus, including simultaneous powers and notes.
     const limiter=ctx.createWaveShaper()
     limiter.curve=Float32Array.from({length:2049},(_,i)=>.19*Math.tanh((i-1024)/(1024*.19)))
-    limiter.connect(ctx.destination)
+    // The capture tool has no desk, only a tape.
+    limiter.connect(ctx.createGain?deskFor(ctx).input('effects'):ctx.destination)
     mix={limiter,buffers:new Map(),next:0}
     mixers.set(ctx,mix)
   }

@@ -1,20 +1,23 @@
 // Age of Mook. World state is advanced in fixed tenths of a second. No timers,
 // network, DOM, or external random source can influence the outcome of a tick.
-import { isCampus, campusTile, campusResources } from './campus.js'
+import { isCampus, campusTile, campusTrees } from './campus.js'
+import { isLand, landTiles, landSpots } from './lands.js'
+import { scatterSupplies, deposits } from './supplies.js'
 import { scatterPosts, startTrade, runTrade } from './trade.js'
-import { gatherPercent } from './economy.js'
-import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, nextHarvest, pickFarmer, starterHarvest, stationFor, takeHarvest, wildHarvest, yields } from './harvest.js'
+import { gatherPercent, GATHER_RADIUS } from './economy.js'
+import { assignFarm, assignGatherers, farmer, gatherOrder, hunt, nextHarvest, pickFarmer, stationFor, takeHarvest, yields } from './harvest.js'
 import { counters as report, milestone, sampleReport, reportCasualty } from './results-data.js'
 import { normalizeTuning, lateAges, counters as stockCounters } from './tuning.js'
 import { CARDS } from './cards.js'
 import { newBook, tickBook, cycleCard, castSpell, spendMana, botSpell } from './spells.js'
 import { award } from './deeds.js'
 import { resolveColors } from './colors.js'
-import { createOrders } from './orders.js'
+import { createOrders, hiddenObstacle } from './orders.js'
+import { siteAccess } from './wall-builders.js'
 import { QUEUE_LIMIT } from './queue-limit.js'
 import { monument, monumentError, objectiveTarget, updateObjectives } from './objectives.js'
-import { scatterSites, siteRadius, monkSite } from './sites.js'
-import { defenses, isFence, isGate, gateUpgrade, refreshPassage, movementGrid, clearStep,
+import { scatterSites, siteRadius, siteIncome, monkSite } from './sites.js'
+import { defenses, isFence, isGate, gateUpgrade, refreshPassage, forgetPassage, movementGrid, plannedGrid, stepsFrom, clearStep, plot, solidGround,
   seekShelter, enterShelter, unload, fallOfTown, protectWorkers, guardApproach } from './defenses.js'
 import { ageFor, advanceError, registerResearch, researchError, upgradedStats, armoredHit,
   finishUpgrade, grantIncome, chooseBranch, missingPathBuilding, chooseResearch } from './progression.js'
@@ -46,16 +49,17 @@ function closest(a, list, predicate, limit=Infinity) {
 
 // Reverse distance fields let a whole army route around water and structures
 // together. Skip diagonally only when both orthogonal neighbors are clear.
-const routeCache = new WeakMap()
+const routeCache = new WeakMap(), builderCache = new WeakMap()
 const work = new Uint16Array(CELLS)
-function field(s, goal, team=0, breach=false) {
-  let fields = routeCache.get(s)
-  if (!fields) routeCache.set(s, fields = new Map())
+function field(s, goal, team=0, breach=false, planned=false) {
+  const cache = planned?builderCache:routeCache
+  let fields = cache.get(s)
+  if (!fields) cache.set(s, fields = new Map())
   const key=goal+CELLS*(breach?-team:team)
   if (fields.has(key)) return fields.get(key)
   if (fields.size >= 768) fields.delete(fields.keys().next().value)
   const out = new Int16Array(CELLS).fill(-1)
-  const blocked = movementGrid(s,team,breach)
+  const blocked = planned?plannedGrid(s,team):movementGrid(s,team,breach)
   let start=0, end=0
   function push(i, distance) {
     if (!blocked[i] && out[i] === -1) { work[end++] = i; out[i] = distance }
@@ -76,11 +80,27 @@ function field(s, goal, team=0, breach=false) {
   fields.set(key,out)
   return out
 }
+// Builders walk up to a plan as if it already stood, along with everything
+// else the team has planned. So a villager who builds a wall never finishes on
+// the wrong side of it. Anyone else may still pass.
+function builderGrid(s,u) {
+  const job=u.order
+  if(!job||job.kind!=='build')return null
+  const b=s.ids[job.target]
+  if(!b||!b.plan&&!isFence(b.type))return null
+  const grid=plannedGrid(s,s.players[u.p].team)
+  return grid===movementGrid(s,s.fences?s.players[u.p].team:0)||grid[at(u)]?null:grid
+}
 function waypoint(s,u,point) {
   const here=at(u), goal=at(point)
   if (goal===here) return point
-  const team=s.fences?s.players[u.p].team:0
+  let team=s.fences?s.players[u.p].team:0
   let blocked=movementGrid(s,team)
+  const line=builderGrid(s,u)
+  if(line&&field(s,goal,s.players[u.p].team,false,true)[here]>=0){
+    team=s.players[u.p].team
+    blocked=line
+  }
   // A short unobstructed chase has a direct shortest path. Check it before
   // allocating a full distance map for every tile a moving target visits.
   const tx=Math.floor(point.x),ty=Math.floor(point.y)
@@ -95,7 +115,7 @@ function waypoint(s,u,point) {
     }
     if(cx===tx&&cy===ty)return first===goal?point:center(first)
   }
-  let grid=field(s,goal,team)
+  let grid=field(s,goal,team,false,blocked===line)
   const actual=blocked
   if(grid[here]<0&&s.fences&&
     (u.order?.kind==='attack'||u.order?.kind==='attackMove'||u.foe)){
@@ -129,8 +149,8 @@ function waypoint(s,u,point) {
 export const TYPES = {
   monument,
   ...defenses,
-  worker: {name:'Villager',kind:'unit',food:40,time:75,radius:.3,hp:45,sight:6,speed:2.35,range:.55,damage:5,delay:12},
-  trader:{name:'Trader',kind:'unit',food:65,gold:25,time:105,radius:.4,hp:65,sight:7,speed:3.25,range:0,damage:0,delay:0},
+  worker: {name:'Villager',kind:'unit',food:40,time:75,radius:.3,hp:50,sight:6,speed:2.35,range:.55,damage:6,delay:19},
+  trader:{name:'Trader',kind:'unit',food:65,gold:25,time:105,radius:.4,hp:90,sight:7,speed:3.25,range:0,damage:0,delay:0},
   post:{name:'Trade Post',kind:'resource',radius:.85,hp:1},
   school:{name:'Military School',kind:'building',food:140,gold:80,time:120,radius:1.5,hp:680,sight:6,trains:['spear','archer','rider','siege']},
   market:{name:'Market',kind:'building',food:90,gold:20,time:100,radius:1.5,hp:650,sight:7,trains:['trader']},
@@ -141,18 +161,18 @@ export const TYPES = {
   tools:{name:'Improved Tools',kind:'upgrade',food:50,gold:25,time:120,radius:0},
   age3:{name:'Age III',kind:'upgrade',food:800,gold:500,time:600,radius:0},
   blacksmith:{name:'Blacksmith',kind:'building',food:85,gold:60,time:90,radius:1.5,hp:730,sight:6,trains:[]},
-  monk: {name:'Monk',kind:'unit',gold:50,time:80,radius:.3,hp:65,sight:8,speed:3,range:0,damage:0,delay:0},
-  scout: {name:'Scout',kind:'unit',food:55,time:70,radius:.4,hp:85,sight:14,speed:4.8,range:.6,damage:6,delay:10},
-  spear: {name:'Spearman',kind:'unit',food:55,gold:10,time:85,radius:.3,hp:92,sight:7,speed:2.5,range:1.05,damage:11,delay:10},
-  archer: {name:'Archer',kind:'unit',food:45,gold:25,time:90,radius:.3,hp:60,sight:8,speed:2.5,range:5.6,damage:9,delay:12},
-  rider: {name:'Rider',kind:'unit',food:65,gold:30,time:105,radius:.4,hp:132,sight:8,speed:3.8,range:.65,damage:14,delay:10},
-  siege: {name:'Catapult',kind:'unit',food:95,gold:100,time:190,radius:.6,hp:108,sight:10,speed:1.8,range:9,damage:34,delay:30},
+  monk: {name:'Monk',kind:'unit',gold:50,time:80,radius:.3,hp:90,sight:8,speed:3,range:0,damage:0,delay:0},
+  scout: {name:'Scout',kind:'unit',food:55,time:70,radius:.4,hp:110,sight:14,speed:4.8,range:.6,damage:2,delay:10},
+  spear: {name:'Spearman',kind:'unit',food:55,gold:10,time:85,radius:.3,hp:80,sight:7,speed:2.5,range:1.05,damage:7,delay:9},
+  archer: {name:'Archer',kind:'unit',food:45,gold:25,time:90,radius:.3,hp:60,sight:8,speed:2.5,range:5.6,damage:4,delay:8},
+  rider: {name:'Rider',kind:'unit',food:65,gold:30,time:105,radius:.4,hp:110,sight:8,speed:3.8,range:.65,damage:8,delay:9,plates:2},
+  siege: {name:'Catapult',kind:'unit',food:140,gold:140,time:200,radius:.6,hp:110,sight:10,speed:1.6,range:9,damage:14,delay:34},
   // Paid specialists share their parent role for formations, upgrades and
   // selection. The variant remains on the recruit for stats and targeting.
-  guard:{name:'Guard',kind:'unit',base:'spear',minAge:2,food:75,gold:40,time:110,radius:.3,hp:140,sight:7,speed:2.3,range:.75,damage:13,delay:10,armor:3,plates:3},
-  crossbow:{name:'Crossbow',kind:'unit',base:'archer',minAge:3,food:60,gold:40,time:105,radius:.3,hp:70,sight:8,speed:2.4,range:5.6,damage:12,delay:14},
+  guard:{name:'Guard',kind:'unit',base:'spear',minAge:2,food:75,gold:25,time:105,radius:.3,hp:120,sight:7,speed:2.25,range:.75,damage:10,delay:7,armor:3,plates:3},
+  crossbow:{name:'Crossbow',kind:'unit',base:'archer',minAge:3,food:60,gold:40,time:110,radius:.3,hp:80,sight:8,speed:2.25,range:5.6,damage:11,delay:11},
   planeswalker:{name:'Planeswalker',kind:'unit',base:'archer',minAge:2,food:85,gold:90,time:160,radius:.3,hp:85,sight:8,speed:2.45,range:6.2,damage:18,delay:20},
-  ram:{name:'Battering Ram',kind:'unit',base:'siege',minAge:2,food:110,gold:65,time:160,radius:.6,hp:320,sight:8,speed:1.65,range:1,damage:50,delay:20,plates:6},
+  ram:{name:'Battering Ram',kind:'unit',base:'siege',minAge:2,food:110,gold:65,time:175,radius:.6,hp:410,sight:8,speed:1.5,range:1,damage:90,delay:26,plates:6},
   behemoth:{name:'Quakehorn',kind:'unit',base:'siege',minAge:3,food:300,gold:200,time:400,radius:.6,hp:500,sight:10,speed:1.35,range:5.5,damage:52,delay:40},
   keep:{name:'Town Center',kind:'building',radius:1.5,hp:2800,sight:14,range:6.5,damage:18,delay:10,trains:['worker','scout','age','monk','age3']},
   house:{name:'House',kind:'building',food:65,time:55,radius:.65,hp:340,sight:5,trains:[]},
@@ -168,6 +188,32 @@ export const TYPES = {
   deer:{name:'Deer',kind:'resource',radius:.48},
   relic:{name:'Bud Light',kind:'resource',radius:.48,hp:1}
 }
+// Troops harden with every age, as they do in Age of Empires 4. The entries in
+// TYPES hold each unit's first available age. Health and damage follow the
+// published AoE4 values, with attack intervals halved because troops here also
+// cross the ground at twice AoE4's pace. Clan bonuses stay on top of the ranks.
+const ranks={
+  spear:{2:{hp:90,damage:8},3:{hp:110,damage:9}},
+  guard:{3:{hp:155,damage:12,armor:4,plates:4}},
+  archer:{2:{hp:70,damage:5},3:{hp:80,damage:7}},
+  crossbow:{3:{}},
+  rider:{2:{hp:125,damage:9},3:{hp:155,damage:11,plates:3}},
+  siege:{3:{hp:130,damage:18}},
+  ram:{3:{}},
+  scout:{3:{}},
+  worker:{3:{}}
+}
+function rankedStats(base,type,age){
+  const rank=ranks[type]?.[age]
+  // Clan inventions without an AoE4 counterpart keep a flat final-age bonus.
+  if(!rank)return ranks[type]||age<3||!base.damage?base:{...base,damage:base.damage*1.25}
+  const stock=TYPES[type],out={...base}
+  if(rank.hp)out.hp=base.hp+rank.hp-stock.hp
+  if(rank.damage)out.damage=base.damage*rank.damage/stock.damage
+  if(rank.armor)out.armor=rank.armor
+  if(rank.plates)out.plates=rank.plates
+  return out
+}
 registerLandmarks(TYPES)
 // Treat each branch and its corresponding AI savings goal as one price.
 // Under default rules solo and online use the same prices.
@@ -178,11 +224,11 @@ for(const spec of lateAges){
 }
 registerResearch(TYPES)
 const workPaths=(g,e)=>field(g,at(e),g.fences?g.players[e.p].team:0)
-const orders=createOrders({TYPES,order,canBuild,cost,foundation,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire,workPaths})
+const orders=createOrders({TYPES,order,plotMap,obscured,tell,cost,foundation,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire,workPaths})
 export const POWERS = {
   mooks:{name:'Sonic Burp',desc:'Blast enemies for 46 damage and stun troops for 1.5 seconds.',passive:'Bagel ovens produce 1.5 extra food per second.',cd:520,radius:4.5,damage:46,stun:15},
   burd:{name:'Fish Hook',desc:'Reel enemies into a cluster, dealing 32 damage and stunning them for 3 seconds.',passive:'Optimized fishing scripts boost all gathering by 15%.',cd:450,radius:5.5,damage:32,stun:30},
-  mooch:{name:'Bear Blitz',desc:'Hurl a Chicago tackle for 72 damage in a tight area.',passive:'Troops steal up to 3 food per hit. Camels steal up to 6.',cd:550,radius:3.5,damage:72},
+  mooch:{name:'Bear Blitz',desc:'Hurl a Chicago tackle for 72 damage in a tight area.',passive:'Troops steal up to 2 food per hit. Camels steal up to 5.',cd:550,radius:3.5,damage:72},
   salmon:{name:'Chip Chord',desc:'Shower enemies with tortilla chips for 43 damage in a wide area.',passive:'Collect your squad for 15% less food and gold per unit.',cd:480,radius:5.5,damage:43},
   husky:{name:'Camera Flash',desc:'Blind troops for 2 seconds and defenses for 6 seconds.',passive:'Archers and catapults fire peanuts for 25% more damage.',cd:500,radius:5,stun:60},
   josh:{name:'Coconut Charge',desc:'Heal your units for 30 HP and grant 35% more movement speed for 8 seconds.',passive:'Villagers build 25% faster. Each house grows 1 food every 2 seconds.',cd:500,radius:6,heal:30,haste:35,duration:80},
@@ -204,12 +250,12 @@ const boltStats={
 const boulder={...TYPES.siege,damage:TYPES.siege.damage*1.25}
 // A 25% faster build rate takes four ticks for every five base work ticks.
 // Each build time is divisible by five, so no fractional ticks are lost.
-const heronCannon={...TYPES.siege,range:10.5,damage:53,delay:45,speed:1.45,sight:11}
+const heronCannon={...TYPES.siege,range:10.5,damage:25,delay:45,speed:1.45,sight:11}
 const lodge=[null,TYPES.keep,{...TYPES.keep,range:7.5},{...TYPES.keep,range:8.5},{...TYPES.keep,range:9.5}]
 const joshStats={
   archer:longBow,
-  scout:{...TYPES.scout,damage:10},
-  rider:{...TYPES.rider,hp:114,speed:4.37},
+  scout:{...TYPES.scout,damage:6},
+  rider:{...TYPES.rider,hp:TYPES.rider.hp-15,speed:4.37},
   siege:{...TYPES.siege,hp:TYPES.siege.hp+20}
 }
 const buildable=Object.keys(TYPES).filter(type=>TYPES[type].kind==='building' && TYPES[type].time)
@@ -272,9 +318,10 @@ export function statsFor(owner,type=owner.variant||owner.type) {
     const time=Math.round(spec.time*duration*base.time/(100*TYPES[type].time))
     base={...base,food:Math.round(spec.food*price/100),gold:Math.round(spec.gold*price/100),time}
   }
-  if(owner.age>=3 && base.kind==='unit' && base.damage && type!=='worker'){
-    if(!eliteStats.has(base))eliteStats.set(base,{...base,damage:base.damage*1.25})
-    base=eliteStats.get(base)
+  if(owner.age>=2 && base.kind==='unit'){
+    let ages=eliteStats.get(base)
+    if(!ages)eliteStats.set(base,ages=[])
+    base=ages[owner.age]??=rankedStats(base,type,owner.age)
   }
   if(owner.bonuses)base=upgradedStats(base,base.base||type,owner.bonuses)
   if(owner.twins&&(base.kind==='building'||type==='siege'||base.base==='siege')){
@@ -410,14 +457,18 @@ export function place(g,type,p,x,y,amount=0,progress=1,id=g.next++) {
       if(type==='monk')Object.assign(e,{carrying:false,relicId:null})
     }
     else {
-      Object.assign(e,{progress,queue:[]})
+      Object.assign(e,{progress,queue:[],plan:null})
       if(type==='monastery'||type==='keep')Object.assign(e,{relics:0,stored:[]})
       if(type==='keep')e.garrison=[]
       if(type==='monument')g.players[p].monument=e.id
       if(stat.trains.includes('tools'))e.upgraded=false
       if(type==='school')Object.assign(e,{autoType:'spear',paused:false,autoLeft:schoolTicks.spear})
       if (progress<1) e.hp=Math.round(e.maxHp*.12)
-      footprint(g,e,true)
+      if(progress>0)footprint(g,e,true)
+      else{
+        e.plan={since:g.tick,size:type==='farm'?-1:Math.floor(rad(e))}
+        forgetPlans(g)
+      }
     }
   }
   g.entities.push(e)
@@ -430,7 +481,12 @@ function footprint(g,e,placed) {
   const r=Math.floor(rad(e))
   for (let dy=-r;dy<=r;dy++) for (let dx=-r;dx<=r;dx++) g.blocked[cell(e.x+dx,e.y+dy)]=placed?1:0
   routeCache.delete(g)
+  builderCache.delete(g)
   refreshPassage(g,e,placed)
+}
+function forgetPlans(g){
+  builderCache.delete(g)
+  forgetPassage(g)
 }
 
 const starts = {
@@ -444,6 +500,17 @@ const starts = {
 // middle towns so their mines and deer stay clear of both channels.
 const coopStarts=[[11,12],[30,12],[49,12],[68,12],[20,67],[59,67]]
 const coopIsles=[[12,14],[34,9],[45,18],[67,14],[12,67],[67,67]]
+// Friends against computers can split six seats any way they like. The larger
+// side takes the north edge, where every map has room for a line of four.
+// Each spot already hosts a town in another format, clear of water and mines.
+function coopPositions(map,friends,rivals){
+  const large=Math.max(friends,rivals),small=Math.min(friends,rivals)
+  const four=map==='isles'?coopIsles:coopStarts,row=[[12,12],[39,12],[67,12]],corners=[[12,67],[67,67]]
+  const north=[[[14,14]],[[13,13],[66,13]],row,four.slice(0,4),row.concat(corners)][large-1]
+  const south=small===1?[large===1?[65,65]:[39,67]]:small===3?[[12,67],[39,67],[67,67]]:
+    large===2?[[13,66],[66,66]]:large===4?four.slice(4):corners
+  return north.concat(south)
+}
 // Physical seat order, clockwise from the northwest. With five or six seats
 // the center starts have two close neighbors while corner starts have one.
 const perimeter={5:[0,2,4,1,3],6:[0,2,4,1,3,5]}
@@ -465,14 +532,17 @@ function geography(g) {
     if (g.map==='valley' && ponds.some(([cx,cy,r])=>sq(x-cx)+sq(y-cy)<=sq(r)+Math.floor(5*rand(g)))) return 'water'
     return 'grass'
   }
+  const land=isLand(g.map)&&landTiles(g.map,g.seed,g.starts,g.players.map(p=>p.team))
   for(let i=0;i<CELLS;i++){
-    const tile=terrain(i%N,Math.floor(i/N))
+    const tile=land?land.tiles[i]:terrain(i%N,Math.floor(i/N))
     g.tiles[i]=tile
-    g.blocked[i]=tile==='water'?1:0
+    g.blocked[i]=tile==='water'||tile==='cliff'||tile==='forest'?1:0
   }
+  if(land)g.ways=land.ways
+  const wet=(i,ok)=>ok&&g.tiles[i]==='water'
   for(let i=0;i<CELLS;i++) if (g.tiles[i]==='grass') {
     const x=i%N
-    if (g.blocked[i-N] || g.blocked[i+N] || (x>0 && g.blocked[i-1]) || (x<N-1 && g.blocked[i+1])) g.tiles[i]='sand'
+    if (wet(i-N,i>=N)||wet(i+N,i<CELLS-N)||wet(i-1,x>0)||wet(i+1,x<N-1)) g.tiles[i]='sand'
   }
 }
 function startTown(g,p) {
@@ -481,9 +551,8 @@ function startTown(g,p) {
   place(g,'keep',p.id,x,y)
   const berries=add('food',-5,2,900)
   add('food',-6,1,900); add('food',-5,0,900)
-  const ore=add('gold',5,3,1300)
-  add('gold',6,4,1300)
-  starterHarvest(add)
+  const vein=deposits.home.amount,ore=add('gold',5,3,vein)
+  add('gold',6,4,vein); add('gold',6,3,vein)
   add('wood',2,-5,260)
   for(const [dx,dy] of [[3,-5],[1,-6],[2,-6],[4,-5],[0,-5],[-1,-5],[-1,-6],[0,-7],[1,-7],[4,-7],[3,-6]]) add('wood',dx,dy,260)
   const recruit=(t,dx,dy)=>place(g,t,p.id,x+dir*dx,y+dir*dy)
@@ -493,42 +562,20 @@ function startTown(g,p) {
   }
   recruit('scout',-2,4)
 }
-function wilderness(g) {
-  // Starter resources are fixed. Secondary groves, berries and mines vary by seed.
-  const used=new Uint8Array(CELLS)
-  for(const e of g.entities) used[at(e)]=1
-  function node(type,x,y,amount) {
-    if (!inside(x,y) || used[cell(x,y)] || g.tiles[cell(x,y)]!=='grass') return
-    if (g.starts.some(a=>d2(a,{x,y})<105)) return
-    used[cell(x,y)]=1
-    place(g,type,-1,roundTile(x),roundTile(y),amount)
-    return true
-  }
-  for (const [x,y] of [[35,34],[44,34],[35,46],[44,46]]) {
-    node('gold',x,y,1700);node('gold',x+1,y,1700)
-  }
-  for(const [type,n,count,amount] of [['food',17,4,850],['gold',13,3,1250],['wood',38,11,260]]) {
-    for(let i=0;i<n;i++) {
-      const x=Math.floor(rand(g)*76)+2,y=Math.floor(rand(g)*76)+2
-      for(let k=0;k<count;k++) node(type,x+Math.floor(rand(g)*5)-2,y+Math.floor(rand(g)*4)-2,amount)
-    }
-  }
-  wildHarvest(node)
-}
 // Independent of the terrain generator's PRNG and the unit ID allocator.
 // Prefer a clear, reachable 3x3 patch around each central map anchor.
 function scatterRelics(g){
   const occupied=new Uint8Array(CELLS)
   for(const e of g.entities)occupied[at(e)]=1
   const connected=field(g,at(g.entities.find(e=>e.type==='scout')))
-  const chosen=[]
+  const chosen=[],circles=isLand(g.map)?landSpots(g.map,g.starts).sites:[]
   for(const [cx,cy] of [[40,40],[23,29],[56,29],[23,50],[56,50]]){
     let best,score=Infinity
     for(let y=17;y<=62;y++)for(let x=7;x<=72;x++){
       const i=cell(x,y),distance=sq(x-cx)+sq(y-cy)
       if(distance>=score || occupied[i] || connected[i]<0 || g.tiles[i]!=='grass')continue
       const pt=center(i)
-      if(g.starts.some(base=>d2(base,pt)<sq(17)) || chosen.some(a=>d2(a,pt)<sq(11)))continue
+      if(g.starts.some(base=>d2(base,pt)<sq(17)) || chosen.some(a=>d2(a,pt)<sq(11)) || circles.some(a=>d2(a,pt)<sq(4.2)))continue
       let penalty=0
       for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
         const neighbor=i+dx+dy*N
@@ -551,6 +598,12 @@ function layout(format,players){
       return {team,slot}
     })
   }
+  if(format==='coop'){
+    const friends=players.filter(p=>p.team===1).length,rivals=players.length-friends
+    if(players.length>6||!friends||!rivals||players.some(p=>p.team!==1&&(p.team!==2||!p.bot)))throw Error('Invalid co-op teams')
+    const next=friends<rivals?[rivals,0]:[0,friends]
+    return players.map(({team})=>({team,slot:next[team-1]++}))
+  }
   const rows={'2v2':[[0,3],[2,1]],'3v3':[[0,2,4],[5,3,1]],'2v2v2':[[0,2],[4,1],[3,5]]}
   const groups=Object.hasOwn(rows,format)?rows[format]:null
   if(!groups)return players.map((_,i)=>({team:i+1,slot:i}))
@@ -560,7 +613,9 @@ function layout(format,players){
 }
 export function createGame({seed=1,map='valley',difficulty='standard',players,format='ffa',objectives=false,landmarks=false,soloPace=false}) {
   const seats=layout(format,players),colors=resolveColors(players)
-  const positions=format==='4v2'?(map==='isles'?coopIsles:coopStarts):starts[players.length]
+  const friends=seats.filter(seat=>seat.team===1).length
+  const positions=format==='coop'?coopPositions(map,friends,seats.length-friends):
+    format==='4v2'?(map==='isles'?coopIsles:coopStarts):starts[players.length]
   const masks=new Map()
   for(const {team} of seats)if(!masks.has(team))masks.set(team,new Uint8Array(CELLS))
   const g={
@@ -591,15 +646,17 @@ export function createGame({seed=1,map='valley',difficulty='standard',players,fo
       const species=grove[treeIndex++%grove.length]
       if(species)e.tree=species
     }
-    for (const {type,x,y,amount,tree,solid} of campusResources(g.map,g.seed,g.starts)) {
-      const e=place(g,type,-1,x,y,amount)
+    for (const {x,y,amount,tree,solid} of campusTrees(g.map,g.seed,g.starts)) {
+      const e=place(g,'wood',-1,x,y,amount)
       if(tree)e.tree=tree
-      if(g.map==='woods' && type==='wood' && solid===true){
+      if(g.map==='woods' && solid===true){
         e.solid=true
         footprint(g,e,true)
       }
     }
-  } else wilderness(g)
+  }
+  scatterSupplies(g,place,field)
+  delete g.ways
   scatterRelics(g)
   scatterPosts(g,place,field)
   if(g.objectives)scatterSites(g,field)
@@ -618,6 +675,7 @@ export function updateSight(g) {
   for (const e of g.entities) {
     if (e.p<0 || !living(e)) continue
     const mask=g.masks[e.p],x=Math.floor(e.x),y=Math.floor(e.y)
+    if(e.progress<1 && e.plan) continue
     const r=e.progress<1 ? 3 : statsFor(e).sight
     if(!spans.has(r)) spans.set(r,Array.from({length:r*2+1},(_,i)=>Math.floor(Math.sqrt(sq(r)-sq(i-r)))))
     const widths=spans.get(r)
@@ -650,25 +708,74 @@ export function constructionMargin(type,other){
   return TYPES[other].kind==='building'?plotRadius(type)+plotRadius(other):
     TYPES[type].radius+TYPES[other].radius
 }
-function canPlace(g,p,type,x,y) {
-  if(buildRequirement(g,p,type)||!Number.isFinite(x)||!Number.isFinite(y))return false
-  const r=Math.floor(TYPES[type].radius)
+// Everything explored may be built on, whether or not it is in sight. Terrain,
+// resources and the team's own buildings stay known under the fog. A rival's
+// building is known only while it can be seen, and a rival's plans never are.
+const knows=(g,p,e)=>e.p<0?g.masks[p.id][at(e)]>0:
+  ally(g,p.id,e.p)||!e.plan&&g.masks[p.id][at(e)]===2
+// Loose trees are scenery. Troops walk between them, and builders clear them.
+const scrub=e=>e.type==='wood'&&!e.solid
+const reserves=(e,type)=>e.solid&&isFence(type)?1:constructionMargin(type,e.type)
+// Judge a site by what its owner can know. That is what the preview shows.
+// Once the order is carried out, "sure" also counts what the fog still hides.
+function canPlace(g,p,type,x,y,sure=false) {
+  return !buildRequirement(g,p,type)&&clearSite(g,p,type,x,y,sure)
+}
+function clearSite(g,p,type,x,y,sure,self) {
+  if(!Number.isFinite(x)||!Number.isFinite(y))return false
+  const r=Math.floor(TYPES[type].radius),mask=g.masks[p.id]
   x=roundTile(x);y=roundTile(y)
   for(let dx=-r;dx<=r;dx++) for(let dy=-r;dy<=r;dy++) {
     const i=cell(x+dx,y+dy)
-    if(!inside(x+dx,y+dy) || g.masks[p.id][i]!==2 || g.blocked[i] || g.tiles[i]==='bridge') return false
+    if(!inside(x+dx,y+dy) || !mask[i] || g.tiles[i]==='bridge') return false
+    if(g.blocked[i] && (sure||mask[i]===2||solidGround(g.tiles[i]))) return false
   }
-  // Don't trap troops under a new building or block a mine.
   if(g.sites?.some(s=>sq(Math.max(0,Math.abs(x-s.x)-r-.5))+
       sq(Math.max(0,Math.abs(y-s.y)-r-.5))<sq(siteRadius)))return false
+  // Units step off a site when the work starts, so they never rule one out.
   for (const e of g.entities) {
-    if (!living(e)||(type==='farm'&&isUnit(e))) continue
+    if (e===self||!living(e)||isUnit(e)||scrub(e)) continue
+    if (sure?e.p>=0&&e.plan&&!ally(g,p.id,e.p):!knows(g,p,e)) continue
+    // A can dropped beside a site after it was planned is no reason to stop.
+    if (self&&e.type==='relic') continue
     // A wall can meet the edge of a solid forest cell. Walkable resources
     // still reserve their full interaction space.
-    const margin=e.solid&&isFence(type)?1:constructionMargin(type,e.type)
+    const margin=reserves(e,type)
     if(Math.abs(x-e.x)<margin && Math.abs(y-e.y)<margin) return false
   }
   return true
+}
+// The whole map at once, by the same rules and as its owner knows it. A site
+// is good when all its tiles are free. Walls can also join onto solid tiles.
+export function plotMap(g,pid,type) {
+  const p=g.players[pid],mask=g.masks[pid],out=new Uint8Array(CELLS)
+  const r=Math.floor(TYPES[type].radius)
+  for(let i=0;i<CELLS;i++){
+    if(!mask[i])out[i]=plot.unknown
+    else if(g.blocked[i]&&(mask[i]===2||solidGround(g.tiles[i])))out[i]=plot.solid
+    else if(g.tiles[i]==='bridge')out[i]=plot.taken
+  }
+  // Tiles whose centers are nearer than "reach" along both axes.
+  const mark=(x,y,reach,value,test)=>{
+    for(let b=Math.max(0,Math.floor(y-reach));b<=Math.min(N-1,Math.ceil(y+reach));b++){
+      if(Math.abs(b+.5-y)>=reach)continue
+      for(let a=Math.max(0,Math.floor(x-reach));a<=Math.min(N-1,Math.ceil(x+reach));a++){
+        const i=a+b*N
+        if(Math.abs(a+.5-x)>=reach||out[i]===plot.unknown||test&&!test(a+.5,b+.5))continue
+        if(value===plot.solid||!out[i])out[i]=value
+      }
+    }
+  }
+  for(const s of g.sites||[])mark(s.x,s.y,siteRadius+.5,plot.taken,(x,y)=>
+    sq(Math.max(0,Math.abs(x-s.x)-.5))+sq(Math.max(0,Math.abs(y-s.y)-.5))<sq(siteRadius))
+  for(const e of g.entities){
+    if(!living(e)||isUnit(e)||scrub(e)||!knows(g,p,e))continue
+    mark(e.x,e.y,reserves(e,type)-r,plot.taken)
+    if(isBuilding(e)?e.type!=='farm':e.solid)mark(e.x,e.y,Math.floor(rad(e))+.5,plot.solid)
+    // Another team walks through its own gate, so it closes nothing.
+    if(isGate(e.type)&&!ally(g,pid,e.p))out[at(e)]=plot.taken
+  }
+  return out
 }
 // Clicking the resource itself reserves the nearest legal station tile.
 // The ghost and the order share this deterministic tie-break. No resource is
@@ -709,9 +816,9 @@ export function buildSite(g,pid,type,x,y,attempt) {
   if(type==='farm')return farmSite(g,p,x,y,attempt)
   x=roundTile(x);y=roundTile(y)
   const replace=gateUpgrade(g,pid,type,x,y)
-  if(replace&&p.age>=defenses[type].age&&g.masks[pid][cell(x,y)]===2)return {x,y,replace:replace.id}
+  if(replace&&p.age>=defenses[type].age)return {x,y,replace:replace.id}
   if(canPlace(g,p,type,x,y))return {x,y}
-  if(!stationTypes.includes(type)||g.masks[pid][cell(x,y)]!==2)return null
+  if(!stationTypes.includes(type)||!g.masks[pid][cell(x,y)])return null
   const node=g.entities.find(e=>e.p<0&&stationFor(e.type)===type&&living(e)&&at(e)===cell(x,y))
   if(!node)return null
   for(const {dx,dy} of stationOffsets){
@@ -721,6 +828,10 @@ export function buildSite(g,pid,type,x,y,attempt) {
 }
 export function canBuild(g,pid,type,x,y) {
   return buildSite(g,pid,type,x,y)!==null
+}
+// True where a planned building meets something its owner has not seen.
+export function obscured(g,pid,type,{x,y,replace}) {
+  return !replace&&!clearSite(g,g.players[pid],type,x,y,true)
 }
 
 function effect(g,type,p,source,target,duration,radius=0) {
@@ -762,11 +873,12 @@ export function clean(g,endOfTick=false) {
       if(isBuilding(e)) {
         if(e.garrison?.length)fallOfTown(g,e)
         if(e.type==='monument'&&p.monument===e.id)delete p.monument
-        footprint(g,e,false)
+        if(e.plan)forgetPlans(g)
+        else footprint(g,e,false)
         p.reserved-=e.queue.filter(job=>TYPES[job.type].kind==='unit').length
         if(housing(e) && e.progress===1) refreshCap(g,p)
       } else p.pop--
-      effect(g,'death',e.p,e,e,8,rad(e))
+      if(!e.plan)effect(g,'death',e.p,e,e,8,rad(e))
     }
     return false
   })
@@ -788,7 +900,7 @@ function refreshCap(g,p){
   p.cap=Math.min(POP_LIMIT,14+8*g.entities.filter(e=>e.p===p.id&&housing(e)&&e.progress===1&&living(e)).length)
 }
 function damage(g,p,e,amount) {
-  if(!living(e)||e.p<0||ally(g,p.id,e.p)) return
+  if(!living(e)||e.p<0||e.plan||ally(g,p.id,e.p)) return
   if(g.sandbox&&e.type==='keep')return
   if(e.shield>0&&g.tick<=e.shieldUntil){
     const absorbed=Math.min(amount,e.shield)
@@ -837,7 +949,7 @@ function cast(g,p,c,castTick=g.tick) {
     return
   }
   for(const e of g.entities) {
-    if (e.p<0 || ally(g,e.p,p.id) || !living(e) || d2(c,e)>sq(spec.radius)) continue
+    if (e.p<0 || e.plan || ally(g,e.p,p.id) || !living(e) || d2(c,e)>sq(spec.radius)) continue
     switch(p.faction) {
       case 'mooks':
         if(isUnit(e))award(p,'burp')
@@ -950,6 +1062,10 @@ function march(units,c) {
 }
 // Only commit a preflighted site. A dragged wall pays once per new section,
 // independently of how many villagers can reach that part of the line.
+// The foundation is a plan at first. It holds its place among the team's own
+// buildings, but it blocks nobody, sees nothing, and rivals neither notice nor
+// hit it. A wall ordered from across the map is no obstacle until a villager
+// has walked there and started on it.
 function foundation(g,p,type,site){
   const paid=pay(p,type)
   let target
@@ -965,12 +1081,86 @@ function foundation(g,p,type,site){
     const damage=unfinished?Math.max(0,builtHp(target.maxHp,target.progress)-target.hp):0
     const hp=Math.max(1,builtHp(maxHp,progress)-damage)
     Object.assign(target,{type,maxHp,hp,progress})
-  }else target=place(g,type,p.id,site.x,site.y,0,0)
+    if(target.plan)for(const r of resources)target.plan.paid[r]+=paid[r]
+  }else{
+    target=place(g,type,p.id,site.x,site.y,0,0)
+    target.plan.paid={...paid}
+  }
   // Live cost edits only affect future placements. A cancellation always
   // refunds the resources paid when the foundation was placed.
   if(p.soloPace&&ageSettings.has(type))target.paid=paid
   if(site.node)target.resourceId=site.node
   return target
+}
+// Tell the owner what became of an order, on the map and in words.
+function tell(g,p,b,reason,extra){
+  Object.assign(effect(g,'notice',p.id,b,b,20),{reason,...extra})
+}
+// Take a foundation off the map, return what it cost and free its builders.
+function takeBack(g,p,b,reason){
+  const paid=b.plan?.paid??b.paid??cost(p,b.type)
+  for(const r of resources)p[r]+=paid[r]||0
+  b.hp=0
+  for(const u of g.entities){
+    if(u.p!==p.id||u.type!=='worker')continue
+    if(u.order?.target===b.id)order(u,null)
+    if(u.pending?.length)u.pending=u.pending.filter(job=>job.target!==b.id)
+  }
+  if(reason)tell(g,p,b,reason,{paid})
+}
+// Where people standing on a site can go as it closes. They get there on
+// foot, so nobody is carried across a wall. The side that leads home comes
+// first, with the rest of a planned wall counted as standing. That way a town
+// never locks its own people out.
+function exits(g,p,b){
+  const r=b.plan.size,under=[]
+  for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)under.push(at(b)+x+y*N)
+  const steps=stepsFrom(movementGrid(g,g.fences?p.team:0),under),planned=plannedGrid(g,p.team)
+  const home=g.entities.find(e=>e.p===p.id&&e.type==='keep'&&living(e))||g.starts[p.id]
+  const roads=field(g,at(home),p.team,false,true)
+  const clear=[...steps.keys()].filter(i=>!planned[i]),near=clear.filter(i=>roads[i]>=0)
+  const list=near.length?near:clear.length?clear:[...steps.keys()]
+  const first=list.filter(i=>steps.get(i)===steps.get(list[0]))
+  if(!near.length||!isFence(b.type))return first
+  // Both sides of a line still lead home while it is short. Step off toward
+  // town then, as the villagers who build it do.
+  const least=Math.min(...first.map(i=>roads[i]))
+  return first.filter(i=>roads[i]===least)
+}
+// The first villager on the spot turns a plan into a foundation, which takes
+// up its tiles from then on. False while somebody is in the way.
+const patience=100
+function breakGround(g,p,b){
+  // Somebody else built here first, out of this player's sight.
+  if(!clearSite(g,p,b.type,b.x,b.y,true,b)){
+    takeBack(g,p,b,'taken')
+    return false
+  }
+  const r=b.plan.size,on=e=>Math.abs(Math.floor(e.x)+.5-b.x)<=r&&Math.abs(Math.floor(e.y)+.5-b.y)<=r
+  const guests=g.entities.filter(e=>living(e)&&(isUnit(e)||e.type==='relic')&&on(e))
+  if(guests.length){
+    const foe=guests.some(e=>e.p>=0&&!ally(g,p.id,e.p)),ways=foe?[]:exits(g,p,b)
+    if(!ways.length){
+      const wait=b.plan.wait
+      if(!wait||g.tick-wait.last>1)b.plan.wait={since:g.tick,last:g.tick,foe}
+      else if(g.tick-wait.since>=patience)takeBack(g,p,b,foe?'enemy':'crowded')
+      else wait.last=g.tick
+      return false
+    }
+    for(const e of guests){
+      const way=closest(e,ways.map(center),()=>true)
+      e.x=snap(clamp(e.x,way.x-.35,way.x+.35));e.y=snap(clamp(e.y,way.y-.35,way.y+.35))
+    }
+  }
+  // Loose trees on the plot and against its walls come down with no yield.
+  for(const e of g.entities){
+    const reach=reserves(e,b.type)
+    if(living(e)&&scrub(e)&&Math.abs(e.x-b.x)<reach&&Math.abs(e.y-b.y)<reach)e.hp=e.amount=0
+  }
+  b.plan=null
+  if(b.type==='farm')forgetPlans(g)
+  else footprint(g,b,true)
+  return true
 }
 
 // A single command path for human players and bots. Validate before mutations.
@@ -978,17 +1168,13 @@ export function command(g,pid,c) {
   if(!Number.isInteger(pid) || !g.players[pid] || g.players[pid].dead || g.winner!==null) return 'Match over'
   const p=g.players[pid]
   if(!c || typeof c!=='object') return 'Invalid order'
-  if(g.landmarks&&c.kind==='cancel'&&c.type===undefined&&Number.isInteger(c.id)){
+  if(c.kind==='cancel'&&c.type===undefined&&Number.isInteger(c.id)){
     const site=g.ids[c.id]
-    if(site?.p===pid&&living(site)&&isLandmark(site.type)&&site.progress<1){
-      const price=site.paid??cost(p,site.type)
-      for(const key of resources)p[key]+=price[key]||0
-      site.hp=0
-      for(const u of g.entities){
-        if(u.p!==pid||u.type!=='worker')continue
-        if(u.order?.target===site.id)order(u,null)
-        if(u.pending?.length)u.pending=u.pending.filter(job=>job.target!==site.id)
-      }
+    if(site?.p===pid&&living(site)&&(site.plan||g.landmarks&&isLandmark(site.type)&&site.progress<1)){
+      // The sections of a wall drawn in one stroke go together. Whatever the
+      // villagers have started on already stays.
+      const line=site.plan?.line
+      for(const e of line?g.entities.filter(e=>e.p===pid&&e.plan?.line===line&&living(e)):[site])takeBack(g,p,e)
       clean(g)
       return
     }
@@ -1023,7 +1209,10 @@ export function command(g,pid,c) {
     const requirement=buildRequirement(g,p,c.type)
     if(requirement)return requirement
     const site=buildSite(g,pid,c.type,c.x,c.y)
-    if(!site) return 'Choose a clear, visible site'
+    if(!site) return 'Choose clear ground that you have explored'
+    if(obscured(g,pid,c.type,site))return hiddenObstacle
+    const access=site.replace?undefined:siteAccess(g,pid,workers,site,TYPES[c.type].radius)
+    if(access)return access
     if(!enough(p,c.type)) return 'Need more resources'
     const planter=c.type==='farm'&&pickFarmer(g,workers,site,c.append)
     if(c.type==='farm'&&!planter)return 'Select another villager to plant this farm'
@@ -1032,7 +1221,7 @@ export function command(g,pid,c) {
   } else if(c.kind==='target'){
     target=Number.isInteger(c.target)&&g.ids[c.target]
     if(!living(target)) return 'Target lost'
-    if(target.p!==pid && g.masks[pid][at(target)]<(target.p<0?1:2)) return 'Scout this area first'
+    if(target.p!==pid && (g.masks[pid][at(target)]<(target.p<0?1:2)||target.plan&&!ally(g,pid,target.p))) return 'Scout this area first'
     if(target.type==='post'||(target.type==='market' && target.p!==pid && ally(g,pid,target.p)))return startTrade(g,p,units,target,order)
     if(target.type==='relic'){
       const monk=closest(target,units,e=>e.type==='monk'&&!e.carrying)
@@ -1167,12 +1356,20 @@ function workOn(g,p,u,orderInfo) {
     // Work can start on crossing the field edge. Keep walking a few
     // steps so neighboring farmers are clearly inside their own plots.
     const distance=d2(u,b)
-    if(distance>sq(.55)&&walk(g,u,b)){order(u,null);return}
+    if(distance>sq(.55)&&walk(g,u,b)){
+      order(u,null)
+      if(b.plan&&distance>1)tell(g,p,b,'far')
+      return
+    }
     if(distance>1)return
   }else if(!contact(u,b,1.05)){
-    if(walk(g,u,b)) order(u,null)
+    if(walk(g,u,b)){
+      order(u,null)
+      if(b.plan)tell(g,p,b,'far')
+    }
     return
   }
+  if(b.plan&&!breakGround(g,p,b))return
   if ((g.tick+u.id)%10===0) u.hit=g.tick
   face(u,b)
   if(orderInfo.kind==='clear'){
@@ -1261,7 +1458,7 @@ function separate(g,space,u) {
   })
   if(dx===0&&dy===0)return
   const x=snap(clamp(u.x+clamp(dx,-.09,.09),.1,N-.1)),y=snap(clamp(u.y+clamp(dy,-.09,.09),.1,N-.1))
-  const blocked=movementGrid(g,g.players[u.p].team)
+  const blocked=builderGrid(g,u)||movementGrid(g,g.players[u.p].team)
   if(!blocked[cell(x,u.y)]) u.x=x
   if(!blocked[cell(u.x,y)]) u.y=y
 }
@@ -1269,10 +1466,11 @@ function canStrike(e,b) {
   return e.variant!=='ram'||isBuilding(b)
 }
 function visibleFoe(g,e,b) {
-  return living(b) && b.p>=0 && !ally(g,e.p,b.p) && canStrike(e,b) && g.masks[e.p][at(b)]===2
+  return living(b) && b.p>=0 && !ally(g,e.p,b.p) && canStrike(e,b) && g.masks[e.p][at(b)]===2 && !b.plan
 }
 function counterTarget(e,b) {
-  if(e.variant==='crossbow')return b.variant==='guard'||b.variant==='behemoth'||b.type==='rider'
+  // Bolts punch through heavy armor. Riders are light cavalry and run them down.
+  if(e.variant==='crossbow')return b.variant==='guard'||b.variant==='behemoth'
   return !e.variant&&b.variant!=='guard'&&counters[e.type]===b.type
 }
 function acquire(g,space,e) {
@@ -1304,6 +1502,8 @@ function matchup(p,key,base=stockCounters[key]){
   const pct=p.tuning?.['counter.'+key]
   return pct===undefined?base:base*pct/100
 }
+// Read armor from the target's own age. Buildings never carry unit armor.
+const armorOf=e=>isUnit(e)?statsFor(e):undefined
 // A blink is a short retreat after firing. Test the entire segment using
 // movement's corner rules, and spend no cooldown when pinned against terrain.
 function blink(g,p,e,target,reach){
@@ -1351,16 +1551,19 @@ function fire(g,p,e,b,space){
   }
   const counter=counterTarget(e,b)
   let mult=counter&&!e.variant ? matchup(p,e.type) : 1
-  const bonus=charge||counter&&e.variant==='crossbow'?10:0
+  const bonus=charge?7:counter&&e.variant==='crossbow'?13:0
+  // Catapult shot scatters over loose lines of bowmen, direct hit and splash alike.
+  const volley=v=>artillery&&!e.variant&&v.type==='archer'?matchup(p,'volley'):1
   // A mounted unit that gets past the escort can dismantle a siege engine
   // before it reloads. Splash damage against the rest of the formation stays intact.
   if(e.type==='rider' && b.type==='siege')mult=matchup(p,'antiSiege')
   if(p.faction==='mooch' && e.type==='rider' && b.type==='rider')mult=1.5
+  if(artillery)mult=volley(b)
   if(isBuilding(b)) mult=artillery ? matchup(p,'siege',behemoth?2:stockCounters.siege) : climb ? 2 : ranged ? .6 : 1
-  damage(g,p,b,armoredHit(b,Math.max(1,Math.round(power*mult))+bonus,ranged,TYPES[b.variant]))
+  damage(g,p,b,armoredHit(b,Math.max(1,Math.round(power*mult))+bonus,ranged,armorOf(b)))
   if(e.variant==='planeswalker')blink(g,p,e,b,reach)
   if(p.faction==='mooch' && isUnit(e)) {
-    const stolen=Math.min(g.players[b.p].food,e.type==='rider'?6:3)
+    const stolen=Math.min(g.players[b.p].food,e.type==='rider'?5:2)
     p.food+=stolen; g.players[b.p].food-=stolen
     report(p).stolen+=stolen
     if(stolen>0&&e.type==='rider')award(p,'heist')
@@ -1388,10 +1591,10 @@ function fire(g,p,e,b,space){
       if(v!==b&&living(v)&&!ally(g,v.p,e.p)&&d2(v,b)<=sq(2.1))splash.push(v)
     })
     splash.sort((l,r)=>d2(l,b)-d2(r,b)||l.id-r.id)
-    for(const v of splash.slice(0,4)) damage(g,p,v,armoredHit(v,Math.round(power*.5),true,TYPES[v.variant]))
+    for(const v of splash.slice(0,4)) damage(g,p,v,armoredHit(v,Math.round(power*.5),true,armorOf(v)))
   }else if(artillery) {
     nearby(space,b,3,v=>{
-      if(!ally(g,v.p,e.p) && v!==b && d2(v,b)<=sq(2.1)) damage(g,p,v,armoredHit(v,Math.round(power*.75),true,TYPES[v.variant]))
+      if(!ally(g,v.p,e.p) && v!==b && d2(v,b)<=sq(2.1)) damage(g,p,v,armoredHit(v,Math.round(power*.75*volley(v)),true,armorOf(v)))
     })
   }
 }
@@ -1554,12 +1757,15 @@ const levels={
   standard:{think:20,workers:11,first:2100,wave:700,age:1250,second:3400,push:8900},
   hard:{think:12,workers:14,first:1550,wave:550,age:950,second:2950,push:7650}
 }
-function botSpot(g,p,b,type){
+function botSpot(g,p,b,type,builder){
   if(type==='farm'){
     const mill=g.entities.find(e=>e.p===p.id&&e.type==='mill'&&living(e)&&e.progress===1&&canBuild(g,p.id,type,e.x,e.y))
     if(mill)return {x:mill.x,y:mill.y}
   }
-  const valid=(x,y)=>type==='farm'?canBuild(g,p.id,type,x,y):canPlace(g,p,type,x,y)
+  // A site refused for something unseen, or across a river, would be picked
+  // again every time.
+  const valid=(x,y)=>(type==='farm'?canBuild(g,p.id,type,x,y):canPlace(g,p,type,x,y,true))&&
+    !siteAccess(g,p.id,[builder],{x,y},TYPES[type].radius)
   const dir=b.y>40?-1:1
   const spots=type==='tower' ? [[0,7],[-4,7],[4,7]] : [[4,-1],[-4,-3],[1,5],[-3,5],[6,-2],[7,1],[-7,-3],[5,7],[-5,7],[0,-9]]
   for(const [dx,dy] of spots) {
@@ -1571,7 +1777,18 @@ function botSpot(g,p,b,type){
     if(valid(x,y)) return {x,y}
   }
 }
-function raidTarget(g,p,base,enemies){
+// Fewer computers than friends dig in, as the pair in 4v2 always has.
+const outnumbered=(g,p)=>p.team===2&&(g.format==='4v2'||
+  g.format==='coop'&&g.players.filter(u=>u.team===1).length*2>g.players.length)
+function raidTarget(g,p,base,enemies,level){
+  if(g.format==='coop'&&g.tick<level.push){
+    // Early raids take turns between the friends within similar reach, so
+    // nobody sits out the opening. Full attacks go for the nearest town.
+    const towns=g.players.map(u=>closest(base,enemies,e=>e.p===u.id&&conquestSite(g,e))).filter(Boolean)
+    const near=Math.min(...towns.map(e=>d2(base,e)))
+    const reach=towns.filter(e=>d2(base,e)<=near*1.3)
+    return reach[(Math.floor(g.tick/level.wave)+p.id)%reach.length]
+  }
   const seats=perimeter[g.players.length]
   if(!seats||g.format!=='ffa')return closest(base,enemies,e=>conquestSite(g,e))
   const targetFor=id=>enemies.find(e=>e.p===id&&conquestSite(g,e))
@@ -1588,7 +1805,38 @@ function raidTarget(g,p,base,enemies){
     if(target)return target
   }
 }
+// Look around the own town first. The next veins and herds lie just past the
+// light of the Town Center, and nobody can work what they have not seen.
+const loop=[[0,17],[12,12],[17,0],[12,-12],[0,-17],[-12,-12],[-17,0],[-12,12]]
+function nextStop(p,base,walk){
+  while((p.stops||0)<loop.length){
+    const [dx,dy]=loop[((p.stops||0)+p.id*3)%loop.length]
+    p.stops=(p.stops||0)+1
+    const x=base.x+dx,y=base.y+dy
+    if(x>2&&y>2&&x<N-2&&y<N-2&&walk[cell(x,y)]>=0)return {x,y}
+  }
+}
+// A camp beside a busy vein or patch, wherever the villagers have moved to.
+function campSite(g,p,workers){
+  const crews=new Map()
+  for(const w of workers){
+    const node=w.order?.kind==='gather'&&w.order.source!=='farm'&&g.ids[w.order.target]
+    if(!living(node)||node.p>=0||w.pending.length||d2(w,node)>9)continue
+    const key=stationFor(node.type)
+    if(!crews.has(key))crews.set(key,[])
+    crews.get(key).push({w,node})
+  }
+  for(const [type,crew] of crews)for(const {w,node} of crew){
+    const near=crew.filter(o=>d2(o.node,node)<=sq(5))
+    if(near.length<4||near.reduce((n,o)=>n+o.node.amount/near.length,0)<250)continue
+    if(g.entities.some(b=>b.p===p.id&&b.type===type&&living(b)&&d2(b,node)<=sq(GATHER_RADIUS)))continue
+    const site=buildSite(g,p.id,type,node.x,node.y)
+    if(site)return {type,w,x:site.x,y:site.y}
+  }
+}
 function think(g,p,level) {
+  // Nobody ever got to this spot. Take the money and choose another.
+  for(const e of g.entities)if(e.p===p.id&&e.plan&&living(e)&&g.tick-e.plan.since>=900)takeBack(g,p,e)
   const all=g.entities.filter(e=>e.p===p.id&&living(e))
   const keep=all.find(e=>e.type==='keep')
   // A surviving landmark anchors the economy and raids. Only an actual
@@ -1602,11 +1850,12 @@ function think(g,p,level) {
   const has=type=>all.some(e=>e.type===type)
   const workshop=all.find(e=>e.type==='workshop')
   const enemies=g.entities.filter(e=>e.p>=0 && !ally(g,p.id,e.p) && living(e))
-  const known=enemies.filter(e=>g.masks[p.id][at(e)]===2)
-  const target=(g.objectives&&objectiveTarget(g,p,enemies,known))||raidTarget(g,p,base,enemies)
+  const known=enemies.filter(e=>!e.plan&&g.masks[p.id][at(e)]===2)
+  const target=(g.objectives&&objectiveTarget(g,p,enemies,known))||raidTarget(g,p,base,enemies,level)
   if(!target)return
+  const walk=field(g,at(base),g.fences?p.team:0)
   if(scout && !scout.order) {
-    const point=g.tick<(level===levels.easy?level.first:450) ? {x:38,y:34} : target
+    const point=nextStop(p,base,walk) || (g.tick<(level===levels.easy?level.first:450) ? {x:38,y:34} : target)
     march([scout],{kind:'move',x:point.x,y:point.y})
   }
   const learning=level===levels.easy && g.tick<level.first+level.wave
@@ -1659,7 +1908,7 @@ function think(g,p,level) {
   else if(g.objectives&&g.tick>=level.push+600&&!monumentError(g,p)&&
     (troops.length>=5||enough(p,'monument')))want='monument'
   else if(p.age>=3&&p.gold>=200&&!has('castle'))want='castle'
-  else if((level===levels.hard||g.format==='4v2'&&p.team===2)&&g.tick>1600&&!has('tower'))want='tower'
+  else if((level===levels.hard||outnumbered(g,p))&&g.tick>1600&&!has('tower'))want='tower'
   else if(has('mill')&&workers.length>=6&&all.filter(e=>e.type==='farm').length<
     (p.food<150?Math.floor(workers.length/3):1))want='farm'
   else want=missingPathBuilding(p,has)
@@ -1678,11 +1927,17 @@ function think(g,p,level) {
     const need=pending||all.find(e=>isBuilding(e)&&e.hp<e.maxHp && !known.some(k=>d2(e,k)<64))
     if(need) order(candidate,{kind:'build',target:need.id})
     else if(want&&enough(p,want)){
-      const spot=botSpot(g,p,base,want)
+      const spot=botSpot(g,p,base,want,candidate)
       if(spot)command(g,p.id,{kind:'build',ids:[candidate.id],type:want,...spot})
     } else if(!want)guardApproach(g,p,base,candidate,command,canBuild)
   }
-  assignGatherers(g,p,workers,base,order,closest)
+  if(!builder&&!pending&&level!==levels.easy&&g.tick>900){
+    const camp=campSite(g,p,workers)
+    if(camp&&enough(p,camp.type))command(g,p.id,{kind:'build',ids:[camp.w.id],type:camp.type,x:camp.x,y:camp.y})
+  }
+  // Leave veins under a rival's guns alone.
+  const guns=enemies.filter(e=>isBuilding(e)&&(e.type==='keep'||known.includes(e)&&TYPES[e.type].range))
+  assignGatherers(g,p,workers,order,{walk,home:base,spoiled:e=>guns.some(b=>d2(b,e)<sq(12))})
   if(keep)protectWorkers(g,p,keep,workers,threat,command)
   const workforce=workers.length+(keep?.garrison.length||0)
   const growth=level===levels.easy?3:5
@@ -1742,7 +1997,7 @@ function think(g,p,level) {
     let type=recruit(b)
     if(!saving&&p.age>=2){
       const special=type==='spear'&&known.some(e=>e.type==='archer'&&!e.variant)?'guard':
-        type==='archer'&&p.age>=3&&known.some(e=>e.type==='rider'||e.variant==='guard'||e.variant==='behemoth')?'crossbow':null
+        type==='archer'&&p.age>=3&&known.some(e=>e.variant==='guard'||e.variant==='behemoth')?'crossbow':null
       if(special&&!troops.some(e=>e.variant===special)&&enough(p,special))type=special
     }
     if(surplus(type))train(g,p,b,type)
@@ -1757,7 +2012,7 @@ function think(g,p,level) {
     // Early raids pressure villagers without abandoning the entire home
     // army. Increase the size of successive waves and bring up siege later.
     // Scale co-op raiding parties for four allied seats facing only two.
-    const interval=level.wave*(g.format==='4v2'?2:1)
+    const interval=level.wave*(g.format==='4v2'||outnumbered(g,p)?2:1)
     const limit=3+Math.floor((g.tick-level.first)/interval)
     const force=raids?idle.filter(e=>e.type!=='siege').slice(0,limit):troops
     // Regroup even the last surviving siege unit if a previous order stalled.
@@ -1797,6 +2052,7 @@ export function tick(g) {
       if(p.twins)p.gold+=davisTaxes(g,p)
     }
     for(const deposit of p.relicTicks)if((g.tick-deposit)%10===0)p.gold++
+    p.gold+=siteIncome(g,p)
     // Pay whole food in alternating batches of one and two per second.
     if(p.faction==='mooks' && g.tick%10===0)p.food += g.tick%20===0 ? 2 : 1
     if(p.faction==='burd' && p.age>=2 && (g.tick-p.ageTick)%50===0)p.gold++

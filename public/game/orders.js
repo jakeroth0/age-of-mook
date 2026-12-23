@@ -4,10 +4,11 @@
 import { tradePartner, tradeOrigin, tradeGold } from './trade.js'
 import { buildingSegment, gateUpgrade, isFence } from './defenses.js'
 import { planWall } from './wall-plan.js'
-import { wallJobs } from './wall-builders.js'
+import { wallJobs, wallAccess } from './wall-builders.js'
 import { farmPlan } from './harvest.js'
 
 const base = Symbol('execute now')
+export const hiddenObstacle='Something is in the way out there. Scout it first.'
 const commands = new Set(['move','attackMove','stop','hold','patrol','target','build','rally','cancel'])
 const limit = 24
 const validPoint = c=>Number.isFinite(c.x)&&Number.isFinite(c.y)&&c.x>=0&&c.x<80&&c.y>=0&&c.y<80
@@ -21,12 +22,12 @@ export function canRally(b,pid,types){
   return !!(alive(b)&&b.p===pid&&types[b.type].trains?.some(t=>types[t].kind==='unit'))
 }
 
-export function createOrders({TYPES,order,cost,canBuild,foundation,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire,workPaths}){
+export function createOrders({TYPES,order,cost,plotMap,obscured,tell,foundation,command,march,visibleFoe,canStrike,contact,nearby,statsFor,face,fire,walk,acquire,workPaths}){
   const handles = c=>!c[base]&&commands.has(c.kind)
   const direct = (g,pid,c)=>command(g,pid,{...c,[base]:true})
   const unit = e=>TYPES[e.type].kind==='unit'
   function visible(g,pid,e){
-    if(!alive(e))return false
+    if(!alive(e)||e.plan&&e.p!==pid&&!allied(g,pid,e))return false
     return e.p===pid || g.masks[pid][Math.floor(e.x)+80*Math.floor(e.y)]>=(e.p<0?1:2)
   }
   function production(g,pid,c){
@@ -130,19 +131,30 @@ export function createOrders({TYPES,order,cost,canBuild,foundation,command,march
       if(!workers.length)return 'Select a villager first'
       const p=g.players[pid]
       if(p.age<TYPES[c.type].age)return 'Advance to Age II first'
-      const {points,reason}=planWall(g,pid,c.type,{x:c.x,y:c.y},{x:c.x2,y:c.y2},canBuild)
-      if(reason)return reason
+      const plots=plotMap(g,pid,c.type)
+      const drawn=planWall({x:c.x,y:c.y},{x:c.x2,y:c.y2},plots)
+      if(drawn.reason)return drawn.reason
+      // The line follows what its owner knows. Leave out the sections that
+      // would run into something unseen, and charge only for the others.
+      const points=drawn.points.filter(site=>!obscured(g,pid,c.type,site))
+      if(!points.length)return hiddenObstacle
       if(c.append&&workers.some(w=>w.pending.length+points.length>limit))return 'Order queue full'
       if(Object.entries(cost(p,c.type)).some(([k,v])=>v*points.length>p[k]))return 'Need more resources for the whole wall'
       const plan=wallJobs(g,pid,workers,points)
-      if(plan.reason)return plan.reason
+      if(plan.reason)return wallAccess(g,pid,workers,points,plots)||hiddenObstacle
       const walls=points.map(site=>foundation(g,p,c.type,site))
+      for(const wall of walls)wall.plan.line=walls[0].id
+      const missing=drawn.points.length-points.length
+      if(missing)tell(g,p,walls[0],'gap',{count:missing})
       for(const [worker,sections] of plan.jobs){
         if(!c.append)clear(worker)
         const queued=c.append&&busyBuilder(worker)
+        // Somebody standing on the line first steps off on the right side.
+        const step=!queued&&plan.moves.get(worker)
+        if(step)order(worker,{kind:'move',...step})
         for(const [i,index] of sections.entries()){
           const target=walls[index].id
-          if(i||queued)append(worker,{kind:'target',target})
+          if(i||queued||step)append(worker,{kind:'target',target})
           else order(worker,{kind:'build',target})
         }
       }

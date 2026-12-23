@@ -113,11 +113,18 @@ test('a paid foundation can be paused, resumed, cancelled once and replaced on t
 test('enemy damage destroys an unattended foundation without granting an age or refund',()=>{
   const {g,p,ids,issue,build}=world()
   const b=build('landmark2a')
-  issue({kind:'stop',ids})
   const ram=place(g,'ram',1,b.x+2.5,b.y)
   g.players[1].pop++
   g.masks[1].fill(2)
-  assert.equal(command(g,1,{kind:'target',target:b.id,ids:[ram.id]}),undefined)
+  const attack=()=>command(g,1,{kind:'target',target:b.id,ids:[ram.id]})
+  // A plan is nothing to attack. The ram has to wait for the first stone.
+  assert.ok(attack())
+  ram.x+=3
+  for(let i=0;i<120&&b.plan;i++)step(g,1)
+  assert.ok(b.progress>0&&!b.plan)
+  issue({kind:'stop',ids})
+  g.masks[1].fill(2)
+  assert.equal(attack(),undefined)
   step(g,120)
   assert.equal(g.ids[b.id],undefined)
   assert.equal(p.age,1)

@@ -19,6 +19,19 @@
 .front-hall .front-nav [data-front=back] kbd {display:none}
 .front-hall [data-front=back] span {display:block}
 .front-hall .front-nav [data-front=back] span:before {content:'‹ '}
+/* A first visit starts here. Bright enough to find, and one row to skip. */
+.front-hall .front-nav button.welcome {
+  margin-bottom:10px;
+  border-radius:8px;
+  color:#142634;
+  text-shadow:none;
+  background:linear-gradient(135deg,#ffedbd,#dcb063);
+  box-shadow:0 0 0 1px #fff3d0,0 0 0 4px #dcb06338,0 6px 18px #020c1899;
+}
+.front-hall .front-nav button.welcome:before {display:none}
+.front-hall .front-nav button.welcome svg {color:#142634;stroke-width:2}
+.front-hall .front-nav button.welcome small {color:#2b3b45;font-weight:600;font-size:1rem;text-transform:none;letter-spacing:0}
+.front-hall .front-nav button.welcome:focus-visible {outline:2px solid #fff;outline-offset:2px}
 .hall .nav {
   display:flex;
   flex-wrap:wrap;
@@ -123,7 +136,8 @@
 .hall .net-share,.hall .win-options label,.hall #resume,.hall .tabs button {min-height:44px}
 .hall .net-share {margin:0}
 .hall .net-share input {width:19px;height:19px}
-.hall .match-launch {margin-top:0}
+/* The settings run past one phone screen. Keep the way into battle in reach. */
+.hall .match-launch {margin:0 0 -6px;position:sticky;bottom:0;z-index:3;padding:10px 0 max(6px,var(--safe-b));background:linear-gradient(transparent,#091926 12%)}
 .hall .lobby>.row {
   position:sticky;
   bottom:0;
@@ -146,6 +160,8 @@
 .hall .room-clan select,.hall .seat-side select {min-height:44px}
 .hall .room-clan svg {top:50%;transform:translateY(-50%)}
 .hall .seat-side select {width:94px}
+.hall .rival-level select {min-height:44px;font-size:16px}
+.hall .rival-count .icon-button {min-width:44px;min-height:44px;padding:0;display:grid;place-items:center}
 .hall .seats {gap:6px}
 .hall .lobby .seat {min-height:58px;padding:6px;gap:7px}
 .hall .lobby .seat>div {min-width:0}
@@ -259,6 +275,12 @@ dialog:has(.game-settings) .settings-body nav {scrollbar-width:thin}
   .hall .front-nav h2 {font-size:18px;height:36px}
   .hall .front-nav button {font-size:17px;padding:5px 7%}
   .hall .front-nav button small {font-size:13px}
+  /* One row more than usual. Start at the top, so nothing is out of reach. */
+  .front-hall:has(.welcome) {align-items:flex-start}
+  .front-hall:has(.welcome) .front-panel h1 {font-size:22px;margin-bottom:7px}
+  .front-hall:has(.welcome) .front-nav button {min-height:38px;padding-block:3px}
+  .front-hall .front-nav button.welcome {margin-bottom:6px}
+  .front-hall .front-nav button.welcome small {font-size:14px;line-height:1.1;margin-top:1px}
   .hall .clan-council {position:static}
   .hall .clan-profile p {margin-top:0}
   .hall .match-fields:has(#code) .field {grid-column:auto}

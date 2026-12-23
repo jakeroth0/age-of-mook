@@ -1,5 +1,6 @@
 // Each hall keeps its clan's painted masonry, scale and fabric mask. A
 // stepped court, flanking towers and heraldic belfry identify the age path.
+import {drawArt,setOrigin} from './density.js'
 import {drawStandard} from './standards.js'
 
 export const landmarkSizes={
@@ -71,7 +72,7 @@ function tile(c,id,left,top,width,height,paint){
     if(tiles.size>=48)tiles.delete(tiles.keys().next().value)
     tiles.set(id,canvas)
   }
-  c.drawImage(canvas,-left,-top,width,height)
+  drawArt(c,canvas,-left,-top,width,height)
 }
 
 function court(c){
@@ -223,6 +224,7 @@ function belfry(c,color,age,second){
 }
 
 export function drawLandmark(c,e,color,time,draw){
+  setOrigin() // Its halls and towers are each scaled into place.
   const age=Number(e.type[8]),second=e.type.endsWith('b'),side=second?-1:1
   const hall=(halls[e.faction]||halls.mooks)[2*(age-2)+Number(second)]
   const [w,h]=dimensions[hall]

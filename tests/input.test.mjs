@@ -43,7 +43,7 @@ function fixture(){
   const idle=()=>mine().filter(e=>e.type==='worker'&&!e.order)
   const keys=new Set(),cam={x:19,y:37,zoom:1.5}
   const calls=[],products=[],focused=[]
-  let selected=[],grid='',mode='',last=null
+  let selected=[],grid='',mode='',last=null,started=false
   const at=()=>selected.filter(e=>ids[e.id])
   const focus=es=>focused.push(es.map(e=>e.id))
   const clearMode=()=>{mode='';grid=''}
@@ -61,6 +61,7 @@ function fixture(){
     findArmy:()=>select(army()),findKeep:()=>select([ids[1]]),
     useOrder:order=>{calls.push(order);if(order==='defend')grid='g'},zoom:factor=>cam.zoom*=factor,
     product:(type,batch)=>products.push([type,batch]),clearMode,mode:()=>mode,
+    back:()=>started&&!(started=false),
     spellbook:()=>{mode=mode==='book'?'':'book'},armCard:i=>{mode='spell';calls.push(i)},
     setGrid:v=>{grid=v},grid:()=>grid,latest:()=>last,
     ping:only=>calls.push(only?'self-pin':'pin'),lastPing:()=>calls.push('jump'),
@@ -69,7 +70,7 @@ function fixture(){
   })
   const press=(label,extra)=>{const e=key(label,extra);handle(e);return e.defaultPrevented}
   return {g,keys,cam,calls,products,focused,press,grid:()=>grid,choose:(...items)=>select(items.map(i=>ids[i])),
-    ids:()=>at().map(u=>u.id),event:position=>{last=position},aim:v=>{mode=v}}
+    ids:()=>at().map(u=>u.id),event:position=>{last=position},aim:(v,start=false)=>{mode=v;started=start},tool:()=>mode}
 }
 
 test('all default bindings use exact modifiers, physical keys and the Meta equivalent of Ctrl',()=>{
@@ -259,6 +260,19 @@ test('villager submenus take precedence over attack and stop and can be cancelle
   b.press('S');b.press('A');assert.deepEqual(b.calls,['stop','attackMove'])
   b.press('Escape');assert.deepEqual(b.ids(),[])
   b.press('Escape');assert.equal(b.calls.at(-1),'menu')
+})
+
+test('Escape lets go of the start of a wall before it puts the tool away',()=>{
+  const {press,choose,aim,tool,ids}=fixture()
+  choose(2)
+  aim('build',true)
+  assert.ok(press('Escape'))
+  assert.equal(tool(),'build')
+  assert.ok(press('Escape'))
+  assert.equal(tool(),'')
+  assert.deepEqual(ids(),[2])
+  press('Escape')
+  assert.deepEqual(ids(),[])
 })
 
 test('camera bookmarks retain zoom and position; Space prioritizes the latest event',()=>{

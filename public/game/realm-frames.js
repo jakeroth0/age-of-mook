@@ -1,4 +1,6 @@
 // [left, top, width, height] in public/realms.webp. All cutouts face the same way.
+// Each clan owns one row. public/realms/<clan>.webp holds that row by itself.
+export const REALM_ROW = 624
 export const realmFrames = {
   mooks: {
     keep: [3,3,298,306],

@@ -164,6 +164,14 @@ export function paintFarms(c,scene,selected,hover,zoom,colorOf){
         marker=true
       }
     }
+  }
+  outlineFarms(c,plots,selected,hover,zoom)
+}
+// Selection follows the pointer, so it is drawn apart from the crops.
+export function outlineFarms(c,plots,selected,hover,zoom){
+  if(!selected.size&&hover==null)return
+  for(const {e,x,y} of plots){
+    if(e.type!=='farm')continue
     if(selected.has(e.id)||e.id===hover)outline(c,x,y,selected.has(e.id)?'#fff0b2':'#fffdf2',zoom)
   }
 }

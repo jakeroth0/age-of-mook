@@ -4,7 +4,7 @@
 export function gridEdges(point,mask,edge){
   const farm=point.type==='farm'
   const span=farm?5:4.5
-  const visible=(x,y)=>x>=0&&y>=0&&x<80&&y<80&&mask[Math.floor(x)+Math.floor(y)*80]===2
+  const visible=(x,y)=>x>=0&&y>=0&&x<80&&y<80&&mask[Math.floor(x)+Math.floor(y)*80]>0
   for(let i=-span;i<=span;i++){
     const major=farm&&Math.abs(i)%2===1
     for(let j=-span;j<span;j++){
@@ -15,7 +15,7 @@ export function gridEdges(point,mask,edge){
       if(!level)continue
       const {x,y}=point
       // Check both sides of each segment. A line spanning two cells
-      // (half a tile per cell on a farm) needs both halves in sight.
+      // (half a tile per cell on a farm) needs both halves explored.
       if(visible(x+i-.25,y+j+.25)&&visible(x+i+.25,y+j+.75))
         edge(x+i,y+j,x+i,y+j+1,level)
       if(visible(x+j+.25,y+i-.25)&&visible(x+j+.75,y+i+.25))

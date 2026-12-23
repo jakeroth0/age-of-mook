@@ -21,10 +21,10 @@ export const clans={
     name:'Mook Burd',role:'The Angler',icon:'FishingHook',trait:'Fishing Script',sigil:'Fish',accent:ARMIES.burd,
     bio:'Raised in a military family, this Florida developer codes his fishing routes and builds Oil & Gas between casts. His drill of choice is a French cavalry charge behind a line of marksmen.',
     economy:'Mills and mining camps cost 40 food each. Tide Knights get a fresh charge after 3 seconds out of combat.',
-    featured:'rider',highlight:'Tide Knights have 20 extra HP. Their next hit gains 10 damage after three seconds without attacking.',
+    featured:'rider',highlight:'Tide Knights have 20 extra HP. Their next hit gains 7 damage after three seconds without attacking.',
     age:'Oil & Gas begins producing 1 AMD every 5 seconds.',
     units:{
-      rider:['Tide Knight','Armored horse and lance. Starts charged with 20 extra HP. After 3 seconds without attacking, the next hit deals 10 extra damage.'],
+      rider:['Tide Knight','Armored horse and lance. Starts charged with 20 extra HP. After 3 seconds without attacking, the next hit deals 7 extra damage.'],
       archer:['Marksman','A uniformed sharpshooter. Reel enemies into range with Fish Hook.']
     }
   },
@@ -32,12 +32,12 @@ export const clans={
     name:'Mook Mooch',role:'The Raider',icon:'PawPrint',trait:'Snack Thief',sigil:'Drumstick',accent:ARMIES.mooch,
     bio:'A Chicago Bears fan runs a snack ring from Chicago to Philly. His secret agents locate the buttered noodles, the Pride Guard leads the parade, and a camelCase caravan disappears with everybody’s dinner.',
     economy:'Finish 3 buildings within 12 tiles of your Town Center for 10% faster production and research. At 6 buildings the bonus doubles.',
-    featured:'rider',highlight:'Agents see 3 tiles farther. A camelCase rider can steal up to 6 food per hit.',
+    featured:'rider',highlight:'Agents see 3 tiles farther. A camelCase rider can steal up to 5 food per hit.',
     units:{
       scout:['Field Agent','A nose for snacks lets these scouts see 3 tiles farther.'],
       spear:['Pride Guard','Leads the Pride parade and guards the caravan against cavalry.'],
       archer:['Prism Bow','A volley of arrows keeps the parade route clear.'],
-      rider:['camelCase','Steals up to 6 food per hit and deals 50% more damage to riders.'],
+      rider:['camelCase','Steals up to 5 food per hit and deals 50% more damage to riders.'],
       siege:['Cookie Maw','The gunners call each round a chocolate chip cookie.']
     }
   },
@@ -69,14 +69,14 @@ export const clans={
     name:'Mook Josh',role:'The Builder',icon:'Mountain',trait:'Civil Engineering',sigil:'Hammer',accent:ARMIES.josh,
     bio:'A Hokie civil engineer with a Cavalier at home, Josh designs hill forts on a gaming laptop. His black-and-gold fellowship eats organic, rides to the clop of coconut shells and takes orders from Tony, a tiny terrier.',
     economy:'Watchtowers reach 1.5 tiles farther. Build houses behind them for a steady supply of Man Cakes.',
-    featured:'scout',highlight:'Tony hits for 10 instead of 6. The pack runs 15% faster than normal riders with 18 fewer HP. Each finished house grows 0.5 food per second.',
+    featured:'scout',highlight:'Tony hits for 6 instead of 2. The pack runs 15% faster than normal riders with 15 fewer HP. Each finished house grows 0.5 food per second.',
     age:'Train a Crag Titan in the Workshop. In Age III, awaken Quakehorn to burn through clustered armies.',
     units:{
       worker:['Engineer','Josh’s field plans help crews finish new structures 25% faster.'],
-      scout:['Tony','Named for the terrier in command. Hits for 10 instead of the usual 6.'],
+      scout:['Tony','Named for the terrier in command. Hits for 6 instead of the usual 2.'],
       spear:['Vale Guard','The veteran infantry of Josh’s fellowship.'],
       archer:['Glen Ranger','A hooded marksman who can shoot from 6.6 tiles away.'],
-      rider:['Tony Pack','The terrier’s cavalry moves 15% faster than other riders but has 18 fewer HP.'],
+      rider:['Tony Pack','The terrier’s cavalry moves 15% faster than other riders but has 15 fewer HP.'],
       siege:['Crag Titan','A reinforced carriage gives this siege engine 20 extra HP.']
     }
   },
@@ -115,8 +115,8 @@ export const duties={
   spear:'Counters riders in close combat.',
   archer:'Counters spearmen from range.',
   rider:'Fast cavalry. Counters archers and exposed siege.',
-  guard:'Heavy infantry with 3 melee and 3 ranged armor. Place guards in front of your archers.',
-  crossbow:'Piercing bolts deal 10 extra damage against riders and guards.',
+  guard:'Heavy infantry with 3 melee and 3 ranged armor, 4 of each in Age III. Beats spearmen and shrugs off arrows. Watch for crossbows.',
+  crossbow:'Piercing bolts deal 13 extra damage against guards and Quakehorn. Keep them away from riders.',
   behemoth:'One per player. Faultfire hits up to five enemies and deals double damage to buildings. Protect against riders and crossbows.',
   ram:'Attacks buildings only, at close range. Starts with 6 ranged armor. Protect it from melee troops.',
   siege:'Hits structures hard and damages nearby enemies. Use spearmen to screen it from riders.'

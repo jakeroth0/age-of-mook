@@ -1,4 +1,5 @@
 import {drawBagel} from './bagel-art.js'
+import {drawArt} from './density.js'
 // Each crest is fixed to a detail of the painted façade. Coordinates are
 // relative to the ground anchor used by drawSprite and the building atlas.
 const ink='#211d27', brass='#ffc953', pale='#fff2c3', walnut='#48291e'
@@ -503,7 +504,7 @@ function paint(c,key,artist,clan){
     artist(ctx,clan)
     cache.set(key,surface)
   }
-  c.drawImage(surface,-16,-16,32,32)
+  drawArt(c,surface,-16,-16,32,32)
 }
 
 // A small four-bar linkage. The pitman arm stays the same length throughout

@@ -233,21 +233,23 @@ test('an upgrade in a mixed queue costs no population when either cancelled or d
   assert.equal(p.dead,true)
 })
 
-test('Age III boosts only the advancing seat’s military, including existing units, new recruits and clan bonuses',()=>{
+test('each age ranks up only the advancing seat’s troops, including existing units, new recruits and clan bonuses',()=>{
   const {g,p,own,advance,complete}=ages()
   const scout=own('scout'), enemy=own('scout',1)
   complete('age')
   const types=['scout','spear','archer','rider','siege','worker','monk','trader','keep','tower']
-  const before=types.map(type=>statsFor(p,type).damage)
+  const rival=types.map(type=>statsFor(g.players[1],type))
+  // AoE4 Feudal and Castle values. Scouts, civilians and forts do not rank up.
+  assert.deepEqual(['spear','rider','siege'].map(type=>[statsFor(p,type).hp,statsFor(p,type).damage]),[[90,8],[125,9],[110,14*1.25]])
   complete('age3')
+  assert.deepEqual(['spear','rider','siege'].map(type=>[statsFor(p,type).hp,statsFor(p,type).damage]),[[110,9],[155,11],[130,18*1.25]])
   assert.equal(scout.age,3)
   assert.equal(enemy.age,1)
   for (const [i,type] of types.entries()) {
-    const multiplier=i<5?1.25:1
-    assert.equal(statsFor(p,type).damage,before[i]*multiplier,type)
-    assert.equal(statsFor(g.players[1],type).damage,before[i],type+' rival')
+    if(['scout','worker','monk','trader','tower'].includes(type))assert.equal(statsFor(p,type).damage,TYPES[type].damage,type)
+    assert.equal(statsFor(g.players[1],type),rival[i],type+' rival')
   }
-  assert.equal(statsFor(p,'archer').damage,TYPES.archer.damage*1.25*1.25)
+  assert.equal(statsFor(p,'archer').damage,7*1.25)
   complete('scout')
   const recruit=g.entities.findLast(e=>e.p===0&&e.type==='scout')
   assert.notEqual(recruit.id,scout.id)
@@ -258,7 +260,7 @@ test('Age III boosts only the advancing seat’s military, including existing un
   advance(3)
   assert.equal(command(g,0,{kind:'target',ids:[scout.id],target:enemy.id}),undefined)
   tick(g)
-  assert.equal(enemy.maxHp-enemy.hp,Math.round(TYPES.scout.damage*1.25))
+  assert.equal(enemy.maxHp-enemy.hp,TYPES.scout.damage)
 })
 
 test('clicking each resource previews a nearby station, leaves the node clear and sends builders to work',()=>{

@@ -1,6 +1,7 @@
 // Isometric scenery in logical pixels, also sampled into the Windows atlas.
 // One tile spans (33,17) or (-33,17). The origin is the center of its base.
 import {paintMuster} from './muster.js'
+import {placeArt} from './density.js'
 import {paintWildlife} from './wildlife-sheet.js'
 export const landSizes={
   stone:[60,32,29],deer:[40,39,19],farm:[70,33,33],
@@ -308,7 +309,7 @@ export function drawLand(c,e,color,time){
       paint(ctx,e,color,time)
       tiles.set(key,tile)
     }
-    const blit=()=>tile?c.drawImage(tile,-x,-y,width,height):paint(c,e,color,time)
+    const blit=()=>tile?placeArt(c,tile,-x,-y,width,height):paint(c,e,color,time)
     if(e.progress<1){
       c.save();c.globalAlpha*=.28;blit();c.restore()
       const edge=-h*e.progress

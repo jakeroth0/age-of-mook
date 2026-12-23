@@ -291,6 +291,7 @@ dialog .entry{display:flex;gap:16px;align-items:flex-start}
 #menu{color:var(--gold);border:1px solid #c8ad776e;background:#c8ad7709}
 .fieldview{position:relative;min-height:0;min-width:0;overflow:hidden;isolation:isolate}
 #mapview{display:block;width:100%;height:100%;position:absolute;inset:0;touch-action:none}
+.field-shade{position:absolute;inset:0;pointer-events:none}
 #rect{position:absolute;z-index:1;border:1px solid #fff6cb;background:#ffef9a25;pointer-events:none}
 .shortcuts,#roster,.zoom,#instruction{position:absolute;border:1px solid #c3a36585;background:#091520ea;box-shadow:0 2px 8px #04112055;border-radius:4px}
 .shortcuts,.zoom{flex-direction:column;gap:0;left:10px;top:10px}
@@ -484,6 +485,17 @@ dialog:has(.atlas){width:min(93vw,830px);max-height:94dvh;padding:26px 30px}
 .map-jumps{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:14px 0}
 .map-jumps button{border-color:var(--line);color:var(--gold);padding:8px 12px}
 .in-battle .chart-note{font-size:.89rem;color:#b1c3cf}
+.picker .regions section{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.picker .regions small{grid-column:1/-1;margin:0 0 -1px 2px}
+.picker .regions section+section{margin-top:14px}
+.picker .regions button{display:grid;align-content:start;gap:3px;padding:4px 4px 6px;text-align:center;font-size:.86rem;line-height:1.16;background:#ffffff08;border-color:#dbddeb1f}
+.picker .regions canvas{width:100%;height:auto;display:block;aspect-ratio:22/13}
+.picker .regions span{display:flex;gap:4px;align-items:center;justify-content:center;text-wrap:balance}
+.picker .regions svg{width:14px;height:14px;flex:none}
+.picker .regions button[aria-pressed=false] svg{display:none}
+.picker .regions button[aria-pressed=true]{background:linear-gradient(170deg,#7f653252,#64553526);border-color:var(--gold);box-shadow:inset 0 0 0 1px #ccab6d80}
+dialog:has(.picker){width:min(94vw,1010px)}
+.picker .atlas-layout{grid-template-columns:372px 1fr}
 @media(max-width:740px){
   .config .map-choice b{font-size:1rem}
   dialog:has(.atlas){padding:20px 15px}
@@ -501,6 +513,35 @@ dialog:has(.atlas){width:min(93vw,830px);max-height:94dvh;padding:26px 30px}
   #map-text{min-height:0}
   .map-jumps{margin:10px 0}
   .map-jumps button{font-size:.85rem;padding:8px}
+  /* The picture and the words stay put. Only the list of maps scrolls, and the
+     button to choose one is always in reach. */
+  dialog:has(.picker){padding:14px 12px}
+  .picker{display:flex;flex-direction:column;max-height:calc(94dvh - 32px)}
+  .picker h2{order:0;margin:2px 34px 10px}
+  .picker .atlas-layout,.picker .atlas-caption{display:contents}
+  .picker .chart-frame{order:1}
+  .picker .chart{width:auto;max-width:100%;max-height:25dvh;margin:auto}
+  .picker #map-text{order:2;flex:none;margin:8px 2px 10px;min-height:5.4em}
+  .picker .regions{order:3;flex:1 1 auto;min-height:116px;overflow-y:auto;overscroll-behavior:contain;margin-inline:-4px;padding:2px 4px 18px;border-top:1px solid var(--line);touch-action:pan-y;-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),#0000);mask-image:linear-gradient(#000 calc(100% - 18px),#0000)}
+  .picker .regions button{scroll-margin:30px 0 20px}
+  .picker .regions section{gap:6px}
+  .picker .regions small{margin-top:7px}
+  .picker .regions section+section{margin-top:6px}
+  .picker .regions button{font-size:.81rem;padding:3px 3px 5px;justify-content:normal}
+  .picker #pick-map{order:4;flex:none;margin-top:4px}
+}
+@media(max-height:560px) and (min-width:560px){
+  dialog:has(.picker){padding:12px 18px;width:min(96vw,900px)}
+  .picker{display:grid;grid-template-columns:1.05fr 1fr;grid-template-rows:auto auto auto auto;column-gap:18px;max-height:calc(94dvh - 28px)}
+  .picker h2{grid-column:2;margin:0 34px 8px 0;font-size:1.15rem}
+  .picker .atlas-layout,.picker .atlas-caption{display:contents}
+  .picker .regions{grid-column:1;grid-row:1/5;overflow-y:auto;overscroll-behavior:contain;max-height:calc(94dvh - 28px);padding:0 8px 18px 0;touch-action:pan-y;-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),#0000);mask-image:linear-gradient(#000 calc(100% - 18px),#0000)}
+  .picker .regions button{scroll-margin:30px 0 20px}
+  .picker .chart-frame{grid-column:2}
+  .picker .chart{width:auto;max-width:100%;max-height:40dvh;margin:auto}
+  .picker #map-text{grid-column:2;min-height:0;margin:6px 0}
+  .picker #map-text p{font-size:.86rem;line-height:1.25}
+  .picker #pick-map{grid-column:2;align-self:end}
 }
 @media(max-height:600px) and (min-width:741px){.zoom{display:none}}
 
@@ -641,6 +682,26 @@ dialog:has(.book){width:min(94vw,810px);max-height:94dvh;padding:24px 28px 25px}
 .team-seats .icon-button{padding:5px}
 @media(max-width:790px){.team-seats .seat{padding:7px;gap:7px}.team-seats .seat .badge{width:34px;height:42px}}
 @media(max-width:365px){.team-seats .seat .badge{display:none}.team-seats .icon-button{padding:2px}}
+
+/* Friends on one side, computers on the other. The host's controls sit in the
+   heading of the side they change. */
+.coop-sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 14px;width:100%;align-items:start}
+.coop-side{--side:#8ecaff;min-width:0}
+.coop-side[data-side="2"]{--side:#ffab98}
+.coop-side header{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:6px;border-bottom:1px solid color-mix(in srgb,var(--side) 45%,transparent)}
+.coop-side h2{font:700 1rem/1.2 'DM Sans',sans-serif;color:var(--side);margin:0 auto 0 0;letter-spacing:0;text-align:left}
+.coop-side header>span{color:var(--ivory);font-size:.94rem}
+.coop-side .seats{grid-template-columns:minmax(0,1fr);gap:8px}
+.coop-side .kick,.coop-side .seat>.icon-button{margin-left:auto}
+.rival-count{display:flex;align-items:center;border:1px solid #9aabb666;border-radius:3px;background:#101e2c}
+.rival-count b{min-width:1.6em;text-align:center;font-size:1.05rem}
+.rival-count .icon-button{padding:8px 10px;border-radius:0}
+.rival-count .icon-button:disabled{opacity:.3}
+.rival-level{position:relative}
+.rival-level select{appearance:none;font-size:.94rem;font-weight:700;padding:8px 26px 8px 10px;border:1px solid #9aabb666;background:#101e2c;border-radius:3px;line-height:1.35}
+.rival-level select option{background:var(--frame)}
+.rival-level svg{pointer-events:none;position:absolute;right:7px;top:50%;transform:translateY(-50%);width:15px}
+@media(max-width:740px){.coop-sides{grid-template-columns:minmax(0,1fr)}}
 
 /* Eight roster cards and three age tabs. */
 .book .squad{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
@@ -1052,7 +1113,7 @@ dialog:has(.deed-book){width:min(94vw,770px);max-height:94dvh;padding:26px 30px 
 .battle #spellbook{grid-template-columns:auto}
 .battle .arcana-controls #power kbd,.battle #spellbook kbd{bottom:auto;top:50%;transform:translateY(-50%)}
 .battle #roster.fold{width:max-content}
-/* Opt-in coaching stays on the player's own display. */
+/* The assistant's suggestions stay on the player's own display. */
 .settings .coach-switch{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .coach-switch[aria-pressed=true]{color:#ffda84;border-color:#ccaa65;background:#e8aa321c}
 #coach-toggle span{display:none}
@@ -1060,6 +1121,19 @@ dialog:has(.deed-book){width:min(94vw,770px);max-height:94dvh;padding:26px 30px 
 .coach-copy{display:grid;gap:3px;line-height:1.28;min-width:0}
 .coach-copy b{color:#ffda84;font-size:.96rem}
 .coach-copy span{color:#e2edf7;font-size:.85rem}
+.coach-copy :is(em,i){font-style:normal}
+.coach-copy em:not(:empty){margin-right:.6em;font-weight:700;color:#fff4dd;white-space:nowrap}
+.coach-copy em .res{display:inline-block;width:1.2em;height:1.2em;margin:0 .2em 0 .1em;vertical-align:-.25em;font-size:1em}
+.coach-copy em .res :is(svg,img){display:block;width:100%;height:100%}
+.coach-icon{flex:none;display:grid;place-items:center;color:#f0cc7a}
+.coach-icon svg{display:block;width:26px;height:26px}
+#coach-card.urgent{border-color:#d9785c;border-left-color:#ff9a78}
+#coach-card.urgent :is(.coach-icon,.coach-copy b){color:#ffb698}
+#coach-card.done{border-color:#7fc8a3;border-left-color:#9be5bd}
+#coach-card.done :is(.coach-icon,.coach-copy b){color:#a9edc6}
+#coach-card.done :is(#coach-act,#coach-skip,.coach-copy span){display:none}
+/* Fade while a selection box is being drawn underneath. */
+#rect:not([hidden])~#coach-card{opacity:.25;pointer-events:none}
 #coach-act{color:#1b1c1c;background:linear-gradient(#f4d695,#d5aa63);border:1px solid #ffe4a5;border-radius:3px;font-size:.82rem;font-weight:700;padding:8px;white-space:nowrap}
 #coach-skip{display:grid;place-items:center;padding:3px;color:#b6c6d3}
 #coach-skip svg{width:16px;height:16px}
@@ -1134,6 +1208,7 @@ dialog:has(.deed-book){width:min(94vw,770px);max-height:94dvh;padding:26px 30px 
 #site-jobs i{display:flex;justify-content:center;align-items:center;width:20px;height:21px;background:#07131f;border:1px solid #574e3d;border-radius:2px;min-width:0}
 #site-jobs i:first-child{border-color:var(--gold)}
 #site-jobs i :is(svg,canvas){height:19px;width:100%;object-fit:contain}
+#selected #site-jobs i canvas{display:block}
 #site-jobs strong{font-size:.72rem;color:#bceacb}
 #site-jobs:hover strong{color:var(--gold)}
 @media(min-width:741px){

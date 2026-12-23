@@ -36,7 +36,7 @@ function powerSection([clan,keys]){
     hint:'Applies to this clan on either side. Cast the power in a skirmish to see its effects.',
     fields:['cd','radius',...keys].map(key=>field('power.'+clan+'.'+key,...details[key]))}
 }
-const pairs={spear:'Spear vs rider',archer:'Archer vs spear',rider:'Rider vs archer',antiSiege:'Rider vs siege',siege:'Siege vs building'}
+const pairs={spear:'Spear vs rider',archer:'Archer vs spear',rider:'Rider vs archer',antiSiege:'Rider vs siege',volley:'Siege vs ranged',siege:'Siege vs building'}
 export const sections=[
   {tab:'Ages',id:'ages',label:'Landmark pacing',
     hint:'Higher costs mean more time gathering. Build times assume one villager before clan bonuses. Both you and the AI use these rules. Age II stays the same.',

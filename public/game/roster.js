@@ -1,5 +1,5 @@
 import {showDeeds} from './deed-ui.js'
-import {quakeReady} from './quake-art.js'
+import {loadQuake} from './quake-art.js'
 import {musterReady} from './muster.js'
 import {PATHS,RESEARCH} from './paths.js'
 import {$,dialog,clans,showModal,hideModal,clanSound,sfx,I,badge} from './common.js'
@@ -21,7 +21,7 @@ const sampleShot={
 }
 export function cameo(el,type,faction,age=1,color=defaultColor(faction)){
   if(!el)return
-  if(!el.dataset?.painted && el.dataset){el.dataset.painted="1";(type==='behemoth'?quakeReady:musterReady).then(()=>{if(el.isConnected)cameo(el,type,faction,age,color)})}
+  if(!el.dataset?.painted && el.dataset){el.dataset.painted="1";(type==='behemoth'?loadQuake():musterReady).then(()=>{if(el.isConnected)cameo(el,type,faction,age,color)})}
   const ctx=el.getContext('2d'),e={p:0,type,id:1,faction,age,hit:-100,progress:1,queue:[]}
   const {width,height,radius}=spriteSize(e)
   const scale=Math.min(el.width/(width+9),el.height/(height+radius*.54+5))
@@ -142,7 +142,7 @@ export function roster(f,close=hideModal,running=false,color=defaultColor(f),pla
     const costs=Object.entries(price).filter(([,v])=>v>0).map(([k,v])=>v+' '+names[k]).join(' · ')
     const paths=PATHS[f][age]
     const benefits=age===3
-      ? '<b>Age III</b> Military attacks deal 25% more damage. Trade routes earn 50% more '+names.gold+' per return.'
+      ? '<b>Age III</b> Troops gain more health and attack. Trade routes earn 50% more '+names.gold+' per return.'
       : age===1?'<b>Age I</b> '+c.highlight
       : '<b>Age II</b> '+(c.age||'Build workshops for siege engines and markets for traders.')
     $('.age-rule').innerHTML=benefits+(paths?'<div class="roster-paths">'+paths.map(b=>'<span><b>'+b.name+'</b> '+b.desc+(b.unlock?'<small>'+RESEARCH[b.unlock].name+' · '+TYPES[RESEARCH[b.unlock].building].name+'</small>':'')+'</span>').join('')+'</div>':'')

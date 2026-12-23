@@ -46,10 +46,12 @@
  display:flex;flex-direction:column;gap:0;position:absolute;left:var(--edge);top:50%;transform:translateY(-50%);
  z-index:4;border:var(--rim);background:var(--panel);border-radius:7px;overflow:hidden;box-shadow:0 3px 10px #04132170;
  width:var(--rail);height:max-content;padding:0;pointer-events:auto}
-.touch-ui .touch-tools{left:auto;right:var(--edge)}
+.touch-ui .touch-tools{left:auto;right:var(--edge);top:min(50%,calc(100% - 121px - 1.5*var(--key)))}
+.touch-ui .touch-tools button:disabled{opacity:.42;filter:none}
 .touch-ui .fieldview :is(.shortcuts,.touch-tools) button{
  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;color:#f5dfb3;font-weight:700;
  min-height:0;width:100%;height:var(--key);padding:0;position:relative;border:0;background:none}
+.touch-ui .touch-tools #box{display:flex}
 .touch-ui .fieldview :is(.shortcuts,.touch-tools) button+button{border-top:1px solid #9cb9cb38}
 .touch-ui .fieldview :is(.shortcuts,.touch-tools) button svg{width:19px;height:19px;display:block;flex:none}
 .touch-ui .fieldview :is(.shortcuts,.touch-tools) button span{display:block;font:700 10px/1 'DM Sans';letter-spacing:-.15px}
@@ -220,20 +222,159 @@
  .touch-ui .bottombar #orders .cmd{flex:1 0 74px;max-width:112px}
 }
 
-.touch-ui .fieldview .touch-intro{position:absolute;bottom:10px;right:9px;left:105px;margin:auto;
- max-width:345px;font-size:12px;border-radius:6px;background:#091927ec;color:#fff1cb;text-align:center;line-height:1.25;
- padding:7px 10px;border:var(--rim);pointer-events:none;animation:touch-welcome 6s both}
-@keyframes touch-welcome{0%,86%{opacity:1}100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.touch-ui .fieldview .touch-intro{display:none}}
-@media (min-width:620px){
- .touch-ui .fieldview .touch-intro{left:145px;right:145px}
-}
-@media (max-height:360px){
- .touch-ui .fieldview .touch-intro{display:none}
-}
+/* A first match points out each control once. The hint borrows the place of
+   the assistant's chip, so there is only ever one of them, and takes no touch. */
+.touch-ui .fieldview .first-hint{
+ position:absolute;left:calc(var(--edge) + 95px);right:calc(var(--edge) + 71px);bottom:var(--edge);z-index:4;margin:0 auto;max-width:330px;min-height:46px;
+ display:flex;align-items:center;gap:7px;padding:5px 9px 5px 8px;border-radius:8px;pointer-events:none;
+ font:700 13px/1.23 'DM Sans',Arial,sans-serif;color:#142634;background:linear-gradient(150deg,#ffecbb,#e2bb70);
+ box-shadow:0 0 0 2px #142634a0,0 3px 12px #041321a8;animation:first-hint .3s ease-out}
+.touch-ui .first-hint>svg{width:21px;height:21px;flex:none}
+.touch-ui .first-hint b{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:4px;vertical-align:-4px;background:#142634;color:#ffe8ae}
+.touch-ui .first-hint b svg{width:12px;height:12px;stroke-width:3.2}
+@keyframes first-hint{from{opacity:0;transform:translateY(9px)}}
+@media (prefers-reduced-motion:reduce){.touch-ui .fieldview .first-hint{animation:none}}
 .touch-ui .fieldview .radio-battle:has(.radio-card:not([hidden])){
  bottom:max(6px,var(--mb),calc(5px + var(--keyboard,0px)))}
 .touch-ui .fieldview .radio-card:not([hidden]){max-height:calc(var(--visible-height,100dvh) - 16px);display:flex;flex-direction:column}
 .touch-ui .radio-battle .radio-card :is(header,.radio-send){flex:none}
 .touch-ui .radio-battle .radio-card :is(.radio-options,.radio-log,.radio-book){min-height:0}
 .touch-ui .radio-battle .radio-card .radio-preview{max-height:2.9em;overflow:auto}
+
+/* Army. One muster button waits in the corner by the right thumb. While any
+   soldier is selected the command panel holds two large orders and one card
+   per troop type. It keeps the same height, so the camera never shifts. */
+.touch-ui .fieldview #army{
+ position:absolute;right:var(--edge);bottom:var(--edge);z-index:4;width:66px;height:54px;padding:3px 2px;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;pointer-events:auto;
+ color:#ffe2a4;background:linear-gradient(155deg,#645030,#2d2a22 90%);border:1px solid #dfbe79b0;border-radius:8px;box-shadow:0 3px 10px #04132190}
+.touch-ui .fieldview #army svg{width:22px;height:22px;flex:none}
+.touch-ui .fieldview #army span{font:700 12px/1 'DM Sans'}
+.touch-ui .fieldview #army b{position:absolute;top:4px;right:5px;font:700 12px/1 'DM Sans';font-variant-numeric:tabular-nums;color:#fff}
+.touch-ui .fieldview #army.empty{color:#9fb0ba;background:var(--panel);border:var(--rim)}
+.touch-ui .fieldview #army.empty b{color:#9fb0ba}
+.touch-ui .fieldview #army[aria-pressed=true]{background:linear-gradient(135deg,#f8d787,#b88b48);color:#102536}
+.touch-ui .fieldview #army[aria-pressed=true] b{color:#102536}
+.touch-ui #army-main{display:none}
+.touch-ui.army-panel:not(.catalog) #army-main{grid-area:1/2;align-self:end;display:flex;gap:4px;height:48px;min-width:0;z-index:1}
+.touch-ui #army-main button{
+ flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 2px;border-radius:6px;
+ font:700 15px/1 'DM Sans';color:#eefbff;background:linear-gradient(155deg,#2f718c,#153c52);border:1px solid #8fc7d8a8}
+.touch-ui #army-main #army-attack{color:#fff1e2;background:linear-gradient(155deg,#ad4a30,#5e2418);border-color:#f0a581b0}
+.touch-ui #army-main button svg{width:19px;height:19px;flex:none}
+.touch-ui #army-main :is(#army-attack,#army-move)[aria-pressed=true]{color:#102536;background:linear-gradient(135deg,#ffe19a,#c4954c);border-color:#fff0c4}
+/* Deselect sits on top of Army while anything is selected. Everything around
+   it keeps its place whether it is there or not. */
+.touch-ui .fieldview #touch-drop{
+ position:absolute;right:var(--edge);bottom:calc(var(--edge) + 62px);z-index:4;width:66px;height:46px;padding:2px;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;pointer-events:auto;
+ color:#ffe2a4;background:var(--panel);border:1px solid #dfbe79b0;border-radius:8px;box-shadow:0 3px 10px #04132190}
+.touch-ui .fieldview #touch-drop:after{content:'';position:absolute;inset:-4px}
+.touch-ui .fieldview #touch-drop svg{width:18px;height:18px;flex:none}
+.touch-ui .fieldview #touch-drop span{font:700 11px/1 'DM Sans';letter-spacing:-.1px}
+.touch-ui .fieldview #touch-drop.ready{color:#102536;background:linear-gradient(135deg,#f8d787,#b88b48);border-color:#fff0c4}
+/* The selection card shortens to a name and its health above the orders. */
+.touch-ui.army-panel:not(.catalog) .bottombar #selected{align-self:start;height:15px;padding:0}
+.battle.touch-ui.army-panel:not(.catalog) .bottombar #selected .selection-card{
+ display:flex;align-items:center;justify-content:space-between;gap:6px;height:15px;padding:0 3px;background:none;box-shadow:none}
+.battle.touch-ui.army-panel:not(.catalog) .bottombar #selected .selection-card h3{
+ flex:none;max-width:100%;display:block;margin:0;padding:0;border:0;font:700 12px/15px 'DM Sans';letter-spacing:0;text-transform:none;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.touch-ui.army-panel:not(.catalog) #selected :is(.selection-types,.selection-portrait,.health,#queue){display:none}
+.touch-ui.army-panel:not(.catalog) #selected .selection-card .details{flex:0 1 auto;min-width:0;width:auto;display:block;padding:0;margin:0}
+.touch-ui.army-panel:not(.catalog) #selected .selection-card #state{margin:0;font:600 11px/15px 'DM Sans';color:#bfe0dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.touch-ui .bottombar #orders .army-card b{
+ position:absolute;top:3px;right:4px;font:700 12px/1.25 'DM Sans';font-variant-numeric:tabular-nums;padding:0 3px;border-radius:3px;color:#fff;background:#071624d9}
+.battle.touch-ui .bottombar #orders .army-card canvas{height:36px;max-height:54%;transform:scale(1.3)}
+.touch-ui .bottombar #orders .army-card>svg{height:26px;margin-block:5px}
+.touch-ui .bottombar #orders .army-card.empty{filter:saturate(.35);color:#a9bac4}
+.touch-ui .bottombar #orders .army-card.empty :is(canvas,svg,b){opacity:.55}
+.touch-ui .bottombar #orders .army-card[aria-pressed=true]{
+ border-color:#ffe19a;background:linear-gradient(155deg,#8a6a35,#463619);color:#fff0c9;box-shadow:inset 0 0 0 1px #ffe19a}
+/* The assistant. One chip between chat and Army, no taller than the chat
+   buttons need. All of it carries the suggestion out, except the small cross. */
+.battle.touch-ui .fieldview #coach-card:not([hidden]){
+ left:calc(var(--edge) + 95px);right:calc(var(--edge) + 71px);bottom:var(--edge);transform:none;width:auto;max-width:none;margin:0 auto;
+ height:46px;z-index:4;gap:6px;padding:0 0 0 7px;overflow:hidden;color:var(--paper);border:1px solid #dfbe79b0;border-radius:8px;
+ background:linear-gradient(155deg,#24566bfa,#0f2a3cfc 80%);box-shadow:0 3px 10px #04132190;pointer-events:auto;animation:coach-in .24s ease-out}
+@keyframes coach-in{from{opacity:0;transform:translateY(9px)}}
+.touch-ui #coach-card .coach-icon svg{width:20px;height:20px}
+.touch-ui #coach-card .coach-copy{flex:1;gap:1px;max-height:39px;overflow:hidden;pointer-events:none}
+.touch-ui #coach-card .coach-copy :is(b,span){overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical}
+.touch-ui #coach-card .coach-copy b{font:700 12.5px/13px 'DM Sans';letter-spacing:-.15px;-webkit-line-clamp:2;color:#ffe2a4}
+.touch-ui #coach-card .coach-copy span{font:500 10.5px/12px 'DM Sans';-webkit-line-clamp:2;color:#d3e4ea}
+.touch-ui #coach-card #coach-act{position:absolute;inset:0 28px 0 0;padding:0;border:0;background:none;font-size:0}
+.touch-ui #coach-card #coach-act:active{background:#ffe19a2e;filter:none}
+.touch-ui #coach-card #coach-skip{position:relative;flex:none;width:28px;height:100%;padding:0;border-left:1px solid #9cb9cb30;color:#b7c9d1}
+.touch-ui #coach-card #coach-skip svg{width:14px;height:14px}
+.battle.touch-ui .fieldview #coach-card.urgent:not([hidden]){border-color:#f0a581;background:linear-gradient(155deg,#8a3d28fa,#3d1a14fc 85%)}
+.touch-ui #coach-card.urgent .coach-copy b{color:#ffe1d2}
+.battle.touch-ui .fieldview #coach-card.done:not([hidden]){background:linear-gradient(155deg,#25614cfa,#11302bfc 85%);border-color:#8fd3b0}
+.touch-ui #coach-card.done .coach-copy b{color:#c9f7dd}
+.touch-ui #coach-card.tall .coach-copy span{-webkit-line-clamp:1}
+/* Leave a gap between a taunt on offer and the suggestion below it. */
+.touch-ui .fieldview:has(#coach-card:not([hidden])) .taunt-pill{margin-bottom:5px}
+/* Give way to the first tip and to the panel behind More. */
+.touch-ui .fieldview :is(.first-hint:not([hidden]),#touch-utilities:not([hidden]))~#coach-card{display:none!important}
+.touch-ui #orders .cmd.coach-highlight{border-color:#ffe19a;box-shadow:inset 0 0 0 1px #ffe19a}
+.touch-ui .touch-helpers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:5px}
+.touch-ui .touch-helpers button{
+ display:flex!important;align-items:center;justify-content:center;gap:7px;height:44px;width:100%;padding:0 4px;border:var(--rim);border-radius:4px;
+ color:#a9bac4;background:var(--button);font:700 13px/1.1 'DM Sans'}
+.touch-ui .touch-helpers button svg{width:19px;height:19px;flex:none}
+.touch-ui .touch-helpers button span{display:block!important}
+.touch-ui .touch-helpers button[aria-pressed=true]{color:#ffe2a4;border-color:#ffe19a;background:linear-gradient(155deg,#6f5932,#33301f)}
+@media (max-width:345px){
+ .touch-ui #coach-card .coach-copy span{display:none}
+ .touch-ui .fieldview .first-hint{font-size:12px;padding:4px 7px}
+ .touch-ui .first-hint>svg{display:none}
+}
+@media (prefers-reduced-motion:reduce){.battle.touch-ui .fieldview #coach-card:not([hidden]){animation:none}}
+@media (min-width:620px),(min-width:480px) and (orientation:landscape){
+ .touch-ui .fieldview .radio-battle{right:calc(var(--edge) + 73px)}
+ .touch-ui.army-panel:not(.catalog) #army-main{height:calc(100% - 17px)}
+ .touch-ui #army-main button{flex-direction:column;gap:4px;font-size:13px}
+ .touch-ui .fieldview .first-hint{left:60px;right:calc(var(--edge) + 176px);width:max-content}
+ .battle.touch-ui .fieldview #coach-card:not([hidden]){left:60px;right:calc(var(--edge) + 176px);width:max-content;max-width:min(360px,calc(100% - 250px))}
+}
+@media (max-height:545px) and (orientation:landscape){
+ .touch-ui .fieldview #army{width:62px;height:46px;gap:3px}
+ .touch-ui .fieldview #army svg{width:18px;height:18px}
+ .touch-ui .fieldview #army span{font-size:11px}
+ .touch-ui .touch-tools{top:min(50%,calc(100% - 57px - 1.5*var(--key)))}
+ .touch-ui .fieldview #touch-drop{right:calc(var(--edge) + 68px);bottom:var(--edge);width:62px;gap:3px}
+ .touch-ui .fieldview .radio-battle{right:auto}
+ .battle.touch-ui .fieldview #coach-card:not([hidden]){left:158px;right:146px;max-width:min(360px,calc(100% - 304px))}
+ .touch-ui .fieldview .first-hint{left:158px;right:146px;min-height:40px}
+}
+/* Safari's bars leave little room on the smallest phones held upright. */
+@media (max-height:520px) and (orientation:portrait){
+ .battle.field-ui.touch-ui{--key:36px}
+ .touch-ui .fieldview #army{height:46px}
+ .touch-ui .fieldview #touch-drop{bottom:calc(var(--edge) + 52px);height:42px}
+}
+
+/* A taunt to send, now and then. It borrows the spot above chat and ping, and
+   messages that arrive meanwhile stack above it. */
+.touch-ui .radio-battle{--shelf:46px}
+.touch-ui .radio-battle .taunt-pill{
+ position:absolute;left:0;bottom:var(--shelf);height:40px;max-width:min(286px,calc(100vw - 130px));padding:0 14px 0 10px;
+ display:flex;align-items:center;gap:7px;border-radius:20px;border:1px solid #dfbe7975;color:#f4ead6;
+ background:linear-gradient(145deg,#1b384bf2,#0a1a28f7);box-shadow:0 3px 10px #04132190;
+ font:600 13px/1 'DM Sans';white-space:nowrap;transform-origin:0 100%;animation:taunt-offer .28s ease-out;transition:opacity .4s}
+.touch-ui .taunt-pill svg{width:16px;height:16px;flex:none;color:#edc77e}
+.touch-ui .taunt-pill b{font-weight:800;color:#edc77e;font-variant-numeric:tabular-nums}
+.touch-ui .taunt-pill span{overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+.touch-ui .radio-battle .taunt-pill.leaving{opacity:0;pointer-events:none}
+.touch-ui .radio-battle:has(.taunt-pill:not([hidden])) .radio-feed{bottom:calc(var(--shelf) + 46px)}
+/* Messages wrap before they reach the Army button. */
+.touch-ui .fieldview .radio-battle .radio-feed{width:min(382px,calc(100vw - 98px - var(--ml) - var(--mr)))}
+@keyframes taunt-offer{from{opacity:0;transform:scale(.88)}}
+@media (min-width:620px),(min-width:480px) and (orientation:landscape){
+ .touch-ui .radio-battle .taunt-pill{left:auto;right:0;transform-origin:100% 100%}
+}
+@media (max-height:545px) and (orientation:landscape){
+ .touch-ui .radio-battle{--shelf:42px}
+ .touch-ui .radio-battle .taunt-pill{left:0;right:auto;height:36px;transform-origin:0 100%}
+}
+@media (prefers-reduced-motion:reduce){.touch-ui .taunt-pill{animation:none;transition:none}}

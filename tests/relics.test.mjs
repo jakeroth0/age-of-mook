@@ -166,6 +166,7 @@ test('two seats racing to one can cannot duplicate it and a killed carrier drops
   assert.ok(a.carrying&&!b.carrying)
   assert.equal(countCans(g),5)
   const drop=point(a)
+  a.hp=60
   issue(g,{kind:'power',...drop},1)
   assert.equal(g.ids[a.id],undefined)
   assert.deepEqual(point(g.ids[r.id]),drop)

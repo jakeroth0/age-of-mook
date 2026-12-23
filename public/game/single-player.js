@@ -1,7 +1,7 @@
 import {clans} from './lineups.js'
 
 // Only show sides a human may choose. The opposing pair is always AI.
-export const sides=type=>type==='4v2'?[1]:type==='2v2v2'?[1,2,3]:[1,2]
+export const sides=type=>type==='4v2'||type==='coop'?[1]:type==='2v2v2'?[1,2,3]:[1,2]
 export const seats=type=>type==='2v2'?4:6
 
 // Keep edits to unused seats while changing the match format. Rotate the
